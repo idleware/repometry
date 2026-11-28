@@ -16,7 +16,9 @@ for (const entry of catalog) {
   packages.add(entry.package);
   packagesByLanguage.set(entry.language, packages);
   for (const extension of entry.extensions) {
-    if (fileTypesByExtension.get(extension) === entry.language) officialByExtension.set(extension, entry.language);
+    // Uninspected shell files keep their report language ID.
+    const fileType = entry.language === 'bash' ? 'shell' : entry.language;
+    if (fileTypesByExtension.get(extension) === fileType) officialByExtension.set(extension, entry.language);
   }
 }
 

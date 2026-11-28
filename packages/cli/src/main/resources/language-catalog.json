@@ -1,5 +1,15 @@
 [
   {
+    "language": "bash",
+    "label": "Bash",
+    "package": "@repometry/language-bash",
+    "experimental": true,
+    "extensions": [
+      ".sh",
+      ".bash"
+    ]
+  },
+  {
     "language": "c",
     "label": "C",
     "package": "@repometry/language-c",
@@ -83,6 +93,15 @@
     ]
   },
   {
+    "language": "ocaml",
+    "label": "OCaml",
+    "package": "@repometry/language-ocaml",
+    "extensions": [
+      ".ml",
+      ".mli"
+    ]
+  },
+  {
     "language": "php",
     "label": "PHP",
     "package": "@repometry/language-php",
@@ -96,6 +115,15 @@
     "package": "@repometry/language-python",
     "extensions": [
       ".py"
+    ]
+  },
+  {
+    "language": "r",
+    "label": "R",
+    "package": "@repometry/language-r",
+    "extensions": [
+      ".r",
+      ".R"
     ]
   },
   {
@@ -129,6 +157,14 @@
     "experimental": true,
     "extensions": [
       ".swift"
+    ]
+  },
+  {
+    "language": "zig",
+    "label": "Zig",
+    "package": "@repometry/language-zig",
+    "extensions": [
+      ".zig"
     ]
   }
 ]

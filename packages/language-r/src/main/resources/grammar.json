@@ -1,0 +1,7 @@
+{
+  "package": "tree-sitter-r",
+  "version": "1.3.0",
+  "license": "MIT",
+  "source": "https://github.com/r-lib/tree-sitter-r/releases/download/v1.3.0/tree-sitter-r.wasm",
+  "sha256": "3e406e27cec05a60ba3281e2da021187200b83d152d9eb0dcf0a731cbfbcc28d"
+}

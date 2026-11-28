@@ -1,10 +1,13 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { CodeStructure, StructuralObservation } from '@repometry/core';
+import { recoveredSyntax } from '@repometry/core/internal/model/code-structure.js';
+import type { RecoveryDetails } from '@repometry/core/internal/model/code-structure.js';
 import plugin from '@repometry/language-kotlin';
 import { parseNative } from './helpers/parse-native.js';
 
-const parse = (source: string, path = 'Example.kt') => parseNative(plugin, source, path);
+const parse = (source: string, path = 'Example.kt') =>
+  parseNative(plugin, source, path) as Promise<CodeStructure & { readonly [recoveredSyntax]?: RecoveryDetails }>;
 
 function observations(structure: CodeStructure, check: StructuralObservation['check']) {
   return structure.observations?.filter(item => item.check === check).map(({ anchor, line, endLine, value }) =>
@@ -192,6 +195,20 @@ test('Kotlin clone hashes distinguish literal types from identifiers', async () 
   assert.notEqual(bool, await fingerprint('flag'));
 });
 
-test('Kotlin reports a source location for malformed syntax', async () => {
-  await assert.rejects(parse('fun missing(\n'), { name: 'SyntaxError', message: /line 1, column [0-9]+/ });
+test('Kotlin keeps line facts and the error location without intact declarations', async () => {
+  const result = await parse('fun missing(\n');
+  assert.deepEqual(result[recoveredSyntax], { omitted: 0, reason: 'Expected ")"', location: 'line 1, column 13' });
+  assert.equal(result.functions, undefined);
+  assert.deepEqual(result.codeLines, [1]);
+});
+
+test('Kotlin measures the intact method inside a damaged class', async () => {
+  const result = await parse([
+    'class Worker {', '    fun broken(): Int = (1 + )',
+    '    fun good(flag: Boolean) = if (flag) 1 else 2', '}', '',
+  ].join('\n'));
+  assert.deepEqual(result[recoveredSyntax], { omitted: 2, reason: 'Expected "identifier"', location: 'line 2, column 29' });
+  assert.equal(result.classes, 0);
+  assert.equal(result.functions, 1);
+  assert.deepEqual(result.cyclomaticFunctions, [{ name: 'Worker.good', line: 3, column: 5, value: 2 }]);
 });

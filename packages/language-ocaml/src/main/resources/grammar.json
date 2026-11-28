@@ -1,0 +1,27 @@
+{
+  "package": "tree-sitter-ocaml",
+  "version": "0.25.0",
+  "license": "MIT",
+  "repository": "https://github.com/tree-sitter/tree-sitter-ocaml",
+  "release": "https://github.com/tree-sitter/tree-sitter-ocaml/releases/tag/v0.25.0",
+  "source": {
+    "url": "https://github.com/tree-sitter/tree-sitter-ocaml/releases/download/v0.25.0/tree-sitter-ocaml.tar.gz",
+    "sha256": "55cdd7443a7838e650ed070ad28ed4dd774867331da01df2cc5ad3272f5598bd"
+  },
+  "artifacts": {
+    "ocaml.wasm": {
+      "extension": ".ml",
+      "abi": 15,
+      "bytes": 2515891,
+      "sha256": "589e0b53a78fa7b80251cf7c1193b32ccc593849d2987666c0a303f1cbd789fc",
+      "url": "https://github.com/tree-sitter/tree-sitter-ocaml/releases/download/v0.25.0/tree-sitter-ocaml.wasm"
+    },
+    "ocaml_interface.wasm": {
+      "extension": ".mli",
+      "abi": 15,
+      "bytes": 2096074,
+      "sha256": "583838736a0f4376e437848be410b99186b9033fc19695dce954e1abd6e8e043",
+      "url": "https://github.com/tree-sitter/tree-sitter-ocaml/releases/download/v0.25.0/tree-sitter-ocaml_interface.wasm"
+    }
+  }
+}

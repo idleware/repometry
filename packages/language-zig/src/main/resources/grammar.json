@@ -1,0 +1,7 @@
+{
+  "package": "@tree-sitter-grammars/tree-sitter-zig",
+  "version": "1.1.2",
+  "license": "MIT",
+  "source": "https://github.com/tree-sitter-grammars/tree-sitter-zig/releases/download/v1.1.2/tree-sitter-zig.wasm",
+  "sha256": "54b3b83dd9c62da5815f06132bc3fc914d9dcc780370b32416446a0b7969e8c6"
+}

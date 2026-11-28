@@ -4,7 +4,7 @@ const root = new URL('../', import.meta.url);
 const read = async path => JSON.parse(await readFile(new URL(path, root), 'utf8'));
 const { workspaces } = await read('package.json');
 const catalog = [];
-const experimental = new Set(['@repometry/language-c', '@repometry/language-cpp', '@repometry/language-swift']);
+const experimental = new Set(['@repometry/language-bash', '@repometry/language-c', '@repometry/language-cpp', '@repometry/language-swift']);
 
 for (const workspace of workspaces.filter(path => path.startsWith('packages/language-'))) {
   const { name } = await read(workspace + '/package.json');

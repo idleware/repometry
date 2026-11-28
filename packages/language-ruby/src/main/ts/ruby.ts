@@ -41,6 +41,7 @@ export const ruby: Grammar = {
   tool: { package: manifest.package, version: manifest.version },
   asset: new URL('../resources/tree-sitter.wasm', import.meta.url),
   prepareSource: text => text,
+  recoverDeclarations: true,
   columns: 'codepoints', name,
   rules: {
     method: { flow: 'function' }, singleton_method: { flow: 'function' }, lambda: { flow: 'function' },

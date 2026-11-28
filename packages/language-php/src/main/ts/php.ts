@@ -24,6 +24,7 @@ export const php: Grammar = {
   tool: { package: manifest.package, version: manifest.version },
   asset: new URL('../resources/tree-sitter.wasm', import.meta.url),
   prepareSource: text => text,
+  recoverDeclarations: true,
   columns: 'bytes',
   name: node => node.childForFieldName('name')?.text,
   rules: {

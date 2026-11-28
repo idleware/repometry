@@ -2,9 +2,11 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { codeStructure } from '@repometry/core';
 import type { CodeStructure, StructuralObservation } from '@repometry/core';
+import { recoveredSyntax } from '@repometry/core/internal/model/code-structure.js';
+import type { RecoveryDetails } from '@repometry/core/internal/model/code-structure.js';
 import plugin from '@repometry/language-ruby';
 
-async function parse(source: string): Promise<CodeStructure> {
+async function parse(source: string): Promise<CodeStructure & { readonly [recoveredSyntax]?: RecoveryDetails }> {
   const [operation] = plugin.create().operations;
   assert.ok(operation);
   const result = await operation.execute({
@@ -162,6 +164,20 @@ test('Ruby clone fingerprints preserve operators and abstract changed names and 
   assert.deepEqual((await parse('def short; 1; end\n')).clones?.candidates, []);
 });
 
-test('Ruby rejects malformed methods with a source location', async () => {
-  await assert.rejects(parse('def broken(\n'), { name: 'SyntaxError', message: /line 1, column [0-9]+/ });
+test('Ruby preserves line facts for malformed source without intact declarations', async () => {
+  const result = await parse('def broken(\n');
+  assert.deepEqual(result[recoveredSyntax], { omitted: 0, reason: 'Unexpected syntax', location: 'line 1, column 12' });
+  assert.equal(result.functions, undefined);
+  assert.deepEqual(result.codeLines, [1]);
+});
+
+test('Ruby recovery keeps a neighboring method qualified through its module and class', async () => {
+  const result = await parse([
+    'module Demo', '  class Worker', '    def broken', '      )', '    end',
+    '    def good(flag)', '      flag ? 1 : 2', '    end', '  end', 'end', '',
+  ].join('\n'));
+  assert.deepEqual(result[recoveredSyntax], { omitted: 2, reason: 'Unexpected syntax', location: 'line 4, column 8' });
+  assert.equal(result.classes, 0);
+  assert.equal(result.functions, 1);
+  assert.deepEqual(result.cyclomaticFunctions, [{ name: 'Demo.Worker.good', line: 6, column: 5, value: 2 }]);
 });

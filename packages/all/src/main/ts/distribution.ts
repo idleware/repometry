@@ -12,6 +12,9 @@ import luaManifest, { lua } from '@repometry/language-lua';
 import scalaManifest, { scala } from '@repometry/language-scala';
 import elixirManifest, { elixir } from '@repometry/language-elixir';
 import rustManifest, { rust } from '@repometry/language-rust';
+import rManifest, { r } from '@repometry/language-r';
+import zigManifest, { zig } from '@repometry/language-zig';
+import ocamlManifest, { ocamlLanguage } from '@repometry/language-ocaml';
 
 const distribution: Distribution = {
   bundled: [
@@ -26,6 +29,9 @@ const distribution: Distribution = {
     bundleLanguage(scalaManifest, scala.language, true),
     bundleLanguage(elixirManifest, elixir.language, true),
     bundleLanguage(rustManifest, rust.language, true),
+    bundleLanguage(rManifest, r.language, true),
+    bundleLanguage(zigManifest, zig.language, true),
+    bundleLanguage(ocamlManifest, ocamlLanguage, true),
   ],
   moduleUrl: import.meta.url,
   packageUrl: new URL('../../../package.json', import.meta.url).href,

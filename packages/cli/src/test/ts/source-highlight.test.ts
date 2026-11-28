@@ -139,6 +139,15 @@ test('shell colours are selected by language and the .sh or .bash suffix', () =>
   for (const path of paths.slice(2)) assert.deepEqual(sourceTokenizer(path)(source), [['', source]]);
 });
 
+test('an inspected Bash file gets the same source colours as an uninspected shell file', () => {
+  useLanguages({ languages: [{ id: 'shell', analysed: false }, { id: 'bash', analysed: true }],
+    files: [unmeasuredFile('before.bash'), unmeasuredFile('after.bash', 1)] });
+  const line = 'if test -f "setup #1"; then # setup';
+  const before = sourceTokenizer('before.bash')(line);
+  assert.deepEqual(kinds(before, 'c'), ['# setup']);
+  assert.deepEqual(sourceTokenizer('after.bash')(line), before);
+});
+
 test('shell comments begin a word and quoted or escaped text keeps its characters', () => {
   useLanguages({ languages: [{ id: 'shell', analysed: false }], files: [unmeasuredFile('sample.sh')] });
   const scan = sourceTokenizer('sample.sh');

@@ -1,6 +1,6 @@
 # Languages
 
-Repometry parses Go, Python, Java, Ruby, PHP, Kotlin, HCL, Lua, Scala, Elixir, Rust, C#, C, C++ and Swift with tree-sitter grammars. Each grammar runs as a WebAssembly module inside Node.js. Analysis needs no compiler, interpreter, download or cache. JavaScript and TypeScript use the built-in `babel-syntax` plugin, which this page does not cover.
+Repometry parses Go, Python, Java, Ruby, PHP, Kotlin, HCL, Lua, Scala, Elixir, Rust, C#, C, C++, Swift and Bash with tree-sitter grammars. Each grammar runs as a WebAssembly module inside Node.js. Analysis needs no compiler, interpreter, download or cache. JavaScript and TypeScript use the built-in `babel-syntax` plugin, which this page does not cover.
 
 Each language is one plugin in its own package. The plugin ID is `language-<id>`, its operation is `language-<id>/parse`, and the package is `@repometry/language-<id>`. A grammar loads when the first file of its language is parsed.
 
@@ -20,11 +20,15 @@ A [Docker language plugin](process-plugins.md) or a [JavaScript language plugin]
 | Lua | `lua` | `.lua` | `language-lua` | `@repometry/all` |
 | Scala | `scala` | `.scala` | `language-scala` | `@repometry/all` |
 | Elixir | `elixir` | `.ex`, `.exs` | `language-elixir` | `@repometry/all` |
+| R | `r` | `.r`, `.R` | `language-r` | `@repometry/all` |
+| OCaml | `ocaml` | `.ml`, `.mli` | `language-ocaml` | `@repometry/all` |
 | Rust | `rust` | `.rs` | `language-rust` | `@repometry/all`. A file with code the grammar cannot read keeps its lines and every function outside that code; the report counts such files. |
+| Zig | `zig` | `.zig` | `language-zig` | `@repometry/all`. A file with code the grammar cannot read keeps its lines and every function outside that code; the report counts such files. |
 | C# | `csharp` | `.cs` | `language-csharp` | Separate install: `@repometry/language-csharp`. A file with code the grammar cannot read, mostly around preprocessor directives, keeps its lines and every function outside that code; the report counts such files. |
 | C | `c` | `.c`, `.h` | `language-c` | Separate install: `@repometry/language-c`. Experimental: macros and conditional compilation hide part of the code. A file with code the grammar cannot read keeps its lines and every function outside that code; the report counts such files. |
 | C++ | `cpp` | `.cc`, `.cpp`, `.cxx`, `.hpp`, `.hh` | `language-cpp` | Separate install: `@repometry/language-cpp`. Experimental: macros and conditional compilation hide part of the code. A file with code the grammar cannot read keeps its lines and every function outside that code; the report counts such files. `.h` files go to C unless the config gives them to C++. |
 | Swift | `swift` | `.swift` | `language-swift` | Separate install: `@repometry/language-swift`. Experimental: the grammar cannot read some valid constructs. A file with code the grammar cannot read keeps its lines and every function outside that code; the report counts such files. |
+| Bash | `bash` | `.sh`, `.bash` | `language-bash` | Separate install: `@repometry/language-bash`. Experimental: some valid extended glob patterns hide functions. A file with code the grammar cannot read keeps its lines and every function outside that code; the report counts such files. |
 
 JavaScript and TypeScript ship in every package. A language in the package you run needs no setup; see [Packages](cli.md#packages). A file of a language without a plugin stays in the inventory as not analysed.
 
@@ -190,7 +194,7 @@ A Go file must start with a package clause. Otherwise the diagnostic is `Expecte
 The parser differs from the compiler's own parser in these ways:
 
 - Python 2 files, and Python nested deeper than CPython allows, are measured.
-- A few valid but unusual files are rejected with a diagnostic. In test corpora, the grammars rejected 0% of Java and Ruby files, about 0.1% of PHP files, and about 1.4% of Kotlin files. Examples are PHP heredocs that contain `<?php`, and Kotlin suspend lambdas and some callable references.
+- The Kotlin, PHP and Ruby providers keep line metrics when the parser encounters a syntax error. They measure declarations whose syntax is intact, and the report records the error location and the number of recognized declarations omitted. Grammar limitations include Kotlin suspend lambdas, PHP heredocs that contain `<?php` and some modern Ruby patterns. Files that cannot be decoded still fail analysis.
 - Duplication fingerprints depend on token-level formatting, such as a trailing comma or adjacent string literals.
 - A very large file needs much memory: about 110 to 160 MB for each MiB of source in Go and Python. A 1 MiB file needs about 0.3 GB, and a 10 MiB file 1.1 to 1.6 GB. Expect similar growth in the other languages.
 

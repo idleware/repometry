@@ -1,9 +1,12 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { codeStructure } from '@repometry/core';
+import type { CodeStructure } from '@repometry/core';
+import { recoveredSyntax } from '@repometry/core/internal/model/code-structure.js';
+import type { RecoveryDetails } from '@repometry/core/internal/model/code-structure.js';
 import manifest, { php } from '@repometry/language-php';
 
-async function parse(source: string) {
+async function parse(source: string): Promise<CodeStructure & { readonly [recoveredSyntax]?: RecoveryDetails }> {
   const payload = { path: 'fixture.php', bytes: Buffer.from(source) };
   const result = await manifest.create().operations[0]!.execute({
     read: <T>(port: string) => {
@@ -191,4 +194,17 @@ test('PHP clone candidates retain definitions and body blocks while ignoring lay
   assert.deepEqual(original?.candidates.map(row => row.exact), formatted?.candidates.map(row => row.exact));
   assert.deepEqual(original?.candidates.map(row => row.similar), renamed?.candidates.map(row => row.similar));
   assert.notDeepEqual(original?.candidates.map(row => row.exact), renamed?.candidates.map(row => row.exact));
+});
+
+test('PHP recovery keeps intact neighboring methods and their enclosing name', async () => {
+  const result = await parse(`<?php
+class Worker {
+    public function broken() { return 1 }
+    public function good($flag) { return $flag ? 1 : 2; }
+}
+`);
+  assert.deepEqual(result[recoveredSyntax], { omitted: 2, reason: 'Expected ";"', location: 'line 3, column 40' });
+  assert.equal(result.classes, 0);
+  assert.equal(result.functions, 1);
+  assert.deepEqual(result.cyclomaticFunctions, [{ name: 'Worker.good', line: 4, column: 5, value: 2 }]);
 });

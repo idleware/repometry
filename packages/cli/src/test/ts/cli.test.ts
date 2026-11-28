@@ -390,22 +390,34 @@ test('working-tree discovery counts only unconfigured official languages in scop
   await writeFile(join(dir, 'index.js'), 'const value = 1;\n');
   const scan = invoke(dir, ['analyze', '--working-tree', '--exclude', 'vendor']);
   assert.equal(scan.status, 0, scan.stderr);
-  assert.match(scan.stderr, /^Ruby: 2 files have no configured parser\./);
-  assert.equal(scan.stderr.trim().split('\n').length, 1);
+  assert.match(scan.stderr, /^Ruby: 2 files have no configured parser\./m);
+  assert.match(scan.stderr, /^Bash: 1 file has no configured parser\./m);
+  assert.equal(scan.stderr.trim().split('\n').length, 2);
   assert.match(scan.stderr, /npm install -D @repometry\/language-ruby/);
   assert.deepEqual(JSON.parse(scan.stdout).scope, { files: 1, parsed: 1 });
 
   await writeFile(join(dir, 'repometry.config.json'), JSON.stringify({ plugins: ['@repometry/language-ruby'], exclude: ['vendor'] }));
   const configured = invoke(dir, ['analyze', '--working-tree']);
   assert.equal(configured.status, 0, configured.stderr);
-  assert.equal(configured.stderr, '');
+  assert.match(configured.stderr, /^Bash: 1 file has no configured parser\./);
+  assert.equal(configured.stderr.trim().split('\n').length, 1);
   assert.deepEqual(JSON.parse(configured.stdout).scope, { files: 3, parsed: 3 });
+
+  await writeFile(join(dir, 'repometry.config.json'), JSON.stringify({
+    plugins: ['@repometry/language-ruby', '@repometry/language-bash'], exclude: ['vendor'],
+  }));
+  const both = invoke(dir, ['analyze', '--working-tree']);
+  assert.equal(both.status, 0, both.stderr);
+  assert.equal(both.stderr, '');
+  assert.deepEqual(JSON.parse(both.stdout).scope, { files: 4, parsed: 4 });
 });
 
 test('working-tree discovery marks only experimental parser hints', async t => {
   const dir = await mkdtemp(join(tmpdir(), 'repometry-experimental-hints-'));
   t.after(() => rm(dir, { recursive: true, force: true }));
   await Promise.all([
+    writeFile(join(dir, 'example.sh'), 'printf hello\n'),
+    writeFile(join(dir, 'example.fish'), 'echo hello\n'),
     writeFile(join(dir, 'example.c'), 'int x = 1;\n'),
     writeFile(join(dir, 'example.cpp'), 'constexpr int x = 1;\n'),
     writeFile(join(dir, 'Example.cs'), 'class Example {}\n'),
@@ -415,6 +427,7 @@ test('working-tree discovery marks only experimental parser hints', async t => {
   const scan = invoke(dir, ['analyze', '--working-tree']);
   assert.equal(scan.status, 0, scan.stderr);
   assert.deepEqual(scan.stderr.trim().split('\n'), [
+    ['Bash', '@repometry/language-bash', ' (experimental)'],
     ['C', '@repometry/language-c', ' (experimental)'],
     ['C++', '@repometry/language-cpp', ' (experimental)'],
     ['C#', '@repometry/language-csharp', ''],

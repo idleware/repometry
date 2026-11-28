@@ -253,7 +253,8 @@ function scanShellPart(cursor: Cursor, wordStart: boolean): boolean {
 
 export function sourceTokenizer(path: string): (line: string) => Run[] {
   const syntax = syntaxOf(path);
-  if (syntax === undefined && languageIdOf(path) === 'shell' && /\.(?:sh|bash)$/i.test(path)) {
+  const language = languageIdOf(path);
+  if (syntax === undefined && (language === 'shell' || language === 'bash') && /\.(?:sh|bash)$/i.test(path)) {
     return scanLines(shellGrammar, scanShellLine);
   }
   return tokenizer(syntax);

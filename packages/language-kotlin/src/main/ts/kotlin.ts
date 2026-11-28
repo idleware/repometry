@@ -71,6 +71,7 @@ export const kotlin: Grammar = {
   tool: { package: manifest.package, version: manifest.version },
   asset: new URL('../resources/tree-sitter.wasm', import.meta.url),
   prepareSource: text => text.replace(/\r(?!\n)/g, '\n'),
+  recoverDeclarations: true,
   columns: 'codepoints', name,
   rules: {
     function_declaration: { flow: 'function', body: functionBody, parameters: functionParameters, requiresBody: true },
