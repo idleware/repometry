@@ -1,8 +1,21 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { bundledPlugin } from '@repometry/core/internal/engine/plugin-manifest.js';
+import c from '@repometry/language-c';
+import cpp from '@repometry/language-cpp';
+import csharp from '@repometry/language-csharp';
+import dart from '@repometry/language-dart';
+import elixir from '@repometry/language-elixir';
 import { go } from '@repometry/language-go';
+import r from '@repometry/language-r';
+import kotlin from '@repometry/language-kotlin';
+import rust from '@repometry/language-rust';
+import scala from '@repometry/language-scala';
+import swift from '@repometry/language-swift';
+import zig from '@repometry/language-zig';
 import { python } from '@repometry/language-python';
 import { bundledLanguages } from './helpers/wasm-plugin.js';
+import { languageRegistry } from '../../main/ts/compose/languages.js';
 import { jsSyntax } from '../../main/ts/plugins/language-js/syntax.js';
 import { languageIdOf, syntaxOf, useLanguages } from '../../main/ts/report/html/app/viewer-languages.js';
 import { sourceTokenizer, tokenizer } from '../../main/ts/report/html/app/viewer-tokenizer.js';
@@ -189,4 +202,79 @@ test('a file is read by the language the inspection gives it', () => {
   assert.equal(syntaxOf('cmd/main.go'), goSyntax);
   assert.equal(syntaxOf('README'), undefined);
   assert.deepEqual(tokenizer(undefined)('const a = 1'), [['', 'const a = 1']]);
+});
+
+test('configured C and C++ parsers retain the catalogue colours', () => {
+  const languages = languageRegistry([c, cpp].map(plugin => bundledPlugin(plugin)));
+  for (const id of ['c', 'cpp']) {
+    const syntax = languages.syntax(id);
+    assert.deepEqual(syntax, bundledLanguages.syntax(id));
+    const scan = tokenizer(syntax);
+    assert.deepEqual(kinds(scan('return "text"; // note'), 'k'), ['return']);
+  }
+  const scan = tokenizer(languages.syntax('cpp'));
+  assert.deepEqual(kinds(scan('constexpr auto raw = u8R"('), 's'), ['u8R"(']);
+  assert.deepEqual(kinds(scan('/* quote example "'), 's'), ['/* quote example "']);
+  assert.deepEqual(kinds(scan(')"; return 1;'), 'k'), ['return']);
+});
+
+test('Kotlin, Scala, Rust and Swift close nested comments at the outer marker', () => {
+  for (const plugin of [kotlin, scala, rust, swift]) {
+    const scan = tokenizer(plugin.languages?.[0]?.syntax);
+    assert.deepEqual(kinds(scan('/* first /* second /* third */'), 'c'), ['/*', ' first /* second /* third */'], plugin.id);
+    assert.deepEqual(kinds(scan('next */ still outer'), 'c'), ['next */ still outer'], plugin.id);
+    assert.deepEqual(kinds(scan('*/ return value'), 'k'), ['return'], plugin.id);
+  }
+});
+
+test('Rust and Swift keep the closing hash count of the opening delimiter', () => {
+  const rustScan = tokenizer(rust.languages?.[0]?.syntax);
+  assert.deepEqual(kinds(rustScan('let a = br#####"first "#'), 's'), ['br#####"', 'first "#']);
+  assert.deepEqual(kinds(rustScan('second"#####; return a;'), 'k'), ['return']);
+  const swiftScan = tokenizer(swift.languages?.[0]?.syntax);
+  assert.deepEqual(kinds(swiftScan('let a = ##"""'), 's'), ['##"""']);
+  assert.deepEqual(kinds(swiftScan('/* text */ """#'), 's'), ['/* text */ """#']);
+  assert.deepEqual(kinds(swiftScan('"""##'), 's'), ['"""##']);
+  assert.deepEqual(kinds(swiftScan('return a'), 'k'), ['return']);
+});
+
+test('C# verbatim strings keep doubled closers and ordinary backslashes', () => {
+  const scan = tokenizer(csharp.languages?.[0]?.syntax);
+  assert.deepEqual(kinds(scan('string s = @"first ""quoted""'), 's'), ['@"', 'first ""quoted""']);
+  assert.deepEqual(kinds(scan('/* string content */'), 's'), ['/* string content */']);
+  assert.deepEqual(kinds(scan('last"; return s;'), 'k'), ['return']);
+  assert.deepEqual(kinds(scan('return @"C:\\temp\\";'), 's'), ['@"', 'C:\\temp\\"']);
+});
+
+test('Dart, Elixir and Zig colour basic lexical forms without carrying unmatched quotes forward', () => {
+  const cases = [[dart, '//', 'return'], [elixir, '#', 'fn'], [zig, '//', 'return']] as const;
+  for (const [plugin, comment, keyword] of cases) {
+    const scan = tokenizer(plugin.languages?.[0]?.syntax);
+    assert.equal(kinds(scan('"line without a closer'), 's').join(''), '"line without a closer', plugin.id);
+    const runs = scan(keyword + ' "literal ' + comment + ' inside" ' + comment + ' note');
+    assert.deepEqual(kinds(runs, 'k'), [keyword], plugin.id);
+    assert.deepEqual(kinds(runs, 'c'), [comment + ' note'], plugin.id);
+  }
+});
+
+test('R and Go module paths keep keyword-like names and quoted comment markers intact', () => {
+  const rScan = tokenizer(r.languages?.[0]?.syntax);
+  const rRuns = rScan('.if <- `data#segment` # note');
+  assert.deepEqual(kinds(rRuns, 'k'), []);
+  assert.equal(kinds(rRuns, 's').join(''), '`data#segment`');
+  assert.deepEqual(kinds(rRuns, 'c'), ['# note']);
+  const goScan = tokenizer(bundledLanguages.syntax('go-module'));
+  const goRuns = goScan('require example.com/go/module v1.0.0 // indirect');
+  assert.deepEqual(kinds(goRuns, 'k'), []);
+  assert.deepEqual(kinds(goRuns, 'c'), ['// indirect']);
+  assert.equal(kinds(goScan('module `example.com/quoted`'), 's').join(''), '`example.com/quoted`');
+});
+
+test('TOML colours comment markers according to basic and literal string boundaries', () => {
+  const scan = tokenizer(bundledLanguages.syntax('toml'));
+  assert.deepEqual(kinds(scan('title = "build #1" # example'), 'c'), ['# example']);
+  assert.deepEqual(kinds(scan("path = 'C:\\temp\\' # literal"), 'c'), ['# literal']);
+  assert.deepEqual(kinds(scan('body = """'), 's'), ['"""']);
+  assert.deepEqual(kinds(scan('text # body'), 's'), ['text # body']);
+  assert.deepEqual(kinds(scan('""" # end'), 'c'), ['# end']);
 });

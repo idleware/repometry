@@ -1,6 +1,7 @@
 import { measures } from '@repometry/tree-sitter';
 import type { LanguageUnit as Grammar } from '@repometry/tree-sitter';
 import manifest from '../resources/grammar.json' with { type: 'json' };
+import { scalaSyntax } from './scala-syntax.js';
 
 type Node = Parameters<Grammar['name']>[0];
 
@@ -70,7 +71,7 @@ const tokens: Grammar['tokens'] = {
 };
 
 export const scala: Grammar = {
-  language: { id: 'scala', label: 'Scala', color: '#c22d40', extensions: ['.scala'], measures: [...measures, 'classes'] },
+  language: { id: 'scala', label: 'Scala', color: '#c22d40', extensions: ['.scala'], measures: [...measures, 'classes'], syntax: scalaSyntax },
   tool: { package: manifest.package, version: manifest.version },
   asset: new URL('../resources/tree-sitter.wasm', import.meta.url),
   prepareSource: text => text,

@@ -9,7 +9,7 @@ import { lineSnippet, renderExcerpt } from './viewer-source-view.js';
 import { highlighter } from './viewer-tokenizer.js';
 
 export const issueCategories: Readonly<Record<string, string>> = {
-  structure: 'Structure', duplication: 'Duplication', lint: 'Lint', security: 'Security',
+  structure: 'Structure', duplication: 'Duplication', lint: 'Lint', security: 'Security', legal: 'Legal',
   dependency: 'Dependencies', secret: 'Secrets', infrastructure: 'Infrastructure',
 };
 export const issueLevels = { high: 'High', medium: 'Medium', low: 'Low', unknown: 'Unknown' } as const;

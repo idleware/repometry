@@ -28,8 +28,8 @@ export const maxClaimedFileBytes = 1024 * 1024;
 /** How much of a file's start is searched for the NUL byte that marks it as binary. */
 export const binaryProbeBytes = 8192;
 
-export function isClaimedText(bytes: Uint8Array): boolean {
-  return bytes.byteLength <= maxClaimedFileBytes && !bytes.subarray(0, binaryProbeBytes).includes(0);
+export function isClaimedText(bytes: Uint8Array, sizeLimit = maxClaimedFileBytes): boolean {
+  return bytes.byteLength <= sizeLimit && !bytes.subarray(0, binaryProbeBytes).includes(0);
 }
 
 export interface InventoryFile {

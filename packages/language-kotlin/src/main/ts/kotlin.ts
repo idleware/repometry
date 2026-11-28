@@ -1,6 +1,7 @@
 import { measures } from '@repometry/tree-sitter';
 import type { LanguageUnit as Grammar } from '@repometry/tree-sitter';
 import manifest from '../resources/grammar.json' with { type: 'json' };
+import { kotlinSyntax } from './kotlin-syntax.js';
 
 type Node = Parameters<Grammar['name']>[0];
 
@@ -67,7 +68,7 @@ function literalKind(text: string): string {
 }
 
 export const kotlin: Grammar = {
-  language: { id: 'kotlin', label: 'Kotlin', color: '#a97bff', extensions: ['.kt', '.kts'], measures: [...measures, 'classes'] },
+  language: { id: 'kotlin', label: 'Kotlin', color: '#a97bff', extensions: ['.kt', '.kts'], measures: [...measures, 'classes'], syntax: kotlinSyntax },
   tool: { package: manifest.package, version: manifest.version },
   asset: new URL('../resources/tree-sitter.wasm', import.meta.url),
   prepareSource: text => text.replace(/\r(?!\n)/g, '\n'),

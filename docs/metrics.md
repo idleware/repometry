@@ -48,9 +48,9 @@ This is the basic COCOMO estimate for organic projects, 2.4 × KLOC^1.05 person-
 
 The effort and the code lines cover the same files: every source file that a language selects, test files included. Repometry leaves out the `.git`, `.repometry`, `node_modules` and `target` folders, the paths matching `**/.yarn`, `**/.pnp.{js,cjs,loader.mjs}`, `**/vendor`, `**/third_party`, `**/*.min.{js,cjs,mjs}` and `**/*{.,-}bundle.{js,cjs,mjs}`, and the paths in `exclude`. It also leaves out generated files: a file that ends with a source map comment, or a file of at least 1,024 bytes whose nonblank lines average more than 300 characters. When some files have no check inputs, both use the measured subset described above.
 
-The maintainability grade follows from the ratio. The security grade follows from the worst finding of the categories `security`, `dependency`, `secret` and `infrastructure`.
+The maintainability grade follows from the ratio. The security grade follows from the worst finding in `security`, `dependency`, `secret` and `infrastructure`. Legal uses the same scale for findings in `legal`.
 
-| Grade | Maintainability: debt ratio | Security: worst finding |
+| Grade | Maintainability: debt ratio | Security and Legal: worst finding |
 | --- | --- | --- |
 | A | below 5% | no finding |
 | B | 5% to below 10% | `low` or `unknown` |
@@ -58,7 +58,7 @@ The maintainability grade follows from the ratio. The security grade follows fro
 | D | 20% to below 50% | `high` |
 | F | 50% or more | |
 
-Findings have the levels `low`, `medium`, `high` and `unknown`, so the security grade runs from A to D. An inspection has a security grade only when a security scanner plugin ran or the configuration imports findings of one of those categories. A commit's summary row records `smells`, `effortMinutes`, `debtRatio` and `grade` under `quality.maintainability`.
+Security and Legal grades run from A to D. A Legal grade requires license evidence. The summary records the grade, finding counts, dependencies checked and number of inputs under `quality.legal`. [License checks](cli.md#license-checks) describes the inputs. An inspection has a security grade only when a security scanner plugin ran or the configuration imports findings of one of those categories. A commit's summary row records `smells`, `effortMinutes`, `debtRatio` and `grade` under `quality.maintainability`.
 
 For example, a function with 7 parameters and a cognitive complexity of 22 sits in a file with a cognitive complexity of 60:
 

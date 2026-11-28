@@ -193,10 +193,12 @@
       "type": "array",
       "items": {
         "type": "object",
-        "required": ["finding", "matchedRule"],
+        "required": ["finding"],
+        "oneOf": [{ "required": ["matchedRule"] }, { "required": ["reason"] }],
         "properties": {
           "finding": { "$ref": "#/$defs/finding" },
-          "matchedRule": { "$ref": "#/$defs/count" }
+          "matchedRule": { "$ref": "#/$defs/count" },
+          "reason": { "type": "string", "pattern": "\\S" }
         },
         "additionalProperties": false
       }
@@ -404,7 +406,8 @@
             "security",
             "dependency",
             "secret",
-            "infrastructure"
+            "infrastructure",
+            "legal"
           ]
         },
         "level": {

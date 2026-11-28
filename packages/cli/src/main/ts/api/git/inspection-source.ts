@@ -12,14 +12,14 @@ export interface SourceSelection {
 }
 
 export async function readInspectionSource(request: SourceSelection, selection: GitSelection, inventory?: InventoryObserver) {
-  const { excludes, isSource, claims } = selection;
+  const { excludes, isSource, claims, claimLimit } = selection;
   const root = await realpath('workingTree' in request.source ? request.directory : await gitRoot(request.directory));
   const output = await physicalPath(resolve(request.output));
   if (containsPath(output, root) || output.split(sep).includes('.git')) {
     throw new Error('Choose a dedicated report directory outside Git metadata');
   }
   const snapshot = 'workingTree' in request.source
-    ? await readWorkingTree(root, output, excludes, isSource, claims, await gitWorkingTreePaths(root), inventory)
+    ? await readWorkingTree(root, output, excludes, isSource, claims, await gitWorkingTreePaths(root), inventory, claimLimit)
     : await readGitCommit(root, request.source.revision, selection);
   if (inventory && snapshot.subject.kind === 'commit') {
     for (const { path } of snapshot.inventory ?? []) inventory.record(path);

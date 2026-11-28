@@ -1,10 +1,10 @@
 import type { LanguageSyntax } from './language.js';
 
-const cFamily: LanguageSyntax = {
+const cFamily = {
   lineComments: ['//'],
   strings: [{ quote: '"' }, { quote: "'" }],
   stringPrefixes: ['L', 'u', 'U', 'u8'],
-};
+} satisfies LanguageSyntax;
 
 // WG14 N3096 §6.4.1, including the alternative spellings. Line splices can hide block markers.
 export const cSyntax: LanguageSyntax = {
@@ -22,6 +22,10 @@ export const cSyntax: LanguageSyntax = {
 // WG21 N4950 §5.11. Delimited raw strings can contain unbalanced block markers.
 export const cppSyntax: LanguageSyntax = {
   ...cFamily,
+  strings: [
+    ...['R', 'LR', 'u8R', 'uR', 'UR'].map(prefix => ({ quote: prefix + '"(', end: ')"', raw: true, multiline: true })),
+    ...cFamily.strings,
+  ],
   keywords: [
     'alignas', 'alignof', 'and', 'and_eq', 'asm', 'auto', 'bitand', 'bitor', 'bool', 'break', 'case', 'catch',
     'char', 'char8_t', 'char16_t', 'char32_t', 'class', 'compl', 'concept', 'const', 'consteval', 'constexpr',
@@ -52,5 +56,19 @@ export const dockerfileSyntax: LanguageSyntax = {
   keywords: [
     'ADD', 'ARG', 'CMD', 'COPY', 'ENTRYPOINT', 'ENV', 'EXPOSE', 'FROM', 'HEALTHCHECK', 'LABEL', 'MAINTAINER',
     'ONBUILD', 'RUN', 'SHELL', 'STOPSIGNAL', 'USER', 'VOLUME', 'WORKDIR', 'AS',
+  ],
+};
+
+// Go Modules Reference, lexical elements. Directive words can also occur in module paths.
+export const goModuleSyntax: LanguageSyntax = {
+  lineComments: ['//'],
+  strings: [{ quote: '"' }, { quote: '`', raw: true }],
+};
+
+export const tomlSyntax: LanguageSyntax = {
+  lineComments: ['#'],
+  strings: [
+    { quote: '"""', multiline: true }, { quote: "'''", multiline: true, raw: true },
+    { quote: '"' }, { quote: "'", raw: true },
   ],
 };

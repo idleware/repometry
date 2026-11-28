@@ -3,7 +3,7 @@ import type { DataContract } from '../engine/plugin.js';
 import { measurements } from './measurement.js';
 import type { Measurement } from './measurement.js';
 
-export const findingCategories = ['structure', 'duplication', 'lint', 'security', 'dependency', 'secret', 'infrastructure'] as const;
+export const findingCategories = ['structure', 'duplication', 'lint', 'security', 'dependency', 'secret', 'infrastructure', 'legal'] as const;
 export const findingLevels = ['low', 'medium', 'high', 'unknown'] as const;
 
 export interface FindingLocation {
@@ -79,10 +79,18 @@ function measure(value: unknown): boolean {
 export interface FindingResult {
   readonly measurements: readonly Measurement[];
   readonly findings: readonly Finding[];
+  readonly ignored?: readonly { readonly index: number; readonly reason: string }[];
 }
 
 export const findingResult: DataContract<FindingResult> = {
   id: 'repometry.findings-and-measurements/v1',
   accepts: (value): value is FindingResult => isRecord(value) && measurements.accepts(value.measurements)
-    && Array.isArray(value.findings) && value.findings.every(isFinding),
+    && Array.isArray(value.findings) && value.findings.every(isFinding) && acceptsExceptions(value.ignored, value.findings.length),
 };
+
+function acceptsExceptions(value: unknown, findings: number): boolean {
+  if (value === undefined) return true;
+  return Array.isArray(value) && value.every(item => isRecord(item) && typeof item.index === 'number'
+    && count(item.index, 0) && item.index < findings && typeof item.reason === 'string' && item.reason.trim().length > 0)
+    && new Set(value.map(item => item.index)).size === value.length;
+}

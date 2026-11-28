@@ -1,6 +1,7 @@
 import { measures } from '@repometry/tree-sitter';
 import type { LanguageUnit as Grammar } from '@repometry/tree-sitter';
 import manifest from '../resources/grammar.json' with { type: 'json' };
+import { dartSyntax } from './dart-syntax.js';
 
 type Node = Parameters<Grammar['name']>[0];
 
@@ -48,7 +49,7 @@ const decision = { flow: 'nest', decision: true } as const;
 const conditional = { flow: 'if', decision: true } as const;
 
 export const dart: Grammar = {
-  language: { id: 'dart', label: 'Dart', color: '#00b4ab', extensions: ['.dart'], measures: [...measures, 'classes'] },
+  language: { id: 'dart', label: 'Dart', color: '#00b4ab', extensions: ['.dart'], measures: [...measures, 'classes'], syntax: dartSyntax },
   tool: { package: manifest.package, version: manifest.version },
   asset: new URL('../resources/tree-sitter.wasm', import.meta.url),
   prepareSource: text => text,

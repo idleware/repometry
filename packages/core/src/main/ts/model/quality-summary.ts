@@ -1,10 +1,12 @@
 import { isRecord } from './plugin-data.js';
 import type { Report } from './report.js';
+import { checkedDependencies } from './license-evidence.js';
 import { canonicalMetricId, definitions } from './measurement.js';
 
 export type Grade = 'A' | 'B' | 'C' | 'D' | 'F';
 
 export interface QualitySummary {
+  readonly legal?: LegalSummary;
   readonly codeLines: number | null;
   readonly comments: number | null;
   readonly classes: number | null;
@@ -34,7 +36,9 @@ export function qualitySummary(report: Report): QualitySummary {
   const completeTotal = (id: string) => totalMeasured(files.get(id), totalFiles);
   const codeLines = completeTotal(definitions.codeLines);
   const duplicatedLines = completeTotal(definitions.duplicatedLines);
+  const legal = legalSummary(report);
   return {
+    ...(legal === undefined ? {} : { legal }),
     codeLines,
     comments: completeTotal(definitions.comments),
     classes: completeTotal(definitions.classes),
@@ -43,6 +47,26 @@ export function qualitySummary(report: Report): QualitySummary {
       : { duplicatedLines, codeLines, ratio: codeLines === 0 || duplicatedLines > codeLines ? null : duplicatedLines / codeLines },
     maintainability: gradeMeasuredFiles(report, files.get(definitions.codeLines), files.get(definitions.duplicatedLines)),
   };
+}
+
+export interface LegalSummary {
+  readonly grade: Grade;
+  readonly checked: number;
+  readonly inputs: number;
+  readonly low: number;
+  readonly medium: number;
+  readonly high: number;
+  readonly unknown: number;
+}
+
+export function legalSummary(report: Report): LegalSummary | undefined {
+  const scanned = report.measurements.filter(row => row.definition === checkedDependencies);
+  if (!scanned.length) return undefined;
+  const counts = { low: 0, medium: 0, high: 0, unknown: 0 };
+  for (const finding of report.findings ?? []) {
+    if (finding.category === 'legal') counts[finding.level]++;
+  }
+  return { ...counts, grade: securityGrade(counts), checked: scanned.reduce((total, row) => total + (row.value ?? 0), 0), inputs: scanned.length };
 }
 
 function collectFileMeasures(report: Report): Map<string, Map<string, number>> {

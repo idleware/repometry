@@ -4,6 +4,7 @@ export const category = {
   maintainability: 'maintainability',
   coverage: 'coverage',
   security: 'security',
+  legal: 'legal',
 } as const;
 
 export type PluginCategory = typeof category[keyof typeof category];

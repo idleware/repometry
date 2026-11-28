@@ -28,7 +28,8 @@ import { LocalReportStore } from '../../main/ts/report/json/store/local-store.js
 
 const [goSyntax, pythonSyntax] = [go.language.syntax!, python.language.syntax!];
 
-const fixtureSyntax = { lineComments: [';'], strings: [{ quote: '~' }], keywords: ['zap'] } satisfies LanguageSyntax;
+const fixtureSyntax = { lineComments: [';'], blockComments: [['/*', '*/']], nestedBlockComments: true,
+  strings: [{ quote: '~', end: '!', doubleEnd: true }], keywords: ['zap'] } satisfies LanguageSyntax;
 
 function provider(id: string, extension: string, syntax?: LanguageSyntax): Plugin {
   return { id: 'test-' + id, api: pluginApi, version: '1.0.0', kinds: ['language'],
@@ -46,6 +47,8 @@ test('syntax accepts the built-ins and checks markers, word lists and the object
     { lineComments: [''] }, { lineComments: ['a b'] }, { lineComments: ['abcdefghij'] },
     { blockComments: [['/*']] }, { strings: [{ quote: '"', escapes: true }] },
     { strings: [{ quote: 'a\n' }] }, { strings: [{ quote: '~', raw: 1 }] },
+    { strings: [{ quote: '~', end: '' }] }, { strings: [{ quote: '~', end: '123456789' }] },
+    { strings: [{ quote: '~', doubleEnd: 'yes' }] }, { nestedBlockComments: 1 },
     { keywords: ['@word'] }, { keywords: Array.from({ length: 513 }, () => 'word') },
     { regexAfter: ['not a word'] }, { stringPrefixes: ['1bad'] }, { unknown: [] },
   ]) assert.equal(isLanguageSyntax(syntax), false, JSON.stringify(syntax));
@@ -76,14 +79,14 @@ test('rendering old reports attaches built-in syntax and falls back by language 
 });
 
 test('display syntax reaches view assets without recording a parser or syntax in saved data', async () => {
-  const displayOnly = ['main.c', 'main.cpp', 'settings.json', 'site.css', 'Dockerfile'];
+  const displayOnly = ['main.c', 'main.cpp', 'settings.json', 'settings.toml', 'site.css', 'Dockerfile'];
   const report = await analyzeSnapshot({
     snapshot: { subject: { kind: 'commit', id: 'c'.repeat(40) },
       files: [...displayOnly, 'plain.rb'].map(path => ({ path, bytes: Buffer.from('\n') })) },
     excludedOutput: null,
   });
   const metrics = inspectionAsset(report, { languages: bundledLanguages }).inspection.metrics;
-  for (const id of ['c', 'cpp', 'json', 'css', 'dockerfile']) {
+  for (const id of ['c', 'cpp', 'json', 'toml', 'css', 'dockerfile']) {
     assert.ok(isLanguageSyntax(metrics.languages?.find(entry => entry.id === id)?.syntax), id);
   }
   assert.ok(metrics.files.filter(file => displayOnly.includes(file.path)).every(file => file.provider === undefined));

@@ -69,6 +69,20 @@
         "maintainability"
       ],
       "properties": {
+        "legal": {
+          "type": "object",
+          "required": ["grade", "checked", "inputs", "low", "medium", "high", "unknown"],
+          "additionalProperties": false,
+          "properties": {
+            "grade": { "enum": ["A", "B", "C", "D", "F"] },
+            "checked": { "type": "integer", "minimum": 0 },
+            "inputs": { "type": "integer", "minimum": 1 },
+            "low": { "type": "integer", "minimum": 0 },
+            "medium": { "type": "integer", "minimum": 0 },
+            "high": { "type": "integer", "minimum": 0 },
+            "unknown": { "type": "integer", "minimum": 0 }
+          }
+        },
         "codeLines": {
           "$ref": "#/$defs/nullableCount"
         },

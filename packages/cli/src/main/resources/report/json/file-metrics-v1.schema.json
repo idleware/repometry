@@ -58,9 +58,11 @@
         "lineComments": { "type": "array", "items": { "$ref": "#/$defs/syntax/$defs/marker" } },
         "blockComments": { "type": "array", "items": { "type": "array", "minItems": 2, "maxItems": 2,
           "items": { "$ref": "#/$defs/syntax/$defs/marker" } } },
+        "nestedBlockComments": { "type": "boolean" },
         "strings": { "type": "array", "items": {
           "type": "object", "required": ["quote"], "additionalProperties": false,
           "properties": { "quote": { "$ref": "#/$defs/syntax/$defs/marker" },
+            "end": { "$ref": "#/$defs/syntax/$defs/marker" }, "doubleEnd": { "type": "boolean" },
             "multiline": { "type": "boolean" }, "raw": { "type": "boolean" } }
         } },
         "stringPrefixes": { "type": "array", "items": { "$ref": "#/$defs/syntax/$defs/word" } },

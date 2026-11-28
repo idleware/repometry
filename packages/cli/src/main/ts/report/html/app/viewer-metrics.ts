@@ -8,7 +8,7 @@ import * as registry from './viewer-metric-registry.js';
 import type { MetricSpec, Valued } from './viewer-metric-registry.js';
 
 export type BuiltinMetric = 'coverage' | 'lines' | 'files' | 'functions' | 'complexity' | 'cognitive' | 'duplication'
-  | 'debt' | 'effort' | 'smells' | 'code-lines' | 'classes' | 'comments' | 'security'
+  | 'debt' | 'effort' | 'smells' | 'code-lines' | 'classes' | 'comments' | 'security' | 'legal'
   | 'coverable-lines' | 'covered-lines' | 'uncovered-lines' | 'security-high' | 'security-medium' | 'security-low';
 /** Another plugin's metric, by the key the registry gives it. */
 export type PluginMetric = string & { readonly plugin: unique symbol };
@@ -19,7 +19,7 @@ export const metricLabels: Record<BuiltinMetric, string> = {
   coverage: 'Line coverage', lines: 'Physical lines', files: 'Analysed files', functions: 'Functions',
   complexity: 'Peak cyclomatic', cognitive: 'Cognitive complexity', duplication: 'Duplication',
   debt: 'Technical debt ratio', effort: 'Remediation time', smells: 'Code smells', 'code-lines': 'Code lines',
-  classes: 'Classes', comments: 'Comment lines', security: 'Security findings',
+  classes: 'Classes', comments: 'Comment lines', security: 'Security findings', legal: 'Legal findings',
   'coverable-lines': 'Measured lines', 'covered-lines': 'Covered lines', 'uncovered-lines': 'Uncovered lines',
   'security-high': 'High severity', 'security-medium': 'Medium severity', 'security-low': 'Low severity',
 };
@@ -55,6 +55,7 @@ export const metricDefinitions: Record<BuiltinMetric, string> = {
   classes: 'Classes found in inspected source files.',
   comments: 'Lines that contain only comments.',
   security: 'Findings from imported security scanners, all severities.',
+  legal: 'Findings from the dependency license policy check.',
   'coverable-lines': 'Lines the coverage report measured.',
   'covered-lines': 'Measured lines executed by tests.',
   'uncovered-lines': 'Measured lines no test executed.',
@@ -64,7 +65,7 @@ export const metricDefinitions: Record<BuiltinMetric, string> = {
 };
 
 /** Metrics where a lower value is better. Coverage is better higher; the rest are neutral. */
-const lowerIsBetter: ReadonlySet<Metric> = new Set<Metric>(['complexity', 'cognitive', 'duplication', 'debt', 'effort', 'smells', 'security',
+const lowerIsBetter: ReadonlySet<Metric> = new Set<Metric>(['complexity', 'cognitive', 'duplication', 'debt', 'effort', 'smells', 'security', 'legal',
   'uncovered-lines', 'security-high', 'security-medium', 'security-low']);
 
 const integers = new Intl.NumberFormat();
@@ -124,6 +125,10 @@ export function betterOf(metric: Metric): 'lower' | 'higher' | 'none' {
 
 type Reader = (report: PublicHistoryEntry, quality: QualitySummary | undefined, context: InspectionContext | undefined) => number | null | undefined;
 
+export function legalFindings({ high, medium, low, unknown }: NonNullable<QualitySummary['legal']>): number {
+  return high + medium + low + unknown;
+}
+
 function securityTotal(context: InspectionContext | undefined): number | null {
   return context?.security ? Object.values(context.security).reduce((total, value) => total + value, 0) : null;
 }
@@ -144,6 +149,7 @@ const readers: Readonly<Record<BuiltinMetric, Reader>> = {
   classes: (_, quality) => quality?.classes,
   comments: (_, quality) => quality?.comments,
   security: (_, __, context) => securityTotal(context),
+  legal: (_, quality) => quality?.legal === undefined ? null : legalFindings(quality.legal),
   'coverable-lines': report => report.lineCoverage?.total,
   'covered-lines': report => report.lineCoverage?.covered,
   'uncovered-lines': report => report.lineCoverage ? report.lineCoverage.total - report.lineCoverage.covered : null,

@@ -58,10 +58,14 @@ Every language reports physical code and comment lines and cyclomatic and cognit
 | Classes | no | yes | yes | yes | yes | yes |
 | Columns | bytes | code points | code points | code points | bytes | code points |
 | Source encoding | UTF-8 | PEP 263 or UTF-8 | UTF-8 | UTF-8 | UTF-8 | UTF-8 |
-| Syntax colours | yes | yes | yes | no | no | no |
+| Syntax colours | yes | yes | yes | no | no | yes |
 | Duplication scheme | `go-tokens/v1` | `python-tokens/v1` | `java-tokens/v1` | `ruby-tokens/v1` | `php-tokens/v1` | `kotlin-tokens/v1` |
 
 All languages measure functions, complexity, comment and code lines, structural checks and duplication. Lines are 1-based. A file in a language without syntax colours shows as plain text. A source file that is not valid UTF-8 is rejected with a diagnostic.
+
+Configured C and C++ parsers use the same source colours as the file-type catalogue. C++ colours raw strings with an empty delimiter. Kotlin, Scala, Rust and Swift colour nested block comments. Rust and Swift colour raw strings with markers up to eight characters. C# colours verbatim strings, including doubled quotes. Interpolation, Rust lifetimes and C++ raw strings with custom delimiters have limited colouring.
+
+Dart, Elixir and Zig colour line comments, ordinary quoted literals and reserved words. R and `go.mod` colour line comments and ordinary quoted forms. Dart nested comments, Elixir sigils, Zig multiline strings and R raw strings have limited colouring.
 
 ### Go and Python rules
 

@@ -1,3 +1,4 @@
+import { legalSummary } from '@repometry/core/internal/model/quality-summary.js';
 import { readFile, writeFile } from 'node:fs/promises';
 import { relative, resolve, sep } from 'node:path';
 import { firstParentRange, gitRoot, gitTreeFiles, resolveGitCommit } from '../api/git/git.js';
@@ -155,7 +156,7 @@ async function analyze(input: Invocation, distribution?: Distribution): Promise<
   const config = await readConfig(root, input, false, distribution);
   const revision = input.args[0] ?? 'HEAD';
   const imports = input.many('import');
-  const { findings, ...coverage } = imports.length ? readInputs(directory, imports) : readInputs(root, config.imports);
+  const { findings, licenseInputs, ...coverage } = imports.length ? readInputs(directory, imports) : readInputs(root, config.imports);
   const importRoot = input.text('import-root');
   if (importRoot && findings.length === 0) throw new Error('--import-root requires a scanner report');
   const savedId = input.flag('skip-saved') ? await resolveGitCommit(root, revision) : undefined;
@@ -164,7 +165,7 @@ async function analyze(input: Invocation, distribution?: Distribution): Promise<
   const report = skipped ? await store.reader.read({ kind: 'commit', id: savedId })
     : await inspectWithOptions({ directory, output, source: workingTree ? { workingTree: true } : { revision },
       ...coverage, exclude: listOption(input, 'exclude', config.exclude), ignore: config.ignore, plugins: config.plugins, parsers: config.parsers,
-      findingInputs: findings, findingRoot: importRoot ? resolve(directory, importRoot) : undefined }, { inventory });
+      licenseInputs, findingInputs: findings, findingRoot: importRoot ? resolve(directory, importRoot) : undefined }, { inventory });
   announceMissingLanguages(inventory.results());
   print({ schema: 'urn:repometry:schema:analysis-result:1', ...inspectionSummary(report), ...(skipped ? { skipped: true } : {}),
     store: output });
@@ -232,7 +233,9 @@ async function review(input: Invocation, distribution?: Distribution): Promise<n
   const github = useGitHub(input);
   const config = await readConfig(root, input, false, distribution);
   const imports = input.many('import');
-  const { findings, ...coverage } = imports.length ? readInputs(directory, imports) : readInputs(root, config.imports);
+  const { findings, licenseInputs = [], ...coverage } = imports.length ? readInputs(directory, imports) : readInputs(root, config.imports);
+  if (licenseInputs.length && imports.length) throw new Error('review compares both sides of a change; SBOM imports apply to full inspections only');
+  if (licenseInputs.length) process.stderr.write('SBOM imports from the config are skipped: review compares both sides of a change.\n');
   if (findings.length && imports.length) throw new Error('review compares both sides of a change; scanner imports apply to full inspections only');
   if (findings.length) process.stderr.write('Scanner imports from the config are skipped: review compares both sides of a change.\n');
   const profileFile = configFile(root, input);
@@ -282,8 +285,9 @@ function announce(server: { url: string; close: () => void; label?: string }): v
 }
 
 function inspectionSummary(report: Report) {
+  const legal = legalSummary(report);
   return { subject: report.subject, generatedAt: report.generatedAt, status: report.status, scope: report.scope,
-    measurements: report.measurements.length, diagnostics: report.diagnostics.length };
+    measurements: report.measurements.length, diagnostics: report.diagnostics.length, ...(legal === undefined ? {} : { legal }) };
 }
 
 function print(value: unknown): void {

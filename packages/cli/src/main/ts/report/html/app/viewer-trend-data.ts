@@ -40,6 +40,7 @@ const builtinGroups: readonly (readonly [string, readonly TrendView[]])[] = [
   // Branch and function coverage come from the registry, where the coverage report has them.
   ['Coverage', ['coverage', 'branch-coverage' as Metric, 'function-coverage' as Metric, 'diff-coverage']],
   ['Security', ['security']],
+  ['Legal', ['legal']],
   ['Size', ['code-lines', 'files', 'functions', 'classes', 'comments']],
 ];
 

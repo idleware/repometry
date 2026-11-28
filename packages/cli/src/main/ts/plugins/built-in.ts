@@ -1,3 +1,5 @@
+import type { JsonValue } from '@repometry/core/internal/model/plugin-data.js';
+import { licenses } from './legal/licenses.js';
 import type { Plugin } from '@repometry/core/internal/engine/plugin.js';
 import { bundledPlugin } from '@repometry/core/internal/engine/plugin-manifest.js';
 import { coverage } from './coverage/coverage.js';
@@ -14,8 +16,11 @@ import { githubSource, gitlabSource, localSource } from './source/forges.js';
 import { structure } from './structure/structure.js';
 
 // The review path uses the importer kind, which is also part of existing inspection profiles.
+const licensePlugin = licenses();
+export const builtInConfigurations = new Map<string, (options: JsonValue) => Plugin>([[licensePlugin.id, licenses]]);
+
 const lcov: Plugin = { ...bundledPlugin(coverage), kinds: ['coverage', 'import'] };
 
 /** The built-in plugins in run order. The first language plugin is the default provider. */
 export const builtInPlugins: readonly Plugin[] = [babelProvider, bundledPlugin(structure), maintainability, duplication, lcov, bundledPlugin(diffCoverage),
-  secrets, jsSecurity, actionsSecurity, npmSupplyChain, dockerfile, githubSource, gitlabSource, localSource];
+  secrets, jsSecurity, actionsSecurity, npmSupplyChain, dockerfile, licensePlugin, githubSource, gitlabSource, localSource];

@@ -7,6 +7,7 @@ import type { Plugin, Product } from '@repometry/core/internal/engine/plugin.js'
 import { cloneSources as cloneSourcesContract } from '@repometry/core/internal/model/clone-source.js';
 import { codeStructure, codeStructures, ruleCategoryMeasures, structureCodeLines } from '@repometry/core/internal/model/code-structure.js';
 import type { CodeStructure } from '@repometry/core/internal/model/code-structure.js';
+import { licenseFiles } from '@repometry/core/internal/model/license-evidence.js';
 import { lcovInput } from '@repometry/core/internal/model/coverage-input.js';
 import { sourceFile, sourceFiles, sourceLineCounts } from '@repometry/core/internal/model/snapshot.js';
 import { isClaimedText, maxClaimedFileBytes } from '@repometry/core/internal/model/source.js';
@@ -89,6 +90,7 @@ export async function inspectAfterFiles({ coverage: input, excludedPaths = [], s
   sources: AnalysisSources, parsed: readonly ParsedFile[], results: AnalysisResults, cache?: OperationCacheOptions): Promise<void> {
   const clones = parsed.flatMap(({ structure: { clones }, parser }) => clones ? [{ ...clones, scheme: clones.scheme ?? parser }] : []);
   const products = new Map<string, Product>([['sources', { contract: cloneSourcesContract.id, value: clones }]]);
+  if (sources.licenseInputs.length) products.set('licenseFiles', { contract: licenseFiles.id, value: sources.licenseInputs });
   if (input !== undefined) {
     const unclassified = new Set([...results.unmeasured].filter(([, missing]) => missing.includes('codeLines')).map(([path]) => path));
     const excludes = sourceExclusionMatcher(excludedPaths, snapshot.generatedExcluded);

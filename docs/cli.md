@@ -32,7 +32,7 @@ Then run `npx repometry-cli analyze`. A plugin that is listed but not installed 
 - A command takes `--repo` and `--store` only when it uses them. `analyze`, `show`, `history`, `report` and `store check` take both. `review` and `plugins` take `--repo`. `view` takes `--store`, and its `TARGET` says where to look. `projects` and `cache` take neither. Any other command rejects the option as unknown.
 - `--config FILE` reads another configuration file, and `--no-config` skips the configuration. `analyze`, `review`, `report`, `view` and `plugins` take both. Giving both is an error. Without either option, a command reads `repometry.config.json` in the repository root, and a missing file is not an error.
 
-`--import FORMAT=PATH` and the `imports` key take these formats. Repeat `--import` for each file. `--import-root DIR` resolves the paths in scanner reports and does not apply to coverage.
+`--import FORMAT=PATH` and the `imports` key take these formats. Repeat `--import` for each file. `--import-root DIR` resolves paths in scanner reports.
 
 | Format | File |
 | --- | --- |
@@ -44,6 +44,8 @@ Then run `npx repometry-cli analyze`. A plugin that is listed but not installed 
 | `sarif-secrets` | SARIF secret findings. |
 | `eslint` | ESLint JSON output. |
 | `osv` | OSV-Scanner JSON output. |
+| `cyclonedx` | CycloneDX 1.4–1.6 JSON SBOM. |
+| `spdx` | SPDX 2.3 JSON SBOM. |
 
 ## Configuration
 
@@ -132,13 +134,42 @@ A package resolves from Repometry's own installation only, including an installa
 
 The rest of the config names a plugin by its `id`, as `repometry plugins` prints it: `parsers`, `ignore[].plugin` and `source` take an ID, not a reference.
 
-Each plugin ID is unique. A plugin that uses the ID of a built-in plugin or of an earlier entry is an error. List a built-in plugin once, to give it a scope. The listing does not add the plugin twice. No built-in plugin accepts options.
+Each plugin ID is unique. A plugin that uses the ID of a built-in plugin or of an earlier entry is an error. List a built-in plugin once, to give it a scope. The listing does not add the plugin twice. The built-in `licenses` plugin accepts [policy options](#license-checks).
 
 A plugin of the `language` category provides languages. Several plugins can provide one language; see [Parsers](#parsers).
 
 An inspection saves each plugin's options with the inspection, so keep secrets out of `options`. A JavaScript plugin runs with the rights of the user who runs Repometry; [Write a plugin](plugins.md#trust) describes the trust this needs.
 
 `report` and `view` read the config for `components`, `source`, `reports` and `branch`. They do not load plugins.
+
+## License checks
+
+The built-in `licenses` plugin checks dependency declarations in npm lockfiles (v2 or v3), npm shrinkwrap, and Composer lockfiles. Other recognized lockfiles with dependencies produce an unverified finding. Import a CycloneDX or SPDX SBOM to use its declarations in place of lockfiles for that run. Each input is limited to 64 MiB.
+
+```sh
+npx repometry analyze --import cyclonedx=bom.json
+```
+
+The default `open-source` policy uses the bundled SPDX list's OSI and FSF flags and Repometry's license classes. The `permissive` preset allows the permissive and public-domain classes, and `weak-copyleft` also allows the weak-copyleft class. Either narrower preset flags a known license without a class for review. Declarations above 256 characters are also flagged. Configure the policy with a `plugins` entry for `licenses`.
+
+```json
+{
+  "plugins": [
+    {
+      "use": "licenses",
+      "options": {
+        "policy": "permissive",
+        "allow": ["MPL-2.0"],
+        "deny": ["ISC"],
+        "dev": true,
+        "exceptions": [{ "package": "internal-library@1.2.3", "reason": "Approved for this release" }]
+      }
+    }
+  ]
+}
+```
+
+Use SPDX IDs in `allow` and `deny` to override the presets for individual licenses. Source-available and proprietary declarations require a package exception. Exempt a package by name or exact `name@version` with a reason. Set `dev` to check development dependencies as well. Legal in the report shows the grade, the number of dependencies checked, and the findings for that inspection.
 
 ## Scope
 
@@ -172,7 +203,7 @@ An `ignore` rule keeps findings out of the counts, or keeps files out of the cov
 
 | Key | Required | Matches |
 | --- | --- | --- |
-| `category` | no | The category of the plugin that produces the finding: `maintainability`, `security` or `coverage`. |
+| `category` | no | The inspection category. Use `maintainability`, `security`, `coverage` or `legal`. |
 | `plugin` | no | The ID of the plugin that reports the finding. For a finding that an import brings in, it is the name of the scanner that wrote the report. |
 | `check` | no | The ID of a check. Without `plugin`, it matches the check in any plugin. |
 | `path` | no | The path of the file with the finding. One glob, or a nonempty list of globs where any glob can match. |
@@ -184,6 +215,7 @@ Give at least one of `category`, `plugin`, `check` and `path`. The first rule th
 | --- | --- |
 | `maintainability` | Findings of the saved categories `structure`, `duplication` and `lint`. |
 | `security` | Findings of the saved categories `security`, `dependency`, `secret` and `infrastructure`. |
+| `legal` | Findings of the saved category `legal`. See [License checks](#license-checks). |
 | `coverage` | No findings. See below. |
 
 A rule that matches a finding removes it from the active findings, from the technical debt and from the issue gate of `review`. The finding stays in the report under `ignoredFindings`, with the zero-based index of the rule in the config's `ignore` list as `matchedRule`. The applied configuration keeps every rule, with its reason, as `findingIgnore`.
@@ -233,7 +265,7 @@ A plugin object has these keys. A key that has no value is absent.
 | `id` | The plugin ID. |
 | `version` | The version. |
 | `versionSource` | Where the version comes from: `built-in`, `manifest`, `package.json` or `default`. |
-| `category` | `language`, `source`, `maintainability`, `coverage` or `security`. |
+| `category` | `language`, `source`, `maintainability`, `coverage`, `security` or `legal`. |
 | `use` | The reference that selected the plugin, as written in the config. For a built-in plugin, its ID. |
 | `available` | `true` when the requirements are met. |
 | `reason` | Why the plugin is unavailable. Present only when `available` is `false`. |
@@ -381,7 +413,7 @@ An error that comes from the config file starts with `repometry: <file>: `, wher
 | `ignore/<n> accepts category, plugin, check, path and reason` | A rule has another key. |
 | `ignore/<n>/reason is required` | The rule has no reason. |
 | `ignore/<n> needs at least one of category, plugin, check or path` | The rule has only a reason. |
-| `ignore/<n>/category must be maintainability, coverage or security` | Another category. |
+| `ignore/<n>/category must be maintainability, coverage, security or legal` | Another category. |
 | `ignore/<n>/plugin must name a plugin or the reporter named in an imported finding` | `plugin` is not a nonblank one-line string. |
 | `ignore/<n>/check must name a check` | `check` is not a nonblank one-line string. |
 | `ignore/<n>/reason must give a reason` | `reason` is not a nonblank one-line string. |

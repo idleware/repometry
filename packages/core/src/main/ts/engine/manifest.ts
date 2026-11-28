@@ -5,7 +5,7 @@ import { definitions, measurements } from '../model/measurement.js';
 import { structureMeasures } from '../model/code-structure.js';
 import { isLanguageDisplay, isLanguageSyntax } from '../model/language.js';
 
-const kinds = new Set(['language', 'analysis', 'coverage', 'security', 'import', 'source']);
+const kinds = new Set(['language', 'analysis', 'coverage', 'security', 'legal', 'import', 'source']);
 const persistence = new Set(['report', 'cache', 'transient']);
 const units = new Set(['count', 'ratio', 'minutes']);
 const scopes = new Set(['repository', 'file', 'function']);

@@ -3,6 +3,8 @@ import { gitTreeFiles } from '../api/git/git.js';
 import type { GitSelection } from '../api/git/git.js';
 import type { InventoryObserver } from '../api/git/local.js';
 import { readInspectionSource } from '../api/git/inspection-source.js';
+import { readLicenseImports } from '../api/import/license-import.js';
+import type { LicenseInput } from '@repometry/core/internal/model/license-evidence.js';
 import { importFindings } from '../api/import/finding-import.js';
 import { hasCoverageInputs } from '../api/import/lcov-files.js';
 import { readInspectionCoverage } from './inspection-coverage.js';
@@ -17,7 +19,7 @@ import { isExcludedDirectory } from '@repometry/core/internal/model/snapshot.js'
 import { executeInspection } from '@repometry/core/internal/usecases/inspect.js';
 import type { InspectionPorts } from '@repometry/core/internal/usecases/inspect.js';
 import { LocalReportStore } from '../report/json/store/local-store.js';
-import { analyzeSnapshot, inspectionFileMatcher } from './analyze-snapshot.js';
+import { analyzeSnapshot, inspectionFileLimit, inspectionFileMatcher } from './analyze-snapshot.js';
 import { attachChurn } from './attach-churn.js';
 import type { HistoryCache } from './history-cache.js';
 import { languageRegistry } from './languages.js';
@@ -28,6 +30,7 @@ export interface InspectRequest extends CoverageInputs {
   readonly output: string;
   readonly source: { readonly workingTree: true } | { readonly revision: string };
   readonly exclude?: readonly string[];
+  readonly licenseInputs?: readonly LicenseInput[];
   readonly findingInputs?: readonly FindingInput[];
   readonly findingRoot?: string;
   readonly ignore?: readonly FindingIgnoreRule[];
@@ -44,12 +47,14 @@ export function inspect(request: InspectRequest): Promise<Report> {
 export async function inspectWithOptions(request: InspectRequest,
   { history, deferSummary = false, recordChurn = true, inventory }:
     { history?: HistoryCache; deferSummary?: boolean; recordChurn?: boolean; inventory?: InventoryObserver } = {}): Promise<Report> {
-  const { findingInputs = [], plugins = [], operationCache } = request;
+  const { findingInputs = [], licenseInputs = [], plugins = [], operationCache } = request;
   const languages = languageRegistry(plugins, request.parsers);
-  const claims = inspectionFileMatcher(languages);
+  const fromLockfiles = licenseInputs.length === 0;
+  const claims = inspectionFileMatcher(languages, fromLockfiles);
   const { isSource } = languages;
   const ports: InspectionPorts = {
-    readSource: excludes => readSource(request, { excludes, isSource, claims, history: history?.blobs }, deferSummary, inventory),
+    readSource: excludes => readSource(request, { excludes, isSource, claims, claimLimit: inspectionFileLimit(languages, fromLockfiles), history: history?.blobs }, deferSummary, inventory),
+    ...(!fromLockfiles ? { readLicenseImports: source => readLicenseImports(licenseInputs, source.root) } : {}),
     analyze: input => analyzeSnapshot(input, languages, operationCache, history),
     ...(hasCoverageInputs(request) ? { readCoverage: source => readInspectionCoverage(request, source) } : {}),
     ...(findingInputs.length === 0 ? {} : { importFindings: (report, root, excludes) =>

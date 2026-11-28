@@ -9,11 +9,13 @@ import type { StructureMeasure } from '@repometry/core/internal/model/code-struc
 import type { CodeStructure } from '@repometry/core/internal/model/code-structure.js';
 import { codeStructure, recoveredSyntax } from '@repometry/core/internal/model/code-structure.js';
 import { recoveredSourceOperation } from '@repometry/core/internal/model/report.js';
+import { maxClaimedFileBytes } from '@repometry/core/internal/model/source.js';
 import type { Diagnostic, Report } from '@repometry/core/internal/model/report.js';
 
 export class AnalysisResults {
   readonly measurements: Measurement[] = [];
   readonly findings: Finding[] = [];
+  readonly ignoredFindings: NonNullable<Report['ignoredFindings']>[number][] = [];
   readonly diagnostics: Diagnostic[];
   readonly parsed = new Set<string>();
   readonly recovered = new Map<string, Diagnostic>();
@@ -30,9 +32,9 @@ export class AnalysisResults {
   private readonly recoveryOperations: ReadonlySet<string>;
   private readonly usedPlans = new Map<string, ReturnType<typeof operationProvenance>>();
 
-  constructor(plugins: readonly Plugin[], oversized: readonly string[]) {
+  constructor(plugins: readonly Plugin[], oversized: readonly string[], limit: (path: string) => number = () => maxClaimedFileBytes) {
     this.products = new ReportProducts(plugins);
-    this.diagnostics = oversized.map(oversizedClaim);
+    this.diagnostics = oversized.map(path => oversizedClaim(path, limit(path)));
     this.recoveryOperations = new Set(plugins.filter(plugin => plugin.languageProvenanceRequiresSource && plugin.kinds.includes('language')).flatMap(({ id, operations }) =>
       operations.filter(operation => operation.role === 'provider' && operation.output.id === codeStructure.id)
         .map(operation => id + '/' + operation.id)));
@@ -71,7 +73,12 @@ export class AnalysisResults {
       this.recordInspection(task, outcome.diagnostics ?? [], path, paths);
       if (stored) {
         for (const measurement of stored.measurements) this.measurements.push(measurement);
-        for (const finding of stored.findings) this.findings.push(finding);
+        const reasons = new Map(stored.ignored?.map(({ index, reason }) => [index, reason]));
+        for (const [index, finding] of stored.findings.entries()) {
+          const reason = reasons.get(index);
+          if (reason === undefined) this.findings.push(finding);
+          else this.ignoredFindings.push({ finding, reason });
+        }
       }
     } catch (error) {
       this.diagnostics.push({ operation: task.key, state: 'failed', path, message: error instanceof Error ? error.message : String(error) });
@@ -124,6 +131,7 @@ export function operationProvenance(task: PlannedOperation, syntaxProvider?: str
     ...(syntaxProvider === undefined ? {} : { syntaxProvider }) };
 }
 
-export function oversizedClaim(path: string): Diagnostic {
-  return { operation: 'source/claims', state: 'partial', path, message: 'Plugin inspection skipped a file larger than 1 MiB' };
+export function oversizedClaim(path: string, limit = maxClaimedFileBytes): Diagnostic {
+  const limitMiB = limit / (1024 * 1024);
+  return { operation: 'source/claims', state: 'partial', path, message: `Plugin inspection skipped a file larger than ${limitMiB} MiB` };
 }

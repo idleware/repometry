@@ -15,6 +15,9 @@
 
 Git can serve as a project’s single source of truth for code, tests, docs, and CI configuration. Repometry lets you keep coverage and maintainability metrics alongside your code, commit by commit.
 
+Repometry checks dependency licenses from npm and Composer lockfiles or an imported SBOM.
+Configure a policy and record package exceptions. [License checks](docs/cli.md#license-checks)
+
 ## Demo 
 [https://idleware.github.io/repometry/](https://idleware.github.io/repometry/)
 

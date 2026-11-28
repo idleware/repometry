@@ -127,7 +127,9 @@ function observations(facts: CodeStructure, check: StructuralCheck) {
 test('public manifest claims only Rust files and pins the official parser', async () => {
   assert.equal(plugin.id, 'language-rust');
   assert.deepEqual(plugin.tools, { 'tree-sitter-rust': '0.24.2' });
-  assert.deepEqual(plugin.languages?.[0], {
+  const { syntax, ...language } = plugin.languages?.[0] ?? {};
+  assert.equal(syntax?.nestedBlockComments, true);
+  assert.deepEqual(language, {
     id: 'rust', label: 'Rust', color: '#dea584', include: ['**/*.rs'],
     measures: ['functions', 'cyclomaticComplexity', 'cognitiveComplexity', 'commentLines', 'codeLines',
       'checks', 'duplication', 'classes'],

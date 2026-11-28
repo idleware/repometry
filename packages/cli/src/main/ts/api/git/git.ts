@@ -11,7 +11,7 @@ import { GitBlobHistory, gitBlobBatchBytes } from './blob-history.js';
 import type { BlobRequest } from './blob-history.js';
 
 const git = promisify(execFile);
-const maxBuffer = gitBlobBatchBytes;
+const maxBuffer = gitBlobBatchBytes + 128;
 const oidPattern = /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/;
 const baseEnv = { ...process.env, GIT_NO_LAZY_FETCH: '1' };
 
@@ -206,17 +206,18 @@ export interface GitSelection {
   readonly excludes: (path: string) => boolean;
   readonly isSource: (path: string) => boolean;
   readonly claims?: (path: string) => boolean;
+  readonly claimLimit?: (path: string) => number;
   readonly history?: GitBlobHistory;
 }
 
 export async function readGitCommit(directory: string, revision: string,
-  { excludes, isSource, claims, history }: GitSelection): Promise<SourceSnapshot> {
+  { excludes, isSource, claims, claimLimit = () => maxClaimedFileBytes, history }: GitSelection): Promise<SourceSnapshot> {
   const id = await resolveGitCommit(directory, revision);
   const tracked = (await gitTreeFiles(directory, id, undefined, true)).filter(({ path }) =>
     !path.split('/').slice(0, -1).some(isExcludedDirectory) && !excludes(path));
   const entries = tracked.filter(({ path }) => isSource(path));
   const claimed = tracked.filter(({ path }) => !isSource(path) && claims?.(path));
-  const large = claimed.filter(({ size }) => size !== undefined && size > maxClaimedFileBytes);
+  const large = claimed.filter(({ size, path }) => size !== undefined && size > claimLimit(path));
   const binary = new Set<string>();
   for (const { path, oid } of large) if (await isBinaryBlob(directory, oid)) binary.add(path);
   const oversized = new Set(large.filter(({ path }) => !binary.has(path)).map(({ path }) => path));
@@ -234,7 +235,7 @@ export async function readGitCommit(directory: string, revision: string,
   });
   for (const { path, oid } of requested) {
     const bytes = blobs.get(oid)?.bytes;
-    if (bytes && isClaimedText(bytes)) files.push({ path, bytes: snapshotBytes(bytes, history) });
+    if (bytes && isClaimedText(bytes, claimLimit(path))) files.push({ path, bytes: snapshotBytes(bytes, history) });
   }
   files.sort((left, right) => comparePaths(left.path, right.path));
   const inventory = tracked.filter(({ path }) => !generated.has(path)).map(({ path, oid, size }) => ({ path, lines: blobs.get(oid)?.lines ?? null, ...(size === undefined ? {} : { bytes: size }) }));

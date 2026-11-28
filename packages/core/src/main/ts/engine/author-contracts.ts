@@ -50,7 +50,7 @@ function writeFinding(value: unknown, id: string | undefined, dimension: PluginC
   if (!isRecord(value)) return value;
   const { plugin, check, ...fields } = value;
   if (id !== undefined && plugin !== undefined && plugin !== id) throw new Error('A finding may only name its reporting plugin ' + id);
-  if (dimension !== undefined && dimension !== category.maintainability && dimension !== category.security) {
+  if (dimension !== undefined && dimension !== category.maintainability && dimension !== category.security && dimension !== category.legal) {
     throw new Error('Plugins in ' + dimension + ' do not produce findings');
   }
   if (encoding) {
@@ -72,6 +72,6 @@ export function readFindings(value: StoredFindings): FindingResult {
 }
 
 export function findingCategory(dimension: PluginCategory | undefined, chargesEffort: boolean): StoredFinding['category'] {
-  if (dimension === category.security) return 'security';
+  if (dimension === category.security || dimension === category.legal) return dimension;
   return chargesEffort ? 'structure' : 'lint';
 }

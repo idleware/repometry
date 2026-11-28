@@ -245,7 +245,7 @@ main:focus { outline: none; }
 /* Overview */
 .overview-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 2rem 2.5rem; align-items: start; }
 .overview-grid:has(> aside:not([hidden])) { grid-template-columns: minmax(0, 1fr) minmax(19rem, 24rem); }
-.verdict-card { overflow: hidden; }
+.verdict-card { overflow: hidden; container-type: inline-size; }
 .verdicts { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); border-bottom: 1px solid var(--rule); }
 .verdict {
   display: flex;
@@ -274,6 +274,11 @@ main:focus { outline: none; }
 .verdict-more > span { white-space: nowrap; }
 /* A detail that counts something leads to exactly what it counts. */
 .verdict-detail a { position: relative; z-index: 1; color: inherit; text-decoration-color: var(--rule-strong); }
+@container (min-width: 33rem) and (max-width: 49rem) {
+  .verdicts { grid-auto-flow: row; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .verdicts > .verdict:nth-child(odd) { border-left: 0; }
+  .verdicts > .verdict:nth-child(n + 3) { border-top: 1px solid var(--rule); }
+}
 .verdict-detail a:hover { color: var(--accent-strong); text-decoration-color: currentColor; }
 .mark { flex: none; display: inline-grid; place-items: center; width: 2.5rem; height: 2.5rem; border-radius: 8px; font-size: 1.25rem; font-weight: 650; color: #fff; font-variant-numeric: tabular-nums; }
 .grade { background: var(--grade-a); }
@@ -485,7 +490,7 @@ tbody tr:last-child > * { border-bottom: 0; }
   .overview-aside #overview-sunburst { grid-row: 1 / span 4; }
 }
 @media (max-width: 52rem) {
-  .verdicts { grid-auto-flow: row; }
+  .verdicts { grid-auto-flow: row; grid-template-columns: minmax(0, 1fr); }
   .verdict { border-left: 0; border-top: 1px solid var(--rule); min-height: 4.5rem; }
   .verdict:first-child { border-top: 0; }
   .verdict:has(.verdict-tab[aria-selected="true"]) { box-shadow: inset 3px 0 0 var(--accent); }

@@ -22,7 +22,8 @@
             "enum": [
               "maintainability",
               "coverage",
-              "security"
+              "security",
+              "legal"
             ]
           },
           "plugin": {

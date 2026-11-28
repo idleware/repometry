@@ -1,0 +1,257 @@
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { mkdtemp, mkdir, rm, truncate, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { test } from 'node:test';
+import { maxLicenseFileBytes } from '@repometry/core/internal/model/license-evidence.js';
+import { defaultCli } from './helpers/wasm-plugin.js';
+import { legalSummary } from '@repometry/core/internal/model/quality-summary.js';
+import { projectReview } from '@repometry/core/internal/usecases/review.js';
+import { inspect } from '../../main/ts/compose/inspect.js';
+import { loadPlugins } from '../../main/ts/compose/load-plugins.js';
+import { readReport } from '../../main/ts/report/json/validation/report.js';
+import { LocalReportStore } from '../../main/ts/report/json/store/local-store.js';
+
+const lock = (packages: Record<string, unknown>) => JSON.stringify({ lockfileVersion: 3, packages }, null, 2);
+const deps = {
+  '': { name: 'project', license: 'UNLICENSED' },
+  'node_modules/okay': { version: '1.0.0', license: 'MIT' },
+  'node_modules/copyleft': { version: '1.0.0', license: 'GPL-3.0-only' },
+  'node_modules/excepted': { version: '2.0.0', license: 'BUSL-1.1' },
+  'node_modules/outdated-exception': { version: '2.0.0', license: 'BUSL-1.1' },
+  'node_modules/unknown': { version: '1.0.0' },
+  'node_modules/tool': { version: '3.0.0', license: 'UNLICENSED', dev: true },
+};
+
+async function prepare() {
+  const directory = await mkdtemp(join(tmpdir(), 'repometry-license-'));
+  return { directory, cleanup: () => rm(directory, { recursive: true, force: true }),
+    output: join(directory, '.repometry', 'data'), source: { workingTree: true } as const };
+}
+
+test('an inspection records exact npm checks, exceptions, grade and scope in its store', async t => {
+  const { cleanup, ...workspace } = await prepare();
+  t.after(cleanup);
+  const input = 'deps/npm-shrinkwrap.json';
+  await mkdir(join(workspace.directory, 'deps'));
+  await writeFile(join(workspace.directory, input), lock(deps));
+  const plugins = await loadPlugins([{ use: 'licenses', options: {
+    policy: 'permissive',
+    exceptions: [{ package: 'excepted@2.0.0', reason: 'Approved for this release.' },
+      { package: 'outdated-exception@1.0.0', reason: 'Allowed only for version 1.' }],
+  } }], workspace.directory, undefined);
+  const report = await inspect({ ...workspace, plugins, ignore: [{ category: 'legal', check: 'unknown-license', reason: 'Waiting on package metadata.' }] });
+  const saved = readReport(await new LocalReportStore(workspace.output).read(report.subject));
+  assert.deepEqual(saved.findings?.filter(item => item.category === 'legal').map(({ rule, anchor, path }) => [rule, anchor, path]),
+    [['denied-license', 'copyleft', input], ['denied-license', 'outdated-exception', input]]);
+  assert.deepEqual(saved.ignoredFindings?.map(({ finding, reason, matchedRule }) => [finding.anchor, reason, matchedRule, finding.message]), [
+    ['excepted', 'Approved for this release.', undefined,
+      'excepted@2.0.0 is licensed under BUSL-1.1, which the permissive policy does not allow.'],
+    ['unknown', undefined, 0, 'unknown@1.0.0 declares no license.'],
+  ]);
+  assert.deepEqual(legalSummary(saved), { checked: 5, inputs: 1, grade: 'D', low: 0, medium: 0, high: 2, unknown: 0 });
+  const inventory = saved.pluginData?.products['repometry.license-dependencies/v1']?.[0]?.value;
+  assert.ok(JSON.stringify(inventory).includes('"name":"tool","version":"3.0.0","license":"UNLICENSED","dev":true'));
+  assert.ok(saved.findings?.some(item => item.category === 'legal' && item.line && item.endLine && item.endLine > item.line));
+});
+
+test('empty lockfile evidence differs from an inspection without a legal input', async t => {
+  const { cleanup, ...workspace } = await prepare();
+  t.after(cleanup);
+  const empty = await inspect(workspace);
+  assert.equal(legalSummary(empty), undefined);
+  assert.equal(JSON.stringify(empty).includes('"licenses"'), false);
+  await writeFile(join(workspace.directory, 'package-lock.json'), lock({ '': {} }));
+  const report = await inspect(workspace);
+  assert.deepEqual(legalSummary(report), { checked: 0, inputs: 1, grade: 'A', low: 0, medium: 0, high: 0, unknown: 0 });
+});
+
+test('unsupported npm lockfile versions raise an unverified finding without a diagnostic', async t => {
+  const { cleanup, ...workspace } = await prepare();
+  t.after(cleanup);
+  for (const lockfileVersion of [1, 99]) {
+    await writeFile(join(workspace.directory, 'package-lock.json'),
+      JSON.stringify({ lockfileVersion, dependencies: { dep: { version: '1.0.0' } } }));
+    const result = await inspect(workspace);
+    assert.equal(result.status, 'complete');
+    assert.deepEqual(result.diagnostics, []);
+    assert.deepEqual(result.findings?.filter(item => item.category === 'legal').map(({ rule, level, message }) => [rule, level, message]),
+      [['unverified-dependencies', 'low', 'This lockfile has no supported dependency license data. Import an SBOM to check the dependencies.']]);
+    assert.deepEqual(legalSummary(result), { checked: 0, inputs: 1, grade: 'B', low: 1, medium: 0, high: 0, unknown: 0 });
+  }
+});
+
+test('unclassified and overlong declarations produce actionable medium findings and bounded report data', async t => {
+  const { cleanup, ...workspace } = await prepare();
+  t.after(cleanup);
+  const atLimit = 'MIT' + ' '.repeat(247) + 'OR MIT';
+  assert.equal(atLimit.length, 256);
+  const overlong = 'MIT OR '.repeat(5000) + 'MIT';
+  await writeFile(join(workspace.directory, 'package-lock.json'), lock({
+    'node_modules/accepted': { license: 'CC-BY-3.0' },
+    'node_modules/at-limit': { license: atLimit },
+    'node_modules/overlong': { version: '1.0.0', license: overlong },
+    'node_modules/unclassified': { version: '1.0.0', license: 'BSD-2-Clause-Views' },
+    'node_modules/denied': { version: '1.0.0', license: 'BUSL-1.1' },
+  }));
+  const plugins = await loadPlugins([{ use: 'licenses', options: { policy: 'permissive' } }], workspace.directory, undefined);
+  const report = await inspect({ ...workspace, plugins });
+  const saved = readReport(await new LocalReportStore(workspace.output).read(report.subject));
+  assert.deepEqual(saved.findings?.filter(item => item.category === 'legal').map(({ rule, level, message }) => [rule, level, message]), [
+    ['unknown-license', 'medium', 'overlong@1.0.0 declares a license expression longer than 256 characters.'],
+    ['unknown-license', 'medium', 'unclassified@1.0.0 declares BSD-2-Clause-Views, which the permissive policy could not classify. Add the unclassified SPDX identifier to allow or deny.'],
+    ['denied-license', 'high', 'denied@1.0.0 is licensed under BUSL-1.1, which the permissive policy does not allow.'],
+  ]);
+  const dependencyData = JSON.stringify(saved.pluginData?.products['repometry.license-dependencies/v1']);
+  assert.ok(dependencyData.includes('"name":"at-limit","license":"' + atLimit + '"'));
+  assert.ok(dependencyData.includes('"name":"overlong","version":"1.0.0","dev":false'));
+  assert.ok(dependencyData.includes('"overlongLicense":true'));
+  assert.ok(!dependencyData.includes(overlong));
+});
+
+test('a lockfile above the ordinary text limit is still checked using its own limit', async t => {
+  const { cleanup, ...workspace } = await prepare();
+  t.after(cleanup);
+  const large = lock({ 'node_modules/example': { version: '1.0.0', license: 'MIT', filler: ' '.repeat(1024 * 1024) } });
+  await writeFile(join(workspace.directory, 'package-lock.json'), large);
+  const report = await inspect(workspace);
+  assert.equal(legalSummary(report)?.checked, 1);
+  assert.equal(legalSummary(report)?.grade, 'A');
+  assert.equal(legalSummary(await inspect({ ...workspace, exclude: ['package-lock.json'] })), undefined);
+});
+
+test('a review gates a new denied dependency and matches existing findings across a version change', async t => {
+  const { cleanup, ...workspace } = await prepare();
+  t.after(cleanup);
+  const base = await inspect(workspace);
+  const path = 'package-lock.json';
+  await writeFile(join(workspace.directory, path), lock({ 'node_modules/example': { version: '1.0.0', license: 'BUSL-1.1' } }));
+  const head = await inspect(workspace);
+  const common = {
+    base, head, requestedBase: 'base', coverage: null, settingsChanged: false,
+    sources: { base: { line: () => undefined }, head: { line: () => undefined } },
+    changes: { files: [{ path, previous: null, added: [{ first: 1, last: 10 }], removed: [], whole: false, hunks: [] }] },
+  };
+  const review = projectReview({}, common);
+  assert.equal(review.issueGate.status, 'failed');
+  assert.equal(review.issues.filter(({ finding }) => finding.category === 'legal').length, 1);
+  await writeFile(join(workspace.directory, path), lock({ 'node_modules/example': { version: '2.0.0', license: 'BUSL-1.1' } }));
+  const bumped = projectReview({}, { ...common, base: head, head: await inspect(workspace),
+    changes: { files: [{ ...common.changes.files[0]!, previous: path, removed: [{ first: 1, last: 10 }] }] } });
+  assert.equal(bumped.issueGate.status, 'passed');
+  assert.equal(bumped.issues.find(({ finding }) => finding.category === 'legal')?.effect, 'touched');
+});
+
+test('Composer and lockfiles without license fields get measured and unverified results respectively', async t => {
+  const { cleanup, ...workspace } = await prepare();
+  t.after(cleanup);
+  await writeFile(join(workspace.directory, 'composer.lock'), JSON.stringify({
+    packages: [
+      { name: 'vendor/choice', version: '2.0.0', license: ['GPL-3.0-only', 'MIT'] },
+      { name: 'vendor/internal', version: '1.0.0', license: ['proprietary'] },
+    ],
+    'packages-dev': [{ name: 'vendor/dev', version: '1.0.0', license: ['UNLICENSED'] }],
+  }, null, 2));
+  await writeFile(join(workspace.directory, 'Cargo.lock'), 'version = 4\n\n[[package]]\nname = "dep"\nversion = "1.0.0"\nsource = "registry+https://example.invalid/index"\n');
+  await writeFile(join(workspace.directory, 'go.sum'), '');
+  const report = await inspect(workspace);
+  const findings = report.findings?.filter(item => item.category === 'legal') ?? [];
+  assert.deepEqual(findings.map(({ path, rule, anchor }) => [path, rule, anchor]),
+    [['Cargo.lock', 'unverified-dependencies', '(file)'], ['composer.lock', 'denied-license', 'vendor/internal']]);
+  assert.deepEqual(legalSummary(report), { checked: 2, inputs: 2, grade: 'D', low: 1, medium: 0, high: 1, unknown: 0 });
+  const dev = await loadPlugins([{ use: 'licenses', options: { dev: true } }], workspace.directory, undefined);
+  const withDev = await inspect({ ...workspace, plugins: dev });
+  assert.equal(legalSummary(withDev)?.checked, 3);
+  assert.ok(withDev.findings?.some(row => row.category === 'legal' && row.anchor === 'vendor/dev'));
+});
+
+test('a lockfile format without licenses emits one finding even when it includes many dependencies', async t => {
+  const { cleanup, ...workspace } = await prepare();
+  t.after(cleanup);
+  const locks = {
+    'Cargo.lock': '[[package]]\nname = "lib-one"\nversion = "1.0"\n\n[[package]]\nname = "lib-two"\nversion = "2.0"\nsource = "registry+https://example.invalid/index"\n',
+    'go.sum': 'example.com/pkg v1.0.0 h1:1234=\nexample.com/pkg v1.0.0/go.mod h1:4567=\n',
+    'Gemfile.lock': 'GEM\n  specs:\n    rack (2.0.0)\n\nDEPENDENCIES\n  rack\n',
+    'poetry.lock': '[[package]]\nname = "requests"\n',
+    'Pipfile.lock': '{"default":{"requests":{"version":"==2.0.0"}},"develop":{}}',
+    'pnpm-lock.yaml': 'lockfileVersion: 9\npackages:\n  dep@1.0.0:\n    resolution: {}\n',
+    'yarn.lock': '__metadata:\n  version: 8\n\n"dep@npm:^1.0.0":\n  version: 1.0.0\n',
+    'uv.lock': 'version = 1\n[[package]]\nname = "requests"\nsource = { registry = "https://example.invalid/simple" }\n',
+  };
+  await Promise.all(Object.entries(locks).map(([name, contents]) => writeFile(join(workspace.directory, name), contents)));
+  const report = await inspect(workspace);
+  const findings = report.findings?.filter(row => row.category === 'legal') ?? [];
+  assert.deepEqual(findings.map(row => row.path).sort(), Object.keys(locks).sort());
+  assert.ok(findings.every(row => row.rule === 'unverified-dependencies' && row.level === 'low'));
+  assert.deepEqual(legalSummary(report), { checked: 0, inputs: 8, grade: 'B', low: 8, medium: 0, high: 0, unknown: 0 });
+});
+
+test('root entries and metadata alone do not imply unverified dependencies', async t => {
+  const { cleanup, ...workspace } = await prepare();
+  t.after(cleanup);
+  await Promise.all([
+    writeFile(join(workspace.directory, 'Cargo.lock'), 'version = 4\n[[package]]\nname = "root"\nversion = "1.0"\n'),
+    writeFile(join(workspace.directory, 'uv.lock'), 'version = 1\n[[package]]\nname = "root"\nsource = { virtual = "." }\n'),
+    writeFile(join(workspace.directory, 'yarn.lock'), '__metadata:\n  version: 8\n"root@workspace:.":\n  version: 0.0.0\n'),
+  ]);
+  const report = await inspect(workspace);
+  assert.equal(legalSummary(report), undefined);
+  assert.equal(report.findings?.some(({ category }) => category === 'legal'), false);
+});
+
+test('explicit SBOM evidence overrides lockfiles, records its format and locates findings by entry', async t => {
+  const { cleanup, ...workspace } = await prepare();
+  t.after(cleanup);
+  const bom = join(workspace.directory, 'bom.json');
+  await writeFile(bom, JSON.stringify({ bomFormat: 'CycloneDX', specVersion: '1.6', components: [
+    { name: 'listed', version: '1', licenses: [{ expression: 'BUSL-1.1' }] },
+  ] }, null, 2));
+  await writeFile(join(workspace.directory, 'package-lock.json'), lock({ 'node_modules/lock-only': { license: 'BUSL-1.1' } }));
+  await writeFile(join(workspace.directory, 'Cargo.lock'), '[[package]]\nname = "dep"\nsource = "registry+https://example.invalid/index"\n');
+  const report = await inspect({ ...workspace, licenseInputs: [{ format: 'cyclonedx', file: bom }] });
+  assert.deepEqual(report.findings?.filter(item => item.category === 'legal').map(({ anchor, path, line }) => [anchor, path, line]),
+    [['listed', 'bom.json', 5]]);
+  assert.equal(legalSummary(report)?.checked, 1);
+  assert.deepEqual(report.appliedConfig.licenseImports, ['cyclonedx']);
+});
+
+test('invalid SBOM reports a diagnostic and old lockfile evidence stays unused', async t => {
+  const { cleanup, ...workspace } = await prepare();
+  t.after(cleanup);
+  const bad = join(workspace.directory, 'invalid.spdx.json');
+  await writeFile(bad, '{"spdxVersion":"SPDX-3.0"}');
+  await writeFile(join(workspace.directory, 'package-lock.json'), lock({ 'node_modules/lock-only': { license: 'BUSL-1.1' } }));
+  const result = await inspect({ ...workspace, licenseInputs: [{ format: 'spdx', file: bad }] });
+  assert.equal(result.status, 'partial');
+  assert.equal(legalSummary(result), undefined);
+  assert.ok(result.diagnostics.some(row => row.path === 'invalid.spdx.json' && row.message.includes('SPDX 2.3')));
+});
+
+test('an SBOM above 64 MiB records a diagnostic without scanning lockfiles', async t => {
+  const { cleanup, ...workspace } = await prepare();
+  t.after(cleanup);
+  const bom = join(workspace.directory, 'large.bom.json');
+  await writeFile(bom, '{}');
+  await truncate(bom, maxLicenseFileBytes + 1);
+  await writeFile(join(workspace.directory, 'package-lock.json'), lock({ 'node_modules/lock-only': { license: 'BUSL-1.1' } }));
+  const report = await inspect({ ...workspace, licenseInputs: [{ format: 'cyclonedx', file: bom }] });
+  assert.equal(report.status, 'partial');
+  assert.equal(legalSummary(report), undefined);
+  assert.ok(report.diagnostics.some(item => item.path === 'large.bom.json' && /64 MiB/.test(item.message)));
+});
+
+test('analyze accepts SBOM evidence from the command line or the repository configuration', async t => {
+  const { cleanup, ...workspace } = await prepare();
+  t.after(cleanup);
+  await writeFile(join(workspace.directory, 'bom.json'), JSON.stringify({ spdxVersion: 'SPDX-2.3', packages: [
+    { SPDXID: 'SPDXRef-dependency', name: 'dep', licenseDeclared: 'MIT' },
+  ] }));
+  await writeFile(join(workspace.directory, 'repometry.config.json'), JSON.stringify({ imports: ['spdx=bom.json'] }));
+  for (const args of [[], ['--no-config', '--import', 'spdx=bom.json']]) {
+    const result = spawnSync(process.execPath, [defaultCli, 'analyze', '--working-tree', '--repo', workspace.directory,
+      '--store', workspace.output, ...args], { cwd: workspace.directory, encoding: 'utf8' });
+    assert.equal(result.status, 0, result.stderr);
+    assert.deepEqual(JSON.parse(result.stdout).legal, { checked: 1, inputs: 1, grade: 'A', low: 0, medium: 0, high: 0, unknown: 0 });
+  }
+});

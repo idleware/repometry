@@ -15,17 +15,20 @@ interface Form {
   readonly kind: 'c' | 's';
   readonly multiline: boolean;
   readonly raw: boolean;
+  readonly nested?: boolean;
+  readonly doubleEnd?: boolean;
 }
 
 const form = (kind: Form['kind'], start: string, end: string, multiline = false, raw = false): Form =>
   ({ kind, start, end, multiline, raw });
 
 /** The syntax data in the shape the scanner reads: forms longest marker first, words as sets. */
-function grammarOf({ lineComments = [], blockComments = [], strings = [], stringPrefixes = [], keywords, regexAfter }: LanguageSyntax) {
+function grammarOf({ lineComments = [], blockComments = [], strings = [], stringPrefixes = [], keywords,
+  regexAfter, nestedBlockComments }: LanguageSyntax) {
   const forms = [
     ...lineComments.map(start => form('c', start, '', false, true)),
-    ...blockComments.map(([start, end]) => form('c', start, end, true, true)),
-    ...strings.map(({ quote, multiline, raw }) => form('s', quote, quote, multiline, raw)),
+    ...blockComments.map(([start, end]) => ({ ...form('c', start, end, true, true), nested: nestedBlockComments })),
+    ...strings.map(({ quote, end = quote, multiline, raw, doubleEnd }) => ({ ...form('s', quote, end, multiline, raw), doubleEnd })),
   ];
   return {
     // Longest marker first; the sort is stable, so on equal length a comment, listed first, wins.
@@ -41,6 +44,7 @@ type Grammar = ReturnType<typeof grammarOf>;
 /** What carries from one line to the next: a form still open, and what a slash means. */
 interface ScanState {
   open: Form | undefined;
+  commentDepth: number;
   regexAllowed: boolean;
 }
 
@@ -57,8 +61,14 @@ interface Cursor {
 function closeAt(line: string, from: number, open: Form): [number, boolean] {
   if (!open.end) return [line.length, true];
   let at = from;
-  while (at < line.length && !line.startsWith(open.end, at)) at += !open.raw && line[at] === '\\' ? 2 : 1;
-  return at < line.length ? [at + open.end.length, true] : [line.length, false];
+  while (at < line.length) {
+    if (line.startsWith(open.end, at)) {
+      const next = at + open.end.length;
+      if (!open.doubleEnd || !line.startsWith(open.end, next)) return [next, true];
+      at = next + open.end.length;
+    } else at += !open.raw && line[at] === '\\' ? 2 : 1;
+  }
+  return [line.length, false];
 }
 
 /** Takes the run up to `stop` as one token. */
@@ -74,15 +84,30 @@ function close(state: ScanState, closed: Form): void {
 
 /** Inside a form that an earlier line or run left open: up to its end, or the whole line. */
 function inside(cursor: Cursor, open: Form): void {
-  const [stop, closed] = closeAt(cursor.line, cursor.at, open);
+  const [stop, closed] = open.nested ? closeNested(cursor, open) : closeAt(cursor.line, cursor.at, open);
   take(cursor, open.kind, stop);
   if (closed) close(cursor.state, open);
+}
+
+/** Scans an active block-comment pair until its last outstanding opener closes. */
+function closeNested({ line, at, state }: Cursor, open: Form): [number, boolean] {
+  while (at < line.length) {
+    if (line.startsWith(open.end, at)) {
+      at += open.end.length;
+      if (--state.commentDepth === 0) return [at, true];
+    } else if (line.startsWith(open.start, at)) {
+      state.commentDepth++;
+      at += open.start.length;
+    } else at++;
+  }
+  return [line.length, false];
 }
 
 /** Opens a form after `prefix` characters: a multi-line one as its start marker, left open; another to its end. */
 function begin(cursor: Cursor, opened: Form, prefix: number): void {
   const body = cursor.at + prefix + opened.start.length;
   take(cursor, opened.kind, opened.multiline ? body : closeAt(cursor.line, body, opened)[0]);
+  if (opened.nested) cursor.state.commentDepth = 1;
   if (opened.multiline) cursor.state.open = opened;
   else close(cursor.state, opened);
 }
@@ -203,7 +228,7 @@ function scanLine(cursor: Cursor): void {
 }
 
 function scanLines(grammar: Grammar, scan: (cursor: Cursor) => void): (line: string) => Run[] {
-  const state: ScanState = { open: undefined, regexAllowed: true };
+  const state: ScanState = { open: undefined, commentDepth: 0, regexAllowed: true };
   return line => {
     const collected = runs();
     scan({ line, grammar, at: 0, state, push: collected.push });

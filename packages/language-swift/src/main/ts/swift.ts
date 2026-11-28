@@ -1,6 +1,7 @@
 import { measures } from '@repometry/tree-sitter';
 import type { LanguageUnit as Grammar } from '@repometry/tree-sitter';
 import manifest from '../resources/grammar.json' with { type: 'json' };
+import { swiftSyntax } from './swift-syntax.js';
 
 type Node = Parameters<Grammar['name']>[0];
 type Rule = Grammar['rules'][string];
@@ -149,7 +150,7 @@ const tokens: Grammar['tokens'] = {
 };
 
 export const swift: Grammar = {
-  language: { id: 'swift', label: 'Swift', color: '#f05138', extensions: ['.swift'], measures: [...measures, 'classes'] },
+  language: { id: 'swift', label: 'Swift', color: '#f05138', extensions: ['.swift'], measures: [...measures, 'classes'], syntax: swiftSyntax },
   tool: { package: manifest.package, version: manifest.version },
   asset: new URL('../resources/tree-sitter.wasm', import.meta.url),
   prepareSource: text => text,

@@ -45,7 +45,7 @@ export interface RuleDescriptor {
 
 export type PluginConfigSchema = boolean | Readonly<Record<string, unknown>>;
 
-export type PluginKind = 'language' | 'analysis' | 'coverage' | 'security' | 'import' | 'source';
+export type PluginKind = 'language' | 'analysis' | 'coverage' | 'security' | 'legal' | 'import' | 'source';
 
 export interface FileClaims {
   readonly extensions?: readonly string[];

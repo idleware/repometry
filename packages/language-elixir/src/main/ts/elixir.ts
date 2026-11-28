@@ -1,6 +1,7 @@
 import { measures } from '@repometry/tree-sitter';
 import type { LanguageUnit as Grammar } from '@repometry/tree-sitter';
 import manifest from '../resources/grammar.json' with { type: 'json' };
+import { elixirSyntax } from './elixir-syntax.js';
 
 type Node = Parameters<Grammar['name']>[0];
 type Rule = Grammar['rules'][string];
@@ -158,7 +159,7 @@ const guard: Rule = { decision: node => Number(operator(node) === 'when') };
 const elseRule: Rule = { flow: 'else' };
 
 export const elixir: Grammar = {
-  language: { id: 'elixir', label: 'Elixir', color: '#6e4a7e', extensions: ['.ex', '.exs'], measures: [...measures, 'classes'] },
+  language: { id: 'elixir', label: 'Elixir', color: '#6e4a7e', extensions: ['.ex', '.exs'], measures: [...measures, 'classes'], syntax: elixirSyntax },
   tool: { package: manifest.package, version: manifest.version },
   asset: new URL('../resources/tree-sitter.wasm', import.meta.url),
   prepareSource: text => text,

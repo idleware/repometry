@@ -68,12 +68,12 @@ export function bundledPlugin(manifest: BundledManifest, encoding?: BundledFindi
 }
 
 export function pluginCategory(plugin: Plugin): PluginCategory {
-  const categories = [category.language, category.source, category.security, category.coverage];
+  const categories = [category.language, category.source, category.security, category.coverage, category.legal];
   return categories.find(value => plugin.kinds.includes(value)) ?? category.maintainability;
 }
 
 const kindsByCategory: Record<PluginCategory, PluginKind> = {
-  language: 'language', source: 'source', maintainability: 'analysis', coverage: 'coverage', security: 'security',
+  language: 'language', source: 'source', maintainability: 'analysis', coverage: 'coverage', security: 'security', legal: 'legal',
 };
 
 export function manifestPlugin({ id, category, languages, optionsSchema, tools, checks }: Omit<PluginManifest, 'create'>, version: string):

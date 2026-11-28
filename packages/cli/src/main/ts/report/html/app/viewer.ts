@@ -78,11 +78,12 @@ function start(data: ViewerData): void {
   }, branch);
   const markVerdict = verdictTabs(metric => {
     chartMetric = metric;
+    byId('overview-hotspots').hidden = chartMetric === 'legal';
     const { sha } = route();
     renderTrend(trendData(), bySha.get(sha)!, chartMetric, compact.matches);
     renderLead(reports, bySha.get(sha)!, history, chartMetric, cached.get(sha));
     const details = cached.get(sha);
-    if (details) renderOverviewHotspots(details, sha, chartMetric, context[sha]?.security !== undefined);
+    if (details && chartMetric !== 'legal') renderOverviewHotspots(details, sha, chartMetric, context[sha]?.security !== undefined);
   });
   markVerdict(chartMetric);
   byId('inspection-meta').hidden = false;
@@ -170,7 +171,7 @@ function start(data: ViewerData): void {
       }
       // The details name the most complex function, so its figure can now lead to its line.
       renderLead(reports, report, history, chartMetric, details);
-      renderOverviewHotspots(details, report.sha, chartMetric, context[report.sha]?.security !== undefined);
+      if (chartMetric !== 'legal') renderOverviewHotspots(details, report.sha, chartMetric, context[report.sha]?.security !== undefined);
     };
     const existing = cached.get(report.sha);
     if (existing) {
@@ -196,6 +197,7 @@ function start(data: ViewerData): void {
     showPage(current);
     renderInspection(report);
     renderQuality(report, quality[report.sha]);
+    byId('overview-hotspots').hidden = chartMetric === 'legal';
     if (page === 'overview') renderLead(reports, report, history, chartMetric, cached.get(report.sha));
     renderScannerContext(context?.[current.sha], report.sha);
     const detail = needsDetails(page) ? selectedDetails(report.sha) : undefined;

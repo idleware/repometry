@@ -14,7 +14,8 @@ import { renderSeries } from './viewer-trend-series.js';
 /** The area the Overview opens on: maintainability where it was measured, else coverage, else complexity. */
 export function firstArea({ reports, quality }: ViewerData): BuiltinMetric {
   if (reports.some(report => quality[report.sha]?.maintainability?.debtRatio != null)) return 'debt';
-  return reports.some(report => report.lineCoverage !== null) ? 'coverage' : 'complexity';
+  if (reports.some(report => report.lineCoverage !== null)) return 'coverage';
+  return reports.some(report => quality[report.sha]?.legal !== undefined) ? 'legal' : 'complexity';
 }
 
 /** The Overview's quality tabs: one selected and focusable, the arrows moving between the visible ones. */

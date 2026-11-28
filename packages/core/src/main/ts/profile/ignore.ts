@@ -39,8 +39,8 @@ function validateCoverage(plugin: string | undefined, check: string | undefined,
 }
 
 function readCategory(value: unknown, base: string): InspectionIgnoreCategory | undefined {
-  if (value === undefined || value === category.maintainability || value === category.security || value === category.coverage) return value;
-  throw new Error(base + '/category must be maintainability, coverage or security');
+  if (value === undefined || value === category.maintainability || value === category.security || value === category.coverage || value === category.legal) return value;
+  throw new Error(base + '/category must be maintainability, coverage, security or legal');
 }
 
 function readText(value: unknown, path: string, expectation: string): string | undefined {

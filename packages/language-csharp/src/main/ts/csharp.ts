@@ -1,6 +1,7 @@
 import { measures } from '@repometry/tree-sitter';
 import type { LanguageUnit as Grammar } from '@repometry/tree-sitter';
 import manifest from '../resources/grammar.json' with { type: 'json' };
+import { csharpSyntax } from './csharp-syntax.js';
 
 type Node = Parameters<Grammar['name']>[0];
 
@@ -114,7 +115,7 @@ const tokens: Grammar['tokens'] = {
 };
 
 export const csharp: Grammar = {
-  language: { id: 'csharp', label: 'C#', color: '#178600', extensions: ['.cs'], measures: [...measures, 'classes'] },
+  language: { id: 'csharp', label: 'C#', color: '#178600', extensions: ['.cs'], measures: [...measures, 'classes'], syntax: csharpSyntax },
   tool: { package: manifest.package, version: manifest.version },
   asset: new URL('../resources/tree-sitter.wasm', import.meta.url),
   prepareSource: text => text,

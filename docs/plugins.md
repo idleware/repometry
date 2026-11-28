@@ -66,6 +66,7 @@ A plugin has one category. Repometry reads the category from the manifest, and t
 | `language` | Parses files of the languages it provides. | A code structure for each file. |
 | `maintainability` | Reports quality findings and measurements. | Findings and measurements. |
 | `security` | Reports security findings. It counts as a security scanner, and the report marks its metrics private. | Findings and measurements. |
+| `legal` | Reports license policy findings and the dependency scope that was checked. | Findings and measurements. |
 | `coverage` | Measures coverage. | Measurements. A finding is an error: `Plugins in coverage do not produce findings`. |
 | `source` | Locates the source files for a report. | Built-in plugins only. `source` and `--source` select one; see [Source](cli.md#source). |
 
@@ -198,7 +199,7 @@ A finding in the result of `findingResult` has these fields:
 | `anchor` | Optional. What the issue is about across commits, such as a function's name. |
 | `related` | Optional. Other locations, each with `path`, `line` and `endLine`. |
 
-A security plugin's findings are security findings. For another plugin, a finding with `effortMinutes` counts as a structure finding and a finding without it counts as a lint finding. [Technical debt](metrics.md#technical-debt) describes how effort counts. A finding that names another plugin fails the operation with `A finding may only name its reporting plugin <id>`.
+Security and Legal plugins report findings in their respective categories. For a maintainability plugin, a finding with `effortMinutes` counts as a structure finding and a finding without it counts as a lint finding. [Technical debt](metrics.md#technical-debt) describes how effort counts. A finding that names another plugin fails the operation with `A finding may only name its reporting plugin <id>`.
 
 Structural observations in a code structure name their check in `check`.
 
@@ -215,7 +216,7 @@ Each entry in `languages` has these fields:
 | `include` | Required. Globs that select the files of the language. |
 | `color` | Optional, six hexadecimal digits with `#`. |
 | `measures` | Optional. A subset of `functions`, `cyclomaticComplexity`, `cognitiveComplexity`, `classes`, `commentLines`, `codeLines`, `duplication`, `checks`. `duplication` needs `codeLines`. Repometry removes the other optional fields from the structures of this language before any operation reads them. |
-| `syntax` | Optional data for the report viewer: `lineComments`, `blockComments`, `strings`, `stringPrefixes`, `keywords`, `regexAfter`. The [syntax table](process-plugins.md#syntax) gives the meaning of each. |
+| `syntax` | Optional data for the report viewer: `lineComments`, `blockComments`, `nestedBlockComments`, `strings`, `stringPrefixes`, `keywords`, `regexAfter`. The [syntax table](process-plugins.md#syntax) gives the meaning of each. |
 
 One provider handles each file. Two chosen providers that select one file under different languages are an error. Several plugins may provide one language, for example `go`. The user's `parsers` key chooses which of them parses it, so a plugin does not need to avoid IDs that other plugins use; [Parsers](cli.md#parsers) describes the rule. The report stores the language catalog once and records the provider operation for each source path. It also lists each distinct operation binding that ran in its applied configuration (`operations`): the key, the binding of each input, `implementation` and, for a repository operation, `scope`.
 
@@ -367,7 +368,7 @@ Repometry rejects an invalid plugin before the analysis starts. `<key>` stands f
 | --- | --- |
 | `plugins/<n>/manifest/<field> is retired. Write <new field>.` | The manifest uses a field of the earlier authoring format. The message names the replacement: `api` to `schema`, `kinds` to `category`, `claims` to `include`, `settings` to `options`, `rules` to `checks`, `config` to `optionsSchema`, `providesLanguages` to `languages`. |
 | `plugins/<n>/manifest/schema must be urn:repometry:schema:plugin:1` | `schema` is missing or has another value. |
-| `plugins/<n>/manifest/category must be one of language, source, maintainability, coverage, security` | `category` is missing or unknown. |
+| `plugins/<n>/manifest/category must be one of language, source, maintainability, coverage, security, legal` | `category` is missing or unknown. |
 | `plugins/<n>/manifest/<field> is required` | A required field is missing, such as `languages` for a `language` plugin or `include` in a language. |
 | `plugins/<n>/manifest/<field> is not allowed` | The manifest has a field that the schema does not know. |
 | `plugins/<n>/manifest/languages boolean schema is false` | A plugin that is not a `language` plugin lists `languages`. |

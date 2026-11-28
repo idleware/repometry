@@ -17,7 +17,7 @@ export interface InventoryObserver {
 
 export async function readWorkingTree(directory: string, output: string, excludes: (path: string) => boolean,
   isSource: (path: string) => boolean, claims?: (path: string) => boolean, gitPaths?: readonly string[],
-  inventory?: InventoryObserver): Promise<SourceSnapshot> {
+  inventory?: InventoryObserver, claimLimit: (path: string) => number = () => maxClaimedFileBytes): Promise<SourceSnapshot> {
   const root = await realpath(directory);
   const files: SourceFile[] = [];
   const generatedExcluded: string[] = [];
@@ -44,15 +44,16 @@ export async function readWorkingTree(directory: string, output: string, exclude
       return;
     }
     if (!claims?.(path)) return;
-    if ((size ?? (await lstat(absolute)).size) > maxClaimedFileBytes) {
+    const limit = claimLimit(path);
+    if ((size ?? (await lstat(absolute)).size) > limit) {
       if (!await isBinaryHead(absolute)) oversizedClaims.push(path);
       return;
     }
     const bytes = await readFile(absolute);
-    if (bytes.length > maxClaimedFileBytes) {
+    if (bytes.length > limit) {
       if (!bytes.subarray(0, binaryProbeBytes).includes(0)) oversizedClaims.push(path);
     }
-    else if (isClaimedText(bytes)) files.push({ path, bytes });
+    else if (isClaimedText(bytes, limit)) files.push({ path, bytes });
   }
 
   if (gitPaths === undefined) {

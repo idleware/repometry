@@ -1,7 +1,7 @@
 import type { category } from './inspection-category.js';
 import type { Finding } from './finding.js';
 
-export type InspectionIgnoreCategory = typeof category.maintainability | typeof category.security | typeof category.coverage;
+export type InspectionIgnoreCategory = typeof category.maintainability | typeof category.security | typeof category.coverage | typeof category.legal;
 
 export interface FindingIgnoreRule {
   readonly category?: InspectionIgnoreCategory;
@@ -20,7 +20,7 @@ export interface RecordedFindingIgnore {
   readonly reason?: string;
 }
 
-export interface IgnoredFinding {
-  readonly finding: Finding;
-  readonly matchedRule: number;
-}
+export type IgnoredFinding = { readonly finding: Finding } & (
+  | { readonly matchedRule: number; readonly reason?: never }
+  | { readonly reason: string; readonly matchedRule?: never }
+);

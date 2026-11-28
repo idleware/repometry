@@ -9,7 +9,7 @@ export type { FindingIgnoreRule, IgnoredFinding } from './ignore-rule.js';
 const fields = new Set(['tool', 'rule', 'path', 'reason', 'category']);
 const inspectionCategory = {
   structure: inspection.maintainability, duplication: inspection.maintainability, lint: inspection.maintainability,
-  security: 'security', dependency: 'security', secret: 'security', infrastructure: 'security',
+  security: 'security', dependency: 'security', secret: 'security', infrastructure: 'security', legal: inspection.legal,
 } as const satisfies Record<Finding['category'], string>;
 
 export function normalizeFindingIgnore(value: unknown): readonly RecordedFindingIgnore[] {
@@ -20,7 +20,7 @@ export function normalizeFindingIgnore(value: unknown): readonly RecordedFinding
       throw new Error('Invalid recorded ignore entry');
     }
     const { tool, rule, path, reason, category } = item as RecordedFindingIgnore;
-    if (category !== undefined && ![inspection.maintainability, inspection.coverage, inspection.security].includes(category)) {
+    if (category !== undefined && ![inspection.maintainability, inspection.coverage, inspection.security, inspection.legal].includes(category)) {
       throw new Error('Invalid recorded ignore category');
     }
     if (tool === undefined && rule === undefined && path === undefined && category === undefined) {

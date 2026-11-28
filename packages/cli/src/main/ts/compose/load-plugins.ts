@@ -1,5 +1,5 @@
 import { dirname, resolve } from 'node:path';
-import { builtInPlugins } from './built-ins.js';
+import { builtInConfigurations, builtInPlugins } from './built-ins.js';
 import { installedModule, javaScriptManifest, localModule } from './js-plugin.js';
 import type { PluginContext } from './js-plugin.js';
 import { validatePluginOptions } from './plugin-options.js';
@@ -81,7 +81,9 @@ async function resolvePlugin(input: PluginInput, entry: PluginReference, folder:
   const builtIn = builtIns.get(use) ?? alias;
   if (builtIn !== undefined) {
     validatePluginOptions(builtIn.config, entry.options, base);
-    return { plugin: builtIn, versionSource: 'built-in', builtIn: true, include: undefined, exclude: undefined, requires: undefined };
+    const configure = builtInConfigurations.get(builtIn.id);
+    const plugin = configure && entry.options !== undefined ? configure(entry.options) : builtIn;
+    return { plugin, versionSource: 'built-in', builtIn: true, include: undefined, exclude: undefined, requires: undefined };
   }
   const installed = await installedModule(pkg, entry, context);
   const plugin = pkg.startsWith('@repometry/language-') && pkg === '@repometry/' + installed.plugin.id

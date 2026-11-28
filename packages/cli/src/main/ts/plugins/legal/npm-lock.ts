@@ -1,0 +1,26 @@
+import { isRecord } from '@repometry/core/internal/engine/plugin.js';
+import { locateJsonSpans, pointer } from '../json-spans.js';
+import { declaredLicense } from './policy.js';
+
+import type { Dependency } from './dependencies.js';
+
+/** Older and unknown versions lack the supported package metadata. */
+export function readNpmLock(text: string): Dependency[] | undefined {
+  const lock: unknown = JSON.parse(text);
+  if (!isRecord(lock)) throw new Error('The npm lockfile must be a JSON object');
+  if (lock.lockfileVersion !== 2 && lock.lockfileVersion !== 3) return undefined;
+  if (!isRecord(lock.packages)) throw new Error('The npm lockfile must contain a packages object');
+  const dependencies = Object.entries(lock.packages).flatMap(([path, entry]) => {
+    const prefix = path.lastIndexOf('node_modules/');
+    if (prefix === -1 || !isRecord(entry) || entry.link === true) return [];
+    const name = (typeof entry.name === 'string' ? entry.name.trim() : '') || path.slice(prefix + 'node_modules/'.length);
+    if (!name) return [];
+    const version = typeof entry.version === 'string' ? entry.version : undefined;
+    const license = declaredLicense(entry.license ?? entry.licenses);
+    return [{ at: pointer(['packages', path]), name, ...(version === undefined ? {} : { version }),
+      ...(license === undefined ? {} : { license }), dev: entry.dev === true }];
+  });
+  if (!dependencies.length) return [];
+  const spans = locateJsonSpans(text, new Set(dependencies.map(({ at }) => at)), 2);
+  return dependencies.map(({ at, ...dependency }) => ({ ...dependency, ...spans.get(at) ?? { line: 1, endLine: 1 } }));
+}

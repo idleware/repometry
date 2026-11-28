@@ -1,6 +1,6 @@
 import { posix } from 'node:path';
 import type { ProvidedLanguage } from './language.js';
-import { cppSyntax, cssSyntax, cSyntax, dockerfileSyntax, jsonSyntax } from './file-type-syntax.js';
+import { cppSyntax, cssSyntax, cSyntax, dockerfileSyntax, goModuleSyntax, jsonSyntax, tomlSyntax } from './file-type-syntax.js';
 
 interface FileType extends ProvidedLanguage {
   readonly names?: readonly string[];
@@ -14,6 +14,7 @@ export const fileTypes: readonly FileType[] = [
   javascriptType, typescriptType,
   { id: 'markdown', label: 'Markdown', color: '#768390', extensions: ['.md', '.mdx', '.markdown'] },
   { id: 'yaml', label: 'YAML', color: '#c47d84', extensions: ['.yaml', '.yml'] },
+  { id: 'toml', label: 'TOML', extensions: ['.toml'], syntax: tomlSyntax },
   { id: 'json', label: 'JSON', color: '#9b86b5', extensions: ['.json'], syntax: jsonSyntax },
   { id: 'css', label: 'CSS', color: '#663399', extensions: ['.css'], syntax: cssSyntax },
   { id: 'scss', label: 'SCSS', color: '#c6538c', extensions: ['.scss'] },
@@ -25,7 +26,7 @@ export const fileTypes: readonly FileType[] = [
     extensions: ['.dockerfile'], syntax: dockerfileSyntax },
   { id: 'python', label: 'Python', color: '#3572a5', extensions: ['.py'] },
   { id: 'go', label: 'Go', color: '#00add8', extensions: ['.go'] },
-  { id: 'go-module', label: 'Go module', color: '#008ba8', exactNames: ['go.mod'] },
+  { id: 'go-module', label: 'Go module', color: '#008ba8', exactNames: ['go.mod'], syntax: goModuleSyntax },
   { id: 'go-checksums', label: 'Go checksums', color: '#487b91', exactNames: ['go.sum'] },
   { id: 'rust', label: 'Rust', color: '#dea584', extensions: ['.rs'] },
   { id: 'java', label: 'Java', color: '#b07219', extensions: ['.java'] },

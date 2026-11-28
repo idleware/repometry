@@ -5,7 +5,7 @@ import type { PublicHistoryEntry } from '../../json/wire/public-history-model.js
 import { byId, parentPath } from './viewer-dom.js';
 import { difference, formatMetric, labelOf, metricValue } from './viewer-metrics.js';
 import type { BuiltinMetric, Direction, Metric } from './viewer-metrics.js';
-import { securityLink, smellsLink, uncoveredLink } from './viewer-overview-cards.js';
+import { legalLink, securityLink, smellsLink, uncoveredLink } from './viewer-overview-cards.js';
 import { href } from './viewer-route.js';
 import { commitTime } from './viewer-trend-data.js';
 
@@ -18,6 +18,7 @@ const dateTime = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeS
 const areas: Partial<Record<BuiltinMetric, readonly BuiltinMetric[]>> = {
   debt: ['debt', 'effort', 'duplication', 'complexity'],
   coverage: ['coverage', 'coverable-lines', 'covered-lines', 'uncovered-lines'],
+  legal: ['legal'],
   security: ['security', 'security-high', 'security-medium', 'security-low'],
   complexity: ['complexity', 'functions', 'cognitive', 'code-lines'],
 };
@@ -25,6 +26,7 @@ const areas: Partial<Record<BuiltinMetric, readonly BuiltinMetric[]>> = {
 const emptyAreas: Partial<Record<BuiltinMetric, string>> = {
   coverage: 'No coverage report for this commit.',
   security: 'No security scanner report for this commit.',
+  legal: 'No license data for this commit.',
 };
 
 /** The figures that count findings lead to them; uncovered lines lead to the files that hold them. */
@@ -33,6 +35,7 @@ const findingLinks: Partial<Record<Metric, (sha: string) => string>> = {
   duplication: sha => href({ page: 'issues', sha, category: 'duplication' }),
   'uncovered-lines': uncoveredLink,
   security: sha => securityLink(sha),
+  legal: legalLink,
   'security-high': sha => securityLink(sha, 'high'),
   'security-medium': sha => securityLink(sha, 'medium'),
   'security-low': sha => securityLink(sha, 'low'),

@@ -3,6 +3,7 @@ import type { LanguageRegistry } from './languages.js';
 import type { ParserPlugin } from './parser-order.js';
 import { pluginRegistration } from './registered-plugin.js';
 import { pluginScope } from './plugin-scope.js';
+import { checkedDependencies } from '@repometry/core/internal/model/license-evidence.js';
 import { definitions } from '@repometry/core/internal/model/measurement.js';
 import { debtModel } from '@repometry/core/internal/model/quality-summary.js';
 import { reportSchema } from '@repometry/core/internal/model/report.js';
@@ -45,17 +46,18 @@ export function assembleAnalysisReport(input: AnalysisInput, sources: AnalysisSo
       ...measurementDefinitions },
     scope: { files: fileCount, parsed: results.parsed.size,
       ...(results.recovered.size ? { recovered: results.recovered.size } : {}) },
-    status: inspectionStatus(fileCount > 0, results),
+    status: inspectionStatus(fileCount > 0 || results.measurements.some(row => row.definition === checkedDependencies), results),
     measurements: results.measurements,
     diagnostics: results.diagnostics,
     findings: results.findings,
+    ...(results.ignoredFindings.length ? { ignoredFindings: results.ignoredFindings } : {}),
     ...(results.ruleSkips.length === 0 ? {} : { ruleSkips: results.ruleSkips }),
     ...(pluginData === undefined ? {} : { pluginData: { ...pluginData, languages: selectors.catalog,
       inventory: reportInventory(snapshot, sources, results) } }),
   };
 }
 
-function appliedConfiguration({ snapshot, excludedOutput, excludedPaths = [], coverage }: AnalysisInput,
+function appliedConfiguration({ snapshot, excludedOutput, excludedPaths = [], coverage, licenseImport }: AnalysisInput,
   sources: AnalysisSources, results: AnalysisResults, selectors: ReturnType<LanguageRegistry['reportSelection']>): Report['appliedConfig'] {
   const { languages, plugins, providersByPath } = sources;
   const securityScanners = results.securityScanners(plugins);
@@ -76,6 +78,7 @@ function appliedConfiguration({ snapshot, excludedOutput, excludedPaths = [], co
     source: { extensions: selectors.extensions, ...(selectors.globs.length ? { globs: selectors.globs } : {}),
       excludedDirectories: sourceDirectoriesExcluded, excludedOutput, excludedPaths,
       defaultExclusions: defaultSourceExclusions, generatedSourcePolicy, generatedExcluded: snapshot.generatedExcluded ?? [] },
+    ...(licenseImport === undefined ? {} : { licenseImports: licenseImport.formats }),
     parser: defaultParser && parsed.has(defaultParser.id) ? defaultParser.settings : undefined,
     maintainability: { structuralRules, duplication: duplicationSettings, debtModel, remediation: 'nonoverlapping-complexity/v1' },
     coverage: coverage === undefined ? null : { inputDigest: digest(coverage.text), pathBase: coverage.sourceRoot,

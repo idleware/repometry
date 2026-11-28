@@ -72,8 +72,8 @@ export function readReport(value: unknown): Report {
   validateScope(value.scope);
   if (value.findings?.some(finding => !isFinding(finding))) throw new Error('Invalid report: inconsistent finding location');
   const ignore = value.appliedConfig.findingIgnore;
-  if (value.ignoredFindings?.some(({ finding, matchedRule }) => !isFinding(finding)
-    || !Array.isArray(ignore) || matchedRule >= ignore.length)) throw new Error('Invalid report: inconsistent ignored finding');
+  if (value.ignoredFindings?.some(({ finding, matchedRule, reason }) => !isFinding(finding)
+    || (matchedRule === undefined ? !reason?.trim() : !Array.isArray(ignore) || matchedRule >= ignore.length))) throw new Error('Invalid report: inconsistent ignored finding');
   for (const item of value.measurements) {
     if (!Object.hasOwn(value.definitions, item.definition)) throw new Error(`Unknown measurement definition: ${item.definition}`);
     if (item.covered === undefined || item.total === undefined) continue;

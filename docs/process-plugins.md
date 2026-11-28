@@ -25,7 +25,7 @@ A Docker manifest follows the [plugin manifest schema](../packages/core/src/main
 | `fileIndependent` | no | `true` if each file produces the same results and diagnostics when other files are omitted. Keep the default `false` for parsers that rely on other files or on the whole repository. |
 | `limits` | no | See [Limits and the sandbox](#limits-and-the-sandbox). |
 
-A Docker plugin has the category `language`, `maintainability` or `security`. A `language` plugin has one operation, `parse`, whose output is a code structure. The other plugins have one operation, `inspect`, whose output is findings and measurements. Set `"fileIndependent": true` for a repository parser that meets the condition above. During a local revision range, Repometry can then send only the changed files to the plugin.
+A Docker plugin has the category `language`, `maintainability`, `security` or `legal`. A `language` plugin has one operation, `parse`, whose output is a code structure. The other plugins have one operation, `inspect`, whose output is findings and measurements. Set `"fileIndependent": true` for a repository parser that meets the condition above. During a local revision range, Repometry can then send only the changed files to the plugin.
 
 A Docker plugin always requires the `docker` command, in addition to the `requires` it declares. Without Docker, a plugin from a `.json` manifest is unavailable with the reason `required executable docker is not on PATH`.
 
@@ -121,6 +121,7 @@ The contract and the value depend on the plugin:
 | `language`, scope `repository` | `repometry.code-structures/v1` | An array with a code structure for each file. |
 | `language`, scope `file` | `repometry.code-structure/v1` | One code structure. |
 | `maintainability` or `security` | `repometry.findings-and-measurements/v1` | An object with `measurements` and `findings`. |
+| `legal` | `repometry.findings-and-measurements/v1` | An object with `measurements` and `findings`. |
 
 [Language provider metrics](metrics.md) describes a code structure. A structural observation names its check in `check`. A finding has a `check`, and a `plugin` that, when present, is the plugin's own ID. [Write a plugin](plugins.md#checks) lists the fields of a finding.
 
@@ -128,16 +129,19 @@ A language's optional `measures` array accepts `functions`, `cyclomaticComplexit
 
 ### Syntax
 
-A language's optional `syntax` tells the report viewer how to colour its source. It is data for a scanner, not a grammar, and every field is optional. Repometry attaches it when it renders a report and does not save it in the store. A language without `syntax` is shown as plain text. The data cannot express string interpolation or nested comments.
+A language's optional `syntax` tells the report viewer how to colour its source. Every field is optional. Repometry attaches these scanner settings at render time. A language without `syntax` appears as plain text. The scanner applies the surrounding string colour to interpolation when it recognizes the string.
 
 | Field | Value |
 | --- | --- |
 | `lineComments` | Markers that start a comment running to the end of the line, such as `//` or `#`. |
 | `blockComments` | Pairs of start and end markers, such as `["/*", "*/"]`. A block comment can span lines. |
-| `strings` | String forms. Each has a `quote` and optional `multiline` and `raw` booleans. A string ends at the quote that opened it. A backslash escapes the next character unless the form is `raw`. A form that is not `multiline` ends at the end of the line. |
+| `nestedBlockComments` | If true, another opener of the active block-comment pair increases its depth. The last matching closer ends the comment. |
+| `strings` | Each form has an opening `quote` and an optional `end` marker. By default `end` equals `quote`. With `doubleEnd`, a pair of consecutive closing markers is literal text. Backslashes escape the next character unless the form is `raw`. Forms without `multiline` stop at the line boundary. |
 | `stringPrefixes` | Letters that can stand right before a quote and belong to the string, such as `r`, `b`, or `rb`. Compared without case. |
 | `keywords` | Words shown as keywords, including literals such as `true`. At most 512. Compared with case. |
 | `regexAfter` | Words after which a slash opens a regular-expression literal. Without it a slash is plain. |
+
+Plugins that declare nested comments or custom string endings require a Repometry version that supports those fields.
 
 A marker or quote is a string of 1 to 8 characters with no whitespace. A word starts with a letter, `_`, or `$`, and continues with letters, digits, `_`, or `$`.
 

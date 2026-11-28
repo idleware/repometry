@@ -3,7 +3,7 @@ import type { QualitySummary } from '../../json/wire/domain-types.js';
 import type { PublicHistoryEntry } from '../../json/wire/public-history-model.js';
 import { byId, count, percent, quantity } from './viewer-dom.js';
 import { codeSmellCategories, securityCategories } from './viewer-files.js';
-import { coverageGrade, formatMetric, gradeScope, metricValue, pluginSpec, securityGrades, securityRisks } from './viewer-metrics.js';
+import { coverageGrade, formatMetric, gradeScope, legalFindings, metricValue, pluginSpec, securityGrades, securityRisks } from './viewer-metrics.js';
 import type { Metric } from './viewer-metrics.js';
 import { href } from './viewer-route.js';
 
@@ -29,6 +29,10 @@ export function smellsLink(sha: string): string {
 
 export function securityLink(sha: string, level?: string): string {
   return href({ page: 'issues', sha, category: securityCategories.join(','), ...level ? { level } : {} });
+}
+
+export function legalLink(sha: string): string {
+  return href({ page: 'issues', sha, category: 'legal' });
 }
 
 export function uncoveredLink(sha: string): string {
@@ -95,6 +99,23 @@ export function renderQuality(report: PublicHistoryEntry, quality: QualitySummar
   const scope = byId('maintainability-scope');
   scope.textContent = gradeScope(quality) ?? '';
   scope.hidden = !scope.textContent;
+  renderLegal(report.sha, quality?.legal);
+}
+
+function renderLegal(sha: string, legal: QualitySummary['legal']): void {
+  const mark = byId('legal-mark');
+  mark.textContent = legal?.grade ?? '–';
+  mark.dataset.grade = legal?.grade ?? 'none';
+  const scope = byId('legal-scope');
+  if (legal === undefined) {
+    scope.textContent = 'Add a lockfile with license data or import an SBOM.';
+    detailText('legal-detail', 'No license data');
+    return;
+  }
+  const { checked } = legal;
+  scope.textContent = count(checked) + (checked === 1 ? ' dependency checked' : ' dependencies checked');
+  const findings = legalFindings(legal);
+  detailText('legal-detail', findings ? quantity(findings, 'finding') : 'No findings', findings ? legalLink(sha) : undefined);
 }
 
 type Security = NonNullable<InspectionContext['security']>;

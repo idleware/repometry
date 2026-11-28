@@ -95,7 +95,8 @@ async function configuration(t: TestContext, plugin: unknown) {
 }
 
 test('configured syntax loads and validates but is not included in the plugins listing', async t => {
-  const syntax = { lineComments: [';'], strings: [{ quote: '~' }], keywords: ['zap'] };
+  const syntax = { lineComments: [';'], blockComments: [['/*', '*/']], nestedBlockComments: true,
+    strings: [{ quote: '~', end: '!', doubleEnd: true }], keywords: ['zap'] };
   const definition = { ...fixture, languages: [{ ...fixture.languages[0]!, syntax }] };
   const { run, manifest } = await configuration(t, definition);
   const configured = await dockerPluginFile(manifest, { use: './fixture.json' }, { base: 'Config plugins/0' });

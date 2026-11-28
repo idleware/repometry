@@ -3,6 +3,9 @@ import { changesInput } from '@repometry/core/internal/model/changes.js';
 import { cloneSources } from '@repometry/core/internal/model/clone-source.js';
 import { codeStructure, codeStructures } from '@repometry/core/internal/model/code-structure.js';
 import { lcovInput } from '@repometry/core/internal/model/coverage-input.js';
+import type { ImportedLicenseEvidence } from '@repometry/core/internal/model/license-evidence.js';
+import { isLicenseLockfile, licenseFiles, maxLicenseFileBytes } from '@repometry/core/internal/model/license-evidence.js';
+import { isClaimedText, maxClaimedFileBytes } from '@repometry/core/internal/model/source.js';
 import { sourceFile, sourceFiles } from '@repometry/core/internal/model/snapshot.js';
 import type { SourceFile, SourceSnapshot } from '@repometry/core/internal/model/source.js';
 import { builtInPluginIds } from './built-ins.js';
@@ -18,11 +21,12 @@ import { scopedMatcher, scopeOperation } from './plugin-scope.js';
 export type Phase = Readonly<{ offers: Readonly<Record<string, DataContract>>; task: 'file' | 'repository' | 'run' }>;
 
 /** The phases of an analysis in run order. The coverage input is offered only when coverage is given. */
-export function analysisPhases(withCoverage: boolean) {
+export function analysisPhases(withCoverage: boolean, withLicenseFiles = false) {
   return {
     files: { task: 'file', offers: { file: sourceFile, syntax: codeStructure } },
     repository: { task: 'repository', offers: { files: sourceFiles } },
-    afterFiles: { task: 'run', offers: { sources: cloneSources, ...(withCoverage ? { lcov: lcovInput } : {}) } },
+    afterFiles: { task: 'run', offers: { sources: cloneSources, ...(withCoverage ? { lcov: lcovInput } : {}),
+      ...(withLicenseFiles ? { licenseFiles } : {}) } },
   } as const satisfies Record<string, Phase>;
 }
 
@@ -30,7 +34,7 @@ export function analysisPhases(withCoverage: boolean) {
 export const diffCoveragePhases = { changedLines: { task: 'run', offers: { changes: changesInput, lcov: lcovInput } } } as const;
 
 /** The phases of each kind of run, with all their optional host inputs. Every plugin takes part in an analysis; only built-ins in diff coverage. */
-const analysisRun: readonly Phase[] = Object.values(analysisPhases(true));
+const analysisRun: readonly Phase[] = Object.values(analysisPhases(true, true));
 const diffCoverageRun: readonly Phase[] = Object.values(diffCoveragePhases);
 
 /** The closed list of host contracts: every contract some host run offers. */
@@ -107,8 +111,8 @@ export type Inspection = ActiveOperation & { readonly parsed: boolean; readonly 
 export type Step = Readonly<{ candidates: readonly Plugin[]; inspections: readonly Inspection[] }>;
 
 /** What runs where in an analysis: the active plugins and the four steps. */
-function analysisSteps(plugins: readonly Plugin[], languages: LanguageRegistry, withCoverage: boolean) {
-  const { files, repository, afterFiles } = selectOperations(plugins, analysisPhases(withCoverage), new Set(languages.providers.map(({ key }) => key)));
+function analysisSteps(plugins: readonly Plugin[], languages: LanguageRegistry, withCoverage: boolean, withLicenseFiles = false) {
+  const { files, repository, afterFiles } = selectOperations(plugins, analysisPhases(withCoverage, withLicenseFiles), new Set(languages.providers.map(({ key }) => key)));
   // Those that read the code structure, directly or through the products of others, run on the parsed files their plugin claims.
   const readers = new Set(reached(files, [codeStructure.id], 'some'));
   const claims = new Map(plugins.map(plugin => [plugin.id, claimsOf(plugin, languages)]));
@@ -160,21 +164,37 @@ export function phaseInputs({ offers }: Phase, omit?: DataContract): ReadonlyMap
 export type SelectedSource = Readonly<{ file: SourceFile; provider: LanguageProvider | undefined }>;
 
 /** Whether a file is claimed by an inspection that runs on claimed files rather than on every parsed one. */
-export function inspectionFileMatcher(languages: LanguageRegistry): (path: string) => boolean {
+export function inspectionFileMatcher(languages: LanguageRegistry, fromLockfiles = true): (path: string) => boolean {
   const { files, repository } = analysisSteps(languages.plugins, languages, false);
   const claimed = [...files.inspections, ...repository.inspections].filter(({ parsed }) => !parsed);
-  return path => claimed.some(({ matches }) => matches(path, false));
+  const lockfile = licenseFileMatcher(languages);
+  return path => (fromLockfiles && lockfile(path)) || claimed.some(({ matches }) => matches(path, false));
+}
+
+function licenseFileMatcher(languages: LanguageRegistry): (path: string) => boolean {
+  const checks = languages.plugins.filter(plugin => plugin.kinds.includes('legal')
+    && plugin.operations.some(operation => Object.values(operation.inputs).some(contract => contract.id === licenseFiles.id)))
+    .map(plugin => claimsOf(plugin, languages));
+  return path => isLicenseLockfile(path) && checks.some(matches => matches(path));
+}
+
+export function inspectionFileLimit(languages: LanguageRegistry, fromLockfiles = true): (path: string) => number {
+  const license = licenseFileMatcher(languages);
+  return path => fromLockfiles && license(path) ? maxLicenseFileBytes : maxClaimedFileBytes;
 }
 
 /** The files of a snapshot with their language providers, and the steps that analyse them. */
-export function selectAnalysisSources(snapshot: SourceSnapshot, withCoverage: boolean, languages: LanguageRegistry) {
+export function selectAnalysisSources(snapshot: SourceSnapshot, withCoverage: boolean, languages: LanguageRegistry,
+  imported?: ImportedLicenseEvidence) {
   const sources: SelectedSource[] = snapshot.files.map(file => ({ file, provider: languages.select(file.path) }));
   const providersByPath = new Map(sources.flatMap(({ file, provider }) => provider ? [[file.path, provider] as const] : []));
   const unavailableFiles = new Set(sources.filter(({ file, provider }) => !provider && languages.skipped(file.path))
     .map(({ file }) => file.path));
   const sourceFiles = sources.flatMap(({ file, provider }) => provider ? [file] : []);
-  const steps = analysisSteps(languages.plugins, languages, withCoverage);
-  return { languages, sources, sourceFiles, unavailableFiles, providersByPath, steps, plugins: steps.plugins };
+  const matchesLicense = licenseFileMatcher(languages);
+  const licenseInputs = imported?.files ?? snapshot.files.filter(file => matchesLicense(file.path) && isClaimedText(file.bytes, maxLicenseFileBytes));
+  const steps = analysisSteps(languages.plugins, languages, withCoverage, licenseInputs.length > 0);
+  return { licenseInputs, languages, sources, sourceFiles, unavailableFiles, providersByPath, steps, plugins: steps.plugins };
 }
 
 export type AnalysisSources = ReturnType<typeof selectAnalysisSources>;

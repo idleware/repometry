@@ -1,6 +1,7 @@
 import { readFile } from 'node:fs/promises';
-import { isAbsolute, relative, resolve, sep } from 'node:path';
+import { sep } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { repositoryPath } from './repository-path.js';
 import { isRecord } from '@repometry/core/internal/engine/plugin.js';
 import { digest } from '@repometry/core/internal/model/snapshot.js';
 import type { Finding, FindingLocation } from '@repometry/core/internal/model/finding.js';
@@ -209,13 +210,6 @@ function lookupLevel(value: unknown): Level {
 function range(first: unknown, last: unknown): { line?: number; endLine?: number } {
   if (!safeIndex(first) || first === 0) return {};
   return { line: first, endLine: safeIndex(last) && last >= first ? last : first };
-}
-
-function repositoryPath(root: string, path: string): string | null {
-  if (/[\0\r\n]/.test(path)) return null;
-  const result = relative(root, resolve(root, path));
-  if (result === '' || isAbsolute(result) || result === '..' || result.startsWith(`..${sep}`)) return null;
-  return result.split(sep).join('/');
 }
 
 function requiredText(value: unknown): string {
