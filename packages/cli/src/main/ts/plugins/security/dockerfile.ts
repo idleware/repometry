@@ -1,7 +1,6 @@
-import { pluginApi } from '@repometry/core/internal/engine/plugin.js';
-import type { Plugin } from '@repometry/core/internal/engine/plugin.js';
-import { findingResult } from '@repometry/core/internal/model/finding.js';
-import type { Finding, FindingResult } from '@repometry/core/internal/model/finding.js';
+import { findingResult } from '@repometry/core/internal/engine/author-contracts.js';
+import type { Finding, FindingResult } from '@repometry/core/internal/engine/author-contracts.js';
+import { bundledPlugin, pluginManifestSchema } from '@repometry/core/internal/engine/plugin-manifest.js';
 import { sourceFile } from '@repometry/core/internal/model/snapshot.js';
 
 const rules = {
@@ -56,27 +55,33 @@ const qualifiers = new Set(['DIR', 'ENABLED', 'ENDPOINT', 'EXPIRES', 'EXPIRY', '
   'LIFETIME', 'MODE', 'NAME', 'PATH', 'POLICY', 'PORT', 'REQUIRED', 'SIZE', 'TIMEOUT', 'TTL', 'TYPE', 'URI', 'URL', 'USER',
   'USERNAME', 'VERSION']);
 
-export const dockerfile: Plugin = {
-  id: 'dockerfile', version: '1.0.0', api: pluginApi,
-  kinds: ['security'],
-  claims: { globs: ['**/Dockerfile', '**/Dockerfile.*', '**/*.dockerfile', '**/Containerfile'] },
-  produces: [{ contract: findingResult.id, persistence: 'report' }],
-  rules: Object.entries(rules).map(([id, { description }]) => ({ id, category: 'infrastructure', description })),
-  operations: [{
-    id: 'scan', role: 'inspection', inputs: { source: sourceFile }, output: findingResult,
-    execute(inputs): FindingResult {
-      const { path, bytes } = inputs.read('source', sourceFile);
-      if (bytes.includes(0)) return { measurements: [], findings: [] };
-      return { measurements: [], findings: scan(path, new TextDecoder().decode(bytes)) };
-    },
-  }],
+const paths = ['**/Dockerfile', '**/Dockerfile.*', '**/*.dockerfile', '**/Containerfile'];
+
+export const dockerfile = {
+  ...bundledPlugin({
+    schema: pluginManifestSchema, id: 'dockerfile', version: '1.0.0', category: 'security',
+    include: paths,
+    checks: Object.entries(rules).map(([id, { description }]) => ({ id, description })),
+    create: () => ({
+      produces: [{ contract: findingResult.id, persistence: 'report' }],
+      operations: [{
+        id: 'scan', role: 'inspection', inputs: { source: sourceFile }, output: findingResult,
+        execute(inputs): FindingResult {
+          const { path, bytes } = inputs.read('source', sourceFile);
+          if (bytes.includes(0)) return { measurements: [], findings: [] };
+          return { measurements: [], findings: scan(path, new TextDecoder().decode(bytes)) };
+        },
+      }],
+    }),
+  }, { tool: 'dockerfile', category: 'infrastructure', categoryBeforeRule: true }),
+  claims: { globs: paths },
 };
 
 function scan(path: string, text: string): Finding[] {
   const { escape, instructions } = parseDockerfile(text);
   const findings: Finding[] = [];
   const report = (rule: Rule, at: Instruction, message: string): void => {
-    findings.push({ tool: 'dockerfile', category: 'infrastructure', rule, level: rules[rule].level, message, path,
+    findings.push({ check: rule, level: rules[rule].level, message, path,
       line: at.line, endLine: at.endLine });
   };
   const globals = new Map<string, string | undefined>();
@@ -109,7 +114,7 @@ function scan(path: string, text: string): Finding[] {
 
   checkFinalStage();
   return findings.sort((left, right) => left.line! - right.line! || left.endLine! - right.endLine!
-    || left.rule.localeCompare(right.rule));
+    || left.check.localeCompare(right.check));
 
   function startStage(instruction: Instruction): void {
     const [reference = '', as, name] = words(instruction.args, escape).filter(item => !item.startsWith('--'));

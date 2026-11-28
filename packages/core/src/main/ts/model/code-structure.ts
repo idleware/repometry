@@ -114,7 +114,7 @@ function isCodeLines(lines: readonly unknown[], lastLine: number): boolean {
   return true;
 }
 
-export function structureCodeLines(value: CodeStructure): readonly number[] | undefined {
+export function structureCodeLines(value: Pick<CodeStructure, 'codeLines' | 'clones'>): readonly number[] | undefined {
   return value.codeLines ?? value.clones?.codeLines;
 }
 

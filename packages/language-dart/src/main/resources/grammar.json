@@ -1,0 +1,17 @@
+{
+  "package": "tree-sitter-dart-orchard",
+  "version": "0.7.1",
+  "license": "MIT",
+  "source": "https://codeberg.org/grammar-orchard/tree-sitter-dart-orchard/releases/tag/v0.7.1",
+  "sourceCommit": "02a645ffa36ca607f64e12eebc32080c3cc4a15e",
+  "sourceArchiveSha256": "afac063317a13f792c8203cea55b01b6a47e1fd34f1db4ac96a75041f000135e",
+  "sha256": "421063f30fa26619b4e15b1a0515ab3d88a88a1c2de48562f2d4440812d15bb8",
+  "abi": 14,
+  "build": {
+    "toolchain": "WASI SDK 34.0 (macOS arm64), clang and lld 23.1.0, llvm 895aa2c896ad, wasi-libc 2e6fb9d8ee0c",
+    "toolchainArchiveSha256": "9c59398106b417f8f14913380fdf0097a8cc0ff4af9eb3ce0065a859e88d49e9",
+    "referenceFlags": "Tree-sitter CLI 0.27.2 without the Binaryen optimizer",
+    "directory": "src",
+    "command": "\"$WASI_SDK_PATH/bin/clang\" --target=wasm32-wasip1 -o tree-sitter-dart_orchard-0.7.1.wasm -fPIC -shared --no-wasm-opt -Os -Wl,--export=tree_sitter_dart_orchard -Wl,--allow-undefined -Wl,--no-entry -nostdlib -fno-exceptions -fvisibility=hidden -I . parser.c scanner.c"
+  }
+}

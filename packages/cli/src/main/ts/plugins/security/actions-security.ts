@@ -1,7 +1,6 @@
-import { pluginApi } from '@repometry/core/internal/engine/plugin.js';
-import type { Plugin } from '@repometry/core/internal/engine/plugin.js';
-import { findingResult } from '@repometry/core/internal/model/finding.js';
-import type { Finding, FindingResult } from '@repometry/core/internal/model/finding.js';
+import { findingResult } from '@repometry/core/internal/engine/author-contracts.js';
+import type { Finding, FindingResult } from '@repometry/core/internal/engine/author-contracts.js';
+import { bundledPlugin, pluginManifestSchema } from '@repometry/core/internal/engine/plugin-manifest.js';
 import { sourceFile } from '@repometry/core/internal/model/snapshot.js';
 
 const tool = 'actions-security';
@@ -27,19 +26,25 @@ const ruleCatalog = {
 
 type RuleId = keyof typeof ruleCatalog;
 
-export const actionsSecurity: Plugin = {
-  id: tool, version: '1.0.0', api: pluginApi,
-  kinds: ['security'],
-  claims: { globs: ['.github/workflows/*.yml', '.github/workflows/*.yaml', 'action.yml', 'action.yaml'] },
-  produces: [{ contract: findingResult.id, persistence: 'report' }],
-  rules: Object.entries(ruleCatalog).map(([id, { description }]) => ({ id, category: 'infrastructure', description })),
-  operations: [{
-    id: 'scan', role: 'inspection', inputs: { source: sourceFile }, output: findingResult,
-    execute(inputs): FindingResult {
-      const { path, bytes } = inputs.read('source', sourceFile);
-      return { measurements: [], findings: audit(path, new TextDecoder().decode(bytes)) };
-    },
-  }],
+const paths = ['.github/workflows/*.yml', '.github/workflows/*.yaml', 'action.yml', 'action.yaml'];
+
+export const actionsSecurity = {
+  ...bundledPlugin({
+    schema: pluginManifestSchema, id: tool, version: '1.0.0', category: 'security',
+    include: paths,
+    checks: Object.entries(ruleCatalog).map(([id, { description }]) => ({ id, description })),
+    create: () => ({
+      produces: [{ contract: findingResult.id, persistence: 'report' }],
+      operations: [{
+        id: 'scan', role: 'inspection', inputs: { source: sourceFile }, output: findingResult,
+        execute(inputs): FindingResult {
+          const { path, bytes } = inputs.read('source', sourceFile);
+          return { measurements: [], findings: audit(path, new TextDecoder().decode(bytes)) };
+        },
+      }],
+    }),
+  }, { tool: tool, category: 'infrastructure' }),
+  claims: { globs: paths },
 };
 
 // Audits
@@ -57,13 +62,13 @@ function audit(path: string, text: string): Finding[] {
     // Aliased nodes are visited once per alias; report each location once.
     const key = `${rule}\0${line}\0${message}`;
     if (!findings.has(key)) {
-      findings.set(key, { tool, rule, category: 'infrastructure', level: ruleCatalog[rule].level, message, path, line });
+      findings.set(key, { check: rule, level: ruleCatalog[rule].level, message, path, line });
     }
   };
   const jobs = entryOf(root, 'jobs');
   if (jobs) auditWorkflow(root, jobs, report);
   else for (const step of itemsOf(valueOf(valueOf(root, 'runs'), 'steps'))) auditStep(step, undefined, report);
-  return [...findings.values()].sort((left, right) => left.line - right.line || (left.rule < right.rule ? -1 : left.rule > right.rule ? 1 : 0));
+  return [...findings.values()].sort((left, right) => left.line - right.line || (left.check < right.check ? -1 : left.check > right.check ? 1 : 0));
 }
 
 function auditWorkflow(root: YamlNode, jobs: Entry, report: Report): void {

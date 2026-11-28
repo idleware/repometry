@@ -1,6 +1,7 @@
 import { isClass, isFunction } from '@babel/types';
 import type { Node } from '@babel/types';
-import type { FunctionComplexity, StructuralCheck, StructuralObservation } from '@repometry/core/internal/model/code-structure.js';
+import type { StructuralObservation } from '@repometry/core/internal/engine/author-contracts.js';
+import type { FunctionComplexity, StructuralCheck } from '@repometry/core/internal/model/code-structure.js';
 import { children } from './function-facts.js';
 import type { FunctionNaming } from './qualified-names.js';
 
@@ -81,8 +82,8 @@ export function structuralObservations(ast: Node, names: ReadonlyMap<Node, Funct
     }
   }
 
-  function observe(rule: StructuralCheck, value: number, label: string, location?: Node, anchor?: string): void {
-    observations.push({ rule, value, label, line: location?.loc?.start.line, endLine: location?.loc?.end.line,
+  function observe(check: StructuralCheck, value: number, label: string, location?: Node, anchor?: string): void {
+    observations.push({ check, value, label, line: location?.loc?.start.line, endLine: location?.loc?.end.line,
       ...(anchor === undefined ? {} : { anchor }) });
   }
 }

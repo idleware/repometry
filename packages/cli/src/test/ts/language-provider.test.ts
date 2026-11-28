@@ -218,12 +218,12 @@ test('a partial language provider omits unsupported measures and keeps LCOV data
   assert.ok(report.ruleSkips?.some(skip => skip.path === path && skip.plugin === 'maintainability' && skip.reason === 'unmeasured'));
 });
 
-test('JS observations carry qualified anchors', () => {
+test('JS observations carry qualified anchors', async () => {
   const source = ['class Store { save() { if (a && b && c && d && e) return 1; } }',
     'const commands = { review: { run() { return 1; } } };', 'const run = () => 2;',
     'function outer() { return () => 3; }', ''].join('\n');
   const operation = babelProvider.operations[0]!;
-  const facts = operation.execute({ read: () => ({ path: 'anchors.ts', bytes: Buffer.from(source) }) } as never) as CodeStructure;
+  const facts = await operation.execute({ read: () => ({ path: 'anchors.ts', bytes: Buffer.from(source) }) } as never) as CodeStructure;
   const observed = facts.observations ?? [];
   assert.deepEqual(observed.filter(row => row.rule === 'function-complexity').map(row => row.anchor),
     ['Store.save', 'commands.review.run', 'run', 'outer.(anonymous)', 'outer']);
@@ -275,7 +275,7 @@ test('every plugin with rules in a category skips them on files whose structure 
     [{ path, plugin: 'lint', rules: ['long-file', 'copied'], reason: 'unmeasured' }]);
 });
 
-test('JS try adds no nesting level; only catch is a decision that nests its body', () => {
+test('JS try adds no nesting level; only catch is a decision that nests its body', async () => {
   const source = [
     'function caught() { try { a(); } catch (error) { b(); } }',
     'function checkedTry() { try { if (p) a(); } catch (error) { b(); } }',
@@ -285,7 +285,7 @@ test('JS try adds no nesting level; only catch is a decision that nests its body
     '',
   ].join('\n');
   const operation = babelProvider.operations[0]!;
-  const facts = operation.execute({ read: () => ({ path: 'try.js', bytes: Buffer.from(source) }) } as never) as CodeStructure;
+  const facts = await operation.execute({ read: () => ({ path: 'try.js', bytes: Buffer.from(source) }) } as never) as CodeStructure;
   const observed = facts.observations ?? [];
   const depth = (name: string) => observed.find(row => row.rule === 'nested-control-flow' && row.anchor === name)?.value;
   assert.deepEqual(facts.cognitiveFunctions?.map(row => [row.name, row.value, depth(row.name!)]), [

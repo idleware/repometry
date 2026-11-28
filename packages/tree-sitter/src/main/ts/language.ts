@@ -69,6 +69,8 @@ export interface Grammar {
   readonly logicalOperators: ReadonlySet<string>;
   /** Match named operator tokens by source spelling. */
   readonly logicalOperatorSpelling?: true;
+  /** Logical operator tokens are named direct children and use their node types. */
+  readonly namedLogicalOperators?: true;
   readonly logicalCognitive: 'parent' | 'sequence';
   /** A parameters field with one of these node types is a single parameter. */
   readonly singleParameterTypes?: ReadonlySet<string>;

@@ -1,7 +1,7 @@
-import { isRecord, pluginApi } from '@repometry/core/internal/engine/plugin.js';
-import type { Plugin, RuleDescriptor } from '@repometry/core/internal/engine/plugin.js';
-import { findingResult } from '@repometry/core/internal/model/finding.js';
-import type { Finding, FindingResult } from '@repometry/core/internal/model/finding.js';
+import { isRecord } from '@repometry/core/internal/engine/plugin.js';
+import { findingResult } from '@repometry/core/internal/engine/author-contracts.js';
+import type { Finding, FindingResult } from '@repometry/core/internal/engine/author-contracts.js';
+import { bundledPlugin, pluginManifestSchema } from '@repometry/core/internal/engine/plugin-manifest.js';
 import { sourceFile } from '@repometry/core/internal/model/snapshot.js';
 
 /** A line that contains this marker is never reported. */
@@ -172,18 +172,16 @@ function assignedSecret(line: string, claimed: readonly (readonly [number, numbe
   return undefined;
 }
 
-const genericRule: RuleDescriptor = { id: 'generic-secret-assignment', category: 'secret',
+const genericRule = { id: 'generic-secret-assignment',
   description: 'Flags a quoted high-entropy literal of 16 or more characters assigned to a password, secret, token or API key name, '
     + `ignoring placeholders such as example, dummy, changeme, xxx, \${...} and process.env; ${skipped}.` };
 
-const sensitiveRule: RuleDescriptor = { id: 'sensitive-file', category: 'secret',
+const sensitiveRule = { id: 'sensitive-file',
   description: 'Flags files that usually hold credentials: .env and .env.* except .env.example, .env.sample and .env.template, '
     + '*.pem and *.key unless they hold only public certificates or keys, *.p12, *.pfx, id_rsa, id_dsa, id_ecdsa, id_ed25519, '
     + `.git-credentials, and .npmrc or .pypirc with a literal auth token; ${ignoreMarker} on the first line skips the file.` };
 
-export const secretRules: readonly RuleDescriptor[] = [
-  ...lineRules.map(({ id, description }) => ({ id, category: 'secret', description })), genericRule, sensitiveRule,
-];
+const secretRules = [...lineRules.map(({ id, description }) => ({ id, description })), genericRule, sensitiveRule];
 
 const sshKeys = new Set(['id_rsa', 'id_dsa', 'id_ecdsa', 'id_ed25519']);
 const envTemplates = new Set(['example', 'sample', 'template']);
@@ -224,7 +222,7 @@ function sensitiveTextKind(name: string, lines: readonly string[]): string | und
 }
 
 function finding(rule: string, level: Level, message: string, path: string, line: number): Finding {
-  return { tool: 'secrets', rule, category: 'secret', level, message, path, line, endLine: line };
+  return { check: rule, level, message, path, line, endLine: line };
 }
 
 function lineFindings(path: string, context: LineContext): Finding[] {
@@ -236,7 +234,7 @@ function lineFindings(path: string, context: LineContext): Finding[] {
     for (const match of line.matchAll(rule.pattern)) {
       if (!rule.accept(match, context)) continue;
       claimed.push([match.index ?? 0, (match.index ?? 0) + match[0].length]);
-      if (!findings.some(item => item.rule === rule.id)) findings.push(finding(rule.id, rule.level, rule.message, path, context.index + 1));
+      if (!findings.some(item => item.check === rule.id)) findings.push(finding(rule.id, rule.level, rule.message, path, context.index + 1));
     }
   }
   const kind = /pass|pwd|secret|token|key/i.test(line) ? assignedSecret(line, claimed) : undefined;
@@ -245,7 +243,7 @@ function lineFindings(path: string, context: LineContext): Finding[] {
 }
 
 /** Scans one file. Secret values never reach a finding: messages name only the kind of secret. */
-export function scanSecrets(path: string, bytes: Uint8Array): Finding[] {
+function scanSecrets(path: string, bytes: Uint8Array): Finding[] {
   if (bytes.length > maxScannedBytes) return [];
   const name = path.slice(path.lastIndexOf('/') + 1);
   const file = (kind: string) => finding(sensitiveRule.id, 'medium', `Sensitive file: ${kind}`, path, 1);
@@ -263,18 +261,24 @@ export function scanSecrets(path: string, bytes: Uint8Array): Finding[] {
   return findings;
 }
 
-export const secrets: Plugin = {
-  id: 'secrets', version: '1.0.0', api: pluginApi,
-  kinds: ['security'],
-  // `**/*` skips dotfiles, so `**/.*` adds .env, .npmrc and files under dot directories.
-  claims: { globs: ['**/*', '**/.*'], scanOnly: true },
-  produces: [{ contract: findingResult.id, persistence: 'report' }],
-  rules: secretRules,
-  operations: [{
-    id: 'scan', role: 'inspection', inputs: { source: sourceFile }, output: findingResult,
-    execute(inputs): FindingResult {
-      const { path, bytes } = inputs.read('source', sourceFile);
-      return { measurements: [], findings: scanSecrets(path, bytes) };
-    },
-  }],
+// The dotfile selector includes credentials stored in hidden files and directories.
+const paths = ['**/*', '**/.*'];
+
+export const secrets = {
+  ...bundledPlugin({
+    schema: pluginManifestSchema, id: 'secrets', version: '1.0.0', category: 'security',
+    include: paths,
+    checks: secretRules,
+    create: () => ({
+      produces: [{ contract: findingResult.id, persistence: 'report' }],
+      operations: [{
+        id: 'scan', role: 'inspection', inputs: { source: sourceFile }, output: findingResult,
+        execute(inputs): FindingResult {
+          const { path, bytes } = inputs.read('source', sourceFile);
+          return { measurements: [], findings: scanSecrets(path, bytes) };
+        },
+      }],
+    }),
+  }, { tool: 'secrets', category: 'secret' }),
+  claims: { globs: paths, scanOnly: true },
 };

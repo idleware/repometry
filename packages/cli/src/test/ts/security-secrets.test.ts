@@ -29,7 +29,7 @@ function fake(alphabet: string, length: number, seed: number): string {
   return text;
 }
 
-function scan(path: string, content: string | Uint8Array): Finding[] {
+async function scan(path: string, content: string | Uint8Array): Promise<Finding[]> {
   const bytes = typeof content === 'string' ? new TextEncoder().encode(content) : content;
   const inputs: InspectionInputs = {
     read<T>(port: string, contract: DataContract<T>): T {
@@ -39,7 +39,7 @@ function scan(path: string, content: string | Uint8Array): Finding[] {
       return value;
     },
   };
-  const result = secrets.operations[0]!.execute(inputs);
+  const result = await secrets.operations[0]!.execute(inputs);
   assert.ok(findingResult.accepts(result));
   assert.deepEqual(result.measurements, []);
   return [...result.findings];
@@ -157,10 +157,10 @@ function windows(value: string, size: number): string[] {
   return Array.from({ length: Math.max(1, value.length - size + 1) }, (_, index) => value.slice(index, index + size));
 }
 
-test('each rule reports a realistic fake secret by kind, path and line', () => {
+test('each rule reports a realistic fake secret by kind, path and line', async () => {
   const declared = new Set(secrets.rules?.map(rule => rule.id));
   for (const { name, path = 'src/config.ts', text, expected, message } of hits) {
-    const findings = scan(path, text);
+    const findings = await scan(path, text);
     assert.deepEqual(summary(findings), expected, name);
     for (const item of findings) {
       assert.ok(declared.has(item.rule), `${name}: undeclared rule ${item.rule}`);
@@ -172,9 +172,9 @@ test('each rule reports a realistic fake secret by kind, path and line', () => {
   }
 });
 
-test('messages never contain the matched value or any part of it', () => {
+test('messages never contain the matched value or any part of it', async () => {
   for (const { name, path = 'src/config.ts', text, secret } of hits) {
-    for (const { message } of scan(path, text)) {
+    for (const { message } of await scan(path, text)) {
       assert.ok(message.length > 0);
       const leaked = windows(secret, 6).find(part => message.includes(part));
       assert.equal(leaked, undefined, `${name}: message "${message}" repeats part of the secret`);
@@ -244,34 +244,34 @@ const misses: readonly { readonly name: string; readonly path?: string; readonly
   { name: 'SSH public key', path: '.ssh/id_rsa.pub', text: `ssh-ed25519 ${fake(alnum, 68, 50)} octo@host` },
 ];
 
-test('near misses and placeholders are not reported', () => {
-  for (const { name, path = 'src/config.ts', text } of misses) assert.deepEqual(summary(scan(path, text)), [], name);
+test('near misses and placeholders are not reported', async () => {
+  for (const { name, path = 'src/config.ts', text } of misses) assert.deepEqual(summary(await scan(path, text)), [], name);
 });
 
-test('lines with the ignore marker are skipped', () => {
+test('lines with the ignore marker are skipped', async () => {
   const text = [`const fixture = '${githubToken}'; // ${ignoreMarker}`, `const leaked = '${githubToken}';`].join('\n');
-  assert.deepEqual(summary(scan('src/a.ts', text)), [['github-token', 'high', 2]]);
-  assert.deepEqual(summary(scan('src/b.ts', `${pemHeader('PRIVATE KEY')} ${ignoreMarker}\n${keyBody.join('\n')}\n${pemFooter('PRIVATE KEY')}`)), []);
-  assert.deepEqual(summary(scan('.env', `# ${ignoreMarker}\nDEBUG=1`)), []);
-  assert.deepEqual(summary(scan('.npmrc', `//registry.npmjs.org/:_authToken=${registryToken} # ${ignoreMarker}`)), []);
+  assert.deepEqual(summary(await scan('src/a.ts', text)), [['github-token', 'high', 2]]);
+  assert.deepEqual(summary(await scan('src/b.ts', `${pemHeader('PRIVATE KEY')} ${ignoreMarker}\n${keyBody.join('\n')}\n${pemFooter('PRIVATE KEY')}`)), []);
+  assert.deepEqual(summary(await scan('.env', `# ${ignoreMarker}\nDEBUG=1`)), []);
+  assert.deepEqual(summary(await scan('.npmrc', `//registry.npmjs.org/:_authToken=${registryToken} # ${ignoreMarker}`)), []);
 });
 
-test('binary and oversized files are skipped, keystores are flagged by path alone', () => {
+test('binary and oversized files are skipped, keystores are flagged by path alone', async () => {
   const token = new TextEncoder().encode(`token ${githubToken}\n`);
   const binary = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x00, ...token]);
-  assert.deepEqual(scan('assets/logo.png', binary), []);
-  assert.deepEqual(scan('slides/deck.key', binary), []);
-  for (const path of ['keys/client.p12', 'keys/server.pfx']) assert.deepEqual(summary(scan(path, binary)), [['sensitive-file', 'medium', 1]]);
+  assert.deepEqual(await scan('assets/logo.png', binary), []);
+  assert.deepEqual(await scan('slides/deck.key', binary), []);
+  for (const path of ['keys/client.p12', 'keys/server.pfx']) assert.deepEqual(summary(await scan(path, binary)), [['sensitive-file', 'medium', 1]]);
 
   const lateNul = new Uint8Array(8 * 1024 + token.length + 1).fill(0x20);
   lateNul.set(token);
   lateNul[lateNul.length - 1] = 0;
-  assert.deepEqual(summary(scan('data/log.txt', lateNul)), [['github-token', 'high', 1]]);
+  assert.deepEqual(summary(await scan('data/log.txt', lateNul)), [['github-token', 'high', 1]]);
 
   const oversized = new Uint8Array(maxScannedBytes + 1).fill(0x20);
   oversized.set(token);
-  assert.deepEqual(scan('dump.sql', oversized), []);
-  assert.deepEqual(summary(scan('dump.sql', oversized.subarray(0, maxScannedBytes))), [['github-token', 'high', 1]]);
+  assert.deepEqual(await scan('dump.sql', oversized), []);
+  assert.deepEqual(summary(await scan('dump.sql', oversized.subarray(0, maxScannedBytes))), [['github-token', 'high', 1]]);
 });
 
 test('the manifest declares a security plugin with one documented rule per secret kind', () => {

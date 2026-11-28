@@ -1,6 +1,6 @@
 # Languages
 
-Repometry parses Go, Python, Java, Ruby, PHP, Kotlin, HCL, Lua, Scala, Elixir, Rust, C#, C, C++, Swift and Bash with tree-sitter grammars. Each grammar runs as a WebAssembly module inside Node.js. Analysis needs no compiler, interpreter, download or cache. JavaScript and TypeScript use the built-in `babel-syntax` plugin, which this page does not cover.
+Repometry parses Go, Python, Java, Ruby, PHP, Kotlin, HCL, Lua, Scala, Elixir, Rust, R, Zig, OCaml, Perl, C#, C, C++, Swift, Bash and Dart with tree-sitter grammars. Each grammar runs as a WebAssembly module inside Node.js. Analysis needs no compiler, interpreter, download or cache. JavaScript and TypeScript use the built-in `babel-syntax` plugin, which this page does not cover.
 
 Each language is one plugin in its own package. The plugin ID is `language-<id>`, its operation is `language-<id>/parse`, and the package is `@repometry/language-<id>`. A grammar loads when the first file of its language is parsed.
 
@@ -22,11 +22,13 @@ A [Docker language plugin](process-plugins.md) or a [JavaScript language plugin]
 | Elixir | `elixir` | `.ex`, `.exs` | `language-elixir` | `@repometry/all` |
 | R | `r` | `.r`, `.R` | `language-r` | `@repometry/all` |
 | OCaml | `ocaml` | `.ml`, `.mli` | `language-ocaml` | `@repometry/all` |
+| Perl | `perl` | `.pl`, `.pm` | `language-perl` | `@repometry/all`. `.t` test files are listed but not analysed. |
 | Rust | `rust` | `.rs` | `language-rust` | `@repometry/all`. A file with code the grammar cannot read keeps its lines and every function outside that code; the report counts such files. |
 | Zig | `zig` | `.zig` | `language-zig` | `@repometry/all`. A file with code the grammar cannot read keeps its lines and every function outside that code; the report counts such files. |
 | C# | `csharp` | `.cs` | `language-csharp` | Separate install: `@repometry/language-csharp`. A file with code the grammar cannot read, mostly around preprocessor directives, keeps its lines and every function outside that code; the report counts such files. |
 | C | `c` | `.c`, `.h` | `language-c` | Separate install: `@repometry/language-c`. Experimental: macros and conditional compilation hide part of the code. A file with code the grammar cannot read keeps its lines and every function outside that code; the report counts such files. |
 | C++ | `cpp` | `.cc`, `.cpp`, `.cxx`, `.hpp`, `.hh` | `language-cpp` | Separate install: `@repometry/language-cpp`. Experimental: macros and conditional compilation hide part of the code. A file with code the grammar cannot read keeps its lines and every function outside that code; the report counts such files. `.h` files go to C unless the config gives them to C++. |
+| Dart | `dart` | `.dart` | `language-dart` | Separate install: `@repometry/language-dart`. Experimental. A file with a full-file parser error retains line data only. See [corpus results](../packages/language-dart/README.md). |
 | Swift | `swift` | `.swift` | `language-swift` | Separate install: `@repometry/language-swift`. Experimental: the grammar cannot read some valid constructs. A file with code the grammar cannot read keeps its lines and every function outside that code; the report counts such files. |
 | Bash | `bash` | `.sh`, `.bash` | `language-bash` | Separate install: `@repometry/language-bash`. Experimental: some valid extended glob patterns hide functions. A file with code the grammar cannot read keeps its lines and every function outside that code; the report counts such files. |
 

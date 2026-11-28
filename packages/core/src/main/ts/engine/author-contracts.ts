@@ -34,17 +34,29 @@ function writeObservation(value: unknown): unknown {
   return { ...fields, rule: check };
 }
 
-export function writeFindings(value: unknown, id?: string, dimension?: PluginCategory): unknown {
-  if (!isRecord(value) || !Array.isArray(value.findings)) return value;
-  return { ...value, findings: value.findings.map(finding => writeFinding(finding, id, dimension)) };
+export interface BundledFindingEncoding {
+  readonly tool: string;
+  readonly category: StoredFinding['category'];
+  readonly categoryBeforeRule?: true;
 }
 
-function writeFinding(value: unknown, id: string | undefined, dimension: PluginCategory | undefined): unknown {
+export function writeFindings(value: unknown, id?: string, dimension?: PluginCategory, encoding?: BundledFindingEncoding): unknown {
+  if (!isRecord(value) || !Array.isArray(value.findings)) return value;
+  return { ...value, findings: value.findings.map(finding => writeFinding(finding, id, dimension, encoding)) };
+}
+
+function writeFinding(value: unknown, id: string | undefined, dimension: PluginCategory | undefined,
+  encoding?: BundledFindingEncoding): unknown {
   if (!isRecord(value)) return value;
   const { plugin, check, ...fields } = value;
   if (id !== undefined && plugin !== undefined && plugin !== id) throw new Error('A finding may only name its reporting plugin ' + id);
   if (dimension !== undefined && dimension !== category.maintainability && dimension !== category.security) {
     throw new Error('Plugins in ' + dimension + ' do not produce findings');
+  }
+  if (encoding) {
+    const { tool, category } = encoding;
+    const identity = encoding.categoryBeforeRule ? { tool, category, rule: check } : { tool, rule: check, category };
+    return { ...identity, ...fields, ...identity };
   }
   const group = findingCategory(dimension, fields.effortMinutes !== undefined);
   return { ...fields, tool: plugin ?? id ?? 'plugin', rule: check, category: group };

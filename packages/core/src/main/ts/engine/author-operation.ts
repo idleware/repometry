@@ -1,20 +1,22 @@
 import type { PluginCategory } from '../model/inspection-category.js';
 import type { DataContract, InspectionInputs, Operation } from './plugin.js';
 import { readFindings, readStructure, writeFindings, writeStructure } from './author-contracts.js';
+import type { BundledFindingEncoding } from './author-contracts.js';
 import { findingResult } from '../model/finding.js';
 import { codeStructure, codeStructures } from '../model/code-structure.js';
 
-export function authorOperation(id: string, category: PluginCategory, operation: Operation): Operation {
+export function authorOperation(id: string, category: PluginCategory, operation: Operation, encoding?: BundledFindingEncoding): Operation {
   const { output } = operation;
   const inputs = Object.fromEntries(Object.entries(operation.inputs).map(([port, contract]) => [port, storedContract(contract)]));
   return { ...operation, inputs, output: storedContract(output), async execute(context) {
     const result = await operation.execute({ ...context, read: (port, contract) => readValue(context, port, contract) });
-    return authorResult(id, category, output.id, result);
+    return authorResult(id, category, output.id, result, encoding);
   } };
 }
 
-function authorResult(id: string, category: PluginCategory, output: string, result: unknown): unknown {
-  if (output === findingResult.id) return writeFindings(result, id, category);
+function authorResult(id: string, category: PluginCategory, output: string, result: unknown,
+  encoding?: BundledFindingEncoding): unknown {
+  if (output === findingResult.id) return writeFindings(result, id, category, encoding);
   if (output === codeStructure.id) return writeStructure(result);
   if (output === codeStructures.id && Array.isArray(result)) return result.map(writeStructure);
   return result;

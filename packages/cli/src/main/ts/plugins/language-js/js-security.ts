@@ -3,10 +3,9 @@ import { extname } from 'node:path';
 import { parse } from '@babel/parser';
 import type { ParserOptions } from '@babel/parser';
 import type { Expression, Node } from '@babel/types';
-import { pluginApi } from '@repometry/core/internal/engine/plugin.js';
-import type { Plugin, RuleDescriptor } from '@repometry/core/internal/engine/plugin.js';
-import { findingResult } from '@repometry/core/internal/model/finding.js';
-import type { Finding, FindingResult } from '@repometry/core/internal/model/finding.js';
+import { findingResult } from '@repometry/core/internal/engine/author-contracts.js';
+import type { Finding, FindingResult } from '@repometry/core/internal/engine/author-contracts.js';
+import { bundledPlugin, pluginManifestSchema } from '@repometry/core/internal/engine/plugin-manifest.js';
 import { sourceFile, utf8 } from '@repometry/core/internal/model/snapshot.js';
 import { jsTsExtensions } from './extensions.js';
 import { babelTypes, parserDefaults } from './babel-provider.js';
@@ -48,29 +47,30 @@ const wrappers = new Set(['TSAsExpression', 'TSSatisfiesExpression', 'TSNonNullE
 const functionTypes = new Set(['FunctionDeclaration', 'FunctionExpression', 'ArrowFunctionExpression', 'ObjectMethod',
   'ClassMethod', 'ClassPrivateMethod']);
 
-const jsSecurityRules: readonly RuleDescriptor[] = Object.entries(catalog)
-  .map(([id, { description }]) => ({ id, category: 'security', description }));
+const jsSecurityRules = Object.entries(catalog).map(([id, { description }]) => ({ id, description }));
 
-export const jsSecurity: Plugin = {
-  id: 'js-security',
-  version: '1.0.0',
-  api: pluginApi,
-  kinds: ['security'],
+export const jsSecurity = {
+  ...bundledPlugin({
+    schema: pluginManifestSchema, id: 'js-security', version: '1.0.0', category: 'security',
+    include: jsTsExtensions.map(extension => '**/*' + extension),
+    tools: { '@babel/parser': require('@babel/parser/package.json').version as string, ...babelTypes },
+    checks: jsSecurityRules,
+    create: () => ({
+      produces: [{ contract: findingResult.id, persistence: 'report' }],
+      operations: [{
+        id: 'scan',
+        role: 'inspection',
+        inputs: { source: sourceFile },
+        output: findingResult,
+        execute(inputs): FindingResult {
+          const file = inputs.read('source', sourceFile);
+          const ast = parseSource(file.path, file.bytes);
+          return { measurements: [], findings: ast === undefined ? [] : scan(file.path, ast) };
+        },
+      }],
+    }),
+  }, { tool: 'js-security', category: 'security' }),
   claims: { extensions: jsTsExtensions },
-  produces: [{ contract: findingResult.id, persistence: 'report' }],
-  tools: { '@babel/parser': require('@babel/parser/package.json').version as string, ...babelTypes },
-  rules: jsSecurityRules,
-  operations: [{
-    id: 'scan',
-    role: 'inspection',
-    inputs: { source: sourceFile },
-    output: findingResult,
-    execute(inputs): FindingResult {
-      const file = inputs.read('source', sourceFile);
-      const ast = parseSource(file.path, file.bytes);
-      return { measurements: [], findings: ast === undefined ? [] : scan(file.path, ast) };
-    },
-  }],
 };
 
 /** Parses like the babel-syntax provider; a file it rejects is that plugin's diagnostic, not a security finding. */
@@ -244,7 +244,7 @@ function scan(path: string, ast: Node): Finding[] {
 
   function report(rule: RuleId, node: Node, message: string): void {
     const line = node.loc?.start.line ?? 1;
-    findings.push({ tool: 'js-security', rule, category: 'security', level: catalog[rule].level, message, path,
+    findings.push({ check: rule, level: catalog[rule].level, message, path,
       line, endLine: Math.max(line, node.loc?.end.line ?? line) });
   }
 }

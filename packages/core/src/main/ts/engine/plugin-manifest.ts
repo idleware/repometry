@@ -4,6 +4,7 @@ import { category } from '../model/inspection-category.js';
 import type { PluginCategory } from '../model/inspection-category.js';
 import type { JsonValue } from '../model/plugin-data.js';
 import { findingCategory } from './author-contracts.js';
+import type { BundledFindingEncoding } from './author-contracts.js';
 import { authorOperation } from './author-operation.js';
 import { pluginApi } from './plugin.js';
 import type { Operation, Plugin, PluginKind, ProductDeclaration, RuleDescriptor } from './plugin.js';
@@ -47,8 +48,9 @@ interface PluginOperations {
   readonly produces: readonly ProductOutput[];
 }
 
-export function manifestOperations({ id, category }: Pick<PluginManifest, 'id' | 'category'>, { operations, produces }: PluginOperations) {
-  return { operations: operations.map(operation => authorOperation(id, category, operation)),
+export function manifestOperations({ id, category }: Pick<PluginManifest, 'id' | 'category'>, { operations, produces }: PluginOperations,
+  encoding?: BundledFindingEncoding) {
+  return { operations: operations.map(operation => authorOperation(id, category, operation, encoding)),
     produces: produces.map(({ valueSchema, ...product }) => valueSchema === undefined ? product : { ...product, schema: valueSchema }) };
 }
 
@@ -57,8 +59,12 @@ export type BundledManifest = PluginManifest & {
   create(): PluginOperations;
 };
 
-export function bundledPlugin(manifest: BundledManifest): Plugin {
-  return { ...manifestPlugin(manifest, manifest.version), ...manifestOperations(manifest, manifest.create()) };
+export function bundledPlugin(manifest: BundledManifest, encoding?: BundledFindingEncoding): Plugin {
+  const plugin = manifestPlugin(manifest, manifest.version);
+  const rules = encoding
+    ? manifest.checks?.map(({ id, ...check }) => ({ id, category: encoding.category, ...check }))
+    : plugin.rules;
+  return { ...plugin, ...(rules === undefined ? {} : { rules }), ...manifestOperations(manifest, manifest.create(), encoding) };
 }
 
 export function pluginCategory(plugin: Plugin): PluginCategory {

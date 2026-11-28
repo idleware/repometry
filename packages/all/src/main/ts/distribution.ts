@@ -15,6 +15,7 @@ import rustManifest, { rust } from '@repometry/language-rust';
 import rManifest, { r } from '@repometry/language-r';
 import zigManifest, { zig } from '@repometry/language-zig';
 import ocamlManifest, { ocamlLanguage } from '@repometry/language-ocaml';
+import perlManifest, { perl } from '@repometry/language-perl';
 
 const distribution: Distribution = {
   bundled: [
@@ -32,6 +33,7 @@ const distribution: Distribution = {
     bundleLanguage(rManifest, r.language, true),
     bundleLanguage(zigManifest, zig.language, true),
     bundleLanguage(ocamlManifest, ocamlLanguage, true),
+    bundleLanguage(perlManifest, perl.language, true),
   ],
   moduleUrl: import.meta.url,
   packageUrl: new URL('../../../package.json', import.meta.url).href,

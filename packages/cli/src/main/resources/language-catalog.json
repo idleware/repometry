@@ -41,6 +41,15 @@
     ]
   },
   {
+    "language": "dart",
+    "label": "Dart",
+    "package": "@repometry/language-dart",
+    "experimental": true,
+    "extensions": [
+      ".dart"
+    ]
+  },
+  {
     "language": "elixir",
     "label": "Elixir",
     "package": "@repometry/language-elixir",
@@ -99,6 +108,15 @@
     "extensions": [
       ".ml",
       ".mli"
+    ]
+  },
+  {
+    "language": "perl",
+    "label": "Perl",
+    "package": "@repometry/language-perl",
+    "extensions": [
+      ".pl",
+      ".pm"
     ]
   },
   {

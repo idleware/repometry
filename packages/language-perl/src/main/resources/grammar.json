@@ -1,0 +1,7 @@
+{
+  "package": "tree-sitter-perl",
+  "version": "2.1.2",
+  "license": "MIT",
+  "source": "https://github.com/tree-sitter-perl/tree-sitter-perl/releases/download/v2.1.2/tree-sitter-perl.wasm",
+  "sha256": "d4d2f0d7e1bbf99b288292a09d42410e19952c72ec7577f1dfbb4d9b330403bf"
+}

@@ -52,6 +52,7 @@
     "@repometry/language-rust": "0.0.0",
     "@repometry/language-r": "0.0.0",
     "@repometry/language-zig": "0.0.0",
-    "@repometry/language-ocaml": "0.0.0"
+    "@repometry/language-ocaml": "0.0.0",
+    "@repometry/language-perl": "0.0.0"
   }
 }

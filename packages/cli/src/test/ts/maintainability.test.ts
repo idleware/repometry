@@ -24,7 +24,8 @@ test('duplicate groups retain the largest subtrees and count only distinct code 
   }))));
   const [copy] = report.findings ?? [];
   assert.equal(report.findings?.length, 1);
-  assert.equal(copy?.rule, 'similar-code');
+  assert.ok(copy);
+  assert.deepEqual(Object.entries(copy).slice(0, 3), [['tool', 'repometry'], ['rule', 'similar-code'], ['category', 'duplication']]);
   assert.equal(copy?.path, 'a.js');
   assert.deepEqual(copy?.related, [{ path: 'b.js', line: 2, endLine: 16 }]);
   assert.deepEqual(qualitySummary(report), {
@@ -60,6 +61,9 @@ test('nested functions have separate return counts and cognitive scores, and par
     'invalid.js': 'function invalid(',
   });
   assert.equal(report.status, 'partial');
+  const [smell] = report.findings ?? [];
+  assert.ok(smell);
+  assert.deepEqual(Object.entries(smell).slice(0, 3), [['tool', 'repometry'], ['rule', 'return-statements'], ['category', 'structure']]);
   assert.deepEqual(report.findings?.map(({ rule, message }) => ({ rule, message })), [
     { rule: 'return-statements', message: 'parent.nested · Return statements 7 (limit 6)' },
     { rule: 'function-parameters', message: 'parent · Parameters 6 (limit 5)' },

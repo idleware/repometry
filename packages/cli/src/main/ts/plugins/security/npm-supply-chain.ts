@@ -1,7 +1,7 @@
-import { isRecord, pluginApi } from '@repometry/core/internal/engine/plugin.js';
-import type { Plugin } from '@repometry/core/internal/engine/plugin.js';
-import { findingResult } from '@repometry/core/internal/model/finding.js';
-import type { Finding, FindingResult } from '@repometry/core/internal/model/finding.js';
+import { isRecord } from '@repometry/core/internal/engine/plugin.js';
+import { findingResult } from '@repometry/core/internal/engine/author-contracts.js';
+import type { Finding, FindingResult } from '@repometry/core/internal/engine/author-contracts.js';
+import { bundledPlugin, pluginManifestSchema } from '@repometry/core/internal/engine/plugin-manifest.js';
 import { sourceFile } from '@repometry/core/internal/model/snapshot.js';
 
 const tool = 'npm-supply-chain';
@@ -49,26 +49,32 @@ interface Issue {
   readonly says: string;
 }
 
-export const npmSupplyChain: Plugin = {
-  id: tool, version: '1.0.0', api: pluginApi,
-  kinds: ['security'],
-  claims: { globs: ['**/package.json', '**/package-lock.json', '**/npm-shrinkwrap.json', '**/yarn.lock', '**/pnpm-lock.yaml'] },
-  produces: [{ contract: findingResult.id, persistence: 'report' }],
-  rules: Object.entries(ruleDescriptions).map(([id, description]) => ({ id, category: 'dependency', description })),
-  operations: [{
-    id: 'scan', role: 'inspection', inputs: { source: sourceFile }, output: findingResult,
-    execute(inputs): FindingResult {
-      const { path, bytes } = inputs.read('source', sourceFile);
-      if (path.split('/').includes('node_modules')) return { measurements: [], findings: [] };
-      const name = path.slice(path.lastIndexOf('/') + 1);
-      const text = new TextDecoder().decode(bytes);
-      const hits = name === 'package.json' ? jsonHits(name, text, manifestHits)
-        : name === 'package-lock.json' || name === 'npm-shrinkwrap.json' ? jsonHits(name, text, packageLockHits)
-          : name === 'yarn.lock' ? yarnLockHits(text)
-            : name === 'pnpm-lock.yaml' ? pnpmLockHits(text) : [];
-      return { measurements: [], findings: capped(path, name, hits) };
-    },
-  }],
+const paths = ['**/package.json', '**/package-lock.json', '**/npm-shrinkwrap.json', '**/yarn.lock', '**/pnpm-lock.yaml'];
+
+export const npmSupplyChain = {
+  ...bundledPlugin({
+    schema: pluginManifestSchema, id: tool, version: '1.0.0', category: 'security',
+    include: paths,
+    checks: Object.entries(ruleDescriptions).map(([id, description]) => ({ id, description })),
+    create: () => ({
+      produces: [{ contract: findingResult.id, persistence: 'report' }],
+      operations: [{
+        id: 'scan', role: 'inspection', inputs: { source: sourceFile }, output: findingResult,
+        execute(inputs): FindingResult {
+          const { path, bytes } = inputs.read('source', sourceFile);
+          if (path.split('/').includes('node_modules')) return { measurements: [], findings: [] };
+          const name = path.slice(path.lastIndexOf('/') + 1);
+          const text = new TextDecoder().decode(bytes);
+          const hits = name === 'package.json' ? jsonHits(name, text, manifestHits)
+            : name === 'package-lock.json' || name === 'npm-shrinkwrap.json' ? jsonHits(name, text, packageLockHits)
+              : name === 'yarn.lock' ? yarnLockHits(text)
+                : name === 'pnpm-lock.yaml' ? pnpmLockHits(text) : [];
+          return { measurements: [], findings: capped(path, name, hits) };
+        },
+      }],
+    }),
+  }, { tool: tool, category: 'dependency' }),
+  claims: { globs: paths },
 };
 
 function capped(path: string, name: string, hits: readonly Hit[]): Finding[] {
@@ -81,11 +87,11 @@ function capped(path: string, name: string, hits: readonly Hit[]): Finding[] {
     const rest = matching.slice(findingsPerRule);
     if (rest.length === 0) continue;
     const level = rest.reduce<Level>((worst, hit) => levelOrder.indexOf(hit.level) > levelOrder.indexOf(worst) ? hit.level : worst, 'low');
-    summaries.push({ tool, rule, category: 'dependency', level, path,
+    summaries.push({ check: rule, level, path,
       message: `${name} has ${matching.length} ${rule} findings; only the first ${findingsPerRule} are listed.` });
   }
   kept.sort((left, right) => (left.line ?? 0) - (right.line ?? 0));
-  return [...kept.map(({ rule, level, message, line, endLine }): Finding => ({ tool, rule, category: 'dependency', level, message, path,
+  return [...kept.map(({ rule, level, message, line, endLine }): Finding => ({ check: rule, level, message, path,
     ...(line === undefined ? {} : { line, endLine: endLine ?? line }) })), ...summaries];
 }
 

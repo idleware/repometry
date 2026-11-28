@@ -11,9 +11,9 @@ import { dockerfile } from '../../main/ts/plugins/security/dockerfile.js';
 
 const digest = (char: string): string => `sha256:${char.repeat(64)}`;
 
-function scan(text: string, path = 'Dockerfile'): readonly Finding[] {
+async function scan(text: string, path = 'Dockerfile'): Promise<readonly Finding[]> {
   const file = { path, bytes: new TextEncoder().encode(text) };
-  const result = dockerfile.operations[0]!.execute({
+  const result = await dockerfile.operations[0]!.execute({
     read<T>(port: string, contract: DataContract<T>): T {
       assert.equal(port, 'source');
       if (!contract.accepts(file)) throw new Error(`Unexpected contract ${contract.id}`);
@@ -24,6 +24,7 @@ function scan(text: string, path = 'Dockerfile'): readonly Finding[] {
   for (const finding of result.findings) {
     assert.equal(finding.tool, 'dockerfile');
     assert.equal(finding.category, 'infrastructure');
+    assert.deepEqual(Object.keys(finding).slice(0, 3), ['tool', 'category', 'rule']);
     assert.equal(finding.path, path);
     assert.match(finding.message, /^[A-Z].*\.$/);
     assert.doesNotMatch(finding.message, /\.\s/);
@@ -62,8 +63,8 @@ test('the plugin declares a security manifest with one scan inspection over cont
   assert.ok(manifestProducts(dockerfile).has(findingResult.id));
 });
 
-test('unpinned-base-image flags untagged and latest images but not digests, scratch or earlier stages', () => {
-  const findings = scan(dockerfileOf(
+test('unpinned-base-image flags untagged and latest images but not digests, scratch or earlier stages', async () => {
+  const findings = (await scan(dockerfileOf(
     'FROM python AS deps',
     'FROM ubuntu:latest AS tools',
     'FROM localhost:5000/team/app AS cache',
@@ -74,7 +75,7 @@ test('unpinned-base-image flags untagged and latest images but not digests, scra
     'FROM build',
     'FROM DEPS AS final',
     'USER 65532',
-  )).filter(finding => finding.rule === 'unpinned-base-image');
+  ))).filter(finding => finding.rule === 'unpinned-base-image');
   assert.deepEqual(located(findings), ['unpinned-base-image 1-1', 'unpinned-base-image 2-2', 'unpinned-base-image 3-3']);
   assert.ok(findings.every(finding => finding.level === 'medium'));
   assert.match(findings[0]!.message, /python has no tag or digest/);
@@ -82,8 +83,8 @@ test('unpinned-base-image flags untagged and latest images but not digests, scra
   assert.match(findings[2]!.message, /localhost:5000\/team\/app/);
 });
 
-test('unpinned-base-image expands global ARG defaults and skips references it cannot resolve', () => {
-  const findings = scan(dockerfileOf(
+test('unpinned-base-image expands global ARG defaults and skips references it cannot resolve', async () => {
+  const findings = await scan(dockerfileOf(
     'ARG NODE_VERSION=20.11.1',
     'ARG BASE_IMAGE',
     'ARG RUNTIME=gcr.io/distroless/nodejs20-debian12',
@@ -97,8 +98,8 @@ test('unpinned-base-image expands global ARG defaults and skips references it ca
   assert.match(findings[0]!.message, /gcr\.io\/distroless\/nodejs20-debian12 has no tag/);
 });
 
-test('runs-as-root flags a final stage without USER at its FROM and a final USER root at that instruction', () => {
-  const missing = scan(dockerfileOf(
+test('runs-as-root flags a final stage without USER at its FROM and a final USER root at that instruction', async () => {
+  const missing = await scan(dockerfileOf(
     'FROM node:20-bookworm-slim',
     'WORKDIR /app',
     'COPY --chown=node:node . .',
@@ -108,7 +109,7 @@ test('runs-as-root flags a final stage without USER at its FROM and a final USER
   assert.deepEqual(located(missing), ['runs-as-root 1-1']);
   assert.equal(missing[0]!.level, 'medium');
 
-  const root = scan(dockerfileOf(
+  const root = await scan(dockerfileOf(
     'FROM python:3.12-slim',
     'RUN useradd --create-home app',
     'USER app',
@@ -118,19 +119,19 @@ test('runs-as-root flags a final stage without USER at its FROM and a final USER
   ));
   assert.deepEqual(located(root), ['runs-as-root 5-5']);
 
-  const numeric = scan(dockerfileOf('FROM alpine:3.20 AS build', 'USER app', 'FROM alpine:3.20', 'USER 0:0'));
+  const numeric = await scan(dockerfileOf('FROM alpine:3.20 AS build', 'USER app', 'FROM alpine:3.20', 'USER 0:0'));
   assert.deepEqual(located(numeric), ['runs-as-root 4-4']);
 });
 
-test('runs-as-root accepts USER node, a root builder before an unprivileged runtime, inherited users and nonroot images', () => {
-  assert.deepEqual(scan(dockerfileOf(
+test('runs-as-root accepts USER node, a root builder before an unprivileged runtime, inherited users and nonroot images', async () => {
+  assert.deepEqual(await scan(dockerfileOf(
     'FROM node:20.11.1-alpine',
     'WORKDIR /home/node/app',
     'COPY --chown=node:node . .',
     'USER node',
     'CMD ["node", "index.js"]',
   )), []);
-  assert.deepEqual(scan(dockerfileOf(
+  assert.deepEqual(await scan(dockerfileOf(
     'FROM golang:1.22-bookworm AS build',
     'WORKDIR /src',
     'COPY . .',
@@ -142,8 +143,8 @@ test('runs-as-root accepts USER node, a root builder before an unprivileged runt
     'USER 10001:10001',
     'ENTRYPOINT ["server"]',
   )), []);
-  assert.deepEqual(scan(dockerfileOf('FROM node:20-alpine AS base', 'USER node', 'FROM base AS runtime', 'COPY . .')), []);
-  assert.deepEqual(scan(dockerfileOf(
+  assert.deepEqual(await scan(dockerfileOf('FROM node:20-alpine AS base', 'USER node', 'FROM base AS runtime', 'COPY . .')), []);
+  assert.deepEqual(await scan(dockerfileOf(
     'FROM golang:1.22 AS build',
     'RUN go build -o /server .',
     'FROM gcr.io/distroless/static-debian12:nonroot',
@@ -151,8 +152,8 @@ test('runs-as-root accepts USER node, a root builder before an unprivileged runt
   )), []);
 });
 
-test('remote-add flags ADD of an http(s) URL without a checksum and never repeats the URL', () => {
-  const findings = scan(dockerfileOf(
+test('remote-add flags ADD of an http(s) URL without a checksum and never repeats the URL', async () => {
+  const findings = await scan(dockerfileOf(
     'FROM alpine:3.20',
     'ADD https://github.com/krallin/tini/releases/download/v0.19.0/tini-static /sbin/tini',
     'ADD ["http://downloads.example.com/config.tar.gz", "/opt/"]',
@@ -165,8 +166,8 @@ test('remote-add flags ADD of an http(s) URL without a checksum and never repeat
   assert.ok(findings.every(finding => finding.level === 'medium' && !/github|example\.com/.test(finding.message)));
 });
 
-test('pipe-to-shell flags curl and wget output piped or substituted into a shell', () => {
-  const findings = scan(dockerfileOf(
+test('pipe-to-shell flags curl and wget output piped or substituted into a shell', async () => {
+  const findings = (await scan(dockerfileOf(
     'FROM rust:1.79-slim',
     "RUN curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y",
     'RUN wget -qO- https://get.docker.com \\',
@@ -175,13 +176,13 @@ test('pipe-to-shell flags curl and wget output piped or substituted into a shell
     'RUN set -eux; \\',
     '    curl -fsSL https://deb.nodesource.com/setup_20.x 2>&1 | /bin/bash -',
     'USER 10001',
-  )).filter(finding => finding.rule === 'pipe-to-shell');
+  ))).filter(finding => finding.rule === 'pipe-to-shell');
   assert.deepEqual(located(findings), ['pipe-to-shell 2-2', 'pipe-to-shell 3-4', 'pipe-to-shell 5-5', 'pipe-to-shell 6-7']);
   assert.ok(findings.every(finding => finding.level === 'high'));
 });
 
-test('pipe-to-shell accepts a checksum-verified download and pipes into non-shell tools', () => {
-  assert.deepEqual(scan(dockerfileOf(
+test('pipe-to-shell accepts a checksum-verified download and pipes into non-shell tools', async () => {
+  assert.deepEqual(await scan(dockerfileOf(
     'FROM debian:bookworm-slim',
     'ARG KUBECTL_SHA256=7c6f5f3e4f2ad5ac7c7a9bf4b3a3e2f1d0c9b8a7f6e5d4c3b2a1f0e9d8c7b6a5',
     'RUN curl -fsSLo /tmp/kubectl https://dl.k8s.io/release/v1.30.2/bin/linux/amd64/kubectl \\',
@@ -194,9 +195,9 @@ test('pipe-to-shell accepts a checksum-verified download and pipes into non-shel
   )), []);
 });
 
-test('secret-in-env flags literal secret values in ENV and ARG without echoing them', () => {
+test('secret-in-env flags literal secret values in ENV and ARG without echoing them', async () => {
   const values = ['s3cr3t-Pa55', 'dockerfile-fixture-default', 'wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY', 'sk-live-1234567890'];
-  const findings = scan(dockerfileOf(
+  const findings = await scan(dockerfileOf(
     'FROM postgres:16-alpine',
     'ENV POSTGRES_USER=app \\',
     `    POSTGRES_PASSWORD="${values[0]}" \\`,
@@ -215,8 +216,8 @@ test('secret-in-env flags literal secret values in ENV and ARG without echoing t
   }
 });
 
-test('secret-in-env accepts an ARG without a default, empty values, variable references and non-secret names', () => {
-  assert.deepEqual(scan(dockerfileOf(
+test('secret-in-env accepts an ARG without a default, empty values, variable references and non-secret names', async () => {
+  assert.deepEqual(await scan(dockerfileOf(
     'FROM node:20.11.1-alpine',
     'ARG NPM_TOKEN',
     'ARG GITHUB_TOKEN=',
@@ -230,8 +231,8 @@ test('secret-in-env accepts an ARG without a default, empty values, variable ref
   )), []);
 });
 
-test('apt-unpinned-upgrade flags apt-get upgrade and dist-upgrade but not pinned installs', () => {
-  const findings = scan(dockerfileOf(
+test('apt-unpinned-upgrade flags apt-get upgrade and dist-upgrade but not pinned installs', async () => {
+  const findings = await scan(dockerfileOf(
     'FROM ubuntu:24.04',
     'RUN apt-get update && apt-get upgrade -y',
     'RUN DEBIAN_FRONTEND=noninteractive apt-get -o Dpkg::Options::=--force-confold -y dist-upgrade',
@@ -244,8 +245,8 @@ test('apt-unpinned-upgrade flags apt-get upgrade and dist-upgrade but not pinned
   assert.ok(findings.every(finding => finding.level === 'low'));
 });
 
-test('sudo-usage flags commands run through sudo but not installing or mentioning it', () => {
-  const findings = scan(dockerfileOf(
+test('sudo-usage flags commands run through sudo but not installing or mentioning it', async () => {
+  const findings = await scan(dockerfileOf(
     'FROM ubuntu:24.04',
     'RUN apt-get update && apt-get install -y --no-install-recommends sudo',
     "RUN useradd -m dev && echo 'dev ALL=(ALL) NOPASSWD:ALL' > /etc/sudoers.d/dev",
@@ -257,7 +258,7 @@ test('sudo-usage flags commands run through sudo but not installing or mentionin
   assert.equal(findings[0]!.level, 'low');
 });
 
-test('the parser joins continuations across comment and blank lines, ignores case and accepts CRLF', () => {
+test('the parser joins continuations across comment and blank lines, ignores case and accepts CRLF', async () => {
   const text = dockerfileOf(
     'from debian:bookworm-slim',
     'run apt-get update \\',
@@ -267,11 +268,11 @@ test('the parser joins continuations across comment and blank lines, ignores cas
     '    && sudo rm -rf /var/lib/apt/lists/*',
     'user nobody',
   );
-  assert.deepEqual(located(scan(text)), ['sudo-usage 2-6']);
-  assert.deepEqual(located(scan(text.replaceAll('\n', '\r\n'), 'build/Containerfile')), ['sudo-usage 2-6']);
+  assert.deepEqual(located(await scan(text)), ['sudo-usage 2-6']);
+  assert.deepEqual(located(await scan(text.replaceAll('\n', '\r\n'), 'build/Containerfile')), ['sudo-usage 2-6']);
 });
 
-test('the escape directive switches line continuations to backticks only when it leads the file', () => {
+test('the escape directive switches line continuations to backticks only when it leads the file', async () => {
   const body = [
     'FROM mcr.microsoft.com/windows/servercore:ltsc2022',
     'RUN powershell -Command `',
@@ -280,14 +281,14 @@ test('the escape directive switches line continuations to backticks only when it
     'ADD https://downloads.example.com/tool.zip C:\\tools\\',
     'USER ContainerUser',
   ];
-  assert.deepEqual(located(scan(dockerfileOf('# syntax=docker/dockerfile:1', '# escape=`', ...body))), ['remote-add 7-7']);
+  assert.deepEqual(located(await scan(dockerfileOf('# syntax=docker/dockerfile:1', '# escape=`', ...body))), ['remote-add 7-7']);
   // Without the directive the trailing backslash continues ADD into the USER line, so no USER remains.
-  assert.deepEqual(located(scan(dockerfileOf('# a comment ends the directive block', '# escape=`', ...body))),
+  assert.deepEqual(located(await scan(dockerfileOf('# a comment ends the directive block', '# escape=`', ...body))),
     ['runs-as-root 3-3', 'remote-add 7-8']);
 });
 
-test('heredoc bodies are skipped as instructions and only shell heredocs are scanned as scripts', () => {
-  const findings = scan(dockerfileOf(
+test('heredoc bodies are skipped as instructions and only shell heredocs are scanned as scripts', async () => {
+  const findings = await scan(dockerfileOf(
     '# syntax=docker/dockerfile:1.7',
     'FROM alpine:3.20',
     'COPY <<EOF /etc/motd',

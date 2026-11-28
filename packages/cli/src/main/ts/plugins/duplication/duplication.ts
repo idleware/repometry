@@ -1,27 +1,28 @@
-import { pluginApi } from '@repometry/core/internal/engine/plugin.js';
-import type { Plugin } from '@repometry/core/internal/engine/plugin.js';
+import { findingResult } from '@repometry/core/internal/engine/author-contracts.js';
+import type { Finding, FindingResult } from '@repometry/core/internal/engine/author-contracts.js';
+import { bundledPlugin, pluginManifestSchema } from '@repometry/core/internal/engine/plugin-manifest.js';
+import type { FindingLocation } from '@repometry/core/internal/model/finding.js';
 import { comparePaths } from '@repometry/core/internal/model/snapshot.js';
-import { findingResult } from '@repometry/core/internal/model/finding.js';
-import type { Finding, FindingLocation, FindingResult } from '@repometry/core/internal/model/finding.js';
 import { definitions } from '@repometry/core/internal/model/measurement.js';
 
 import { cloneSources } from '@repometry/core/internal/model/clone-source.js';
 import type { Candidate, CloneSource } from '@repometry/core/internal/model/clone-source.js';
 import { duplicationSettings } from '@repometry/core/internal/profile/maintainability.js';
 
-export const duplication: Plugin = {
-  id: 'duplication', version: '1.0.0', api: pluginApi,
-  kinds: ['analysis'],
-  rules: [{ id: 'identical-code', category: 'duplication' }, { id: 'similar-code', category: 'duplication' }],
-  produces: [{ contract: findingResult.id, persistence: 'report', metrics: [
-    { id: definitions.duplicatedLines, label: 'Duplicated lines', unit: 'count', scope: 'file', aggregate: 'sum', better: 'lower',
-      group: 'Maintainability' },
-  ] }],
-  operations: [{
-    id: 'detect', role: 'inspection', inputs: { sources: cloneSources }, output: findingResult,
-    execute(inputs) { return detectClones(inputs.read('sources', cloneSources)); },
-  }],
-};
+export const duplication = bundledPlugin({
+  schema: pluginManifestSchema, id: 'duplication', version: '1.0.0', category: 'maintainability',
+  checks: [{ id: 'identical-code' }, { id: 'similar-code' }],
+  create: () => ({
+    produces: [{ contract: findingResult.id, persistence: 'report', metrics: [
+      { id: definitions.duplicatedLines, label: 'Duplicated lines', unit: 'count', scope: 'file', aggregate: 'sum', better: 'lower',
+        group: 'Maintainability' },
+    ] }],
+    operations: [{
+      id: 'detect', role: 'inspection', inputs: { sources: cloneSources }, output: findingResult,
+      execute(inputs) { return detectClones(inputs.read('sources', cloneSources)); },
+    }],
+  }),
+}, { tool: 'repometry', category: 'duplication' });
 
 interface Occurrence extends Candidate { readonly path: string }
 
@@ -58,9 +59,9 @@ function detectClones(sources: readonly CloneSource[]): FindingResult {
       const selected = matched.get(occurrence.path)!;
       selected.splice(insertionIndex(selected, occurrence.start), 0, occurrence);
     }
-    const rule = identical ? 'identical-code' : 'similar-code';
+    const check = identical ? 'identical-code' : 'similar-code';
     const effortMinutes = fresh.slice(1).reduce((total, occurrence) => total + occurrence.codeLines, 0) * duplicationSettings.minutesPerRepeatedLine;
-    findings.push({ tool: 'repometry', rule, category: 'duplication', level: 'medium',
+    findings.push({ check, level: 'medium',
       message: `${identical ? 'Identical' : 'Similar'} code in ${fresh.length} locations`, ...location(first),
       related: fresh.slice(1).map(location), effortMinutes, value: fresh.length, anchor: first.similar });
   }

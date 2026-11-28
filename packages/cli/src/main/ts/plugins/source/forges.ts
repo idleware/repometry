@@ -1,39 +1,32 @@
-import { pluginApi } from '@repometry/core/internal/engine/plugin.js';
-import type { SourceContext, SourcePlugin } from '@repometry/core/internal/ports/source-provider.js';
+import { bundledPlugin, pluginManifestSchema } from '@repometry/core/internal/engine/plugin-manifest.js';
+import type { SourceContext, SourcePlugin, SourceProvider } from '@repometry/core/internal/ports/source-provider.js';
 import type { SourceLocator } from '@repometry/core/internal/model/source-locator.js';
 
-const manifest = {
-  api: pluginApi, version: '1.0.0', kinds: ['source'],
-  operations: [], produces: [{ contract: 'repometry.source-locator/v1', persistence: 'transient' }],
-} as const;
+function sourcePlugin(id: string, locate: SourceProvider['locate']): SourcePlugin {
+  return { ...bundledPlugin({
+    schema: pluginManifestSchema, id, version: '1.0.0', category: 'source',
+    create: () => ({ operations: [], produces: [{ contract: 'repometry.source-locator/v1', persistence: 'transient' }] }),
+  }), locate };
+}
 
-export const localSource: SourcePlugin = {
-  ...manifest, id: 'local',
-  locate: () => ({ provider: 'local', url: './sources/{revision}/{path}' }),
-};
+export const localSource = sourcePlugin('local', () => ({ provider: 'local', url: './sources/{revision}/{path}' }));
 
-export const githubSource: SourcePlugin = {
-  ...manifest, id: 'github',
-  locate(context): SourceLocator | undefined {
-    const project = forgeProject(context, 'github.com', context.env.GITHUB_REPOSITORY, context.env.GITHUB_SERVER_URL, 2);
-    if (!project) return undefined;
-    const { origin, path } = project;
-    const url = origin === 'https://github.com' ? `https://raw.githubusercontent.com/${path}/{revision}/{path}`
-      : `${origin}/${path}/raw/{revision}/{path}`;
-    return { provider: 'github', url, web: `${origin}/${path}/blob/{revision}/{path}#L{line}` };
-  },
-};
+export const githubSource = sourcePlugin('github', (context): SourceLocator | undefined => {
+  const project = forgeProject(context, 'github.com', context.env.GITHUB_REPOSITORY, context.env.GITHUB_SERVER_URL, 2);
+  if (!project) return undefined;
+  const { origin, path } = project;
+  const url = origin === 'https://github.com' ? `https://raw.githubusercontent.com/${path}/{revision}/{path}`
+    : `${origin}/${path}/raw/{revision}/{path}`;
+  return { provider: 'github', url, web: `${origin}/${path}/blob/{revision}/{path}#L{line}` };
+});
 
-export const gitlabSource: SourcePlugin = {
-  ...manifest, id: 'gitlab',
-  locate(context): SourceLocator | undefined {
-    const project = forgeProject(context, 'gitlab.com', context.env.CI_PROJECT_PATH, context.env.CI_SERVER_URL);
-    if (!project) return undefined;
-    const { origin, path } = project;
-    return { provider: 'gitlab', url: `${origin}/api/v4/projects/${encodeURIComponent(path)}/repository/files/{path:component}/raw?ref={revision}`,
-      web: `${origin}/${path}/-/blob/{revision}/{path}#L{line}` };
-  },
-};
+export const gitlabSource = sourcePlugin('gitlab', (context): SourceLocator | undefined => {
+  const project = forgeProject(context, 'gitlab.com', context.env.CI_PROJECT_PATH, context.env.CI_SERVER_URL);
+  if (!project) return undefined;
+  const { origin, path } = project;
+  return { provider: 'gitlab', url: `${origin}/api/v4/projects/${encodeURIComponent(path)}/repository/files/{path:component}/raw?ref={revision}`,
+    web: `${origin}/${path}/-/blob/{revision}/{path}#L{line}` };
+});
 
 function forgeProject(context: SourceContext, host: string, ciProject?: string, ciServer?: string, segments?: number) {
   if (context.option !== undefined && context.option !== '') {
