@@ -23,7 +23,7 @@
     "node": ">=24"
   },
   "bin": {
-    "repometry-cli": "target/main/ts/cli/main.js"
+    "repometry": "target/main/ts/cli/main.js"
   },
   "exports": {
     ".": {

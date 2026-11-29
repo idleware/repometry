@@ -4,11 +4,13 @@ This page covers the options that every command shares, the configuration file, 
 
 ## Packages
 
-| Package | Command | Languages | Install size |
-| --- | --- | --- | --- |
-| `@repometry/cli` | `repometry-cli` | JavaScript, TypeScript | about 8 MB |
-| `repometry` | `repometry` | The above, Go, Python, Java, PHP | about 15 MB |
-| `@repometry/all` | `repometry-all` | The above, Ruby, Kotlin, HCL, Lua, Scala, Elixir, Rust, R, Zig, OCaml, Perl | about 33 MB |
+| Package | Languages | Install size |
+| --- | --- | --- |
+| `@repometry/cli` | JavaScript, TypeScript | about 8 MB |
+| `repometry` | The above, Go, Python, Java, PHP | about 15 MB |
+| `@repometry/all` | The above, Ruby, Kotlin, HCL, Lua, Scala, Elixir, Rust, R, Zig, OCaml, Perl | about 33 MB |
+
+Every package uses the `repometry` command. If several are installed together, the command uses the largest distribution. Run `repometry --version` to see the active distribution.
 
 `repometry` and `@repometry/all` are `@repometry/cli` with language plugins already built in, so those languages need no `plugins` entry. To add a language to `@repometry/cli`, install its plugin package next to it and reference it:
 
@@ -20,7 +22,7 @@ npm install --save-dev @repometry/cli @repometry/language-ruby
 { "plugins": ["@repometry/language-ruby"] }
 ```
 
-Then run `npx repometry-cli analyze`. A plugin that is listed but not installed is an error; Repometry never downloads or installs one. See [Plugins](#plugins) and [Languages](native-languages.md).
+Then run `npx repometry analyze`. A plugin that is listed but not installed is an error; Repometry never downloads or installs one. See [Plugins](#plugins) and [Languages](native-languages.md).
 
 ## Analysis options
 
@@ -252,6 +254,7 @@ The output has the schema `urn:repometry:schema:plugin-list:2` and these keys:
 | Key | Value |
 | --- | --- |
 | `schema` | The schema ID. |
+| `distribution` | The active distribution, one of `cli`, `repometry` or `all`. |
 | `plugins` | One object for each plugin, described below. |
 | `importers` | The formats that `--import` takes. |
 | `reporters` | The formats that `report` writes. |

@@ -3,12 +3,8 @@ import type { QualitySummary } from '../../json/wire/domain-types.js';
 import type { PublicHistoryEntry } from '../../json/wire/public-history-model.js';
 import { byId, count, percent, quantity } from './viewer-dom.js';
 import { codeSmellCategories, securityCategories } from './viewer-files.js';
-import { coverageGrade, formatMetric, gradeScope, legalFindings, metricValue, pluginSpec, securityGrades, securityRisks } from './viewer-metrics.js';
-import type { Metric } from './viewer-metrics.js';
+import { coverageGrade, gradeScope, legalFindings, securityGrades, securityRisks } from './viewer-metrics.js';
 import { href } from './viewer-route.js';
-
-/** Coverage kinds beyond lines, by their registry keys, in the words the Overview card uses for them. */
-const coverageKinds = [['branch-coverage', 'Branches'], ['function-coverage', 'Functions']] as const satisfies readonly (readonly [string, string])[];
 
 /** A detail that counts something leads to exactly what it counts, where the report has a page for it. */
 export function detailText(id: string, text: string, link?: string): void {
@@ -61,21 +57,6 @@ function ring(ratio: number | null): SVGSVGElement {
   return svg;
 }
 
-/** Line coverage leads; the other kinds the coverage report carries follow on a quieter line. */
-function renderCoverageKinds(report: PublicHistoryEntry): void {
-  const kinds = coverageKinds.flatMap(([key, name]) => {
-    const metric = key as Metric;
-    const value = pluginSpec(metric) ? metricValue(report, metric, undefined) : null;
-    if (value === null) return [];
-    // Each kind keeps its number; a narrow card wraps between kinds, never inside one.
-    const kind = document.createElement('span');
-    kind.textContent = `${name} ${formatMetric(value, metric)}`;
-    return [kind];
-  });
-  byId('coverage-kinds').replaceChildren(...kinds.flatMap((kind, index) => index ? [' · ', kind] : [kind]));
-  byId('coverage-kinds').hidden = kinds.length === 0;
-}
-
 export function renderInspection(report: PublicHistoryEntry): void {
   const lines = report.lineCoverage;
   const coverage = lines && lines.total > 0 ? lines.covered / lines.total : null;
@@ -86,7 +67,6 @@ export function renderInspection(report: PublicHistoryEntry): void {
   // The ring is coloured by the grade the coverage badge gives it.
   if (coverage === null) delete mark.dataset.grade;
   else mark.dataset.grade = coverageGrade(coverage);
-  renderCoverageKinds(report);
 }
 
 export function renderQuality(report: PublicHistoryEntry, quality: QualitySummary | undefined): void {

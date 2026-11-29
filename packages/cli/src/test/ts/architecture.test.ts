@@ -57,6 +57,16 @@ test('the CLI keeps the built-in Babel provider and leaves other language packag
   assert.deepEqual(builtInPlugins.filter(plugin => plugin.kinds.includes('language')).map(plugin => plugin.id), ['babel-syntax']);
 });
 
+test('the CLI resolves official distribution packages only through its bin resolver', () => {
+  const cli = packages.find(entry => entry.name === '@repometry/cli')!;
+  const officialEntry = /@repometry\/all|repometry\/internal\/distribution/;
+  for (const field of dependencyFields) {
+    assert.ok(!Object.keys(cli.manifest[field] ?? {}).some(name => name === 'repometry' || name === '@repometry/all'));
+  }
+  const consumers = sourceFiles.filter(file => packageOf(file) === cli && officialEntry.test(readSource(file)));
+  assert.deepEqual(consumers, ['cli/distribution.ts']);
+});
+
 function assertEngineOwner(owner: Package, specifier: string, context: string): void {
   const name = /^(@[^/]+\/[^/@]+|[^/@]+)(?:[/@]|$)/.exec(specifier)?.[1];
   const allowed = name === undefined ? undefined : engineOwners.get(name);

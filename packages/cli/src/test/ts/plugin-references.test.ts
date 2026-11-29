@@ -11,7 +11,7 @@ import { inspectionProfileDigest } from '../../main/ts/report/json/projections/i
 import type { Report } from 'repometry/report';
 import { inspectionAsset } from '../../main/ts/report/json/projections/inspection-details.js';
 
-const cli = resolve('../repometry/target/main/ts/cli/main.js');
+import { defaultCli as cli } from './helpers/wasm-plugin.js';
 const localDefinition = {
   schema: 'urn:repometry:schema:plugin:1', id: 'my-checks', version: '1.2.3', category: 'maintainability',
   optionsSchema: { type: 'object', required: ['args'], additionalProperties: false,

@@ -23,7 +23,7 @@
     "node": ">=24"
   },
   "bin": {
-    "repometry-all": "target/main/ts/cli/main.js"
+    "repometry": "target/main/ts/cli/main.js"
   },
   "files": [
     "target/main",
@@ -36,7 +36,12 @@
     "build": "node -e \"require('node:fs').rmSync('target/main', { recursive: true, force: true })\" && tsc -p tsconfig.json && node -e \"const fs = require('node:fs'); fs.chmodSync('target/main/ts/cli/main.js', 0o755); for (const file of ['README.md', 'LICENSE']) fs.cpSync('../../' + file, file)\"",
     "prepack": "npm run build"
   },
-  "exports": {},
+  "exports": {
+    "./internal/distribution": {
+      "types": "./target/main/ts/distribution.d.ts",
+      "default": "./target/main/ts/distribution.js"
+    }
+  },
   "dependencies": {
     "@repometry/cli": "0.0.0",
     "@repometry/language-go": "0.1.0",

@@ -39,11 +39,13 @@ npm install --global repometry
 
 ### Which package
 
-| Package | Command | Languages | Install size |
-| --- | --- | --- | --- |
-| `@repometry/cli` | `repometry-cli` | JavaScript, TypeScript | about 8 MB |
-| `repometry` | `repometry` | The above, Go, Python, Java, PHP | about 15 MB |
-| `@repometry/all` | `repometry-all` | The above, Ruby, Kotlin, HCL, Lua, Scala, Elixir, Rust, R, Zig, OCaml, Perl | about 33 MB |
+| Package | Languages | Install size |
+| --- | --- | --- |
+| `@repometry/cli` | JavaScript, TypeScript | about 8 MB |
+| `repometry` | The above, Go, Python, Java, PHP | about 15 MB |
+| `@repometry/all` | The above, Ruby, Kotlin, HCL, Lua, Scala, Elixir, Rust, R, Zig, OCaml, Perl | about 33 MB |
+
+Every package uses the `repometry` command. If several are installed together, the command uses the largest distribution.
 
 To add a language to `@repometry/cli`, install its `@repometry/language-*` package with your package manager and list it in `plugins`. Repometry never installs a plugin. See [Packages](docs/cli.md#packages).
 

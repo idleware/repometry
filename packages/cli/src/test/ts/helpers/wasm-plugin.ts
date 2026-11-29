@@ -8,7 +8,7 @@ import { languageRegistry } from '../../../main/ts/compose/languages.js';
 const manifest = findPackageJSON('repometry', import.meta.url);
 if (manifest === undefined) throw new Error('No default Repometry distribution in the test workspace');
 const target = new URL('./target/main/ts/', pathToFileURL(manifest));
-export const defaultCli = fileURLToPath(new URL('cli/main.js', target));
+export const defaultCli = fileURLToPath(new URL('default-cli.js', import.meta.url));
 export const { default: defaultDistribution } = await import(new URL('distribution.js', target).href) as { default: Distribution };
 export const languagePlugins = defaultDistribution.bundled;
 export const bundledLanguages = languageRegistry(languagePlugins, defaultDistribution.parsers);

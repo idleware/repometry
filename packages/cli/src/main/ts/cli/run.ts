@@ -24,6 +24,8 @@ import type { ReportReader } from '../report/json/validation/report.js';
 import { dispatch, flag, option } from './arguments.js';
 import type { Command, Invocation } from './arguments.js';
 import { configFile, listOption, loadConfig, readConfig, readConfigValue, readDisplayConfig } from './config.js';
+import { installedDistribution } from './distribution.js';
+import type { CliDistribution } from './distribution.js';
 import { analyzeCommits, isSaved } from './range-jobs.js';
 import { importerIds, readInputs } from './imports.js';
 import { displayLanguages, outputReports, reporterIds, viewTarget } from './reporting.js';
@@ -42,7 +44,7 @@ const displayOptions = {
   ...configOptions, branch: option('NAME', 'Name the branch shown in the report.'), title: option('NAME', 'Set the report title.'),
 };
 
-function commands(distribution: Distribution | undefined): Readonly<Record<string, Command>> {
+function commands({ distribution, name }: CliDistribution): Readonly<Record<string, Command>> {
   return {
     analyze: {
       description: 'Analyze and save one revision or a range of commits.', parameters: '[REVISION | BASE..[HEAD]]', max: 1,
@@ -93,7 +95,7 @@ function commands(distribution: Distribution | undefined): Readonly<Record<strin
         const { root, repository } = await repositoryContext(input);
         const config = await readConfig(root, input, true, distribution);
         const missingLanguagePlugins = repository === undefined ? [] : await discoverHead(repository, config);
-        print({ schema: 'urn:repometry:schema:plugin-list:2', plugins: effectivePlugins(config.plugins, config.parsers),
+        print({ schema: 'urn:repometry:schema:plugin-list:2', distribution: name, plugins: effectivePlugins(config.plugins, config.parsers),
           importers: importerIds, reporters: reporterIds, ci: ['github'], stores: ['local', 'git'], missingLanguagePlugins });
       },
     },
@@ -294,11 +296,13 @@ function print(value: unknown): void {
   process.stdout.write(JSON.stringify(value, null, 2) + '\n');
 }
 
-export async function runCli(distribution?: Distribution): Promise<void> {
+export async function runCli(explicit?: CliDistribution): Promise<void> {
   try {
+    const selection = explicit ?? await installedDistribution();
+    const { distribution, name } = selection;
     const packageUrl = new URL(distribution?.packageUrl ?? '../../../../package.json', import.meta.url);
     const manifest = JSON.parse(await readFile(packageUrl, 'utf8')) as { version: string };
-    process.exitCode = await dispatch(commands(distribution), process.argv.slice(2), manifest.version);
+    process.exitCode = await dispatch(commands(selection), process.argv.slice(2), `${manifest.version} ${name}`);
   } catch (error) {
     process.stderr.write(`repometry: ${error instanceof Error ? error.message : String(error)}\n`);
     process.exitCode = 1;

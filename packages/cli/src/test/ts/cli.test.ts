@@ -55,7 +55,7 @@ test('local profile ignores findings without dropping their evidence or modifyin
 });
 
 test('packaged entry point saves and reads an inspection and atomically replaces its applied config', async (t) => {
-  const dir = await mkdtemp(join(tmpdir(), 'repometry-cli-'));
+  const dir = await mkdtemp(join(tmpdir(), 'repometry-command-'));
   t.after(() => rm(dir, { recursive: true, force: true }));
   await writeFile(join(dir, 'index.tsx'), 'export function pick(flag: boolean) {\n  function nested(x: boolean) { return x ? 1 : 0; }\n  return flag && <span>{nested(flag)}</span>;\n}\n');
   await writeFile(join(dir, 'unit.info'), 'SF:index.tsx\nDA:2,0\nDA:3,8\nend_of_record');
@@ -342,7 +342,7 @@ test('the command registry handles scoped help, suggestions, version and plugin 
   const unknown = invoke(directory, ['report', '--soruces', 'example']);
   assert.equal(unknown.status, 1);
   assert.match(unknown.stderr, /Did you mean --source/);
-  assert.match(invoke(directory, ['--version']).stdout.trim(), /^\d+\.\d+\.\d+/);
+  assert.match(invoke(directory, ['--version']).stdout.trim(), /^\d+\.\d+\.\d+ repometry$/);
   const listing = JSON.parse(invoke(directory, ['-C', directory, 'plugins']).stdout);
   assert.ok(listing.importers.includes('sarif-secrets'));
   assert.ok(listing.importers.includes('cobertura'));

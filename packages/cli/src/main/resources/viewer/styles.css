@@ -271,7 +271,6 @@ main:focus { outline: none; }
 .verdict-detail { color: var(--secondary); font-size: .875rem; overflow-wrap: anywhere; }
 /* The coverage kinds beyond lines: a quieter second line under the headline's detail. */
 .verdict-more { font-size: .8125rem; color: var(--muted); font-variant-numeric: tabular-nums; }
-.verdict-more > span { white-space: nowrap; }
 /* A detail that counts something leads to exactly what it counts. */
 .verdict-detail a { position: relative; z-index: 1; color: inherit; text-decoration-color: var(--rule-strong); }
 @container (min-width: 33rem) and (max-width: 49rem) {

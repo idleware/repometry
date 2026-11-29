@@ -37,6 +37,10 @@
     "prepack": "npm run build"
   },
   "exports": {
+    "./internal/distribution": {
+      "types": "./target/main/ts/distribution.d.ts",
+      "default": "./target/main/ts/distribution.js"
+    },
     ".": {
       "types": "./target/main/ts/index.d.ts",
       "default": "./target/main/ts/index.js"
