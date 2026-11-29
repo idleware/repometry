@@ -1,11 +1,12 @@
 import { isPeriod, isTrendView } from './viewer-trend-data.js';
 import type { Period, TrendView } from './viewer-trend-data.js';
+import type { Show } from './viewer-dependency-rows.js';
 
-export const pages = ['overview', 'metrics', 'hotspots', 'trends', 'issues', 'diagnostics', 'settings', 'pulls'] as const;
+export const pages = ['overview', 'metrics', 'dependencies', 'hotspots', 'trends', 'issues', 'diagnostics', 'settings', 'pulls'] as const;
 export type Page = typeof pages[number];
 export type FilePage = 'metrics' | 'hotspots' | 'issues' | 'diagnostics';
 /** The Overview's quality areas by their names in the URL, as the badges link to them. */
-export const areas = ['maintainability', 'coverage', 'security', 'legal'] as const;
+export const areas = ['maintainability', 'coverage', 'security', 'legal', 'dependencies'] as const;
 export type Area = typeof areas[number];
 
 /** Where the viewer is: a page at a commit, and what the page shows there. */
@@ -30,11 +31,16 @@ export interface Route {
   layer?: string;
   /** The Overview's quality area. */
   area?: Area;
+  /** The Dependencies page's package, its lockfile where the name is in several, and the view: direct or flagged only. */
+  package?: string;
+  lockfile?: string;
+  show?: Show;
 }
 
 /** The route's parts by their names in the URL, in the order the URL lists them. */
 const parameters = [['directory', 'dir'], ['file', 'file'], ['view', 'view'], ['period', 'period'], ['query', 'q'], ['group', 'group'],
-  ['line', 'line'], ['category', 'category'], ['level', 'level'], ['rank', 'rank'], ['layer', 'layer'], ['area', 'area']] as const;
+  ['line', 'line'], ['category', 'category'], ['level', 'level'], ['rank', 'rank'], ['layer', 'layer'], ['area', 'area'],
+  ['package', 'package'], ['lockfile', 'lockfile'], ['show', 'show']] as const;
 
 export function href(route: Route): string {
   const params = new URLSearchParams({ sha: route.sha });
@@ -61,7 +67,7 @@ export function isFilePage(page: Page): page is FilePage {
 
 /** The pages that read the inspection's details; the summary's counts serve the rest. */
 export function needsDetails(page: Page): boolean {
-  return isFilePage(page) || page === 'overview' || page === 'settings';
+  return isFilePage(page) || page === 'overview' || page === 'settings' || page === 'dependencies';
 }
 
 /**
@@ -79,6 +85,7 @@ export function readRoute(hash: string, commits: ReadonlySet<string>, newest: st
   const view = optional('view');
   const period = optional('period');
   const area = optional('area');
+  const show = optional('show');
   const line = Number(params.get('line'));
   return {
     page: pages.find(candidate => candidate === rawPage) ?? 'overview',
@@ -95,5 +102,8 @@ export function readRoute(hash: string, commits: ReadonlySet<string>, newest: st
     rank: optional('rank'),
     area: areas.find(candidate => candidate === area),
     layer: optional('layer'),
+    package: optional('package'),
+    lockfile: optional('lockfile'),
+    show: show === 'direct' || show === 'findings' ? show : undefined,
   };
 }

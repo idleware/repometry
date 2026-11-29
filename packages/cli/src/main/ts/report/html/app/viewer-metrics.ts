@@ -3,6 +3,7 @@ import type { InspectionContext } from '../../json/wire/inspection-context-model
 import type { QualitySummary } from '../../json/wire/domain-types.js';
 import type { PublicHistoryEntry } from '../../json/wire/public-history-model.js';
 import type { MetricDescriptor } from '../../json/wire/summary-model.js';
+import { dependencyCounts } from './viewer-dependency-data.js';
 import * as metricFormat from './viewer-metric-format.js';
 import * as registry from './viewer-metric-registry.js';
 import type { MetricSpec, Valued } from './viewer-metric-registry.js';
@@ -10,7 +11,8 @@ import type { MetricSpec, Valued } from './viewer-metric-registry.js';
 export type BuiltinMetric = 'coverage' | 'lines' | 'files' | 'functions' | 'complexity' | 'cognitive' | 'duplication'
   | 'debt' | 'effort' | 'smells' | 'code-lines' | 'classes' | 'comments' | 'security' | 'legal'
   | 'coverable-lines' | 'covered-lines' | 'uncovered-lines' | 'security-high' | 'security-medium' | 'security-low'
-  | 'osi-licenses' | 'other-licenses' | 'unknown-licenses';
+  | 'osi-licenses' | 'other-licenses' | 'unknown-licenses'
+  | 'dependencies' | 'direct-dependencies' | 'lockfiles' | 'dependencies-with-findings';
 /** Another plugin's metric, by the key the registry gives it. */
 export type PluginMetric = string & { readonly plugin: unique symbol };
 export type Metric = BuiltinMetric | PluginMetric;
@@ -24,6 +26,7 @@ export const metricLabels: Record<BuiltinMetric, string> = {
   'coverable-lines': 'Measured lines', 'covered-lines': 'Covered lines', 'uncovered-lines': 'Uncovered lines',
   'security-high': 'High severity', 'security-medium': 'Medium severity', 'security-low': 'Low severity',
   'osi-licenses': 'OSI-approved licenses', 'other-licenses': 'Other licenses', 'unknown-licenses': 'Unknown licenses',
+  dependencies: 'Dependencies', 'direct-dependencies': 'Direct', lockfiles: 'Lockfiles', 'dependencies-with-findings': 'With findings',
 };
 
 /**
@@ -67,6 +70,10 @@ export const metricDefinitions: Record<BuiltinMetric, string> = {
   'osi-licenses': 'Checked dependencies under a license the Open Source Initiative approved.',
   'other-licenses': 'Checked dependencies under a known license the Open Source Initiative has not approved.',
   'unknown-licenses': 'Checked dependencies whose license is missing or could not be identified.',
+  dependencies: 'Packages the lockfiles and imported SBOMs list.',
+  'direct-dependencies': 'Packages the project requires itself, where the lockfile records it.',
+  lockfiles: 'Lockfiles and imported SBOMs that list packages.',
+  'dependencies-with-findings': 'Packages with a finding from the dependency license policy check.',
 };
 
 /** Metrics where a lower value is better. Coverage is better higher; the rest are neutral. */
@@ -164,6 +171,10 @@ const readers: Readonly<Record<BuiltinMetric, Reader>> = {
   'osi-licenses': (_, quality) => quality?.legal?.licenseKinds?.osi,
   'other-licenses': (_, quality) => quality?.legal?.licenseKinds?.other,
   'unknown-licenses': (_, quality) => quality?.legal?.licenseKinds?.unknown,
+  dependencies: report => dependencyCounts(report)?.total,
+  'direct-dependencies': report => dependencyCounts(report)?.direct,
+  lockfiles: report => dependencyCounts(report)?.inputs,
+  'dependencies-with-findings': report => dependencyCounts(report)?.withFindings,
 };
 
 /** Where the maintainability grade covers only some files, as in a repository some plugins cannot measure, it says so. */

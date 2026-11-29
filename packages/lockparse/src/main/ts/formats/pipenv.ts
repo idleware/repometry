@@ -7,7 +7,7 @@ import type { TomlValue } from './toml-values.js';
 import type { LockFormat, LockGraph, LockInput, LockPackage, Loss, PackageSource } from '../model.js';
 
 export const pipenv: LockFormat = { id: 'pipenv', ecosystem: 'pypi', files: ['Pipfile.lock'],
-  edges: false, direct: true, licenses: false };
+  edges: false, direct: true, licenses: false, integrity: true };
 
 const nativeSections = new Map([['default', 'packages'], ['develop', 'dev-packages']]);
 const locatorKinds = new Map<string, PackageSource>([

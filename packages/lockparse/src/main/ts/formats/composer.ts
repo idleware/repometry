@@ -3,7 +3,7 @@ import { isRecord, readJson } from '../json.js';
 import type { LockEdge, LockFormat, LockGraph, LockInput, LockPackage, PackageSource } from '../model.js';
 
 export const composer: LockFormat = { id: 'composer', ecosystem: 'composer', files: ['composer.lock'],
-  edges: true, direct: true, licenses: true };
+  edges: true, direct: true, licenses: true, integrity: true };
 
 const packageName = /^[a-z0-9][a-z0-9_.-]*\/[a-z0-9][a-z0-9_.-]*$/i;
 
@@ -18,18 +18,38 @@ function requirements(value: unknown): string[] {
 function sourceOf(entry: Record<string, unknown>): PackageSource {
   const source = entry.source;
   const dist = entry.dist;
-  if (isRecord(dist) && dist.type === 'path') return 'path';
+  if (isRecord(dist)) {
+    if (dist.type === 'path') return 'path';
+    if (typeof dist.url === 'string' && dist.url.trim()) {
+      if (/^file:/i.test(dist.url)) return 'path';
+      // The notification URL is attached by Composer repositories, including Packagist.
+      const notify = entry['notification-url'];
+      const repository = typeof notify === 'string' && /^https?:\/\//i.test(notify)
+        || /^https?:\/\/(?:[^/?#:]+\.)?packagist\.org(?=[:/?#]|$)/i.test(dist.url);
+      return repository && /^https?:\/\//i.test(dist.url) ? 'registry' : 'url';
+    }
+  }
   if (isRecord(source) && source.type === 'git') return 'git';
-  if (isRecord(dist) && typeof dist.url === 'string') return 'url';
   return 'unknown';
 }
 
 function licenseOf(value: unknown): string | undefined {
-  if (typeof value === 'string') return value.trim() || undefined;
+  if (typeof value === 'string') {
+    const text = value.trim();
+    return /^\(([A-Za-z0-9.+-]+)\)$/.exec(text)?.[1] ?? (text || undefined);
+  }
   if (isRecord(value) && typeof value.type === 'string') return licenseOf(value.type);
   if (!Array.isArray(value) || value.length === 0) return undefined;
   const choices = value.map(item => typeof item === 'string' || isRecord(item) ? licenseOf(item) : undefined);
-  return choices.every(choice => choice !== undefined) ? choices.map(choice => '(' + choice + ')').join(' OR ') : undefined;
+  return choices.every(choice => choice !== undefined) ? choices.join(' OR ') : undefined;
+}
+
+/** Composer evidence shared with the legacy reader for noncanonical package coordinates. */
+export function composerEvidence(entry: Record<string, unknown>): Pick<LockPackage, 'license' | 'source' | 'integrity'> {
+  const license = licenseOf(entry.license);
+  const integrity = isRecord(entry.dist) && typeof entry.dist.shasum === 'string' && /^[a-f0-9]{40}$/i.test(entry.dist.shasum)
+    ? 'sha1:' + entry.dist.shasum : undefined;
+  return { source: sourceOf(entry), ...(license === undefined ? {} : { license }), ...(integrity === undefined ? {} : { integrity }) };
 }
 
 function manifestFor({ path, manifests }: LockInput): Record<string, unknown> | undefined {
@@ -54,12 +74,8 @@ function entries(section: string, value: unknown): Entry[] {
       throw new Error(`Invalid Composer package at ${section}[${index}]`);
     }
     const { name, version } = entry;
-    const license = licenseOf(entry.license);
-    const integrity = isRecord(entry.dist) && typeof entry.dist.shasum === 'string' && /^[a-f0-9]{40}$/i.test(entry.dist.shasum)
-      ? 'sha1:' + entry.dist.shasum : undefined;
     return { path: pointer([section, index]), requires: requirements(entry.require), locked: {
-      id: packageUrl(name, version), name, version, source: sourceOf(entry), groups: [section],
-      ...(license === undefined ? {} : { license }), ...(integrity === undefined ? {} : { integrity }),
+      id: packageUrl(name, version), name, version, groups: [section], ...composerEvidence(entry),
     } };
   });
 }

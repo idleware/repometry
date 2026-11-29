@@ -4,7 +4,7 @@ import type { GemSpec, Requirement } from './bundler-lock.js';
 import type { LockEdge, LockFormat, LockGraph, LockInput, LockPackage, Loss } from '../model.js';
 
 export const bundler: LockFormat = { id: 'bundler', ecosystem: 'rubygems', files: ['Gemfile.lock'],
-  edges: true, direct: true, licenses: false };
+  edges: true, direct: true, licenses: false, integrity: true };
 
 function packageUrl({ name, version, platform }: GemSpec): string {
   const base = 'pkg:gem/' + encodeURIComponent(name) + '@' + encodeURIComponent(version);

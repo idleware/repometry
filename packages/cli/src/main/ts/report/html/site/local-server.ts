@@ -24,6 +24,8 @@ export async function serveSite(reader: ReportReader, port: number,
     .replace('name="repometry-view" content="private"', 'name="repometry-view" content="local"')));
   files.set('summary.json', siteSummary(rows, options, liveInspectionPath));
   versionAssets(files);
+  // Resolve advertised inventory URLs through one report per digest. No inventory is loaded at startup.
+  const dependencySources = new Map<string, string>();
   async function read(sha: string): Promise<Report | undefined> {
     if (!validSubjectId('commit', sha)) return undefined;
     if (!indexed) return commits.get(sha);
@@ -42,9 +44,9 @@ export async function serveSite(reader: ReportReader, port: number,
     if (name === 'summary.json' && reader.listSummaries) {
       return siteSummary(await withCommitMetadata(await reader.listSummaries(), options.readCommitMetadata), options, liveInspectionPath);
     }
-    const dependency = dependencyAssetRoute.exec(name);
-    if (dependency) {
-      const inspection = await read(dependency[1]!);
+    if (dependencyAssetRoute.test(name)) {
+      const sha = dependencySources.get(name);
+      const inspection = sha === undefined ? undefined : await read(sha);
       const asset = inspection && dependencyAssetFile(inspection);
       return asset?.path === name ? asset.bytes : undefined;
     }
@@ -53,6 +55,7 @@ export async function serveSite(reader: ReportReader, port: number,
       const inspection = await read(versioned[1]!);
       if (!inspection || reportRevision(inspection) !== versioned[2]) return undefined;
       const dependencies = dependencyAssetFile(inspection);
+      if (dependencies) dependencySources.set(dependencies.path, inspection.subject.id);
       return Buffer.from(JSON.stringify(packJson(inspectionAsset(inspection, options, dependencies?.path))));
     }
     return files.get(name);

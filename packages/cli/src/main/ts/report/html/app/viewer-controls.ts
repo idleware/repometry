@@ -62,14 +62,21 @@ export interface ChoiceNames {
   readonly text: string;
   readonly all: string;
   readonly plural: string;
+  /** What the button says for the ticked values, where the names alone would not say enough. */
+  readonly label?: (values: readonly string[]) => string;
 }
+
+/** An option: its value, its name and how many it holds. */
+export type ChoiceOption = readonly [string, string, number];
 
 /**
  * A dropdown of checkboxes: none ticked means all. The button names what is chosen, so the filter reads at a glance;
- * each option carries its count. It hides itself when there is nothing to choose between.
+ * each option carries its count, and headings between them divide the list into sections. It hides itself when there
+ * is nothing to choose between.
  */
-export function multiChoice({ text, all, plural }: ChoiceNames, options: readonly (readonly [string, string, number])[],
+export function multiChoice({ text, all, plural, label: describe }: ChoiceNames, entries: readonly (ChoiceOption | HTMLElement)[],
   change: () => void, initial: Iterable<string> = []): { element: HTMLDetailsElement; values: Set<string> } {
+  const options = entries.filter((entry): entry is ChoiceOption => Array.isArray(entry));
   const offered = new Set(options.map(([value]) => value));
   const values = new Set([...initial].filter(value => offered.has(value)));
   const menu = element('details', 'fx-columns fx-multi');
@@ -80,13 +87,19 @@ export function multiChoice({ text, all, plural }: ChoiceNames, options: readonl
   list.setAttribute('role', 'group');
   list.setAttribute('aria-label', text);
   function label(): void {
-    const chosen = options.filter(([value]) => values.has(value)).map(([, name]) => name);
-    summary.textContent = chosenLabel(chosen, all, plural);
+    const ticked = options.filter(([value]) => values.has(value));
+    const chosen = ticked.map(([, name]) => name);
+    summary.textContent = describe ? describe(ticked.map(([value]) => value)) : chosenLabel(chosen, all, plural);
     summary.title = chosen.join(', ');
     summary.setAttribute('aria-label', `${text}: ${chosen.length ? chosen.join(', ') : all}`);
     menu.classList.toggle('fx-multi-active', chosen.length > 0);
   }
-  for (const [value, name, total] of options) {
+  for (const entry of entries) {
+    if (!Array.isArray(entry)) {
+      list.append(entry as HTMLElement);
+      continue;
+    }
+    const [value, name, total] = entry as ChoiceOption;
     const row = element('label', 'fx-column-toggle');
     const box = element('input');
     box.type = 'checkbox';

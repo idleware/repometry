@@ -5,7 +5,7 @@ import type { Reference, UvEntry } from './uv-lock.js';
 import type { LockEdge, LockFormat, LockGraph, LockInput, LockPackage, Loss } from '../model.js';
 
 export const uv: LockFormat = { id: 'uv', ecosystem: 'pypi', files: ['uv.lock'],
-  edges: true, direct: true, licenses: false };
+  edges: true, direct: true, licenses: false, integrity: true };
 
 type PackageIndex = ReadonlyMap<string, UvEntry | null>;
 

@@ -1,9 +1,9 @@
 import { isRecord } from '@repometry/core/internal/engine/plugin.js';
 import { locateJsonSpans, pointer } from '../json-spans.js';
-import { declaredLicense } from '@repometry/core/internal/model/license-evidence.js';
+import type { composerEvidence } from '@repometry/lockparse';
 import type { Dependency } from './dependencies.js';
 
-export function readComposerLock(text: string): Dependency[] {
+export function readComposerLock(text: string, evidence: typeof composerEvidence): Dependency[] {
   const lock: unknown = JSON.parse(text);
   if (!isRecord(lock) || !Array.isArray(lock.packages)
     || (lock['packages-dev'] != null && !Array.isArray(lock['packages-dev']))) {
@@ -12,10 +12,10 @@ export function readComposerLock(text: string): Dependency[] {
   const packages = Object.entries({ packages: lock.packages, 'packages-dev': lock['packages-dev'] ?? [] })
     .flatMap(([section, entries]) => entries.flatMap((entry: unknown, index: number) => {
       if (!isRecord(entry) || typeof entry.name !== 'string' || !entry.name.trim()) return [];
-      const license = declaredLicense(entry.license);
+      const { source, ...recorded } = evidence(entry);
       return [{ at: pointer([section, index]), name: entry.name, groups: [section],
         ...(typeof entry.version === 'string' ? { version: entry.version } : {}),
-        ...(license === undefined ? {} : { license }) }];
+        ...recorded, ...(source === 'unknown' ? {} : { source }) }];
     }));
   if (packages.length === 0) return [];
   const spans = locateJsonSpans(text, new Set(packages.map(({ at }) => at)), 2);

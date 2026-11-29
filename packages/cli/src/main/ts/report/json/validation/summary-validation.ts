@@ -22,7 +22,8 @@ export function validateSummaryRow(value: unknown): value is CommitSummary {
 
 function validRow(row: CommitSummary, fallback?: readonly MetricDescriptor[]): boolean {
   const { dependencies } = row;
-  return (dependencies === undefined || dependencies.direct <= dependencies.total && dependencies.withFindings <= dependencies.total)
+  return (dependencies === undefined || (dependencies.direct === undefined || dependencies.direct <= dependencies.total)
+    && dependencies.withFindings <= dependencies.total)
     && (row.recovered === undefined || row.recovered <= row.parsed)
     && validCatalog(row.metrics, row.privateMetrics) && validPositions(row, fallback);
 }

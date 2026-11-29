@@ -1,10 +1,9 @@
 import { lstat, mkdir, open, readFile, readdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
-import { checkedDependencies } from '@repometry/core/internal/model/license-evidence.js';
 import type { Subject } from '@repometry/core/internal/model/snapshot.js';
 import { isRecord } from '@repometry/core/internal/engine/plugin.js';
-import { dependencyCounts } from '../projections/dependencies.js';
+import { dependencyCounts, needsDependencyCountRefresh } from '../projections/dependencies.js';
 import { commitSummary, needsMaintainabilityRefresh, orderSummaries, repositorySummary } from '../projections/commit-summary.js';
 import { summarySchema } from '../wire/summary-model.js';
 import type { CommitSummary, DependencyCounts } from '../wire/summary-model.js';
@@ -154,17 +153,16 @@ export class LocalReportStore implements ReportStore {
   private async summary(subject: Subject, path: string): Promise<CommitSummary> {
     const row = await readSummaryHeader(path, subject.id);
     if (row === undefined) return commitSummary(await this.read(subject));
-    const mayHaveInventory = row.quality.legal?.inputs || row.metrics?.some(metric => metric.id === checkedDependencies);
-    if (row.dependencies !== undefined || !mayHaveInventory || row.revision === undefined) {
+    if (!needsDependencyCountRefresh(row) || row.revision === undefined) {
       this.dependencyHeaders.delete(subject.id);
       return row;
     }
-    // Older stored headers may have inventory behind their existing Legal input counts.
+    // Older headers may lack counts or show zero direct dependencies when directness was unrecorded.
     const cached = this.dependencyHeaders.get(subject.id);
     if (cached?.revision === row.revision) return cached.counts ? { ...row, dependencies: cached.counts } : row;
     const report = await this.read(subject);
     const summary = reportRevision(report) === row.revision ? row : commitSummary(report);
-    const counts = summary.dependencies ?? dependencyCounts(report);
+    const counts = dependencyCounts(report);
     if (summary.revision !== undefined) this.dependencyHeaders.set(subject.id, { revision: summary.revision, counts });
     return counts ? { ...summary, dependencies: counts } : summary;
   }

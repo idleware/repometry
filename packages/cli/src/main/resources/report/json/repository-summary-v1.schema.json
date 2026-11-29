@@ -303,7 +303,7 @@
         },
         "dependencies": {
           "type": "object",
-          "required": ["total", "direct", "inputs", "withFindings"],
+          "required": ["total", "inputs", "withFindings"],
           "additionalProperties": false,
           "properties": {
             "total": { "type": "integer", "minimum": 0 },

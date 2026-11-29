@@ -3,7 +3,7 @@ import type { FileMetricsReport } from './file-metrics-model.js';
 import type { InspectionContext } from './inspection-context-model.js';
 import type { ComplexFunction } from './public-history-model.js';
 import type { ComponentMetrics } from './component-model.js';
-import type { DependencySource, Dependency } from '@repometry/core/internal/model/dependency-inventory.js';
+import type { DependencySource, Dependency, DependencyFact } from '@repometry/core/internal/model/dependency-inventory.js';
 import type { LicenseKind, LicenseInputSummary } from '@repometry/core/internal/model/license-evidence.js';
 import type { LineCoverage } from '@repometry/core/internal/model/line-coverage.js';
 
@@ -69,7 +69,8 @@ export interface InspectionAsset {
   readonly inspection: InspectionDetails;
 }
 
-export const dependenciesSchema = 'urn:repometry:schema:viewer-dependencies:1';
+export const dependenciesSchema = 'urn:repometry:schema:viewer-dependencies:2';
+export const dependencyFacts = ['direct', 'integrity', 'installScripts', 'deprecated', 'edges', 'license'] as const satisfies readonly DependencyFact[];
 
 export interface DependencyPackage extends Omit<Dependency, 'source' | 'direct' | 'integrity'> {
   readonly licenseKind: LicenseKind;
@@ -79,6 +80,9 @@ export interface DependencyPackage extends Omit<Dependency, 'source' | 'direct' 
 
 export interface DependencyAsset {
   readonly schema: typeof dependenciesSchema;
-  readonly sha: string;
-  readonly inputs: readonly (Omit<DependencySource, 'packages'> & { readonly packages: readonly DependencyPackage[] })[];
+  readonly inputs: readonly (Omit<DependencySource, 'packages'> & {
+    readonly ecosystem: string;
+    readonly facts: readonly DependencyFact[];
+    readonly packages: readonly DependencyPackage[];
+  })[];
 }

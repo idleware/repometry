@@ -1,11 +1,12 @@
 import { dependencyInventory } from '@repometry/core/internal/model/dependency-inventory.js';
-import type { Dependency } from '@repometry/core/internal/model/dependency-inventory.js';
+import type { Dependency, DependencyFact, DependencySource } from '@repometry/core/internal/model/dependency-inventory.js';
 import { licenseKind } from '@repometry/core/internal/model/license-expression.js';
+import { checkedDependencies, licenseInputEcosystem, licenseLockKind } from '@repometry/core/internal/model/license-evidence.js';
 import type { LicenseKind } from '@repometry/core/internal/model/license-evidence.js';
 import type { Report } from '../validation/report.js';
-import { dependenciesSchema } from '../wire/inspection-details-model.js';
+import { dependenciesSchema, dependencyFacts } from '../wire/inspection-details-model.js';
 import type { DependencyAsset, DependencyPackage } from '../wire/inspection-details-model.js';
-import type { DependencyCounts } from '../wire/summary-model.js';
+import type { CommitSummary, DependencyCounts } from '../wire/summary-model.js';
 
 export function dependencyDetails(report: Report): DependencyAsset | undefined {
   const sources = dependencyInventory(report.pluginData?.products);
@@ -18,8 +19,30 @@ export function dependencyDetails(report: Report): DependencyAsset | undefined {
     kinds.set(expression, kind);
     return kind;
   };
-  return { schema: dependenciesSchema, sha: report.subject.id,
-    inputs: sources.map(({ packages, ...input }) => ({ ...input, packages: packages.map(row => present(row, classify(row.license))) })) };
+  return { schema: dependenciesSchema,
+    inputs: sources.map(({ packages, ...input }) => ({ ...input,
+      ecosystem: licenseInputEcosystem(input.path, input.format, input.lockfile),
+      facts: input.facts ?? recordedFacts(input, packages),
+      packages: packages.map(row => present(row, classify(row.license))),
+    })) };
+}
+
+function recordedFacts({ lockfile, path, format, unverified }: Omit<DependencySource, 'packages'>,
+  packages: readonly Dependency[]): readonly DependencyFact[] {
+  if (lockfile !== undefined) {
+    // Older native inventories have graph losses and observed package evidence, without a capability list.
+    const observed = { direct: packages.some(item => typeof item.direct === 'boolean'), edges: lockfile.edges.length > 0,
+      integrity: packages.some(item => item.hasIntegrity !== undefined || item.integrity !== undefined),
+      license: packages.some(item => item.license !== undefined), installScripts: false, deprecated: false };
+    return dependencyFacts.filter(fact => observed[fact] && !lockfile.losses.includes(fact === 'license' ? 'licenses' : fact));
+  }
+  if (unverified) return [];
+  if (format !== undefined) return ['license'];
+  switch (licenseLockKind(path.slice(path.lastIndexOf('/') + 1))) {
+    case 'npm': return ['integrity', 'installScripts', 'deprecated', 'license'];
+    case 'composer': return ['integrity', 'license'];
+    default: return [];
+  }
 }
 
 function present(row: Dependency, licenseKind: LicenseKind): DependencyPackage {
@@ -41,15 +64,21 @@ export function dependencyCounts(report: Report): DependencyCounts | undefined {
     else found.set(finding.path, new Set([finding.anchor]));
   }
   let total = 0;
-  let direct = 0;
+  let direct: number | undefined;
   let withFindings = 0;
   for (const { path, packages } of sources) {
     total += packages.length;
     const names = found.get(path);
     for (const item of packages) {
-      if (item.direct === true) direct++;
+      if (typeof item.direct === 'boolean') direct = (direct ?? 0) + Number(item.direct);
       if (names?.has(item.name)) withFindings++;
     }
   }
-  return { total, direct, inputs: sources.length, withFindings };
+  return { total, ...(direct === undefined ? {} : { direct }), inputs: sources.length, withFindings };
+}
+
+/** Older summaries have no inventory counts or may record zero for unknown directness. */
+export function needsDependencyCountRefresh(row: CommitSummary): boolean {
+  if (row.dependencies !== undefined) return row.dependencies.direct === 0;
+  return Boolean(row.quality.legal?.inputs || row.metrics?.some(metric => metric.id === checkedDependencies));
 }

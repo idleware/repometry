@@ -1,4 +1,4 @@
-import type { ColumnSettings, Columns, MetricColumn } from './viewer-columns.js';
+import type { ColumnSettings, MetricColumn } from './viewer-columns.js';
 import { basename, count, element, link, parentPath } from './viewer-dom.js';
 import { duplicationContext } from './viewer-file-figures.js';
 import { isLockfile, languageColor, languageOf } from './viewer-languages.js';
@@ -110,14 +110,24 @@ export function unreadRow(entries: readonly Row[], span: number, expanded: boole
   return row;
 }
 
+/** What a sortable column says in its header: its name, the way its first click sorts, and whether it holds figures. */
+export interface SortableColumn {
+  readonly label: string;
+  readonly ascending?: boolean | undefined;
+  /** Figures align right; every column after the first holds them unless it says otherwise. */
+  readonly numeric?: boolean | undefined;
+}
+
+type SortSettings = Pick<ColumnSettings, 'sort' | 'ascending'>;
+
 /** The table with a sort button per column; a click on the sorted column reverses it. */
-export function sortableTable(columns: Columns, settings: ColumnSettings, sorted: () => void) {
+export function sortableTable(columns: readonly SortableColumn[], settings: SortSettings, sorted: () => void) {
   const table = element('table', 'fx-table');
   const header = element('tr');
   const thead = element('thead');
   const body = element('tbody');
-  const headers = columns.map(({ label }, index) => {
-    const th = element('th', index ? 'numeric' : '');
+  const headers = columns.map(({ label, numeric }, index) => {
+    const th = element('th', numeric ?? index > 0 ? 'numeric' : '');
     th.scope = 'col';
     const sort = element('button', 'fx-sort', label);
     sort.type = 'button';
@@ -136,7 +146,7 @@ export function sortableTable(columns: Columns, settings: ColumnSettings, sorted
 }
 
 /** Shows the chosen columns' headers and marks the one the table is sorted by. */
-export function markSort(headers: readonly HTMLTableCellElement[], isVisible: (index: number) => boolean, settings: ColumnSettings): void {
+export function markSort(headers: readonly HTMLTableCellElement[], isVisible: (index: number) => boolean, settings: SortSettings): void {
   headers.forEach((th, index) => {
     th.hidden = !isVisible(index);
     if (index === settings.sort) th.setAttribute('aria-sort', settings.ascending ? 'ascending' : 'descending');

@@ -19,7 +19,7 @@ export interface InspectionCounts {
 
 export interface DependencyCounts {
   readonly total: number;
-  readonly direct: number;
+  readonly direct?: number;
   readonly inputs: number;
   readonly withFindings: number;
 }

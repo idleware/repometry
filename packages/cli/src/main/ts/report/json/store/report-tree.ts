@@ -1,9 +1,11 @@
+import { licenseDependencyInventory } from '@repometry/core/internal/model/license-evidence.js';
 import { isRecord } from '@repometry/core/internal/model/plugin-data.js';
 import { comparePaths, digest } from '@repometry/core/internal/model/snapshot.js';
 
 /**
  * A saved report keeps per-file rows in content-addressed objects, so an unchanged file version is stored once
- * however many commits share it. The commit file keeps the rest of the report and the row order.
+ * however many commits share it. Shared repository-level products also get their own objects. The commit file keeps
+ * the rest of the report and the row order.
  */
 export const storedReportSchema = 'urn:repometry:schema:report-store:1';
 
@@ -19,6 +21,7 @@ export interface ObjectSource {
 export interface StoredReport {
   readonly profile: string;
   readonly tree: string;
+  readonly products?: Readonly<Record<string, string>>;
   readonly report: Readonly<Record<string, unknown>>;
 }
 
@@ -126,9 +129,17 @@ export function splitReport(report: Row): { readonly stored: StoredReport; reado
     return id;
   };
   const lists: [string, readonly Row[]][] = [];
+  const products: Record<string, string> = {};
   const catalog: Record<string, unknown> = {};
   mapParts(report, {
-    list: (slot, rows) => Array.isArray(rows) && lists.push([slot, rows]),
+    list(slot, rows) {
+      if (!Array.isArray(rows)) return;
+      if (slot === `products/${licenseDependencyInventory}` && rows.length > 0) {
+        products[slot] = put(rows, slot);
+      } else {
+        lists.push([slot, rows]);
+      }
+    },
     config: () => undefined, definitions: () => undefined, catalog: (key, value) => catalog[key] = value,
   });
   const namedPaths = new Set<string>();
@@ -146,11 +157,12 @@ export function splitReport(report: Row): { readonly stored: StoredReport; reado
     ...(isRecord(report.pluginData) ? { catalog } : {}),
   }, '');
   const stored = mapParts(report, {
-    list: (slot, rows) => entries.get(slot) ?? rows,
+    list: (slot, rows) => Object.hasOwn(products, slot) ? null : entries.get(slot) ?? rows,
     config: () => Object.fromEntries(Object.entries(config).filter(([key]) => commitConfig.includes(key))),
     definitions: () => null, catalog: () => null,
   });
-  return { stored: { profile, tree: writeDirectory(directoryOf(paths, nodes), put, '/'), report: stored }, objects };
+  const tree = writeDirectory(directoryOf(paths, nodes), put, '/');
+  return { stored: { profile, tree, ...(Object.keys(products).length ? { products } : {}), report: stored }, objects };
 }
 
 /** Rebuilds the exact report a commit record was split from. */
@@ -158,12 +170,20 @@ export async function rebuildReport(stored: unknown, source: ObjectSource): Prom
   if (!isRecord(stored) || typeof stored.profile !== 'string' || typeof stored.tree !== 'string' || !isRecord(stored.report)) {
     throw new Error('Invalid stored report');
   }
-  const [[profile], files] = await Promise.all([source.read([stored.profile]), readTree(stored.tree, source)]);
+  if (stored.products !== undefined && !isRecord(stored.products)) throw new Error('Invalid stored report products');
+  const products = Object.entries(stored.products ?? {});
+  const ids = products.map(([slot, id]) => {
+    if (!slot.startsWith('products/') || typeof id !== 'string') throw new Error('Invalid stored report product');
+    return id;
+  });
+  const [[profile, ...rows], files] = await Promise.all([source.read([stored.profile, ...ids]), readTree(stored.tree, source)]);
+  const shared = new Map(products.map(([slot], index) => [slot, rows[index]]));
   const config = isRecord(profile) ? profile.appliedConfig : undefined;
   if (!isRecord(profile) || !isRecord(config)) throw new Error('Invalid stored report profile');
   const catalog = isRecord(profile.catalog) ? profile.catalog : {};
+  const expand = rowExpander(files);
   return mapParts(stored.report, {
-    list: rowExpander(files),
+    list: (slot, entries) => shared.has(slot) ? shared.get(slot) : expand(slot, entries),
     config: value => ({ ...config, ...(isRecord(value) ? value : {}) }),
     definitions: () => profile.definitions,
     catalog: (key, value) => Object.hasOwn(catalog, key) ? catalog[key] : value,

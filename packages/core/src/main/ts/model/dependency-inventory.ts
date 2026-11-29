@@ -3,6 +3,9 @@ import type { LicenseGroupCount, LicenseImportFormat, LicenseKindCounts } from '
 import { isRecord } from './plugin-data.js';
 import type { DataContract } from '../engine/plugin.js';
 
+export const dependencyFacts = ['direct', 'integrity', 'installScripts', 'deprecated', 'edges', 'license'] as const;
+export type DependencyFact = typeof dependencyFacts[number];
+
 export type DependencySourceKind = 'registry' | 'git' | 'path' | 'url' | 'workspace' | 'unknown';
 export interface DependencyGraph {
   readonly format: string;
@@ -34,6 +37,7 @@ export interface RawDependencySource {
   readonly packages: readonly Dependency[];
   readonly unverified?: true;
   readonly format?: LicenseImportFormat;
+  readonly facts?: readonly DependencyFact[];
   readonly lockfile?: DependencyGraph;
 }
 
@@ -50,7 +54,9 @@ export const dependencySources: DataContract<readonly DependencySource[]> = {
 function isDependencySource(value: unknown): value is DependencySource {
   if (!isRecord(value) || !Array.isArray(value.packages) || !licenseInputSummary(value)) return false;
   const format = value.format === undefined || licenseImportFormats.some(format => format === value.format);
-  return format && (value.unverified === undefined || value.unverified === true)
+  const facts = value.facts === undefined || Array.isArray(value.facts) && new Set(value.facts).size === value.facts.length
+    && value.facts.every(fact => dependencyFacts.some(known => fact === known));
+  return format && facts && (value.unverified === undefined || value.unverified === true)
     && (value.lockfile === undefined || isLockDescription(value.lockfile, value.packages)) && value.packages.every(isDependency);
 }
 

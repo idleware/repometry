@@ -246,6 +246,9 @@ main:focus { outline: none; }
 .overview-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 2rem 2.5rem; align-items: start; }
 .overview-grid:has(> aside:not([hidden])) { grid-template-columns: minmax(0, 1fr) minmax(19rem, 24rem); }
 .verdict-card { overflow: hidden; container-type: inline-size; }
+/* The quality areas run the page's width, above the selected area's chart and side panel. */
+.verdict-strip { overflow: hidden; margin-bottom: 1.5rem; container-type: inline-size; }
+.verdict-strip .verdicts { border-bottom: 0; }
 .verdicts { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); border-bottom: 1px solid var(--rule); }
 .verdict {
   display: flex;
@@ -590,3 +593,57 @@ body > main { flex: 1 0 auto; width: 100%; box-sizing: border-box; padding-botto
 /* A lead figure that counts findings, files or a function leads to them, with a quiet underline. */
 .figure-value a { color: inherit; text-decoration: underline; text-decoration-color: var(--rule-strong); text-decoration-thickness: 1px; text-underline-offset: .15em; }
 .figure-value a:hover { color: var(--accent-strong); text-decoration-color: currentColor; }
+
+/* Dependencies have no grade: a neutral mark with a package glyph, never a letter or a colour. */
+.mark.mark-neutral { color: var(--secondary); background: var(--surface-2); box-shadow: inset 0 0 0 1px var(--rule-strong); }
+.mark.mark-neutral svg { width: 1.25rem; height: 1.25rem; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linejoin: round; }
+@media (prefers-color-scheme: dark) { .mark.mark-neutral { color: var(--secondary); } }
+.figure-value .figure-unrecorded { font-size: 1rem; font-weight: 500; letter-spacing: 0; color: var(--muted); }
+
+/* The Overview's ring: a wedge per lockfile, its own labels counted beside it, in the neutral palette. */
+.license-map .deps-ring-legend { display: grid; justify-items: center; height: auto; min-height: 2.75rem; grid-template-rows: none; overflow: visible; }
+.deps-ring-legend > div { display: flex; flex-wrap: wrap; justify-content: center; gap: 0 .875rem; }
+.deps-ring-legend span { display: inline-flex; align-items: center; gap: .375rem; white-space: nowrap; }
+.deps-ring-legend .deps-ring-group { gap: .25rem; }
+.deps-ring-legend code { font-family: var(--mono); font-size: .8125rem; }
+
+/* The Dependencies table: every cell plain text, versions and paths in the code face. */
+.deps-quiet { font-size: .8125rem; color: var(--muted); }
+.deps-version { font-family: var(--mono); font-size: .8125rem; color: var(--secondary); white-space: nowrap; }
+.deps-lockfile { font-family: var(--mono); font-size: .75rem; color: var(--secondary); white-space: nowrap; }
+/* The package's lockfile under its name, in the Overview list's small grey line. */
+.deps-name-lockfile { display: block; overflow: hidden; font-size: .75rem; font-weight: 400; color: var(--muted); white-space: nowrap; text-overflow: ellipsis; }
+/* A package name keeps its tags on its line; the table scrolls sideways instead, as Metrics does. */
+@media (min-width: 42.0625rem) { #dependencies .fx-path-column, #dependencies .fx-path-column .fx-entry { white-space: nowrap; } }
+.deps-groups-cell { font-size: .8125rem; white-space: nowrap; }
+.deps-via { font-size: .8125rem; color: var(--secondary); white-space: nowrap; }
+.deps-via code { font-family: var(--mono); font-size: .8125rem; color: var(--ink); }
+.deps-license { display: inline-flex; align-items: baseline; gap: .4375rem; font-size: .8125rem; white-space: nowrap; }
+.deps-kind { flex: none; width: .5rem; height: .5rem; border-radius: 50%; transform: translateY(-.0625rem); }
+.deps-kind[data-kind="osi"] { background: var(--grade-a); }
+.deps-kind[data-kind="other"] { background: var(--grade-c); }
+.deps-kind[data-kind="unknown"] { background: var(--grade-none); }
+#dependencies td { vertical-align: baseline; }
+#dependencies td .deps-quiet { white-space: nowrap; }
+.deps-empty { margin: .5rem 0 0; color: var(--secondary); }
+
+/* The groups filter sits at the right with Columns; each lockfile is a section headed by its path and ecosystem. */
+.deps-groups ~ .fx-columns { margin-left: 0; }
+.deps-groups .fx-column-toggles { min-width: 15rem; }
+.deps-groups-head { display: flex; align-items: baseline; gap: .375rem; padding: .5rem .875rem .25rem; font-size: .75rem; color: var(--muted); }
+.deps-groups-head:not(:first-child) { margin-top: .25rem; border-top: 1px solid var(--rule); }
+.deps-groups-head code { font-weight: 600; color: var(--secondary); }
+
+/* The side panel's chain: a step per line, joined by a rule, from the project down to the package. */
+.deps-chain { margin: .375rem 0 0; padding: 0; list-style: none; font-size: .8125rem; }
+.deps-chain li { position: relative; padding: .1875rem 0 .1875rem 1.125rem; overflow-wrap: anywhere; }
+.deps-chain li:not(:first-child) { font-family: var(--mono); }
+.deps-chain li::before { content: ""; position: absolute; left: .25rem; top: .625rem; width: .4375rem; height: .4375rem; border-radius: 50%; background: var(--surface); box-shadow: inset 0 0 0 1.5px var(--neutral-3); }
+.deps-chain li + li::after { content: ""; position: absolute; left: calc(.46875rem - .75px); top: calc(-.375rem + 1px); height: calc(.625rem + .375rem - 2px); width: 1.5px; background: var(--neutral-2); }
+.deps-chain li:first-child { color: var(--secondary); }
+.deps-chain li:last-child { font-weight: 600; }
+.deps-chain li:last-child::before { background: var(--neutral-4); box-shadow: none; }
+.deps-findings { margin: .375rem 0 0; padding: 0; list-style: none; }
+.deps-findings li { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: .5rem; align-items: baseline; padding: .375rem 0; border-top: 1px solid var(--rule); font-size: .8125rem; }
+.deps-findings a { color: var(--ink); text-decoration: none; }
+.deps-findings a:hover { text-decoration: underline; }

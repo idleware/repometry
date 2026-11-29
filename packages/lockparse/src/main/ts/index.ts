@@ -17,6 +17,7 @@ import { poetry, readPoetry } from './formats/poetry.js';
 import { uv, readUv } from './formats/uv.js';
 import type { FormatId, LockError, LockFormat, LockGraph, LockInput } from './model.js';
 
+export { composerEvidence } from './formats/composer.js';
 export type { FormatId, LockError, LockFormat, LockGraph, LockInput, LockPackage, LockEdge } from './model.js';
 
 type Reader = (input: LockInput) => LockGraph;

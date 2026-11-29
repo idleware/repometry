@@ -15,7 +15,8 @@ const kinds: readonly (readonly [LicenseKind, string, string])[] = [
   ['unknown', 'Unknown', 'none'],
 ];
 
-function wedge(outline: string, band: string, title?: string): SVGGElement {
+/** A ring's wedge in a band of the panel's palette, named on hover. */
+export function wedge(outline: string, band: string, title?: string): SVGGElement {
   const group = svgElement('g');
   group.setAttribute('class', 'fx-wedge license-wedge');
   const path = svgElement('path');
@@ -30,12 +31,18 @@ function wedge(outline: string, band: string, title?: string): SVGGElement {
   return group;
 }
 
-/** One ring the size of the code map's, a wedge per license kind; without license data, the map's grey ring. */
-function ring(counts: Readonly<Record<LicenseKind, number>> | undefined): SVGSVGElement {
+/** The code map's canvas, for a ring drawn in its place. */
+export function ringCanvas(): SVGSVGElement {
   const svg = svgElement('svg');
   svg.setAttribute('class', 'fx-sunburst-chart');
   svg.setAttribute('viewBox', '0 0 400 400');
   svg.setAttribute('aria-hidden', 'true');
+  return svg;
+}
+
+/** One ring the size of the code map's, a wedge per license kind; without license data, the map's grey ring. */
+function ring(counts: Readonly<Record<LicenseKind, number>> | undefined): SVGSVGElement {
+  const svg = ringCanvas();
   const sum = counts ? counts.osi + counts.other + counts.unknown : 0;
   if (!counts || sum === 0) {
     svg.append(wedge(sectorPath(innerRadius, outerRadius, startAngle, startAngle + fullCircle), 'none'));

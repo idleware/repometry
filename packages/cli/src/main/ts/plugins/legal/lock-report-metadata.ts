@@ -23,7 +23,7 @@ export function lockReportClaims({ id, claims }: Plugin, legacy: boolean): FileC
 export function lockReportData(data: PluginData | undefined): PluginData | undefined {
   if (data?.contracts?.[licenseDependencyInventory] === undefined) return data;
   const sources = dependencyInventory(data.products);
-  if (sources?.some(row => row.packages.some(packageRow => packageRow.source !== undefined
+  if (sources?.some(row => row.facts !== undefined || row.packages.some(packageRow => packageRow.source !== undefined
     || packageRow.hasIntegrity !== undefined || packageRow.installScripts !== undefined || packageRow.deprecated !== undefined))) return data;
   return { ...data, contracts: { ...data.contracts, [licenseDependencyInventory]: legacyDependencySourcesSchema } };
 }

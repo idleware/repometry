@@ -2,7 +2,7 @@ import { readLines } from './lines.js';
 import type { LockFormat, LockGraph, LockInput, LockPackage, Loss, PackageSource } from '../model.js';
 
 export const dart: LockFormat = { id: 'dart', ecosystem: 'pub', files: ['pubspec.lock'],
-  edges: false, direct: true, licenses: false };
+  edges: false, direct: true, licenses: false, integrity: true };
 
 const kinds = new Map<string, PackageSource>([['hosted', 'registry'], ['git', 'git'], ['path', 'path'], ['sdk', 'unknown']]);
 const sourceName = /^[A-Za-z_][A-Za-z0-9_]*$/;

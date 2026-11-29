@@ -3,7 +3,7 @@ import type { TomlStatement, TomlToken } from './toml-statements.js';
 import type { LockFormat, LockGraph, LockInput, LockPackage, Loss } from '../model.js';
 
 export const terraform: LockFormat = { id: 'terraform', ecosystem: 'terraform', files: ['.terraform.lock.hcl'],
-  edges: false, direct: false, licenses: false };
+  edges: false, direct: false, licenses: false, integrity: true };
 
 const providerAddress = /^(?:[A-Za-z0-9.-]+(?::\d+)?\/)?[A-Za-z0-9_-]+\/[A-Za-z0-9_-]+$/;
 

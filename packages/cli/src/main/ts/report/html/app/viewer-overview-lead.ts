@@ -2,7 +2,7 @@ import type { InspectionContext } from '../../json/wire/inspection-context-model
 import type { InspectionDetails } from '../../json/wire/inspection-details-model.js';
 import type { QualitySummary } from '../../json/wire/domain-types.js';
 import type { PublicHistoryEntry } from '../../json/wire/public-history-model.js';
-import { byId, parentPath } from './viewer-dom.js';
+import { byId, element, parentPath } from './viewer-dom.js';
 import { difference, formatMetric, labelOf, metricValue } from './viewer-metrics.js';
 import type { BuiltinMetric, Direction, Metric } from './viewer-metrics.js';
 import { legalLink, securityLink, smellsLink, uncoveredLink } from './viewer-overview-cards.js';
@@ -21,13 +21,18 @@ const areas: Partial<Record<BuiltinMetric, readonly BuiltinMetric[]>> = {
   legal: ['legal', 'osi-licenses', 'other-licenses', 'unknown-licenses'],
   security: ['security', 'security-high', 'security-medium', 'security-low'],
   complexity: ['complexity', 'functions', 'cognitive', 'code-lines'],
+  dependencies: ['dependencies', 'direct-dependencies', 'lockfiles', 'dependencies-with-findings'],
 };
 
 const emptyAreas: Partial<Record<BuiltinMetric, string>> = {
   coverage: 'No coverage report for this commit.',
   security: 'No security scanner report for this commit.',
   legal: 'No license data for this commit. Add a lockfile with license data or import an SBOM.',
+  dependencies: 'No dependency inventory for this commit. Add a lockfile or import an SBOM.',
 };
+
+/** Figures a lockfile may not record, such as which packages are direct: a missing value reads so, never as zero. */
+const unrecorded: ReadonlySet<Metric> = new Set<Metric>(['direct-dependencies']);
 
 /** The figures that count findings lead to them; uncovered lines lead to the files that hold them. */
 const findingLinks: Partial<Record<Metric, (sha: string) => string>> = {
@@ -39,6 +44,7 @@ const findingLinks: Partial<Record<Metric, (sha: string) => string>> = {
   'security-high': sha => securityLink(sha, 'high'),
   'security-medium': sha => securityLink(sha, 'medium'),
   'security-low': sha => securityLink(sha, 'low'),
+  'dependencies-with-findings': sha => href({ page: 'dependencies', sha, show: 'findings' }),
 };
 
 /** The most complex function's line, where the details name a function of that complexity. */
@@ -93,7 +99,8 @@ function figureValue(figure: Figure, sha: string, details: InspectionDetails | u
   shown.className = 'figure-value';
   const { metric, value } = figure;
   if (value === null) {
-    shown.textContent = '—';
+    if (unrecorded.has(metric)) shown.append(element('span', 'figure-unrecorded', 'Not recorded'));
+    else shown.textContent = '—';
     return shown;
   }
   const destination = value > 0 ? figureLink(metric, value, sha, details) : undefined;

@@ -7,7 +7,7 @@ import type { TomlValue } from './toml-values.js';
 import type { LockFormat, LockGraph, LockInput, PackageSource } from '../model.js';
 
 export const pdm: LockFormat = { id: 'pdm', ecosystem: 'pypi', files: ['pdm.lock'],
-  edges: true, direct: true, licenses: false };
+  edges: true, direct: true, licenses: false, integrity: true };
 
 function texts(values: TomlValue | undefined): string[] | undefined {
   if (values === undefined) return undefined;

@@ -2,6 +2,10 @@ import type { InspectionAsset, InspectionDetails } from '../../json/wire/inspect
 import type { PublicHistoryEntry } from '../../json/wire/public-history-model.js';
 import type { PullReview, PullReviews } from '../../json/wire/pull-review-model.js';
 import { createCommitPicker } from './viewer-commit-picker.js';
+import { emptyDependencies } from './viewer-dependency-aside.js';
+import { loadDependencies, loadedDependencies } from './viewer-dependency-data.js';
+import type { DependencyInventory } from './viewer-dependency-data.js';
+import { dependenciesView } from './viewer-dependencies.js';
 import { loadViewerData, ViewerSummaryChanged } from './viewer-data.js';
 import type { ViewerData } from './viewer-data.js';
 import { byId, notice } from './viewer-dom.js';
@@ -158,11 +162,37 @@ function start(data: ViewerData): void {
     });
   }
 
+  /** The Dependencies page: the details name the package list, which loads only here, once per path. */
+  function showDependencies(target: HTMLElement, details: InspectionDetails, current: Route, sha: string, version: number): void {
+    const path = details.dependencyAsset;
+    if (path === undefined) {
+      target.replaceChildren(emptyDependencies());
+      return;
+    }
+    const draw = (inventory: DependencyInventory) =>
+      target.replaceChildren(dependenciesView(details, inventory, current, route => href({ ...route, sha })));
+    const ready = loadedDependencies(path);
+    if (ready) {
+      draw(ready);
+      return;
+    }
+    notice(target, 'Loading dependencies…');
+    void loadDependencies(path).then(inventory => {
+      if (version !== revision) return;
+      if (inventory) draw(inventory);
+      else notice(target, 'Could not load the dependency list.');
+    });
+  }
+
   /** The Overview's hotspots, or a page that reads one inspection, drawn once its details are here. */
   function showDetails(current: Route, report: PublicHistoryEntry, version: number, detail: Promise<InspectionAsset | null> | undefined): void {
     const page = current.page;
     const target = byId(page === 'overview' ? 'overview-hotspot-list' : `${page}-content`);
     const display = (details: InspectionDetails) => {
+      if (page === 'dependencies') {
+        showDependencies(target, details, current, report.sha, version);
+        return;
+      }
       if (isFilePage(page)) {
         renderFileView(target, page, details, {
           directory: current.directory ?? '', file: current.file ?? '', query: current.query, group: current.group, line: current.line,

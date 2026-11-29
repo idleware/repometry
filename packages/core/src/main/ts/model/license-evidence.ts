@@ -12,7 +12,8 @@ export interface LicenseGroupCount { readonly name: string; readonly count: numb
 export interface LicenseInputSummary {
   readonly path: string;
   readonly checked: number;
-  readonly ecosystem?: string;
+  readonly unlabelled: number;
+  readonly ecosystem: string;
   readonly groups: readonly LicenseGroupCount[];
   readonly licenseKinds: LicenseKindCounts;
 }
@@ -31,8 +32,8 @@ export function licenseInputSummary(source: unknown): LicenseInputSummary | unde
   const kinds = licenseKindCounts(source.licenseKinds, checked);
   const groups = licenseGroupCounts(source.groups, checked);
   if (kinds === undefined || groups === undefined) return undefined;
-  const ecosystem = isRecord(source.lockfile) && typeof source.lockfile.ecosystem === 'string' ? source.lockfile.ecosystem : undefined;
-  return { path: source.path, checked, groups, licenseKinds: kinds, ...(ecosystem ? { ecosystem } : {}) };
+  const unlabelled = source.packages.filter(pkg => isRecord(pkg) && Array.isArray(pkg.groups) && pkg.groups.length === 0).length;
+  return { path: source.path, checked, unlabelled, ecosystem: licenseInputEcosystem(source.path, source.format, source.lockfile), groups, licenseKinds: kinds };
 }
 
 function licenseKindCounts(value: unknown, checked: number): LicenseKindCounts | undefined {
@@ -58,20 +59,38 @@ function validCount(value: unknown): value is number {
 
 export const checkedDependencies = 'repometry.legal.checked-dependencies/v1';
 
-const legacyLockfileKinds = {
-  'package-lock.json': 'npm', 'npm-shrinkwrap.json': 'npm', 'composer.lock': 'composer',
-  'Cargo.lock': 'native', 'go.sum': 'unverified', 'Gemfile.lock': 'native', 'poetry.lock': 'native',
-  'Pipfile.lock': 'native', 'pnpm-lock.yaml': 'unverified', 'yarn.lock': 'unverified', 'uv.lock': 'native',
+const legacyLockfiles = {
+  'package-lock.json': ['npm', 'npm'], 'npm-shrinkwrap.json': ['npm', 'npm'], 'composer.lock': ['composer', 'composer'],
+  'Cargo.lock': ['native', 'cargo'], 'go.sum': ['unverified', 'go'], 'Gemfile.lock': ['native', 'rubygems'], 'poetry.lock': ['native', 'pypi'],
+  'Pipfile.lock': ['native', 'pypi'], 'pnpm-lock.yaml': ['unverified', 'npm'], 'yarn.lock': ['unverified', 'npm'], 'uv.lock': ['native', 'pypi'],
 } as const;
-const lockfileKinds = Object.freeze({ ...legacyLockfileKinds,
-  'go.mod': 'native', 'gradle.lockfile': 'native', 'buildscript-gradle.lockfile': 'native', 'packages.lock.json': 'native', 'Package.resolved': 'native',
-  'pubspec.lock': 'native', 'mix.lock': 'native', '.terraform.lock.hcl': 'native', 'renv.lock': 'native',
-  'cpanfile.snapshot': 'native', 'pdm.lock': 'native', 'conan.lock': 'native',
+const lockfiles = Object.freeze({ ...legacyLockfiles,
+  'go.mod': ['native', 'go'], 'gradle.lockfile': ['native', 'maven'], 'buildscript-gradle.lockfile': ['native', 'maven'],
+  'packages.lock.json': ['native', 'nuget'], 'Package.resolved': ['native', 'swift'], 'pubspec.lock': ['native', 'pub'],
+  'mix.lock': ['native', 'hex'], '.terraform.lock.hcl': ['native', 'terraform'], 'renv.lock': ['native', 'cran'],
+  'cpanfile.snapshot': ['native', 'cpan'], 'pdm.lock': ['native', 'pypi'], 'conan.lock': ['native', 'conan'],
 } as const);
-export const licenseLockNames = Object.keys(lockfileKinds);
-export const legacyLicenseLockNames = Object.keys(legacyLockfileKinds);
-export function licenseLockKind(name: string): typeof lockfileKinds[keyof typeof lockfileKinds] | undefined {
-  return Object.hasOwn(lockfileKinds, name) ? lockfileKinds[name as keyof typeof lockfileKinds] : undefined;
+const ecosystemLabels: Readonly<Record<string, string>> = {
+  npm: 'npm', composer: 'Composer', cargo: 'Cargo', go: 'Go', rubygems: 'RubyGems', pypi: 'PyPI', maven: 'Maven',
+  nuget: 'NuGet', swift: 'Swift', pub: 'Pub', hex: 'Hex', terraform: 'Terraform', cran: 'CRAN', cpan: 'CPAN', conan: 'Conan',
+};
+
+export const licenseLockNames = Object.keys(lockfiles);
+export const legacyLicenseLockNames = Object.keys(legacyLockfiles);
+
+function lockfileKind(name: string): typeof lockfiles[keyof typeof lockfiles] | undefined {
+  return Object.hasOwn(lockfiles, name) ? lockfiles[name as keyof typeof lockfiles] : undefined;
+}
+
+export function licenseLockKind(name: string): typeof lockfiles[keyof typeof lockfiles][0] | undefined {
+  return lockfileKind(name)?.[0];
+}
+
+export function licenseInputEcosystem(path: string, format: unknown, graph: unknown): string {
+  const recorded = isRecord(graph) && typeof graph.ecosystem === 'string' ? graph.ecosystem.trim() : '';
+  const ecosystem = recorded || (format === undefined ? lockfileKind(path.slice(path.lastIndexOf('/') + 1))?.[1] : undefined);
+  if (ecosystem === undefined) return 'Unknown';
+  return Object.hasOwn(ecosystemLabels, ecosystem) ? ecosystemLabels[ecosystem]! : ecosystem;
 }
 
 export function isLicenseLockfile(path: string): boolean {

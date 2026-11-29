@@ -3,7 +3,7 @@ import { locateJsonSpans, pointer } from '../json-spans.js';
 import type { LockEdge, LockFormat, LockGraph, LockInput, LockPackage, Loss } from '../model.js';
 
 export const nuget: LockFormat = { id: 'nuget', ecosystem: 'nuget', files: ['packages.lock.json'],
-  edges: true, direct: true, licenses: false };
+  edges: true, direct: true, licenses: false, integrity: true };
 
 type Direct = LockPackage['direct'];
 interface Package {

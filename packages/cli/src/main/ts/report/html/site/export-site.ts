@@ -13,7 +13,7 @@ import { pullReviewsSchema } from '../../json/wire/pull-review-model.js';
 import type { PullReview } from '../../json/wire/pull-review-model.js';
 import type { InspectionOptions } from '../../json/projections/inspection-details.js';
 import { badges } from './badges.js';
-import { dependencyAssetFile } from './dependency-assets.js';
+import { dependencyAssetFile, dependencyAssetRoute } from './dependency-assets.js';
 import { versionAssets } from './asset-versions.js';
 
 const appDirectory = new URL('../app/', import.meta.url);
@@ -114,7 +114,9 @@ export async function exportSite(reader: ReportReader, destination: string, opti
   }
   for (const directory of existing) {
     const contents = await readdir(join(destination, directory.name), { withFileTypes: true });
-    if (contents.some(entry => !entry.isFile() || !/^(?:[a-f0-9]{40}|[a-f0-9]{64})-[a-f0-9]{64}\.json$/.test(entry.name))) {
+    const validName = (name: string) => directory.name === 'details' ? /^(?:[a-f0-9]{40}|[a-f0-9]{64})-[a-f0-9]{64}\.json$/.test(name)
+      : dependencyAssetRoute.test(`dependencies/${name}`);
+    if (contents.some(entry => !entry.isFile() || !validName(entry.name))) {
       throw new Error(`The viewer ${directory.name} directory contains files outside the export`);
     }
   }

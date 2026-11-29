@@ -46,7 +46,7 @@
         },
         "dependencyAsset": {
           "type": "string",
-          "pattern": "^dependencies/(?:[a-f0-9]{40}|[a-f0-9]{64})-[a-f0-9]{64}\\.json$"
+          "pattern": "^dependencies/[a-f0-9]{64}\\.tsv$"
         },
         "licenseInputs": {
           "type": "array",
@@ -57,7 +57,12 @@
             "properties": {
               "path": { "type": "string" },
               "checked": { "type": "integer", "minimum": 0 },
-              "ecosystem": { "type": "string", "minLength": 1 },
+              "unlabelled": { "type": "integer", "minimum": 0 },
+              "ecosystem": {
+                "description": "Display name of the dependency ecosystem, or Unknown for an input without ecosystem evidence.",
+                "type": "string",
+                "minLength": 1
+              },
               "licenseKinds": {
                 "type": "object",
                 "required": ["osi", "other", "unknown"],

@@ -47,4 +47,5 @@ export interface LockFormat {
   readonly edges: boolean;
   readonly direct: boolean;
   readonly licenses: boolean;
+  readonly integrity?: true;
 }

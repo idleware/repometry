@@ -11,10 +11,12 @@ import type { Report, ReportReader } from '../../report/json/validation/report.j
 import { commitSummary, expandSummaryCatalog, needsMaintainabilityRefresh, orderSummaries } from '../../report/json/projections/commit-summary.js';
 import type { CommitSummary } from '../../report/json/wire/summary-model.js';
 import { validateSummaryIndex } from '../../report/json/validation/summary-validation.js';
+import { dependencyCounts, needsDependencyCountRefresh } from '../../report/json/projections/dependencies.js';
 
 /** Reads a report store straight from a Git revision of a storage branch, without a checkout. */
 export class GitReportReader implements ReportReader {
   private snapshot?: Promise<string>;
+  private summaryRows?: Promise<readonly CommitSummary[]>;
   private readonly cache = new ObjectCache();
   private readonly blobs: GitBlobReader;
 
@@ -36,7 +38,15 @@ export class GitReportReader implements ReportReader {
     return reports.sort(compareReports);
   }
 
-  async listSummaries(): Promise<readonly CommitSummary[]> {
+  listSummaries(): Promise<readonly CommitSummary[]> {
+    this.summaryRows ??= this.readSummaries().catch(error => {
+      this.summaryRows = undefined;
+      throw error;
+    });
+    return this.summaryRows;
+  }
+
+  private async readSummaries(): Promise<readonly CommitSummary[]> {
     const tree = await this.pinnedSnapshot();
     const [ids, index] = await Promise.all([this.reportIds(tree), this.text(tree, 'summary.json')]);
     if (index !== undefined) {
@@ -45,7 +55,7 @@ export class GitReportReader implements ReportReader {
       const shas = new Set(value.commits.map(row => row.sha));
       if (shas.size === value.commits.length && ids.length === shas.size && ids.every(id => shas.has(id))
         && value.commits.every(row => row.revision && row.counts && !row.detail)) {
-        return this.refreshMaintainability(expandSummaryCatalog(value));
+        return this.refreshRows(expandSummaryCatalog(value));
       }
     }
     // Without a complete summary.json, each report's first line carries its summary row.
@@ -54,15 +64,19 @@ export class GitReportReader implements ReportReader {
       const text = await this.text(tree, `commits/${id}/report.json`);
       if (text !== undefined) rows.push(headerSummary(text, id) ?? commitSummary(await readStoredReport(text, { kind: 'commit', id }, this.objects(tree))));
     }
-    return orderSummaries(rows);
+    return this.refreshRows(orderSummaries(rows));
   }
 
-  private refreshMaintainability(rows: readonly CommitSummary[]) {
-    if (!rows.some(needsMaintainabilityRefresh)) return rows;
+  private refreshRows(rows: readonly CommitSummary[]) {
     return Promise.all(rows.map(async row => {
-      if (!needsMaintainabilityRefresh(row)) return row;
+      const maintainability = needsMaintainabilityRefresh(row);
+      const dependencies = needsDependencyCountRefresh(row);
+      if (!maintainability && !dependencies) return row;
       const report = await this.read({ kind: 'commit', id: row.sha });
-      return { ...row, quality: { ...row.quality, maintainability: qualitySummary(report).maintainability } };
+      return { ...row,
+        ...(maintainability ? { quality: { ...row.quality, maintainability: qualitySummary(report).maintainability } } : {}),
+        ...(dependencies ? { dependencies: dependencyCounts(report) } : {}),
+      };
     }));
   }
 

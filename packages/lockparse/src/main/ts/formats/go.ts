@@ -3,7 +3,7 @@ import { readLines } from './lines.js';
 import type { LockFormat, LockGraph, LockInput, LockPackage, Loss } from '../model.js';
 
 export const go: LockFormat = { id: 'go', ecosystem: 'go', files: ['go.mod'],
-  edges: true, direct: true, licenses: false };
+  edges: true, direct: true, licenses: false, integrity: true };
 
 const canonical = /^v\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?(?:\+incompatible)?$/;
 

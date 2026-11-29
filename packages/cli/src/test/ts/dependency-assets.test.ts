@@ -1,43 +1,49 @@
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
+import { licenseDependencyInventory } from '@repometry/core/internal/model/license-evidence.js';
 import type { TestContext } from 'node:test';
-import { Ajv2020 } from 'ajv/dist/2020.js';
+import { GitReportReader } from '../../main/ts/api/git/git-reader.js';
 import { inspect } from '../../main/ts/compose/inspect.js';
 import { exportSite, siteFiles } from '../../main/ts/report/html/site/export-site.js';
 import { serveSite } from '../../main/ts/report/html/site/local-server.js';
 import { serveExportedSite } from '../../main/ts/report/html/site/exported-server.js';
+import { dependencyDetails } from '../../main/ts/report/json/projections/dependencies.js';
 import { commitSummary } from '../../main/ts/report/json/projections/commit-summary.js';
 import { LocalReportStore } from '../../main/ts/report/json/store/local-store.js';
 import { validateSummaryIndex } from '../../main/ts/report/json/validation/summary-validation.js';
-import type { DependencyAsset, InspectionAsset } from '../../main/ts/report/json/wire/inspection-details-model.js';
+import type { InspectionAsset } from '../../main/ts/report/json/wire/inspection-details-model.js';
 import { unpackJson } from '../../main/ts/report/json/wire/compact-json.js';
-import dependencySchema from '../../main/resources/report/json/viewer-dependencies-v1.schema.json' with { type: 'json' };
+import { decodeDependencyAsset } from '../../main/ts/report/json/wire/dependency-table.js';
 
-async function fixture(t: TestContext) {
+async function fixture(t: TestContext, withComposer = true, withNpmMarks = true) {
   const directory = await mkdtemp(join(tmpdir(), 'repometry-dependencies-'));
   t.after(() => rm(directory, { recursive: true, force: true }));
   const output = join(directory, '.repometry', 'data');
   await writeFile(join(directory, 'package-lock.json'), JSON.stringify({ lockfileVersion: 3, packages: {
     '': {},
     'node_modules/approved': {
-      name: 'approved', version: '1.0.0', license: 'MIT', dev: true,
+      name: 'approved', version: '1.0.0', license: 'MIT', dev: true, optional: true,
       resolved: 'https://registry.npmjs.org/approved/-/approved-1.0.0.tgz', integrity: 'sha512-fixture-digest',
-      hasInstallScript: true, deprecated: 'Move to a maintained version',
+      ...(withNpmMarks ? { hasInstallScript: true, deprecated: 'Move to a maintained version' } : {}),
     },
     'node_modules/denied': {
       version: '2.0.0', license: 'BUSL-1.1', optional: true,
       resolved: 'git+https://fixture-user:fixture-secret@example.invalid/denied.git#123456',
     },
-    'node_modules/legacy': { version: '3.0.0', license: 'ISC', optional: true },
+    'node_modules/legacy': { version: '3.0.0', license: 'ISC' },
   } }, null, 2));
-  await writeFile(join(directory, 'composer.json'), JSON.stringify({ name: 'demo/project', require: { 'demo/library': '^1' } }));
-  await writeFile(join(directory, 'composer.lock'), JSON.stringify({ packages: [
-    { name: 'demo/library', version: '1.2.3', license: ['MIT'], source: { type: 'git', url: 'https://example.invalid/repo' } },
-  ] }, null, 2));
+  if (withComposer) {
+    await writeFile(join(directory, 'composer.json'), JSON.stringify({ name: 'demo/project', require: { 'demo/library': '^1' } }));
+    await writeFile(join(directory, 'composer.lock'), JSON.stringify({ packages: [
+      { name: 'demo/library', version: '1.2.3', license: ['MIT'], source: { type: 'git', url: 'https://example.invalid/repo' },
+        dist: { type: 'zip', url: 'https://example.invalid/archive.zip' }, 'notification-url': 'https://packagist.org/downloads/' },
+    ] }, null, 2));
+  }
   const captured = await inspect({ directory, output, source: { workingTree: true } });
   const report = { ...captured, subject: { kind: 'commit', id: 'd'.repeat(40) } as const };
   const legacy = { ...report, subject: { kind: 'commit', id: 'e'.repeat(40) } as const, pluginData: undefined };
@@ -49,7 +55,8 @@ const decode = (text: string) => unpackJson(JSON.parse(text));
 
 test('an export references a compact dependency asset and reports only counts in its history', async t => {
   const { report, legacy, store, directory } = await fixture(t);
-  const files = await siteFiles([report, legacy]);
+  const unchanged = { ...report, subject: { ...report.subject, id: 'f'.repeat(40) } };
+  const files = await siteFiles([report, unchanged, legacy]);
   const summary: unknown = JSON.parse(files.get('summary.json')!.toString());
   assert.ok(validateSummaryIndex(summary));
   const row = summary.commits.find(({ sha }) => sha === report.subject.id)!;
@@ -61,15 +68,25 @@ test('an export references a compact dependency asset and reports only counts in
   const olderDetails = decode(files.get(older.detail!)!.toString()) as InspectionAsset;
   assert.equal(olderDetails.inspection.dependencyAsset, undefined);
   const name = details.inspection.dependencyAsset!;
+  const second = summary.commits.find(({ sha }) => sha === unchanged.subject.id)!;
+  assert.equal((decode(files.get(second.detail!)!.toString()) as InspectionAsset).inspection.dependencyAsset, name);
   assert.equal([...files.keys()].filter(key => key.startsWith('dependencies/')).length, 1);
   const bytes = files.get(name)!;
-  assert.equal(name, `dependencies/${report.subject.id}-${createHash('sha256').update(bytes).digest('hex')}.json`);
-  const asset = decode(bytes.toString()) as DependencyAsset;
-  const validator = new Ajv2020().compile(dependencySchema);
-  assert.ok(validator(asset), JSON.stringify(validator.errors));
+  assert.equal(name, `dependencies/${createHash('sha256').update(bytes).digest('hex')}.tsv`);
+  const asset = decodeDependencyAsset(bytes.toString());
+  assert.equal(asset.schema, 'urn:repometry:schema:viewer-dependencies:2');
+  assert.ok(!Object.hasOwn(asset, 'sha'));
+  assert.deepEqual(details.inspection.licenseInputs?.map(({ path, ecosystem }) => [path, ecosystem]),
+    asset.inputs.map(({ path, ecosystem }) => [path, ecosystem]));
   const npm = asset.inputs.find(input => input.path === 'package-lock.json')!;
+  assert.equal(npm.ecosystem, 'npm');
+  assert.equal(npm.lockfile, undefined);
+  assert.deepEqual(npm.facts, ['integrity', 'installScripts', 'deprecated', 'license']);
+  const npmInput = details.inspection.licenseInputs?.find(input => input.path === npm.path);
+  assert.deepEqual(npmInput?.groups, [{ name: 'dev', count: 1 }, { name: 'optional', count: 2 }]);
+  assert.equal(npmInput?.unlabelled, 1);
   assert.deepEqual(npm.packages[0], { name: 'approved', version: '1.0.0', license: 'MIT', licenseKind: 'osi',
-    groups: ['dev'], line: 5, endLine: 14, source: 'registry', hasIntegrity: true, installScripts: true,
+    groups: ['dev', 'optional'], line: 5, endLine: 15, source: 'registry', hasIntegrity: true, installScripts: true,
     deprecated: 'Move to a maintained version' });
   assert.equal(npm.packages[1]?.source, 'git');
   assert.equal(npm.packages[1]?.licenseKind, 'other');
@@ -77,6 +94,12 @@ test('an export references a compact dependency asset and reports only counts in
   assert.equal(npm.packages[2]?.hasIntegrity, undefined);
   assert.equal(npm.packages[2]?.installScripts, undefined);
   const composer = asset.inputs.find(input => input.path === 'composer.lock')!;
+  assert.equal(composer.ecosystem, 'Composer');
+  assert.equal(composer.lockfile?.ecosystem, 'composer');
+  assert.deepEqual(composer.facts, ['direct', 'integrity', 'edges', 'license']);
+  assert.equal(composer.packages[0]?.source, 'registry');
+  assert.equal(composer.packages[0]?.license, 'MIT');
+  assert.ok(!bytes.includes('https://example.invalid'));
   assert.deepEqual(composer.packages[0]?.groups, ['packages']);
   assert.equal(composer.packages[0]?.direct, true);
   assert.ok(composer.lockfile?.roots.length);
@@ -85,6 +108,7 @@ test('an export references a compact dependency asset and reports only counts in
   assert.ok(!bytes.includes('fixture-digest'));
 
   await store.save(report);
+  await store.save(unchanged);
   const destination = join(directory, 'export');
   await exportSite(store, destination);
   await exportSite(store, destination);
@@ -93,7 +117,9 @@ test('an export references a compact dependency asset and reports only counts in
 
 test('view serves the same asset and recovers counts from an older stored summary header', async t => {
   const { report, store, directory } = await fixture(t);
+  const unchanged = { ...report, subject: { ...report.subject, id: 'f'.repeat(40) } };
   await store.save(report);
+  await store.save(unchanged);
   const path = join(directory, '.repometry', 'data', 'commits', report.subject.id, 'report.json');
   const raw = await readFile(path, 'utf8');
   const end = raw.indexOf('\n');
@@ -107,15 +133,19 @@ test('view serves the same asset and recovers counts from an older stored summar
   const address = (name: string) => new URL(name, server.url);
   const summary: unknown = await (await fetch(address('summary.json'))).json();
   assert.ok(validateSummaryIndex(summary));
-  const [row] = summary.commits;
+  const row = summary.commits.find(row => row.sha === report.subject.id)!;
+  const peer = summary.commits.find(row => row.sha === unchanged.subject.id)!;
   assert.deepEqual(row?.dependencies, counts);
-  const detail = decode(await (await fetch(address(row!.detail!))).text()) as InspectionAsset;
+  const detail = decode(await (await fetch(address(row.detail!))).text()) as InspectionAsset;
   const name = detail.inspection.dependencyAsset!;
+  const matching = decode(await (await fetch(address(peer.detail!))).text()) as InspectionAsset;
+  assert.equal(matching.inspection.dependencyAsset, name);
   const response = await fetch(address(name));
   assert.equal(response.status, 200);
+  assert.equal(response.headers.get('content-type'), 'text/tab-separated-values; charset=utf-8');
   const bytes = Buffer.from(await response.arrayBuffer());
-  assert.deepEqual(bytes, (await siteFiles([report])).get(name));
-  assert.equal((await fetch(address(name.replace(/-[a-f0-9]{64}/, '-' + '0'.repeat(64))))).status, 404);
+  assert.deepEqual(bytes, (await siteFiles([report, unchanged])).get(name));
+  assert.equal((await fetch(address(name.replace(/[a-f0-9]{64}/, '0'.repeat(64))))).status, 404);
   assert.deepEqual(commitSummary(report).dependencies, counts);
 
   const destination = join(directory, 'export');
@@ -123,4 +153,53 @@ test('view serves the same asset and recovers counts from an older stored summar
   const exported = await serveExportedSite(destination, 0);
   t.after(exported.close);
   assert.deepEqual(Buffer.from(await (await fetch(new URL(name, exported.url))).arrayBuffer()), bytes);
+});
+
+test('shared repository products are stored once and older inline inventories still read', async t => {
+  const { report, store, directory } = await fixture(t, false, false);
+  const npm = dependencyDetails(report)?.inputs[0];
+  assert.ok(npm);
+  assert.ok(npm.facts.includes('installScripts') && npm.facts.includes('deprecated'));
+  assert.ok(npm.packages.every(item => item.installScripts === undefined && item.deprecated === undefined));
+  const second = { ...report, subject: { ...report.subject, id: 'f'.repeat(40) } };
+  await store.save(report);
+  await store.save(second);
+  const reports = (await Promise.all([store.text(report.subject), store.text(second.subject)]))
+    .map(text => JSON.parse(text));
+  const product = `products/${licenseDependencyInventory}`;
+  const object = reports[0].products[product] as string;
+  assert.match(object, /^[a-f0-9]{32}-[a-f0-9]{8}$/);
+  assert.equal(reports[1].products[product], object);
+  assert.equal(reports[0].report.pluginData.products[licenseDependencyInventory], null);
+  assert.equal(reports[1].report.pluginData.products[licenseDependencyInventory], null);
+  assert.ok((await store.objects.ids()).includes(object));
+  assert.deepEqual(JSON.parse((await store.objects.bytes(object))!.toString()), report.pluginData!.products[licenseDependencyInventory]);
+  for (const captured of [report, second]) {
+    assert.equal(JSON.stringify(await store.read(captured.subject)), JSON.stringify(captured));
+    assert.deepEqual(commitSummary(captured).dependencies, { total: 3, inputs: 1, withFindings: 1 });
+  }
+
+  const inline = reports[0];
+  delete inline.products[product];
+  inline.report.pluginData.products[licenseDependencyInventory] = report.pluginData!.products[licenseDependencyInventory];
+  inline.summary.dependencies.direct = 0;
+  const { schema, summary, ...body } = inline;
+  const output = join(directory, '.repometry', 'data');
+  const path = join(output, 'commits', report.subject.id, 'report.json');
+  await writeFile(path, `${JSON.stringify({ schema, summary }).slice(0, -1)},\n${JSON.stringify(body).slice(1)}\n`);
+  assert.equal(JSON.stringify(await store.read(report.subject)), JSON.stringify(report));
+  const summaries = await store.listSummaries();
+  assert.equal(summaries.length, 2);
+  for (const row of summaries) assert.deepEqual(row.dependencies, { total: 3, inputs: 1, withFindings: 1 });
+
+  const indexPath = join(output, 'summary.json');
+  const index = JSON.parse(await readFile(indexPath, 'utf8'));
+  index.commits.find((row: { sha: string }) => row.sha === report.subject.id).dependencies.direct = 0;
+  await writeFile(indexPath, JSON.stringify(index));
+  const git = (...args: string[]) => execFileSync('git', ['-C', output, ...args], { encoding: 'utf8' }).trim();
+  git('init', '-q');
+  git('add', '-A');
+  const reader = new GitReportReader(output, git('write-tree'));
+  assert.equal(JSON.stringify(await reader.read(second.subject)), JSON.stringify(second));
+  for (const row of await reader.listSummaries()) assert.deepEqual(row.dependencies, { total: 3, inputs: 1, withFindings: 1 });
 });

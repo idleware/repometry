@@ -30,7 +30,8 @@ export async function serveExportedSite(directory: string, port: number, access?
 
   async function file(name: string): Promise<Buffer | undefined> {
     if (name !== 'summary.json' && name !== 'pulls.json' && !/^[A-Za-z0-9_-]+\.(?:html|css|js|svg)$/.test(name)
-      && !/^details\/[a-f0-9]+-[a-f0-9]{64}\.json$/.test(name) && !dependencyAssetRoute.test(name)) {
+      && !/^details\/[a-f0-9]+-[a-f0-9]{64}\.json$/.test(name)
+      && !dependencyAssetRoute.test(name)) {
       return undefined;
     }
     const path = join(root, name);

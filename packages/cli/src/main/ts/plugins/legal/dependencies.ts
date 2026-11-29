@@ -1,5 +1,5 @@
 import { licenseImportFormats } from '@repometry/core/internal/model/license-evidence.js';
-import { directFlags, sourceKinds } from '@repometry/core/internal/model/dependency-inventory.js';
+import { dependencyFacts, directFlags, sourceKinds } from '@repometry/core/internal/model/dependency-inventory.js';
 
 export { maxLicenseLength } from '@repometry/core/internal/model/license-evidence.js';
 export { dependencySources } from '@repometry/core/internal/model/dependency-inventory.js';
@@ -38,7 +38,7 @@ const lockfile = {
 export const dependencySourcesSchema = {
   ...legacyDependencySourcesSchema,
   items: { ...legacyDependencySourcesSchema.items, properties: { ...legacyDependencySourcesSchema.items.properties,
-    lockfile,
+    lockfile, facts: { type: 'array', items: { enum: dependencyFacts }, uniqueItems: true },
     packages: { type: 'array', items: { ...dependency, properties: { ...dependency.properties, ...nodeFields } } },
   } },
 } as const;

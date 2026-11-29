@@ -98,16 +98,42 @@ export interface ColumnSettings {
   readonly columns: Map<number, boolean>;
 }
 
+/** The Columns dropdown, empty: its toggles go in the list it returns. */
+export function columnsDropdown(): { menu: HTMLDetailsElement; toggles: HTMLElement } {
+  const menu = element('details', 'fx-columns');
+  const toggles = element('div', 'fx-column-toggles');
+  menu.append(element('summary', '', 'Columns'), toggles);
+  dismissible(menu);
+  return { menu, toggles };
+}
+
+/**
+ * A column's checkbox in the Columns menu. A column nothing here can fill stays listed, switched off and greyed, with
+ * the reason under its name, so the menu says what the report could show.
+ */
+export function columnToggle(name: string, checked: boolean, change: (checked: boolean) => void, unavailable?: string) {
+  const label = element('label', 'fx-column-toggle', name);
+  const toggle = element('input');
+  toggle.type = 'checkbox';
+  toggle.checked = checked && !unavailable;
+  toggle.disabled = Boolean(unavailable);
+  toggle.addEventListener('change', () => change(toggle.checked));
+  label.prepend(toggle);
+  if (unavailable) {
+    label.classList.add('fx-column-unavailable');
+    label.title = unavailable;
+    label.append(element('span', 'fx-column-reason', unavailable));
+  }
+  return { label, toggle };
+}
+
 /**
  * The Columns menu: a checkbox per column the scope can show, each remembered once changed. The path always shows;
  * a sort by a column that is hidden falls back to it.
  */
 export function columnMenu(columns: Columns, settings: ColumnSettings, scope: { readonly totals: Directory; readonly files: readonly Metrics[] },
   change: () => void) {
-  const menu = element('details', 'fx-columns');
-  const toggles = element('div', 'fx-column-toggles');
-  menu.append(element('summary', '', 'Columns'), toggles);
-  dismissible(menu);
+  const { menu, toggles } = columnsDropdown();
   const isVisible = (index: number) => index === 0 || Boolean(toggles.querySelector<HTMLInputElement>(`[value="${index}"]`)?.checked);
   const keepSort = () => {
     if (isVisible(settings.sort)) return;
@@ -117,17 +143,12 @@ export function columnMenu(columns: Columns, settings: ColumnSettings, scope: { 
   const opens = { ignored: scope.files.some(entry => entry.analysed === false), sized: sized(scope.files) };
   columns.forEach((column, index) => {
     if (index === 0 || column.available?.(scope.totals) === false) return;
-    const label = element('label', 'fx-column-toggle', column.label);
-    const toggle = element('input');
-    toggle.type = 'checkbox';
-    toggle.value = String(index);
-    toggle.checked = settings.columns.get(index) ?? column.defaultVisible?.(scope.totals, opens) ?? true;
-    toggle.addEventListener('change', () => {
-      settings.columns.set(index, toggle.checked);
+    const { label, toggle } = columnToggle(column.label, settings.columns.get(index) ?? column.defaultVisible?.(scope.totals, opens) ?? true, checked => {
+      settings.columns.set(index, checked);
       keepSort();
       change();
     });
-    label.prepend(toggle);
+    toggle.value = String(index);
     toggles.append(label);
   });
   keepSort();

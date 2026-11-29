@@ -1,7 +1,8 @@
 import { createHash } from 'node:crypto';
+import { dependencyFacts } from '@repometry/core/internal/model/dependency-inventory.js';
 import { licenseLockKind } from '@repometry/core/internal/model/license-evidence.js';
 import type { LicenseEvidenceFile } from '@repometry/core/internal/model/license-evidence.js';
-import type { LockGraph, LockPackage } from '@repometry/lockparse';
+import type { LockFormat, LockGraph, LockPackage } from '@repometry/lockparse';
 import { readComposerLock } from './composer-lock.js';
 import type { Dependency, RawDependencySource } from './dependencies.js';
 import { readNpmLock } from './npm-lock.js';
@@ -19,25 +20,26 @@ export async function readLockfile({ path, companions }: LicenseEvidenceFile, te
   if (kind === 'unverified') return unverified(path, name, text);
   if (kind === undefined) return [];
 
-  const { parse } = await import('@repometry/lockparse');
+  const { parse, composerEvidence, formats } = await import('@repometry/lockparse');
   const manifests = companions && Object.fromEntries(companions.map(file => [file.path, utf8.decode(file.bytes)]));
   const graph = parse({ path, text, manifests });
   if ('error' in graph) {
     // Preserve historically accepted Composer entries that predate coordinate validation.
-    if (kind === 'composer') return [{ path, packages: readComposerLock(text) }];
+    if (kind === 'composer') return [{ path, packages: readComposerLock(text, composerEvidence) }];
     // Earlier versions recognised several lockfiles before their full formats were supported.
     const fallback = unverified(path, name, text);
     if (fallback.length) return fallback;
     throw new Error('Could not parse ' + name + ' (' + graph.error.code + ')');
   }
-  return parsedLockfile(path, graph);
+  const reader = formats.find(({ id }) => id === graph.format)!;
+  return parsedLockfile(path, graph, reader);
 }
 
 function unverified(path: string, name: string, text: string): RawDependencySource[] {
   return listsDependencies(name, text) ? [{ path, packages: [], unverified: true }] : [];
 }
 
-function parsedLockfile(path: string, { packages: locked, ...graph }: LockGraph): RawDependencySource[] {
+function parsedLockfile(path: string, { packages: locked, ...graph }: LockGraph, reader: LockFormat): RawDependencySource[] {
   const roots = new Set(graph.roots);
   const packages = locked.filter(row => !roots.has(row.id));
   const { format, losses, edges } = graph;
@@ -46,17 +48,22 @@ function parsedLockfile(path: string, { packages: locked, ...graph }: LockGraph)
   if (format === 'uv' && roots.size && !packages.length) return [];
 
   if (format === 'composer' && !roots.size && !edges.length) {
-    return [{ path, packages: packages.map(legacyDependency) }];
+    return [{ path, packages: packages.map(({ source, integrity, ...row }) => ({ ...legacyDependency(row),
+      ...(source === 'unknown' ? {} : { source }), ...(integrity === undefined ? {} : { integrity }),
+    })) }];
   }
   const ids = new Map(locked.map(({ id }) => [id, storedIdentity(id)]));
   const replaceId = (id: string) => ids.get(id) ?? id;
-  return [{ path, packages: packages.map(row => ({ ...legacyDependency(row),
+  const available = { direct: reader.direct, edges: reader.edges, integrity: reader.integrity, license: reader.licenses,
+    installScripts: false, deprecated: false };
+  const facts = dependencyFacts.filter(fact => available[fact] && !losses.some(loss => loss === (fact === 'license' ? 'licenses' : fact)));
+  return [{ path, facts, packages: packages.map(row => ({ ...legacyDependency(row),
     id: replaceId(row.id), direct: row.direct, source: row.source, ...(row.integrity === undefined ? {} : { integrity: row.integrity }) })),
     lockfile: { ...graph, roots: graph.roots.map(replaceId), edges: edges.map(({ from, to }) => ({ from: replaceId(from), to: replaceId(to) })) },
     ...(losses.includes('licenses') && packages.length > 0 && packages.every(row => row.license === undefined) ? { unverified: true } : {}) }];
 }
 
-function legacyDependency({ name, version, license, groups, line, endLine }: LockPackage): Dependency {
+function legacyDependency({ name, version, license, groups, line, endLine }: Pick<LockPackage, 'name' | 'version' | 'license' | 'groups' | 'line' | 'endLine'>): Dependency {
   return { name, groups, ...(version === undefined ? {} : { version }), ...(license === undefined ? {} : { license }), line, endLine };
 }
 

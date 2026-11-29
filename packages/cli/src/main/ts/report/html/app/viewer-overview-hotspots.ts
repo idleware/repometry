@@ -2,8 +2,11 @@ import type { Finding, QualitySummary } from '../../json/wire/domain-types.js';
 import type { InspectionDetails } from '../../json/wire/inspection-details-model.js';
 import { renderSunburst } from './viewer-code-map.js';
 import type { SunburstOptions } from './viewer-code-map.js';
+import { dependencyRing } from './viewer-dependency-ring.js';
+import { flaggedPackages } from './viewer-dependency-rows.js';
 import { byId, count, notice, parentPath, quantity } from './viewer-dom.js';
 import { hotspotScore, scorePeak } from './viewer-file-figures.js';
+import { issueLevels } from './viewer-issue-group.js';
 import { licenseRing } from './viewer-license-ring.js';
 import { securityCategories } from './viewer-files.js';
 import type { BuiltinHotspot, Metrics } from './viewer-inspection.js';
@@ -109,6 +112,10 @@ export function renderOverviewHotspots(details: InspectionDetails, sha: string, 
     renderSecurityHotspots(details, sha, scanned);
     return;
   }
+  if (area === 'dependencies') {
+    renderDependencyHotspots(details, sha);
+    return;
+  }
   const metric = hotspotOf(area);
   byId('overview-hotspots-title').textContent = titles[metric];
   overviewMap(details, sha, { metric });
@@ -199,6 +206,36 @@ function renderLegalHotspots(details: InspectionDetails, sha: string, legal: Qua
     score.textContent = securityGrades[level]!;
     score.title = finding.message;
     return rankedRow(finding.anchor!, finding.path ?? '', href({ page: 'issues', sha, category: 'legal', query: finding.anchor! }), score);
+  })));
+}
+
+/**
+ * Dependencies have no files to map either: the ring splits the packages by lockfile, and the list names the packages
+ * the policy flagged, each by its worst level as the Dependencies page shows it. Both come from the inspection, so
+ * the Overview never loads the package list.
+ */
+function renderDependencyHotspots(details: InspectionDetails, sha: string): void {
+  const inputs = details.licenseInputs;
+  byId('overview-hotspots-title').textContent = 'Packages with findings';
+  byId('overview-sunburst').replaceChildren(dependencyRing(inputs));
+  allLink(href({ page: 'dependencies', sha, show: 'findings' }), Boolean(inputs?.length));
+  if (!inputs?.length) {
+    unranked();
+    return;
+  }
+  const top = flaggedPackages(details.findings, new Set(inputs.map(input => input.path))).slice(0, 5);
+  const output = byId('overview-hotspot-list');
+  if (!top.length) {
+    notice(output, 'No packages with findings.');
+    return;
+  }
+  output.replaceChildren(hotspotList(top.map(({ name, path, worst }) => {
+    const state = document.createElement('span');
+    state.className = 'fx-state';
+    state.dataset.state = worst.level;
+    state.textContent = issueLevels[worst.level];
+    state.title = worst.message;
+    return rankedRow(name, path, href({ page: 'dependencies', sha, package: name, ...inputs.length > 1 ? { lockfile: path } : {} }), state);
   })));
 }
 

@@ -3,7 +3,7 @@ import type { Term } from './mix-literals.js';
 import type { LockEdge, LockFormat, LockGraph, LockInput, LockPackage, Loss } from '../model.js';
 
 export const mix: LockFormat = { id: 'mix', ecosystem: 'hex', files: ['mix.lock'],
-  edges: true, direct: false, licenses: false };
+  edges: true, direct: false, licenses: false, integrity: true };
 
 interface Requirement {
   readonly alias: string;

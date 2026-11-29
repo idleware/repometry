@@ -28,38 +28,41 @@ To read only the summary row, take the first line, replace its final comma with 
 
 A working tree's report file is a single line without a summary row.
 
-The rest of the object has three fields:
+The rest of the object has the fields below.
 
 - `profile` is the ID of the profile object.
 - `tree` is the ID of the root directory object.
+- `products`, when present, maps `products/<contract>` keys to object IDs for shared repository products.
 - `report` is the report, with schema `urn:repometry:schema:report:2`, without the parts kept in objects.
 
 In `report`, `appliedConfig` keeps only `churnWindow`, the value that describes this commit's Git history. `definitions` is `null`, and so is every entry of `pluginData` other than `products` and `inventory`. The profile object holds their values.
 
 The report keeps some field names that differ from the terms of the [configuration](cli.md#configuration) and of [Write a plugin](plugins.md). A finding names its plugin in `tool` and its check in `rule`, and so does an entry of `appliedConfig.findingIgnore`. `ruleSkips` lists the skipped checks. A plugin's entry in `appliedConfig.plugins` has `api` for the manifest `schema`, `kinds` for the `category`, `claims` for `include`, `settings` for the `options` and `providesLanguages` for `languages`. The names stay as they are so that every saved report stays readable.
 
-The row lists are `measurements`, `findings`, `ruleSkips`, `pluginData.inventory` and each list under `pluginData.products`. A row that names no file stays in the list as it is. Rows of files are replaced by `[first, count]` entries. An entry stands for `count` consecutive files starting at index `first` in the sorted list of the tree's file paths, and each of those files contributes its next run of rows for that list. Expanding the entries in order gives the rows in their saved order. Paths sort by UTF-16 code units.
+The row lists are `measurements`, `findings`, `ruleSkips`, `pluginData.inventory` and each list under `pluginData.products`. Except for products stored as shared objects, a row that names no file stays in the list as it is. Rows of files are replaced by `[first, count]` entries. An entry stands for `count` consecutive files starting at index `first` in the sorted list of the tree's file paths, and each of those files contributes its next run of rows for that list. Expanding the entries in order gives the rows in their saved order. Paths sort by UTF-16 code units.
 
-Line coverage, the `repometry.lcov-lines/v1` product, is a single row for the whole commit, so it stays in the report file.
+Line coverage, the `repometry.lcov-lines/v1` product, stays in the report file. The `repometry.license-dependencies/v2` product is shared by commits with identical inventory rows. Its entry in `report.pluginData.products` is `null` when the `products` map points to its object. Older reports can still carry it inline. Saving an inspection again puts its inventory in a shared object.
 
 ## Objects
 
 An object's name has two parts:
 
 - The content ID is the first 32 hexadecimal digits of the SHA-256 digest of the object's bytes.
-- The path hint is the first 8 hexadecimal digits of the SHA-256 digest of the path the object describes: `/` for the root directory, `/src/` for a directory, `/src/a.js` for a file, and an empty string for a profile.
+- The path hint is the first 8 hexadecimal digits of the SHA-256 digest of the path the object describes: `/` for the root directory, `/src/` for a directory, `/src/a.js` for a file, an empty string for a profile, and `products/<contract>` for a shared product.
 
 The folder under `objects/` is the first two digits of the path hint, so every version of one path's object is in the same folder. An object never changes. Its name follows from its content and its path, so a file whose results stay the same across commits is stored once, and copying objects from one store into another never conflicts.
 
 Reading a commit's report checks the rebuilt report against the `revision` in its summary row. `store check` also checks each object against its content ID. Nothing checks the path hint.
 
-There are three types of objects:
+The store uses the following object types.
 
 - A profile object is `{"appliedConfig": …, "definitions": …, "catalog": …}`. It holds the applied configuration with `churnWindow` set to `null`, the metric definitions, and the `pluginData` catalog entries when the report has plugin data. Commits with the same configuration, definitions and catalog share it. The applied configuration is the profile: it lists the plugins that took part, their tools with versions, and the file selectors of the languages present. A parser plugin counts only when it parsed a file, and its `tools` list only the grammars it used, such as `tree-sitter-go`. A change to any of these starts a new profile, and the viewer marks it in Trends. [Languages](native-languages.md#profile) gives an example.
 - A directory object is an array of `[name, entry]` pairs sorted by name. A subdirectory's name ends with `/`, and its entry is the ID of its directory object. A file's entry is an object with an optional `inventory`, the file's inventory rows, and an optional `data`, the ID of its data object.
 - A data object maps list names to the file's runs of rows. The names are `measurements`, `findings`, `ruleSkips` and `products/<contract>`. Each run is an array of rows, in the order the report file's entries use them. A row keeps its keys in order, with `"path": 0` in place of the path. Inventory rows in a directory object use the same runs.
 
-To rebuild a report, read the profile object and the root directory object. Walk the directory objects to collect the file paths, their inventory rows and their data objects. Then expand each `[first, count]` entry in order, set each row's `path`, and put back the profile's parts.
+- A shared product object holds the complete array of rows for one repository product.
+
+To rebuild a report, read the profile object and the root directory object. Walk the directory objects to collect the file paths, their inventory rows and their data objects. Then expand each `[first, count]` entry in order, set each row's `path`, put back the profile's parts, and restore each shared product from the object named in `products`.
 
 ## Summary
 

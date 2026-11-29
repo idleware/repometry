@@ -1,6 +1,7 @@
 import type { InspectionContext } from '../../json/wire/inspection-context-model.js';
 import type { QualitySummary } from '../../json/wire/domain-types.js';
 import type { PublicHistoryEntry } from '../../json/wire/public-history-model.js';
+import { dependencyCounts } from './viewer-dependency-data.js';
 import { byId, count, percent, quantity } from './viewer-dom.js';
 import { codeSmellCategories, securityCategories } from './viewer-files.js';
 import { coverageGrade, legalFindings, securityGrades, securityRisks } from './viewer-metrics.js';
@@ -65,6 +66,10 @@ export function renderInspection(report: PublicHistoryEntry): void {
   const mark = byId('coverage-mark');
   mark.replaceChildren(coverage === null ? '–' : ring(coverage));
   mark.dataset.grade = coverage === null ? 'none' : coverageGrade(coverage);
+  // Dependencies have no grade: the card counts the packages and leads to them.
+  const dependencies = dependencyCounts(report);
+  if (dependencies) detailText('dependencies-detail', quantity(dependencies.total, 'package'), href({ page: 'dependencies', sha: report.sha }));
+  else detailText('dependencies-detail', 'No lockfile');
 }
 
 export function renderQuality(report: PublicHistoryEntry, quality: QualitySummary | undefined): void {

@@ -3,7 +3,7 @@ import { cargoEvidence } from './cargo-roots.js';
 import type { LockEdge, LockFormat, LockGraph, LockInput, LockPackage, Loss, PackageSource } from '../model.js';
 
 export const cargo: LockFormat = { id: 'cargo', ecosystem: 'cargo', files: ['Cargo.lock'],
-  edges: true, direct: true, licenses: false };
+  edges: true, direct: true, licenses: false, integrity: true };
 
 const cratesIo = new Set(['registry+https://github.com/rust-lang/crates.io-index', 'sparse+https://index.crates.io/']);
 const namePattern = /^[\p{L}\p{N}_-]+$/u;

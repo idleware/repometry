@@ -12,7 +12,9 @@ import type { TrendData } from './viewer-trend-data.js';
 import { renderSeries } from './viewer-trend-series.js';
 
 /** The metric each quality area charts, and back: the URL names the area, the tabs name its metric. */
-export const areaMetrics: Readonly<Record<Area, BuiltinMetric>> = { maintainability: 'debt', coverage: 'coverage', security: 'security', legal: 'legal' };
+export const areaMetrics: Readonly<Record<Area, BuiltinMetric>> = {
+  maintainability: 'debt', coverage: 'coverage', security: 'security', legal: 'legal', dependencies: 'dependencies',
+};
 
 export function areaOf(metric: BuiltinMetric): Area | undefined {
   return (Object.keys(areaMetrics) as Area[]).find(area => areaMetrics[area] === metric);
