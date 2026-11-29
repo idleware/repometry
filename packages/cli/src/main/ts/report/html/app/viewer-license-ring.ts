@@ -1,99 +1,82 @@
-// The Legal tab's figure beside the chart: the checked dependencies as a ring split by license kind, with its legend.
+// The Legal tab's figure beside the chart: the checked dependencies as a ring split by license kind, in the code map's frame.
 import type { QualitySummary } from '../../json/wire/domain-types.js';
 import { count, element, percent, svgElement } from './viewer-dom.js';
+import { fullCircle, innerRadius, outerRadius, sectorPath, startAngle } from './viewer-map-shape.js';
 
 type LicenseKind = 'osi' | 'other' | 'unknown';
 
-const kinds: readonly (readonly [LicenseKind, string])[] = [
-  ['osi', 'OSI-approved'],
-  ['other', 'Other licenses'],
-  ['unknown', 'Unknown licenses'],
+/**
+ * Each kind takes a step of the map's grade palette: OSI-approved is the green of a clean grade, other licenses the
+ * amber of one worth a look, and unknown the map's grey for no data.
+ */
+const kinds: readonly (readonly [LicenseKind, string, string])[] = [
+  ['osi', 'OSI-approved', '0'],
+  ['other', 'Other', '2'],
+  ['unknown', 'Unknown', 'none'],
 ];
 
-const radius = 46;
-const circumference = 2 * Math.PI * radius;
-/** A hairline of the page between segments, so two neighbours never read as one. */
-const gap = 1.25;
-
-function circle(className: string): SVGCircleElement {
-  const node = svgElement('circle');
-  node.setAttribute('class', className);
-  node.setAttribute('cx', '60');
-  node.setAttribute('cy', '60');
-  node.setAttribute('r', String(radius));
-  return node;
-}
-
-/** Unknown licenses are hatched: a share of what nobody could name, not a colour of its own. */
-function hatch(): SVGDefsElement {
-  const defs = svgElement('defs');
-  const pattern = svgElement('pattern');
-  pattern.id = 'license-hatch';
-  pattern.setAttribute('width', '4');
-  pattern.setAttribute('height', '4');
-  pattern.setAttribute('patternUnits', 'userSpaceOnUse');
-  pattern.setAttribute('patternTransform', 'rotate(45)');
-  const line = svgElement('rect');
-  line.setAttribute('width', '1.6');
-  line.setAttribute('height', '4');
-  pattern.append(line);
-  defs.append(pattern);
-  return defs;
-}
-
-function ring(counts: Readonly<Record<LicenseKind, number>> | undefined, total: number | undefined): SVGSVGElement {
-  const svg = svgElement('svg');
-  svg.setAttribute('class', 'license-ring-chart');
-  svg.setAttribute('viewBox', '0 0 120 120');
-  svg.setAttribute('aria-hidden', 'true');
-  svg.append(hatch(), circle('license-track'));
-  const sum = counts ? counts.osi + counts.other + counts.unknown : 0;
-  const shown = kinds.filter(([kind]) => (counts?.[kind] ?? 0) > 0);
-  let offset = 0;
-  for (const [kind] of shown) {
-    const length = counts![kind] / sum * circumference;
-    const arc = circle(`license-arc license-${kind}`);
-    const visible = shown.length > 1 ? Math.max(length - gap, .5) : length;
-    arc.setAttribute('stroke-dasharray', `${visible} ${circumference}`);
-    arc.setAttribute('stroke-dashoffset', String(-offset));
-    svg.append(arc);
-    offset += length;
+function wedge(outline: string, band: string, title?: string): SVGGElement {
+  const group = svgElement('g');
+  group.setAttribute('class', 'fx-wedge license-wedge');
+  const path = svgElement('path');
+  path.setAttribute('d', outline);
+  path.setAttribute('data-band', band);
+  group.append(path);
+  if (title) {
+    const tip = svgElement('title');
+    tip.textContent = title;
+    group.append(tip);
   }
-  const value = svgElement('text');
-  value.setAttribute('class', 'license-ring-value');
-  value.setAttribute('x', '60');
-  value.setAttribute('y', '60');
-  value.textContent = total === undefined ? '–' : count(total);
-  const label = svgElement('text');
-  label.setAttribute('class', 'license-ring-label');
-  label.setAttribute('x', '60');
-  label.setAttribute('y', '75');
-  label.textContent = total === 1 ? 'dependency' : 'dependencies';
-  svg.append(value, label);
+  return group;
+}
+
+/** One ring the size of the code map's, a wedge per license kind; without license data, the map's grey ring. */
+function ring(counts: Readonly<Record<LicenseKind, number>> | undefined): SVGSVGElement {
+  const svg = svgElement('svg');
+  svg.setAttribute('class', 'fx-sunburst-chart');
+  svg.setAttribute('viewBox', '0 0 400 400');
+  svg.setAttribute('aria-hidden', 'true');
+  const sum = counts ? counts.osi + counts.other + counts.unknown : 0;
+  if (!counts || sum === 0) {
+    svg.append(wedge(sectorPath(innerRadius, outerRadius, startAngle, startAngle + fullCircle), 'none'));
+    return svg;
+  }
+  let start = startAngle;
+  for (const [kind, name, band] of kinds) {
+    if (counts[kind] === 0) continue;
+    const end = start + counts[kind] / sum * fullCircle;
+    svg.append(wedge(sectorPath(innerRadius, outerRadius, start, end), band, `${name} · ${count(counts[kind])} · ${percent(counts[kind] / sum)}`));
+    start = end;
+  }
   return svg;
 }
 
 /**
- * The checked dependencies by license kind: OSI-approved in the series ink, other licenses in its light grey, unknown
- * ones hatched. The legend gives each kind's count and share. Without license data the ring stays an empty track.
+ * The checked dependencies by license kind, framed like the compact code map so the column keeps its shape from tab
+ * to tab: the switch's row, the ring, and the legend where the map's readout stands.
  */
 export function licenseRing(legal: QualitySummary['legal']): HTMLElement {
-  const figure = element('figure', 'license-ring');
+  const panel = element('section', 'fx-sunburst fx-sunburst-compact license-map');
+  panel.dataset.palette = 'grade';
   const counts = legal?.licenseKinds;
-  figure.append(ring(counts, legal?.checked));
-  if (!counts) return figure;
-  const sum = counts.osi + counts.other + counts.unknown;
-  const legend = element('dl', 'license-legend');
-  for (const [kind, name] of kinds) {
-    const row = element('div');
-    row.dataset.kind = kind;
-    const term = element('dt');
-    term.append(element('span', `license-swatch license-${kind}`), name);
-    const amount = element('dd', '', count(counts[kind]));
-    const share = element('dd', 'license-share', sum > 0 ? percent(counts[kind] / sum) : '');
-    row.append(term, amount, share);
-    legend.append(row);
+  const sum = counts ? counts.osi + counts.other + counts.unknown : 0;
+  panel.setAttribute('aria-label', counts
+    ? `Dependencies by license: ${kinds.map(([kind, name]) => `${name} ${count(counts[kind])}`).join(', ')}.`
+    : 'No license data for this commit.');
+  const legend = element('dl', 'fx-map-summary license-legend');
+  if (counts) {
+    for (const [kind, name, band] of kinds) {
+      const row = element('div');
+      row.dataset.kind = kind;
+      if (sum > 0) row.title = percent(counts[kind] / sum);
+      const term = element('dt');
+      const swatch = element('span', 'license-swatch');
+      swatch.dataset.band = band;
+      term.append(swatch, name);
+      row.append(term, element('dd', '', count(counts[kind])));
+      legend.append(row);
+    }
   }
-  figure.append(legend);
-  return figure;
+  panel.append(element('div', 'fx-map-heading'), ring(counts), legend);
+  return panel;
 }
