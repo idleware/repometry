@@ -77,6 +77,18 @@
             "grade": { "enum": ["A", "B", "C", "D", "F"] },
             "checked": { "type": "integer", "minimum": 0 },
             "inputs": { "type": "integer", "minimum": 1 },
+            "unknownLicenses": { "type": "integer", "minimum": 0 },
+            "deniedLicenses": { "type": "integer", "minimum": 0 },
+            "licenseKinds": {
+              "type": "object",
+              "required": ["osi", "other", "unknown"],
+              "additionalProperties": false,
+              "properties": {
+                "osi": { "type": "integer", "minimum": 0 },
+                "other": { "type": "integer", "minimum": 0 },
+                "unknown": { "type": "integer", "minimum": 0 }
+              }
+            },
             "low": { "type": "integer", "minimum": 0 },
             "medium": { "type": "integer", "minimum": 0 },
             "high": { "type": "integer", "minimum": 0 },

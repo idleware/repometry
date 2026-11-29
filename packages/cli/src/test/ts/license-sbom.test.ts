@@ -13,9 +13,9 @@ test('CycloneDX 1.4–1.6 discovers nested components and reads license choice a
       ] };
     const json = JSON.stringify(doc, null, 2);
     const rows = readSbom('cyclonedx', json);
-    assert.deepEqual(rows.map(row => [row.name, row.version, row.license, row.dev]), [
-      ['@scope/dep', '1.2.0', 'MIT OR GPL-3.0-only', false], ['test', undefined, 'BUSL-1.1', true],
-      ['conflict', undefined, 'MIT, GPL-3.0-only', false],
+    assert.deepEqual(rows.map(row => [row.name, row.version, row.license, row.groups]), [
+      ['@scope/dep', '1.2.0', 'MIT OR GPL-3.0-only', []], ['test', undefined, 'BUSL-1.1', ['excluded']],
+      ['conflict', undefined, 'MIT, GPL-3.0-only', []],
     ]);
     assert.ok(rows[1]!.line > rows[0]!.line && rows[1]!.endLine < rows[0]!.endLine);
     assert.ok(rows[2]!.line > rows[0]!.endLine);
@@ -34,8 +34,8 @@ test('SPDX 2.3 uses declared expressions and checks dependencies when a runtime 
       { spdxElementId: 'SPDXRef-package', relationshipType: 'RUNTIME_DEPENDENCY_OF', relatedSpdxElement: 'SPDXRef-app' },
     ] }, null, 2);
   const rows = readSbom('spdx', json);
-  assert.deepEqual(rows.map(row => [row.name, row.version, row.license, row.dev]), [
-    ['pkg', '2.3', 'NOASSERTION', false], ['dev', undefined, 'BSD-3-Clause', true],
+  assert.deepEqual(rows.map(row => [row.name, row.version, row.license, row.groups]), [
+    ['pkg', '2.3', 'NOASSERTION', ['DEV_DEPENDENCY_OF', 'RUNTIME_DEPENDENCY_OF']], ['dev', undefined, 'BSD-3-Clause', ['DEV_DEPENDENCY_OF']],
   ]);
   for (const row of rows) assert.ok(row.endLine >= row.line && row.line >= 1);
 });

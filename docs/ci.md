@@ -62,7 +62,7 @@ jobs:
     uses: ./.github/workflows/repometry.yaml
 ```
 
-The report is then at `https://OWNER.github.io/REPO/`. The badges `coverage.svg`, `maintainability.svg` and `security.svg` are next to it:
+The report is then at `https://OWNER.github.io/REPO/`. Five badges are next to it: `maintainability.svg`, `coverage.svg`, `security.svg`, `legal.svg` and `repometry.svg`. The `repometry.svg` badge shows the lowest grade among the categories that were measured. A category without a measurement shows a gray dash and does not count.
 
 ```md
 [![Coverage](https://OWNER.github.io/REPO/coverage.svg)](https://OWNER.github.io/REPO/)

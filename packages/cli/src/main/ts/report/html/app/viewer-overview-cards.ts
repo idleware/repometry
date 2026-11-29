@@ -3,7 +3,7 @@ import type { QualitySummary } from '../../json/wire/domain-types.js';
 import type { PublicHistoryEntry } from '../../json/wire/public-history-model.js';
 import { byId, count, percent, quantity } from './viewer-dom.js';
 import { codeSmellCategories, securityCategories } from './viewer-files.js';
-import { coverageGrade, gradeScope, legalFindings, securityGrades, securityRisks } from './viewer-metrics.js';
+import { coverageGrade, legalFindings, securityGrades, securityRisks } from './viewer-metrics.js';
 import { href } from './viewer-route.js';
 
 /** A detail that counts something leads to exactly what it counts, where the report has a page for it. */
@@ -35,8 +35,8 @@ export function uncoveredLink(sha: string): string {
   return href({ page: 'hotspots', sha, rank: 'missedLines' });
 }
 
-/** A small progress ring for a ratio; an empty ring when there is no value. */
-function ring(ratio: number | null): SVGSVGElement {
+/** A progress ring for measured coverage. */
+function ring(ratio: number): SVGSVGElement {
   const namespace = 'http://www.w3.org/2000/svg';
   const svg = document.createElementNS(namespace, 'svg');
   svg.setAttribute('viewBox', '0 0 40 40');
@@ -50,10 +50,10 @@ function ring(ratio: number | null): SVGSVGElement {
   track.setAttribute('class', 'ring-track');
   arc.setAttribute('class', 'ring-arc');
   const length = 2 * Math.PI * 16;
-  arc.setAttribute('stroke-dasharray', `${(ratio ?? 0) * length} ${length}`);
+  arc.setAttribute('stroke-dasharray', `${ratio * length} ${length}`);
   // Flat ends keep the gap true to the value: a round cap would close 95.9% into a full circle and turn
-  // a zero into a dot. An unknown or zero ratio shows the track alone.
-  svg.append(...(ratio !== null && ratio > 0 ? [track, arc] : [track]));
+  // a zero into a dot. A measured zero shows the track alone.
+  svg.append(...(ratio > 0 ? [track, arc] : [track]));
   return svg;
 }
 
@@ -63,10 +63,8 @@ export function renderInspection(report: PublicHistoryEntry): void {
   if (coverage === null) detailText('coverage-detail', 'No coverage report');
   else detailText('coverage-detail', `${percent(coverage)} of ${count(lines!.total)} lines`, coverage < 1 ? uncoveredLink(report.sha) : undefined);
   const mark = byId('coverage-mark');
-  mark.replaceChildren(ring(coverage));
-  // The ring is coloured by the grade the coverage badge gives it.
-  if (coverage === null) delete mark.dataset.grade;
-  else mark.dataset.grade = coverageGrade(coverage);
+  mark.replaceChildren(coverage === null ? '–' : ring(coverage));
+  mark.dataset.grade = coverage === null ? 'none' : coverageGrade(coverage);
 }
 
 export function renderQuality(report: PublicHistoryEntry, quality: QualitySummary | undefined): void {
@@ -76,9 +74,6 @@ export function renderQuality(report: PublicHistoryEntry, quality: QualitySummar
   grade.dataset.grade = maintainability?.grade ?? 'none';
   if (!maintainability) detailText('maintainability-detail', 'Not measured');
   else detailText('maintainability-detail', quantity(maintainability.smells, 'code smell'), maintainability.smells > 0 ? smellsLink(report.sha) : undefined);
-  const scope = byId('maintainability-scope');
-  scope.textContent = gradeScope(quality) ?? '';
-  scope.hidden = !scope.textContent;
   renderLegal(report.sha, quality?.legal);
 }
 
@@ -86,16 +81,19 @@ function renderLegal(sha: string, legal: QualitySummary['legal']): void {
   const mark = byId('legal-mark');
   mark.textContent = legal?.grade ?? '–';
   mark.dataset.grade = legal?.grade ?? 'none';
-  const scope = byId('legal-scope');
   if (legal === undefined) {
-    scope.textContent = 'Add a lockfile with license data or import an SBOM.';
     detailText('legal-detail', 'No license data');
     return;
   }
-  const { checked } = legal;
-  scope.textContent = count(checked) + (checked === 1 ? ' dependency checked' : ' dependencies checked');
   const findings = legalFindings(legal);
-  detailText('legal-detail', findings ? quantity(findings, 'finding') : 'No findings', findings ? legalLink(sha) : undefined);
+  const { unknownLicenses = 0, deniedLicenses = 0 } = legal;
+  const other = findings - unknownLicenses - deniedLicenses;
+  const detail = unknownLicenses || deniedLicenses ? [
+    ...(unknownLicenses ? [`${count(unknownLicenses)} without a known license`] : []),
+    ...(deniedLicenses ? [`${count(deniedLicenses)} denied`] : []),
+    ...(other > 0 ? [quantity(other, 'other finding')] : []),
+  ].join(', ') : findings ? quantity(findings, 'finding') : 'No findings';
+  detailText('legal-detail', detail, findings ? legalLink(sha) : undefined);
 }
 
 type Security = NonNullable<InspectionContext['security']>;

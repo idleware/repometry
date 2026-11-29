@@ -471,6 +471,7 @@
           "type": "number",
           "minimum": 0
         },
+        "groups": { "type": "array", "items": { "type": "string", "minLength": 1 }, "uniqueItems": true },
         "anchor": {
           "type": "string",
           "minLength": 1

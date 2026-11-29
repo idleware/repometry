@@ -20,20 +20,27 @@ export function readInputs(base: string, inputs: readonly string[]) {
   const cobertura: string[] = [];
   const findings: FindingInput[] = [];
   const licenseInputs: LicenseInput[] = [];
+  const coverageInputs = new Map([['lcov', lcov], ['go-cover', goCover], ['cobertura', cobertura]]);
   for (const value of inputs) {
-    const equal = value.indexOf('=');
-    const format = value.slice(0, equal);
-    const file = value.slice(equal + 1);
-    if (equal < 1 || !/^[a-z][a-z0-9-]*$/.test(format) || file === '') throw new Error('Use --import FORMAT=PATH');
-    if (format === 'lcov') lcov.push(resolve(base, file));
-    else if (format === 'go-cover') goCover.push(resolve(base, file));
-    else if (format === 'cobertura') cobertura.push(resolve(base, file));
-    else if (format === 'cyclonedx' || format === 'spdx') licenseInputs.push({ format, file: resolve(base, file) });
-    else {
-      if (!Object.hasOwn(scanners, format)) throw new Error(`Unknown import format: ${format}. Choose ${importerIds.join(', ')}.`);
-      findings.push({ ...scanners[format as keyof typeof scanners], file: resolve(base, file) });
-    }
+    const { format, file } = importInput(base, value);
+    const coverage = coverageInputs.get(format);
+    if (coverage !== undefined) coverage.push(file);
+    else if (format === 'cyclonedx' || format === 'spdx') licenseInputs.push({ format, file });
+    else findings.push(scannerInput(format, file));
   }
   return { lcov: lcov.length ? lcov : undefined, goCover: goCover.length ? goCover : undefined,
     cobertura: cobertura.length ? cobertura : undefined, findings, ...(licenseInputs.length ? { licenseInputs } : {}) };
+}
+
+function importInput(base: string, value: string) {
+  const equal = value.indexOf('=');
+  const format = value.slice(0, equal);
+  const file = value.slice(equal + 1);
+  if (equal < 1 || !/^[a-z][a-z0-9-]*$/.test(format) || file === '') throw new Error('Use --import FORMAT=PATH');
+  return { format, file: resolve(base, file) };
+}
+
+function scannerInput(format: string, file: string): FindingInput {
+  if (!Object.hasOwn(scanners, format)) throw new Error('Unknown import format: ' + format + '. Choose ' + importerIds.join(', ') + '.');
+  return { ...scanners[format as keyof typeof scanners], file };
 }

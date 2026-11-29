@@ -1,5 +1,5 @@
 import type { JsonValue } from '@repometry/core/internal/model/plugin-data.js';
-import { licenses } from './legal/licenses.js';
+import { licenses, rejectRemovedLicenseOptions } from './legal/licenses.js';
 import type { Plugin } from '@repometry/core/internal/engine/plugin.js';
 import { bundledPlugin } from '@repometry/core/internal/engine/plugin-manifest.js';
 import { coverage } from './coverage/coverage.js';
@@ -17,6 +17,7 @@ import { structure } from './structure/structure.js';
 
 // The review path uses the importer kind, which is also part of existing inspection profiles.
 const licensePlugin = licenses();
+export const builtInOptionChecks = new Map([[licensePlugin.id, rejectRemovedLicenseOptions]]);
 export const builtInConfigurations = new Map<string, (options: JsonValue) => Plugin>([[licensePlugin.id, licenses]]);
 
 const lcov: Plugin = { ...bundledPlugin(coverage), kinds: ['coverage', 'import'] };

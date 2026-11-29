@@ -50,20 +50,20 @@
             <div class="card verdict-card">
               <div class="verdicts" role="tablist" aria-label="Quality area">
                 <div class="verdict">
-                  <span id="maintainability" class="mark grade"></span>
-                  <span class="verdict-text"><button type="button" role="tab" class="verdict-tab" data-metric="debt" aria-controls="trend" aria-describedby="maintainability maintainability-detail maintainability-scope">Maintainability</button><span id="maintainability-detail" class="verdict-detail"></span><span id="maintainability-scope" class="verdict-detail verdict-more" hidden></span></span>
+                  <span id="maintainability" class="mark grade" data-grade="none">–</span>
+                  <span class="verdict-text"><button type="button" role="tab" class="verdict-tab" data-metric="debt" aria-controls="trend" aria-describedby="maintainability maintainability-detail">Maintainability</button><span id="maintainability-detail" class="verdict-detail">Not measured</span></span>
                 </div>
                 <div class="verdict">
-                  <span id="coverage-mark" class="mark ring" aria-hidden="true"></span>
-                  <span class="verdict-text"><button type="button" role="tab" class="verdict-tab" data-metric="coverage" aria-controls="trend" aria-describedby="coverage-detail">Coverage</button><span id="coverage-detail" class="verdict-detail"></span></span>
+                  <span id="coverage-mark" class="mark ring" data-grade="none" aria-hidden="true">–</span>
+                  <span class="verdict-text"><button type="button" role="tab" class="verdict-tab" data-metric="coverage" aria-controls="trend" aria-describedby="coverage-detail">Coverage</button><span id="coverage-detail" class="verdict-detail">Not measured</span></span>
                 </div>
-                <div class="verdict" id="security-verdict" data-loaded hidden>
-                  <span id="security-mark" class="mark severity"></span>
-                  <span class="verdict-text"><button type="button" role="tab" class="verdict-tab" data-metric="security" aria-controls="trend" aria-describedby="security-mark security-detail">Security</button><span id="security-detail" class="verdict-detail"></span></span>
+                <div class="verdict" id="security-verdict">
+                  <span id="security-mark" class="mark severity" data-severity="none">–</span>
+                  <span class="verdict-text"><button type="button" role="tab" class="verdict-tab" data-metric="security" aria-controls="trend" aria-describedby="security-mark security-detail">Security</button><span id="security-detail" class="verdict-detail">Not measured</span></span>
                 </div>
                 <div class="verdict" id="legal-verdict">
-                  <span id="legal-mark" class="mark grade"></span>
-                  <span class="verdict-text"><button type="button" role="tab" class="verdict-tab" data-metric="legal" aria-controls="trend" aria-describedby="legal-mark legal-detail legal-scope">Legal</button><span id="legal-detail" class="verdict-detail"></span><span id="legal-scope" class="verdict-detail verdict-more"></span></span>
+                  <span id="legal-mark" class="mark grade" data-grade="none">–</span>
+                  <span class="verdict-text"><button type="button" role="tab" class="verdict-tab" data-metric="legal" aria-controls="trend" aria-describedby="legal-mark legal-detail">Legal</button><span id="legal-detail" class="verdict-detail">Not measured</span></span>
                 </div>
               </div>
               <section id="trend" class="trend" role="tabpanel" aria-labelledby="trend-title">

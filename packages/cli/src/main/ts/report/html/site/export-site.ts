@@ -13,6 +13,7 @@ import { pullReviewsSchema } from '../../json/wire/pull-review-model.js';
 import type { PullReview } from '../../json/wire/pull-review-model.js';
 import type { InspectionOptions } from '../../json/projections/inspection-details.js';
 import { badges } from './badges.js';
+import { versionAssets } from './asset-versions.js';
 
 const appDirectory = new URL('../app/', import.meta.url);
 const wireDirectory = new URL('../../json/wire/', import.meta.url);
@@ -76,7 +77,7 @@ export async function siteFiles(reports: readonly Report[], options: SiteOptions
     files.set(name, Buffer.from(data));
   }
   files.set('summary.json', siteSummary(rows, options, row => details.get(row.sha)));
-  return files;
+  return versionAssets(files);
 }
 
 export function siteSummary(rows: readonly CommitSummary[], { components, pulls = [], sources, branch }: SiteOptions,

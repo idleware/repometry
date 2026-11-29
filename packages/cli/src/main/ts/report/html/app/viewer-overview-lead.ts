@@ -26,7 +26,7 @@ const areas: Partial<Record<BuiltinMetric, readonly BuiltinMetric[]>> = {
 const emptyAreas: Partial<Record<BuiltinMetric, string>> = {
   coverage: 'No coverage report for this commit.',
   security: 'No security scanner report for this commit.',
-  legal: 'No license data for this commit.',
+  legal: 'No license data for this commit. Add a lockfile with license data or import an SBOM.',
 };
 
 /** The figures that count findings lead to them; uncovered lines lead to the files that hold them. */

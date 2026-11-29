@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { lstat, mkdir, readFile, readdir, rename, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
+import { versionAssets } from './asset-versions.js';
 import { readExportedSummary } from './exported-server.js';
 
 import type { ProjectEntry } from '../../json/wire/project-model.js';
@@ -14,12 +15,12 @@ export async function exportProjects(directory: string): Promise<number> {
     .filter(entry => entry !== null);
   entries.sort((left, right) => left.name.localeCompare(right.name));
   const marker = await readOptional(join(directory, 'index.html'));
-  const files = new Map<string, string | Buffer>([
+  const files = versionAssets(new Map<string, Buffer>([
     ['styles.css', await readFile(new URL(resources + 'styles.css', import.meta.url))],
     ['projects.js', await readFile(new URL('../app/viewer-projects.js', import.meta.url))],
-    ['projects.json', JSON.stringify({ schema: 'urn:repometry:schema:projects:1', projects: entries }) + '\n'],
+    ['projects.json', Buffer.from(JSON.stringify({ schema: 'urn:repometry:schema:projects:1', projects: entries }) + '\n')],
     ['index.html', await readFile(new URL(resources + 'projects.html', import.meta.url))],
-  ]);
+  ]));
   if (marker !== null && !marker.includes(indexMarker)) throw new Error('Directory already contains another site index');
   for (const name of files.keys()) {
     try {

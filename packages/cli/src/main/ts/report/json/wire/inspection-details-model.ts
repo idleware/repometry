@@ -3,6 +3,7 @@ import type { FileMetricsReport } from './file-metrics-model.js';
 import type { InspectionContext } from './inspection-context-model.js';
 import type { ComplexFunction } from './public-history-model.js';
 import type { ComponentMetrics } from './component-model.js';
+import type { LicenseInputSummary } from '@repometry/core/internal/model/license-evidence.js';
 import type { LineCoverage } from '@repometry/core/internal/model/line-coverage.js';
 
 export interface InspectionDetails {
@@ -10,6 +11,7 @@ export interface InspectionDetails {
   readonly functions: readonly ComplexFunction[];
   readonly diagnostics: Report['diagnostics'];
   readonly findings?: Report['findings'];
+  readonly licenseInputs?: readonly LicenseInputSummary[];
   readonly components?: readonly ComponentMetrics[];
   readonly lineCoverage?: LineCoverage;
   /**

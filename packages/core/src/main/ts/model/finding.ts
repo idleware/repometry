@@ -18,6 +18,7 @@ export interface Finding {
   readonly category: typeof findingCategories[number];
   readonly level: typeof findingLevels[number];
   readonly message: string;
+  readonly groups?: readonly string[];
   readonly path?: string;
   readonly line?: number;
   readonly endLine?: number;
@@ -45,7 +46,12 @@ function isLocation(value: unknown): value is FindingLocation {
 }
 
 export function isFinding(value: unknown): value is Finding {
-  return isRecord(value) && namesIssue(value) && placesIssue(value) && measuresIssue(value);
+  return isRecord(value) && namesIssue(value) && placesIssue(value) && measuresIssue(value)
+    && optional(value.groups, isGroupLabels);
+}
+
+function isGroupLabels(value: unknown): boolean {
+  return Array.isArray(value) && value.every(text) && new Set(value).size === value.length;
 }
 
 function namesIssue(value: Readonly<Record<string, unknown>>): boolean {
@@ -90,7 +96,7 @@ export const findingResult: DataContract<FindingResult> = {
 
 function acceptsExceptions(value: unknown, findings: number): boolean {
   if (value === undefined) return true;
-  return Array.isArray(value) && value.every(item => isRecord(item) && typeof item.index === 'number'
-    && count(item.index, 0) && item.index < findings && typeof item.reason === 'string' && item.reason.trim().length > 0)
+  return Array.isArray(value) && value.every(item => isRecord(item) && count(item.index, 0)
+    && item.index < findings && typeof item.reason === 'string' && item.reason.trim().length > 0)
     && new Set(value.map(item => item.index)).size === value.length;
 }

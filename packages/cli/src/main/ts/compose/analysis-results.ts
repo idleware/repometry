@@ -71,15 +71,7 @@ export class AnalysisResults {
       const stored = this.products.record(task, outcome.product, path);
       this.recordRecovery(task, outcome.product.value, path);
       this.recordInspection(task, outcome.diagnostics ?? [], path, paths);
-      if (stored) {
-        for (const measurement of stored.measurements) this.measurements.push(measurement);
-        const reasons = new Map(stored.ignored?.map(({ index, reason }) => [index, reason]));
-        for (const [index, finding] of stored.findings.entries()) {
-          const reason = reasons.get(index);
-          if (reason === undefined) this.findings.push(finding);
-          else this.ignoredFindings.push({ finding, reason });
-        }
-      }
+      if (stored) this.recordFindings(stored);
     } catch (error) {
       this.diagnostics.push({ operation: task.key, state: 'failed', path, message: error instanceof Error ? error.message : String(error) });
     }
@@ -87,6 +79,16 @@ export class AnalysisResults {
 
   hasBlockingDiagnostics(): boolean {
     return this.diagnostics.some(row => row.path === undefined || this.recovered.get(row.path) !== row);
+  }
+
+  private recordFindings(stored: NonNullable<ReturnType<ReportProducts['record']>>): void {
+    for (const measurement of stored.measurements) this.measurements.push(measurement);
+    const reasons = new Map(stored.ignored?.map(({ index, reason }) => [index, reason]));
+    for (const [index, finding] of stored.findings.entries()) {
+      const reason = reasons.get(index);
+      if (reason === undefined) this.findings.push(finding);
+      else this.ignoredFindings.push({ finding, reason });
+    }
   }
 
   private recordRecovery(task: PlannedOperation, value: unknown, path: string | undefined): void {

@@ -7,6 +7,7 @@ import { packJson } from '../../json/wire/compact-json.js';
 import { commitSummary, orderSummaries, withCommitMetadata } from '../../json/projections/commit-summary.js';
 import type { CommitSummary } from '../../json/wire/summary-model.js';
 
+import { versionAssets } from './asset-versions.js';
 import { serveAssets } from './server.js';
 import { sourceResponse } from './source-route.js';
 import type { SourceAccess } from './source-route.js';
@@ -21,6 +22,7 @@ export async function serveSite(reader: ReportReader, port: number,
   files.set('index.html', Buffer.from(files.get('index.html')!.toString('utf8')
     .replace('name="repometry-view" content="private"', 'name="repometry-view" content="local"')));
   files.set('summary.json', siteSummary(rows, options, liveInspectionPath));
+  versionAssets(files);
   async function read(sha: string): Promise<Report | undefined> {
     if (!validSubjectId('commit', sha)) return undefined;
     if (!indexed) return commits.get(sha);

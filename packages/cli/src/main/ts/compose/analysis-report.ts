@@ -1,4 +1,4 @@
-import { codeStructure, codeStructures, structureMeasures } from '@repometry/core/internal/model/code-structure.js';
+import { codeStructure, codeStructures } from '@repometry/core/internal/model/code-structure.js';
 import type { LanguageRegistry } from './languages.js';
 import type { ParserPlugin } from './parser-order.js';
 import { pluginRegistration } from './registered-plugin.js';
@@ -8,8 +8,8 @@ import { definitions } from '@repometry/core/internal/model/measurement.js';
 import { debtModel } from '@repometry/core/internal/model/quality-summary.js';
 import { reportSchema } from '@repometry/core/internal/model/report.js';
 import type { Report } from '@repometry/core/internal/model/report.js';
-import { comparePaths, digest, sourceDirectoriesExcluded, textLineCount } from '@repometry/core/internal/model/snapshot.js';
-import type { SourceSnapshot } from '@repometry/core/internal/model/source.js';
+import { digest, sourceDirectoriesExcluded } from '@repometry/core/internal/model/snapshot.js';
+import { reportInventory } from './analysis-inventory.js';
 import { defaultSourceExclusions, generatedSourcePolicy } from '@repometry/core/internal/profile/exclusions.js';
 import { duplicationSettings, structuralRules } from '@repometry/core/internal/profile/maintainability.js';
 import type { AnalysisInput } from '@repometry/core/internal/usecases/inspect.js';
@@ -127,18 +127,4 @@ function pluginProvenance(plugin: ParserPlugin) {
 function inspectionStatus(hasSources: boolean, results: AnalysisResults): Report['status'] {
   if (results.hasBlockingDiagnostics()) return 'partial';
   return !hasSources && !results.completedInspection ? 'not-applicable' : 'complete';
-}
-
-function reportInventory(snapshot: SourceSnapshot, sources: AnalysisSources, results: AnalysisResults) {
-  const inventory = new Map((snapshot.inventory ?? []).map(({ path, lines, bytes }) => [path, { lines, bytes }]));
-  for (const { path, bytes } of snapshot.files) {
-    if (!inventory.has(path)) inventory.set(path, { lines: textLineCount(bytes), bytes: bytes.length });
-  }
-  return [...inventory].sort(([left], [right]) => comparePaths(left, right)).map(([path, { lines, bytes }]) => {
-    const provider = sources.providersByPath.get(path);
-    const unmeasured = sources.unavailableFiles.has(path) ? structureMeasures : results.unmeasured.get(path);
-    return { path, lines, ...(bytes === undefined ? {} : { bytes }), language: provider?.language(path) ?? fileTypeId(path),
-      analysed: results.parsed.has(path) || results.inspected.has(path), ...(provider === undefined ? {} : { provider: provider.key }),
-      ...(unmeasured === undefined ? {} : { unmeasured }) };
-  });
 }

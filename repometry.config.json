@@ -1,5 +1,8 @@
 {
   "$schema": "./packages/cli/src/main/resources/report/json/config-v2.schema.json",
+  "plugins": [
+    { "use": "licenses", "options": { "policy": "osi-approved" } }
+  ],
   "ignore": [
     {
       "path": "packages/*/src/test/**",

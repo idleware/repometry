@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { profileSettings } from '../../main/ts/report/json/projections/inspection-details.js';
 import { badges } from '../../main/ts/report/html/site/badges.js';
+import type { Grade, QualitySummary } from '@repometry/core/internal/model/quality-summary.js';
 import type { PublicHistoryEntry } from '../../main/ts/report/json/wire/public-history-model.js';
 
 test('the applied profile is projected field by field, and malformed parts are left out', () => {
@@ -30,8 +31,10 @@ test('the applied profile is projected field by field, and malformed parts are l
   assert.equal(profileSettings(null), undefined);
 });
 
-test('a security badge is made only when scanner counts are given, grading the worst finding A to F', () => {
-  assert.equal(badges(undefined, undefined).has('security.svg'), false);
+test('a security badge grades the worst finding A to F, and is a dash without scanner counts', () => {
+  const none = badges(undefined, undefined).get('security.svg')!.toString();
+  assert.match(none, /aria-label="security: —"/);
+  assert.match(none, /fill="#6b7684"/);
   const clear = badges(undefined, undefined, { high: 0, medium: 0, low: 0, unknown: 0 }).get('security.svg')!.toString();
   assert.match(clear, /security: A/);
   const high = badges(undefined, undefined, { high: 2, medium: 5, low: 1, unknown: 0 }).get('security.svg')!.toString();
@@ -62,7 +65,7 @@ test('flat coverage badges floor the displayed percentage and keep their grade c
   assert.equal(fullCoverage.match(/lengthAdjust="spacingAndGlyphs"/g)?.length, 2);
 });
 
-test('the three badges can be inlined together without sharing SVG IDs', () => {
+test('the five badges can be inlined together without sharing SVG IDs', () => {
   const files = badges(undefined, undefined, { high: 0, medium: 0, low: 0, unknown: 0 });
   const ids: string[] = [];
   for (const bytes of files.values()) {
@@ -72,5 +75,56 @@ test('the three badges can be inlined together without sharing SVG IDs', () => {
     assert.deepEqual(references.sort(), localIds.toSorted());
     ids.push(...localIds);
   }
-  assert.equal(new Set(ids).size, 9);
+  assert.equal(new Set(ids).size, 15);
+});
+
+const legal = (grade: Grade) => ({ legal: { grade, checked: 3, inputs: 1, low: 0, medium: 0, high: 0, unknown: 0 } });
+const quality = (extra: Partial<QualitySummary> = {}, grade: Grade | null = null) => ({
+  codeLines: null, comments: null, classes: null, cognitiveComplexity: null, duplication: null,
+  maintainability: grade === null ? null : { smells: 0, effortMinutes: 0, debtRatio: 0, grade },
+  ...extra,
+}) as QualitySummary;
+const coverage = (covered: number) => ({ lineCoverage: { covered, total: 100 } }) as PublicHistoryEntry;
+const clear = { high: 0, medium: 0, low: 0, unknown: 0 };
+
+test('the legal badge shows the Legal grade in its colour, and a dash when no licences were measured', () => {
+  const graded = badges(undefined, quality(legal('D'))).get('legal.svg')!.toString();
+  assert.match(graded, /aria-label="legal: D"/);
+  assert.match(graded, /fill="#ec8a2c"/);
+  const clean = badges(undefined, quality(legal('A'))).get('legal.svg')!.toString();
+  assert.match(clean, /aria-label="legal: A"/);
+  for (const q of [undefined, quality()]) {
+    const dash = badges(undefined, q).get('legal.svg')!.toString();
+    assert.match(dash, /aria-label="legal: —"/);
+    assert.match(dash, /fill="#6b7684"/);
+  }
+});
+
+test('the repometry badge shows the lowest grade among the measured categories', () => {
+  const svg = badges(coverage(95), quality(legal('C'), 'B'), { ...clear, high: 1 }).get('repometry.svg')!.toString();
+  assert.match(svg, /aria-label="repometry: D"/);
+  assert.match(svg, /fill="#ec8a2c"/);
+  const best = badges(coverage(95), quality(legal('A'), 'A'), clear).get('repometry.svg')!.toString();
+  assert.match(best, /aria-label="repometry: A"/);
+  assert.match(badges(coverage(10), quality({}, 'A')).get('repometry.svg')!.toString(), /repometry: F/);
+});
+
+test('unmeasured categories do not count towards the repometry badge', () => {
+  assert.match(badges(undefined, quality({}, 'B')).get('repometry.svg')!.toString(), /repometry: B/);
+  assert.match(badges(undefined, quality(legal('A'))).get('repometry.svg')!.toString(), /repometry: A/);
+  assert.match(badges(coverage(75), undefined, clear).get('repometry.svg')!.toString(), /repometry: C/);
+  assert.match(badges({ lineCoverage: { covered: 0, total: 0 } } as PublicHistoryEntry, quality({}, 'B'))
+    .get('repometry.svg')!.toString(), /repometry: B/);
+});
+
+test('the repometry badge is a gray dash when nothing was measured', () => {
+  const svg = badges(undefined, undefined).get('repometry.svg')!.toString();
+  assert.match(svg, /aria-label="repometry: —"/);
+  assert.match(svg, /fill="#6b7684"/);
+});
+
+test('all five badge files are always written', () => {
+  const names = ['coverage.svg', 'legal.svg', 'maintainability.svg', 'repometry.svg', 'security.svg'];
+  assert.deepEqual([...badges(undefined, undefined).keys()].sort(), names);
+  assert.deepEqual([...badges(coverage(90), quality(legal('A'), 'A'), clear).keys()].sort(), names);
 });

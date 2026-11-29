@@ -1,5 +1,5 @@
 import { dirname, resolve } from 'node:path';
-import { builtInConfigurations, builtInPlugins } from './built-ins.js';
+import { builtInConfigurations, builtInOptionChecks, builtInPlugins } from './built-ins.js';
 import { installedModule, javaScriptManifest, localModule } from './js-plugin.js';
 import type { PluginContext } from './js-plugin.js';
 import { validatePluginOptions } from './plugin-options.js';
@@ -70,16 +70,13 @@ async function resolvePlugin(input: PluginInput, entry: PluginReference, folder:
     return { ...await dockerPluginImage(use.slice(7), entry, { base, packageUrl: context.distribution?.packageUrl }), builtIn: false };
   }
   if (use.startsWith('./') || use.startsWith('../') || use.startsWith('/')) {
-    const path = resolve(folder, use);
-    if (path.endsWith('.json')) {
-      return { ...await dockerPluginFile(path, entry, { base, packageUrl: context.distribution?.packageUrl }), builtIn: false };
-    }
-    return { ...await localModule(path, entry, context), builtIn: false };
+    return resolvePluginFile(resolve(folder, use), entry, context);
   }
   const pkg = use.startsWith('npm:') ? use.slice(4) : use;
   const alias = pkg.startsWith('@repometry/language-') ? builtIns.get(pkg.slice('@repometry/'.length)) : undefined;
   const builtIn = builtIns.get(use) ?? alias;
   if (builtIn !== undefined) {
+    builtInOptionChecks.get(builtIn.id)?.(entry.options);
     validatePluginOptions(builtIn.config, entry.options, base);
     const configure = builtInConfigurations.get(builtIn.id);
     const plugin = configure && entry.options !== undefined ? configure(entry.options) : builtIn;
@@ -89,4 +86,11 @@ async function resolvePlugin(input: PluginInput, entry: PluginReference, folder:
   const plugin = pkg.startsWith('@repometry/language-') && pkg === '@repometry/' + installed.plugin.id
     ? { ...installed.plugin, languageProvenanceRequiresSource: true as const } : installed.plugin;
   return { ...installed, plugin, builtIn: false };
+}
+
+async function resolvePluginFile(path: string, entry: PluginReference, context: PluginContext): Promise<ResolvedPlugin> {
+  if (path.endsWith('.json')) {
+    return { ...await dockerPluginFile(path, entry, { base: context.base, packageUrl: context.distribution?.packageUrl }), builtIn: false };
+  }
+  return { ...await localModule(path, entry, context), builtIn: false };
 }

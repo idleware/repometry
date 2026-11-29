@@ -12,6 +12,7 @@ import { inspect } from '../../main/ts/compose/inspect.js';
 import { loadPlugins } from '../../main/ts/compose/load-plugins.js';
 import { readReport } from '../../main/ts/report/json/validation/report.js';
 import { LocalReportStore } from '../../main/ts/report/json/store/local-store.js';
+import { inspectionAsset } from '../../main/ts/report/json/projections/inspection-details.js';
 
 const lock = (packages: Record<string, unknown>) => JSON.stringify({ lockfileVersion: 3, packages }, null, 2);
 const deps = {
@@ -44,16 +45,40 @@ test('an inspection records exact npm checks, exceptions, grade and scope in its
   const report = await inspect({ ...workspace, plugins, ignore: [{ category: 'legal', check: 'unknown-license', reason: 'Waiting on package metadata.' }] });
   const saved = readReport(await new LocalReportStore(workspace.output).read(report.subject));
   assert.deepEqual(saved.findings?.filter(item => item.category === 'legal').map(({ rule, anchor, path }) => [rule, anchor, path]),
-    [['denied-license', 'copyleft', input], ['denied-license', 'outdated-exception', input]]);
+    [['denied-license', 'copyleft', input], ['denied-license', 'outdated-exception', input], ['denied-license', 'tool', input]]);
   assert.deepEqual(saved.ignoredFindings?.map(({ finding, reason, matchedRule }) => [finding.anchor, reason, matchedRule, finding.message]), [
     ['excepted', 'Approved for this release.', undefined,
       'excepted@2.0.0 is licensed under BUSL-1.1, which the permissive policy does not allow.'],
     ['unknown', undefined, 0, 'unknown@1.0.0 declares no license.'],
   ]);
-  assert.deepEqual(legalSummary(saved), { checked: 5, inputs: 1, grade: 'D', low: 0, medium: 0, high: 2, unknown: 0 });
-  const inventory = saved.pluginData?.products['repometry.license-dependencies/v1']?.[0]?.value;
-  assert.ok(JSON.stringify(inventory).includes('"name":"tool","version":"3.0.0","license":"UNLICENSED","dev":true'));
+  assert.deepEqual(legalSummary(saved), { checked: 6, inputs: 1, grade: 'D', low: 0, medium: 0, high: 3, unknown: 0, deniedLicenses: 3, licenseKinds: { osi: 2, other: 3, unknown: 1 } });
+  const inventory = saved.pluginData?.products['repometry.license-dependencies/v2']?.[0]?.value;
+  assert.ok(JSON.stringify(inventory).includes('"name":"tool","version":"3.0.0","license":"UNLICENSED","groups":["dev"]'));
+  const detail = inspectionAsset(saved).inspection;
+  assert.deepEqual(detail.licenseInputs, [{ path: input, checked: 6, groups: [{ name: 'dev', count: 1 }],
+    licenseKinds: { osi: 2, other: 3, unknown: 1 } }]);
+  assert.deepEqual(detail.findings?.find(row => row.anchor === 'tool' && row.category === 'legal')?.groups, ['dev']);
   assert.ok(saved.findings?.some(item => item.category === 'legal' && item.line && item.endLine && item.endLine > item.line));
+});
+
+test('the OSI preset checks development dependencies and keeps both license issue counts', async t => {
+  const { cleanup, ...workspace } = await prepare();
+  t.after(cleanup);
+  await writeFile(join(workspace.directory, 'package-lock.json'), lock(deps));
+  const plugins = await loadPlugins([{ use: 'licenses', options: { policy: 'osi-approved' } }], workspace.directory, undefined);
+  const report = await inspect({ ...workspace, plugins });
+  assert.equal(legalSummary(report)?.checked, 6);
+  assert.equal(legalSummary(report)?.unknownLicenses, 1);
+  assert.equal(legalSummary(report)?.deniedLicenses, 3);
+  assert.ok(report.findings?.some(({ rule, anchor, message }) =>
+    rule === 'unknown-license' && anchor === 'unknown' && message === 'unknown@1.0.0 declares no license.'));
+});
+
+test('the retired dev option says where to switch dependency categories', async t => {
+  const { cleanup, directory } = await prepare();
+  t.after(cleanup);
+  await assert.rejects(loadPlugins([{ use: 'licenses', options: { dev: false } }], directory, undefined),
+    /dev option was removed.*Switch categories in the report view/);
 });
 
 test('empty lockfile evidence differs from an inspection without a legal input', async t => {
@@ -64,7 +89,7 @@ test('empty lockfile evidence differs from an inspection without a legal input',
   assert.equal(JSON.stringify(empty).includes('"licenses"'), false);
   await writeFile(join(workspace.directory, 'package-lock.json'), lock({ '': {} }));
   const report = await inspect(workspace);
-  assert.deepEqual(legalSummary(report), { checked: 0, inputs: 1, grade: 'A', low: 0, medium: 0, high: 0, unknown: 0 });
+  assert.deepEqual(legalSummary(report), { checked: 0, inputs: 1, grade: 'A', low: 0, medium: 0, high: 0, unknown: 0, licenseKinds: { osi: 0, other: 0, unknown: 0 } });
 });
 
 test('unsupported npm lockfile versions raise an unverified finding without a diagnostic', async t => {
@@ -78,7 +103,7 @@ test('unsupported npm lockfile versions raise an unverified finding without a di
     assert.deepEqual(result.diagnostics, []);
     assert.deepEqual(result.findings?.filter(item => item.category === 'legal').map(({ rule, level, message }) => [rule, level, message]),
       [['unverified-dependencies', 'low', 'This lockfile has no supported dependency license data. Import an SBOM to check the dependencies.']]);
-    assert.deepEqual(legalSummary(result), { checked: 0, inputs: 1, grade: 'B', low: 1, medium: 0, high: 0, unknown: 0 });
+    assert.deepEqual(legalSummary(result), { checked: 0, inputs: 1, grade: 'B', low: 1, medium: 0, high: 0, unknown: 0, licenseKinds: { osi: 0, other: 0, unknown: 0 } });
   }
 });
 
@@ -103,9 +128,9 @@ test('unclassified and overlong declarations produce actionable medium findings 
     ['unknown-license', 'medium', 'unclassified@1.0.0 declares BSD-2-Clause-Views, which the permissive policy could not classify. Add the unclassified SPDX identifier to allow or deny.'],
     ['denied-license', 'high', 'denied@1.0.0 is licensed under BUSL-1.1, which the permissive policy does not allow.'],
   ]);
-  const dependencyData = JSON.stringify(saved.pluginData?.products['repometry.license-dependencies/v1']);
+  const dependencyData = JSON.stringify(saved.pluginData?.products['repometry.license-dependencies/v2']);
   assert.ok(dependencyData.includes('"name":"at-limit","license":"' + atLimit + '"'));
-  assert.ok(dependencyData.includes('"name":"overlong","version":"1.0.0","dev":false'));
+  assert.ok(dependencyData.includes('"name":"overlong","version":"1.0.0","groups":[]'));
   assert.ok(dependencyData.includes('"overlongLicense":true'));
   assert.ok(!dependencyData.includes(overlong));
 });
@@ -158,12 +183,12 @@ test('Composer and lockfiles without license fields get measured and unverified 
   const report = await inspect(workspace);
   const findings = report.findings?.filter(item => item.category === 'legal') ?? [];
   assert.deepEqual(findings.map(({ path, rule, anchor }) => [path, rule, anchor]),
-    [['Cargo.lock', 'unverified-dependencies', '(file)'], ['composer.lock', 'denied-license', 'vendor/internal']]);
-  assert.deepEqual(legalSummary(report), { checked: 2, inputs: 2, grade: 'D', low: 1, medium: 0, high: 1, unknown: 0 });
-  const dev = await loadPlugins([{ use: 'licenses', options: { dev: true } }], workspace.directory, undefined);
-  const withDev = await inspect({ ...workspace, plugins: dev });
-  assert.equal(legalSummary(withDev)?.checked, 3);
-  assert.ok(withDev.findings?.some(row => row.category === 'legal' && row.anchor === 'vendor/dev'));
+    [['Cargo.lock', 'unverified-dependencies', '(file)'], ['composer.lock', 'denied-license', 'vendor/internal'],
+      ['composer.lock', 'denied-license', 'vendor/dev']]);
+  assert.deepEqual(legalSummary(report), { checked: 3, inputs: 2, grade: 'D', low: 1, medium: 0, high: 2, unknown: 0, deniedLicenses: 2, licenseKinds: { osi: 1, other: 2, unknown: 0 } });
+  assert.deepEqual(findings.find(row => row.anchor === 'vendor/dev')?.groups, ['packages-dev']);
+  assert.deepEqual(inspectionAsset(report).inspection.licenseInputs?.find(row => row.path === 'composer.lock')?.groups,
+    [{ name: 'packages', count: 2 }, { name: 'packages-dev', count: 1 }]);
 });
 
 test('a lockfile format without licenses emits one finding even when it includes many dependencies', async t => {
@@ -184,7 +209,7 @@ test('a lockfile format without licenses emits one finding even when it includes
   const findings = report.findings?.filter(row => row.category === 'legal') ?? [];
   assert.deepEqual(findings.map(row => row.path).sort(), Object.keys(locks).sort());
   assert.ok(findings.every(row => row.rule === 'unverified-dependencies' && row.level === 'low'));
-  assert.deepEqual(legalSummary(report), { checked: 0, inputs: 8, grade: 'B', low: 8, medium: 0, high: 0, unknown: 0 });
+  assert.deepEqual(legalSummary(report), { checked: 0, inputs: 8, grade: 'B', low: 8, medium: 0, high: 0, unknown: 0, licenseKinds: { osi: 0, other: 0, unknown: 0 } });
 });
 
 test('root entries and metadata alone do not imply unverified dependencies', async t => {
@@ -252,6 +277,6 @@ test('analyze accepts SBOM evidence from the command line or the repository conf
     const result = spawnSync(process.execPath, [defaultCli, 'analyze', '--working-tree', '--repo', workspace.directory,
       '--store', workspace.output, ...args], { cwd: workspace.directory, encoding: 'utf8' });
     assert.equal(result.status, 0, result.stderr);
-    assert.deepEqual(JSON.parse(result.stdout).legal, { checked: 1, inputs: 1, grade: 'A', low: 0, medium: 0, high: 0, unknown: 0 });
+    assert.deepEqual(JSON.parse(result.stdout).legal, { checked: 1, inputs: 1, grade: 'A', low: 0, medium: 0, high: 0, unknown: 0, licenseKinds: { osi: 1, other: 0, unknown: 0 } });
   }
 });

@@ -1,4 +1,4 @@
-import { coverageGrade, securityGrade } from '@repometry/core/internal/model/quality-summary.js';
+import { coverageGrade, lowestGrade, securityGrade } from '@repometry/core/internal/model/quality-summary.js';
 import type { Grade, QualitySummary } from '@repometry/core/internal/model/quality-summary.js';
 import type { PublicHistoryEntry } from '../../json/wire/public-history-model.js';
 
@@ -7,22 +7,28 @@ const unavailable = '#6b7684';
 
 export interface SecurityCounts { readonly critical?: number; readonly high: number; readonly medium: number; readonly low: number; readonly unknown: number }
 
-/** The README badges. Security is available when the inspection recorded scanner counts. */
+/**
+ * The README badges, all always written. A category is measured when its input exists: coverage lines,
+ * a maintainability grade, scanner counts (zero findings grade A) and a Legal summary (checked dependencies).
+ * The repometry badge shows the lowest measured grade.
+ */
 export function badges(report: PublicHistoryEntry | undefined, quality: QualitySummary | undefined,
   security?: SecurityCounts): Map<string, Buffer> {
   const lines = report?.lineCoverage;
   const ratio = lines && lines.total > 0 ? lines.covered / lines.total : null;
-  const grade = quality?.maintainability?.grade ?? null;
+  const maintainability = quality?.maintainability?.grade ?? null;
   const coverage = lines && lines.total > 0 ? `${BigInt(lines.covered) * 100n / BigInt(lines.total)}%` : '—';
-  const files = new Map([
-    ['coverage.svg', badge('coverage', coverage, ratio === null ? null : coverageGrade(ratio))],
-    ['maintainability.svg', badge('maintainability', grade ?? '—', grade)],
+  const coverageLetter = ratio === null ? null : coverageGrade(ratio);
+  const securityLetter = security ? securityGrade(security) : null;
+  const legalLetter = quality?.legal?.grade ?? null;
+  const overall = lowestGrade([maintainability, coverageLetter, securityLetter, legalLetter]);
+  return new Map([
+    ['coverage.svg', badge('coverage', coverage, coverageLetter)],
+    ['legal.svg', badge('legal', legalLetter ?? '—', legalLetter)],
+    ['maintainability.svg', badge('maintainability', maintainability ?? '—', maintainability)],
+    ['repometry.svg', badge('repometry', overall ?? '—', overall)],
+    ['security.svg', badge('security', securityLetter ?? '—', securityLetter)],
   ]);
-  if (security) {
-    const grade = securityGrade(security);
-    files.set('security.svg', badge('security', grade, grade));
-  }
-  return files;
 }
 
 function badge(name: string, value: string, grade: Grade | null): Buffer {

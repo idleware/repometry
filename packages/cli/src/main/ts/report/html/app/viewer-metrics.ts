@@ -184,18 +184,7 @@ export function formatMetric(value: number, metric: Metric): string {
   return metric === 'effort' ? duration(value) : count(value);
 }
 
-/** A size in bytes, in binary units named the way code hosts name them: 512 B, 4.8 KB, 340 KB, 1.2 MB. */
-export function size(bytes: number | null | undefined): string {
-  if (bytes === null || bytes === undefined) return '—';
-  const units = ['B', 'KB', 'MB', 'GB', 'TB'];
-  let value = bytes;
-  let unit = 0;
-  while (value >= 1024 && unit < units.length - 1) { value /= 1024; unit++; }
-  // Below ten of a unit one decimal tells sizes apart; above it, whole units read faster.
-  const shown = unit === 0 ? Math.round(value) : value < 10 ? Math.round(value * 10) / 10 : Math.round(value);
-  if (shown >= 1024 && unit < units.length - 1) return `1 ${units[unit + 1]}`;
-  return `${shown.toLocaleString(undefined, { maximumFractionDigits: 1 })} ${units[unit]}`;
-}
+export const size = metricFormat.size;
 
 export function count(value: number | null): string {
   return value === null ? '—' : integers.format(value);

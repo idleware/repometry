@@ -1,6 +1,9 @@
 {
   "private/coverage.svg": "4c46620de4603d86d9cb92382b04654818ea9077f1a1af73d321a43baefdf919",
+  "private/legal.svg": "89b59b7a8b42c2a07fc908420aea535e028adf34bee78bb6ed666c947b7b9a3a",
   "private/maintainability.svg": "43778f3ac82379744a41a48d8493220723cbd3ac4a7dda74e8b245d4e79b4509",
+  "private/repometry.svg": "5b3b138a8179d64a80291f2bba5bb664f002419299eb93e85c7e3a7cadfd2387",
+  "private/security.svg": "07c8e9936f20848381bde8ed6035860345a7c33b2cd5604db73be666952b5348",
   "private/pulls.json": "31f43af0eb1a02bc39340aa58fd04b2a9a1b128b3403bbf40f75126b62b00f23",
   "private/details/4444444444444444444444444444444444444444-1e42e968ee5dcbf7bcee24b0cee67379ef819d533cbef5eda7cf48600c4cd8af.json": "1e42e968ee5dcbf7bcee24b0cee67379ef819d533cbef5eda7cf48600c4cd8af",
   "private/summary.json": "ebdf31c96138ead2075ba8d80aa401aa5648b5948794fa124c51483a23221e19"

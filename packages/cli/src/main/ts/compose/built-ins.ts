@@ -1,9 +1,9 @@
 import type { Plugin } from '@repometry/core/internal/engine/plugin.js';
 import { pluginRegistration } from './registered-plugin.js';
-import { builtInConfigurations, builtInPlugins } from '../plugins/built-in.js';
+import { builtInConfigurations, builtInOptionChecks, builtInPlugins } from '../plugins/built-in.js';
 
 // The one edge from compose to plugins: everything else in compose reads the built-ins from here.
-export { builtInConfigurations, builtInPlugins };
+export { builtInConfigurations, builtInOptionChecks, builtInPlugins };
 
 export const builtInPluginIds: ReadonlySet<string> = new Set(builtInPlugins.map(({ id }) => id));
 

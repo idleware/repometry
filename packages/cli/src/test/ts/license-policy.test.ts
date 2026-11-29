@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { declaredLicense, licenseDecision, licensePolicy } from '../../main/ts/plugins/legal/policy.js';
+import { declaredLicense, licenseDecision, licenseKind, licensePolicy } from '../../main/ts/plugins/legal/policy.js';
 
 test('the three license policies use SPDX flags and narrower known license classes', () => {
   const cases = [
@@ -25,6 +25,24 @@ test('the three license policies use SPDX flags and narrower known license class
   for (const [expression, ...expected] of cases) {
     assert.deepEqual(policies.map(policy => licenseDecision(expression, policy)), expected, expression);
   }
+});
+
+test('the OSI preset uses the SPDX approval flag for each operand', () => {
+  const policy = licensePolicy({ policy: 'osi-approved', allow: ['CC-BY-3.0'] });
+  assert.equal(licenseDecision('MIT AND BlueOak-1.0.0', policy), 'allowed');
+  assert.equal(licenseDecision('CC-BY-3.0', policy), 'denied');
+  assert.equal(licenseDecision('CC-BY-3.0 OR MIT', policy), 'allowed');
+  assert.equal(licenseDecision('CC-BY-3.0 AND MIT', policy), 'denied');
+  assert.equal(licenseDecision(undefined, policy), 'unknown');
+  assert.equal(licenseDecision('MIT', licensePolicy({ policy: 'osi-approved', deny: ['MIT'] })), 'denied');
+});
+
+test('informational license kinds report satisfiable OSI alternatives and retain unknown evidence', () => {
+  for (const [value, expected] of [
+    ['MIT OR GPL-3.0-only', 'osi'], ['MIT OR LicenseRef-Private', 'osi'], ['MIT AND CC-BY-3.0', 'other'],
+    ['CC-BY-3.0 AND LicenseRef-Private', 'unknown'], ['LicenseRef-Internal', 'unknown'], ['UnknownLicense', 'unknown'],
+    [undefined, 'unknown'], ['UNLICENSED', 'other'],
+  ] as const) assert.equal(licenseKind(value), expected);
 });
 
 test('SPDX expressions honor precedence and equivalent deprecated forms', () => {

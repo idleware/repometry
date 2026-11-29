@@ -44,6 +44,37 @@
         "diagnostics": {
           "$ref": "urn:repometry:schema:report:2#/properties/diagnostics"
         },
+        "licenseInputs": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["path", "checked", "groups", "licenseKinds"],
+            "additionalProperties": false,
+            "properties": {
+              "path": { "type": "string" },
+              "checked": { "type": "integer", "minimum": 0 },
+              "licenseKinds": {
+                "type": "object",
+                "required": ["osi", "other", "unknown"],
+                "additionalProperties": false,
+                "properties": {
+                  "osi": { "type": "integer", "minimum": 0 },
+                  "other": { "type": "integer", "minimum": 0 },
+                  "unknown": { "type": "integer", "minimum": 0 }
+                }
+              },
+              "groups": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "required": ["name", "count"],
+                  "additionalProperties": false,
+                  "properties": { "name": { "type": "string", "minLength": 1 }, "count": { "type": "integer", "minimum": 0 } }
+                }
+              }
+            }
+          }
+        },
         "findings": {
           "$ref": "urn:repometry:schema:report:2#/properties/findings"
         },

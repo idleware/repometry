@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { spawnSync } from 'node:child_process';
 import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -231,7 +232,7 @@ test('export writes the whole store without working trees and refuses to overwri
   const scripts = [...app, ...wire].filter(name => name.endsWith('.js'));
   const assets = [...scripts, ...resources.filter(name => name.endsWith('.css') || name === 'index.html')];
   assert.deepEqual((await readdir(viewer)).sort(),
-    [...assets, 'coverage.svg', 'details', 'maintainability.svg', 'pulls.json', 'summary.json'].sort());
+    [...assets, 'coverage.svg', 'details', 'legal.svg', 'maintainability.svg', 'pulls.json', 'repometry.svg', 'security.svg', 'summary.json'].sort());
   const html = await readFile(join(viewer, 'index.html'), 'utf8');
   assert.ok(html.includes(`name="repometry-project" content="${basename(dir)}"`));
   assert.match(html, /name="repometry-view" content="private"/);
@@ -308,16 +309,17 @@ test('export writes the whole store without working trees and refuses to overwri
 });
 
 async function expectShippedModules(directory: string, html: string, scripts: readonly string[]): Promise<void> {
-  const shipped = new Set(scripts);
+  const shipped = new Map(await Promise.all(scripts.map(async name => [name, await readFile(join(directory, name), 'utf8')] as const)));
   const entryPoints = [...html.matchAll(/<script[^>]+type="module"[^>]+src="([^"]+)"/g)];
   assert.ok(entryPoints.length > 0, 'The report HTML has a module entry point');
   function check(source: string, reference: string): void {
-    assert.ok(reference.startsWith('.') && shipped.has(posix.join(posix.dirname(source), reference)),
-      `${source} must resolve its module ${reference} inside the export`);
+    const [path, query] = reference.split('?', 2);
+    const content = path === undefined ? undefined : shipped.get(posix.join(posix.dirname(source), path));
+    assert.ok(reference.startsWith('.') && content !== undefined, `${source} must resolve its module ${reference} inside the export`);
+    assert.equal(query, 'v=' + createHash('sha256').update(content).digest('hex'), reference);
   }
   for (const entry of entryPoints) check('index.html', entry[1]!);
-  for (const name of scripts) {
-    const code = await readFile(join(directory, name), 'utf8');
+  for (const [name, code] of shipped) {
     const ast = parse(code, { sourceType: 'module', createImportExpressions: true });
     traverseFast(ast, node => {
       if (node.type === 'ImportDeclaration' || node.type === 'ExportNamedDeclaration' || node.type === 'ExportAllDeclaration') {

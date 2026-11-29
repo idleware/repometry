@@ -48,3 +48,36 @@ test('the report formats and export projections match the fixed baseline', async
   const baseline: unknown = JSON.parse(readFileSync('src/test/resources/architecture/report-golden.json', 'utf8'));
   assert.deepEqual(actual, baseline);
 });
+
+test('the exported verdicts show a neutral dash and text before the viewer runs', async () => {
+  const files = await site.siteFiles([], { title: 'Empty fixture' });
+  const index = files.get('index.html')?.toString('utf8');
+  assert.ok(index);
+  for (const [mark, detail, type] of [
+    ['maintainability', 'maintainability-detail', 'grade'],
+    ['coverage-mark', 'coverage-detail', 'grade'],
+    ['security-mark', 'security-detail', 'severity'],
+    ['legal-mark', 'legal-detail', 'grade'],
+  ]) {
+    assert.match(index, new RegExp(`<span id="${mark}"[^>]*data-${type}="none"[^>]*>–</span>`));
+    assert.ok(index.includes(`<span id="${detail}" class="verdict-detail">Not measured</span>`));
+  }
+});
+
+test('viewer URLs identify the content of styles, modules and fetched data', async () => {
+  const [first, second, repeat] = await Promise.all([
+    site.siteFiles([report], { title: 'Fixture' }),
+    site.siteFiles([{ ...report, generatedAt: '2026-11-21T00:00:00Z' }], { title: 'Fixture' }),
+    site.siteFiles([report], { title: 'Fixture' }),
+  ]);
+  assert.deepEqual(first, repeat);
+  const dataUrl = (files: Map<string, Buffer>) => files.get('viewer-data.js')!.toString().match(/summary\.json\?v=[0-9a-f]{64}/)?.[0];
+  const styleUrl = (files: Map<string, Buffer>) => files.get('index.html')!.toString().match(/styles\.css\?v=[0-9a-f]{64}/)?.[0];
+  const scriptUrl = (files: Map<string, Buffer>) => files.get('index.html')!.toString().match(/viewer\.js\?v=[0-9a-f]{64}/)?.[0];
+  assert.ok(dataUrl(first) && styleUrl(first) && scriptUrl(first));
+  assert.notEqual(dataUrl(first), dataUrl(second));
+  assert.equal(styleUrl(first), styleUrl(second));
+  assert.notEqual(scriptUrl(first), scriptUrl(second));
+  assert.match(first.get('viewer.js')!.toString(), /from ['"]\.\/viewer-data\.js\?v=[0-9a-f]{64}['"]/);
+  assert.match(first.get('viewer.js')!.toString(), /pulls\.json\?v=[0-9a-f]{64}/);
+});

@@ -269,8 +269,6 @@ main:focus { outline: none; }
 .verdict-tab:focus-visible { outline: none; }
 .verdict:has(.verdict-tab:focus-visible) { outline: 2px solid var(--focus); outline-offset: -2px; }
 .verdict-detail { color: var(--secondary); font-size: .875rem; overflow-wrap: anywhere; }
-/* The coverage kinds beyond lines: a quieter second line under the headline's detail. */
-.verdict-more { font-size: .8125rem; color: var(--muted); font-variant-numeric: tabular-nums; }
 /* A detail that counts something leads to exactly what it counts. */
 .verdict-detail a { position: relative; z-index: 1; color: inherit; text-decoration-color: var(--rule-strong); }
 @container (min-width: 33rem) and (max-width: 49rem) {
@@ -280,13 +278,14 @@ main:focus { outline: none; }
 }
 .verdict-detail a:hover { color: var(--accent-strong); text-decoration-color: currentColor; }
 .mark { flex: none; display: inline-grid; place-items: center; width: 2.5rem; height: 2.5rem; border-radius: 8px; font-size: 1.25rem; font-weight: 650; color: #fff; font-variant-numeric: tabular-nums; }
-.grade { background: var(--grade-a); }
+.grade, .severity { background: var(--grade-none); }
+.grade[data-grade="A"], .severity[data-severity="clear"] { background: var(--grade-a); }
 .grade[data-grade="B"] { background: var(--grade-b); }
 .grade[data-grade="C"] { background: var(--grade-c); }
 .grade[data-grade="D"] { background: var(--grade-d); }
 .grade[data-grade="F"] { background: var(--grade-f); }
-.grade[data-grade="none"] { background: var(--grade-none); }
 .ring { color: var(--ink); }
+.ring[data-grade="none"] { border: .25rem solid var(--rule); border-radius: 50%; }
 .ring svg { width: 2.5rem; height: 2.5rem; }
 .ring-track { fill: none; stroke: var(--rule); stroke-width: 4.5; }
 .ring-arc { fill: none; stroke: var(--grade-a); stroke-width: 4.5; stroke-linecap: butt; transform: rotate(-90deg); transform-origin: 20px 20px; }
@@ -296,13 +295,13 @@ main:focus { outline: none; }
 .ring[data-grade="D"] .ring-arc { stroke: var(--grade-d); }
 .ring[data-grade="F"] .ring-arc { stroke: var(--grade-f); }
 .ring-label { fill: var(--ink); font-size: 12.5px; font-weight: 650; text-anchor: middle; }
-.severity { background: var(--grade-a); font-size: 1.125rem; }
-.severity[data-severity="none"] { background: var(--grade-none); }
+.severity { font-size: 1.125rem; }
 .severity[data-severity="low"] { background: var(--grade-b); }
 .severity[data-severity="medium"] { background: var(--grade-c); }
 .severity[data-severity="high"] { background: var(--grade-d); }
 .severity[data-severity="critical"] { background: var(--grade-f); }
 @media (prefers-color-scheme: dark) { .mark:not(.ring) { color: #0d1117; } }
+.grade[data-grade="none"], .severity[data-severity="none"] { color: var(--ink); }
 
 .trend { padding: 1rem 1.25rem .5rem; }
 .chart { min-width: 0; margin-top: .5rem; }
@@ -576,8 +575,9 @@ body > main { flex: 1 0 auto; width: 100%; box-sizing: border-box; padding-botto
 .chip-level[data-level="3"] { background: var(--grade-d); }
 .chip-level[data-level="4"] { background: var(--grade-f); }
 @media (prefers-color-scheme: dark) { .chip-level { color: #0d1117; } }
-/* An area with no chart says so once, in the chart's place; the figures under it would only repeat it. */
-.verdict-card:has(#trend[data-empty="true"]) .lead:has(.lead-empty) { display: none; }
+/* An area with no chart says so once, in the area's own words and what to do about it, not the chart's generic line. */
+.verdict-card:has(.lead-empty) #trend[data-empty="true"] .empty { display: none; }
+.verdict-card:has(#trend[data-empty="true"]) .lead:has(.lead-empty) { border-top: 0; }
 /* A lead figure that counts findings, files or a function leads to them, with a quiet underline. */
 .figure-value a { color: inherit; text-decoration: underline; text-decoration-color: var(--rule-strong); text-decoration-thickness: 1px; text-underline-offset: .15em; }
 .figure-value a:hover { color: var(--accent-strong); text-decoration-color: currentColor; }

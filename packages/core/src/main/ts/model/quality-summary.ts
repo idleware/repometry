@@ -1,6 +1,7 @@
 import { isRecord } from './plugin-data.js';
 import type { Report } from './report.js';
-import { checkedDependencies } from './license-evidence.js';
+import type { LicenseKindCounts } from './license-evidence.js';
+import { checkedDependencies, licenseInputSummaries } from './license-evidence.js';
 import { canonicalMetricId, definitions } from './measurement.js';
 
 export type Grade = 'A' | 'B' | 'C' | 'D' | 'F';
@@ -53,6 +54,9 @@ export interface LegalSummary {
   readonly grade: Grade;
   readonly checked: number;
   readonly inputs: number;
+  readonly unknownLicenses?: number;
+  readonly deniedLicenses?: number;
+  readonly licenseKinds?: LicenseKindCounts;
   readonly low: number;
   readonly medium: number;
   readonly high: number;
@@ -62,11 +66,39 @@ export interface LegalSummary {
 export function legalSummary(report: Report): LegalSummary | undefined {
   const scanned = report.measurements.filter(row => row.definition === checkedDependencies);
   if (!scanned.length) return undefined;
+  const { counts, deniedLicenses, unknownLicenses } = legalFindings(report, new Set(scanned.map(({ path }) => path)));
+  const checked = scanned.reduce((total, row) => total + (row.value ?? 0), 0);
+  const licenseKinds = countedLicenseKinds(report, checked);
+  return { ...counts, grade: securityGrade(counts), checked, inputs: scanned.length,
+    ...(licenseKinds === undefined ? {} : { licenseKinds }),
+    ...(unknownLicenses > 0 ? { unknownLicenses } : {}), ...(deniedLicenses > 0 ? { deniedLicenses } : {}) };
+}
+
+function legalFindings(report: Report, licenseInputs: ReadonlySet<string | undefined>) {
   const counts = { low: 0, medium: 0, high: 0, unknown: 0 };
+  let unknownLicenses = 0;
+  let deniedLicenses = 0;
   for (const finding of report.findings ?? []) {
-    if (finding.category === 'legal') counts[finding.level]++;
+    if (finding.category !== 'legal') continue;
+    counts[finding.level]++;
+    if (finding.path !== undefined && licenseInputs.has(finding.path)) {
+      if (finding.rule === 'unknown-license') unknownLicenses++;
+      if (finding.rule === 'denied-license') deniedLicenses++;
+    }
   }
-  return { ...counts, grade: securityGrade(counts), checked: scanned.reduce((total, row) => total + (row.value ?? 0), 0), inputs: scanned.length };
+  return { counts, deniedLicenses, unknownLicenses };
+}
+
+function countedLicenseKinds(report: Report, checked: number): LicenseKindCounts | undefined {
+  const sources = licenseInputSummaries(report.pluginData?.products);
+  if (!sources) return undefined;
+  const totals = { osi: 0, other: 0, unknown: 0 };
+  for (const { licenseKinds: { osi, other, unknown } } of sources) {
+    totals.osi += osi;
+    totals.other += other;
+    totals.unknown += unknown;
+  }
+  return totals.osi + totals.other + totals.unknown === checked ? totals : undefined;
 }
 
 function collectFileMeasures(report: Report): Map<string, Map<string, number>> {
@@ -132,6 +164,14 @@ export function coverageGrade(ratio: number): Grade {
 export function securityGrade(counts: { readonly critical?: number; readonly high: number; readonly medium: number;
   readonly low: number; readonly unknown: number }): Grade {
   return counts.critical ? 'F' : counts.high ? 'D' : counts.medium ? 'C' : counts.low || counts.unknown ? 'B' : 'A';
+}
+
+/** The worst of the measured grades (A best, F worst); null when none was measured. */
+export function lowestGrade(grades: readonly (Grade | null | undefined)[]): Grade | null {
+  const order: readonly Grade[] = ['A', 'B', 'C', 'D', 'F'];
+  let worst = -1;
+  for (const grade of grades) if (grade) worst = Math.max(worst, order.indexOf(grade));
+  return worst < 0 ? null : order[worst]!;
 }
 
 function readDebtModel(model: unknown): DebtModel | null {

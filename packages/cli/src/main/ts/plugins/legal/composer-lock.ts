@@ -13,7 +13,7 @@ export function readComposerLock(text: string): Dependency[] {
     .flatMap(([section, entries]) => entries.flatMap((entry: unknown, index: number) => {
       if (!isRecord(entry) || typeof entry.name !== 'string' || !entry.name.trim()) return [];
       const license = declaredLicense(entry.license);
-      return [{ at: pointer([section, index]), name: entry.name, dev: section === 'packages-dev',
+      return [{ at: pointer([section, index]), name: entry.name, groups: [section],
         ...(typeof entry.version === 'string' ? { version: entry.version } : {}),
         ...(license === undefined ? {} : { license }) }];
     }));

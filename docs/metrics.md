@@ -58,7 +58,7 @@ The maintainability grade follows from the ratio. The security grade follows fro
 | D | 20% to below 50% | `high` |
 | F | 50% or more | |
 
-Security and Legal grades run from A to D. A Legal grade requires license evidence. The summary records the grade, finding counts, dependencies checked and number of inputs under `quality.legal`. [License checks](cli.md#license-checks) describes the inputs. An inspection has a security grade only when a security scanner plugin ran or the configuration imports findings of one of those categories. A commit's summary row records `smells`, `effortMinutes`, `debtRatio` and `grade` under `quality.maintainability`.
+Security and Legal grades run from A to D. A Legal grade requires license evidence. The summary records the grade, finding counts, dependencies checked and number of inputs under `quality.legal`. When nonzero, `unknownLicenses` and `deniedLicenses` distinguish the two dependency license findings. `licenseKinds` counts dependencies by `osi`, `other` and `unknown`. Its three counts add up to `checked`. [License checks](cli.md#license-checks) describes the inputs. An inspection has a security grade only when a security scanner plugin ran or the configuration imports findings of one of those categories. A commit's summary row records `smells`, `effortMinutes`, `debtRatio` and `grade` under `quality.maintainability`.
 
 For example, a function with 7 parameters and a cognitive complexity of 22 sits in a file with a cognitive complexity of 60:
 

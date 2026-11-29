@@ -4,6 +4,8 @@ import { declaredLicense } from './policy.js';
 
 import type { Dependency } from './dependencies.js';
 
+const categories = ['dev', 'optional', 'peer', 'devOptional', 'inBundle'] as const;
+
 /** Older and unknown versions lack the supported package metadata. */
 export function readNpmLock(text: string): Dependency[] | undefined {
   const lock: unknown = JSON.parse(text);
@@ -18,7 +20,7 @@ export function readNpmLock(text: string): Dependency[] | undefined {
     const version = typeof entry.version === 'string' ? entry.version : undefined;
     const license = declaredLicense(entry.license ?? entry.licenses);
     return [{ at: pointer(['packages', path]), name, ...(version === undefined ? {} : { version }),
-      ...(license === undefined ? {} : { license }), dev: entry.dev === true }];
+      ...(license === undefined ? {} : { license }), groups: categories.filter(category => entry[category] === true) }];
   });
   if (!dependencies.length) return [];
   const spans = locateJsonSpans(text, new Set(dependencies.map(({ at }) => at)), 2);

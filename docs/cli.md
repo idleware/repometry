@@ -152,7 +152,7 @@ The built-in `licenses` plugin checks dependency declarations in npm lockfiles (
 npx repometry analyze --import cyclonedx=bom.json
 ```
 
-The default `open-source` policy uses the bundled SPDX list's OSI and FSF flags and Repometry's license classes. The `permissive` preset allows the permissive and public-domain classes, and `weak-copyleft` also allows the weak-copyleft class. Either narrower preset flags a known license without a class for review. Declarations above 256 characters are also flagged. Configure the policy with a `plugins` entry for `licenses`.
+The default `open-source` policy uses the bundled SPDX list's OSI and FSF flags and Repometry's license classes. The `permissive` preset allows the permissive and public-domain classes, and `weak-copyleft` also allows the weak-copyleft class. Either narrower preset flags a known license without a class for review. The separate `osi-approved` preset requires the SPDX OSI approval flag for a license to pass. An `allow` entry cannot waive that requirement. Declarations above 256 characters are also flagged. Configure the policy with a `plugins` entry for `licenses`.
 
 ```json
 {
@@ -163,7 +163,6 @@ The default `open-source` policy uses the bundled SPDX list's OSI and FSF flags 
         "policy": "permissive",
         "allow": ["MPL-2.0"],
         "deny": ["ISC"],
-        "dev": true,
         "exceptions": [{ "package": "internal-library@1.2.3", "reason": "Approved for this release" }]
       }
     }
@@ -171,7 +170,7 @@ The default `open-source` policy uses the bundled SPDX list's OSI and FSF flags 
 }
 ```
 
-Use SPDX IDs in `allow` and `deny` to override the presets for individual licenses. Source-available and proprietary declarations require a package exception. Exempt a package by name or exact `name@version` with a reason. Set `dev` to check development dependencies as well. Legal in the report shows the grade, the number of dependencies checked, and the findings for that inspection.
+Use SPDX IDs in `allow` and `deny` to override the presets for individual licenses. Source-available and proprietary declarations require a package exception. Exempt a package by name or exact `name@version` with a reason. Repometry checks every recorded dependency. The report carries the categories each lockfile uses so readers can filter findings by category. The previous `dev` option has been removed.
 
 ## Scope
 
