@@ -2,13 +2,14 @@ import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { delimiter, dirname, join } from 'node:path';
 import { promisify } from 'node:util';
 import { test } from 'node:test';
 import { checkedForeignCode } from '@repometry/core/internal/model/foreign-code.js';
 import { legalSummary } from '@repometry/core/internal/model/quality-summary.js';
 import { foreignCodeInventory, hasVendorLicenseBanner } from '../../main/ts/api/git/foreign-code.js';
-import { trackedRegularPaths } from '../../main/ts/api/git/git.js';
+import { readGitCommit, trackedRegularPaths } from '../../main/ts/api/git/git.js';
+import { sourceExclusionMatcher } from '@repometry/core/internal/profile/exclusions.js';
 import { analyzeSnapshot } from '../../main/ts/compose/analyze-snapshot.js';
 import { languageRegistry } from '../../main/ts/compose/languages.js';
 import { inspect } from '../../main/ts/compose/inspect.js';
@@ -150,4 +151,46 @@ test('working-tree notices group tracked binaries, skip wrappers and fixtures, a
   assert.match(notices[0]!.message, /4 tracked binaries.*a\.jar, b\.jar, c\.jar/);
   const excluded = (await inspect({ ...request, exclude: ['lib/**', 'public/vendor/lib/b.min.js'] })).findings;
   assert.ok(!excluded?.some(({ tool }) => tool === 'notices'));
+});
+
+test('commit snapshots read vendor headers without adding vendor files to source metrics', { skip: process.platform === 'win32' }, async t => {
+  const directory = await mkdtemp(join(tmpdir(), 'repometry-notice-commit-'));
+  const originalPath = process.env.PATH;
+  t.after(async () => {
+    if (originalPath === undefined) delete process.env.PATH;
+    else process.env.PATH = originalPath;
+    await rm(directory, { force: true, recursive: true });
+  });
+  const paths = [
+    ['public/vendor/lib/b.min.js', '/*!\n * Lib v1\n * Released under the MIT license\n */\nconst b=1;'],
+    ['public/vendor/lib/c.min.js', '/** @license Lib v1 MIT */ const c=1;'],
+    ['public/vendor/lib/d.min.js', '/* SPDX-License-Identifier: MIT */ const d=1;'],
+    ['public/vendor/lib/jquery.min.js', '/*! jQuery v3.7.1 | (c) OpenJS Foundation | jquery.org/license */ const j=1;'],
+    ['public/vendor/lib/unlicensed.min.js', 'const u=1;'],
+    ['src/main.js', 'export const x=1;'],
+  ];
+  const entries = paths.map(([path, text], index) => ({ path, text, oid: String(index + 1).repeat(40) }));
+  const fakeGit = [
+    '#!/usr/bin/env node',
+    'const fs = require("node:fs");',
+    'const entries = ' + JSON.stringify(entries) + ';',
+    'const [,, ...args] = process.argv;',
+    'if (args.includes("rev-parse")) process.stdout.write("a".repeat(40) + "\\n");',
+    'else if (args.includes("ls-tree")) for (const e of entries) {',
+    '  process.stdout.write("100644 blob " + e.oid + " " + Buffer.byteLength(e.text) + "\\t" + e.path + "\\0");',
+    '} else if (args.includes("cat-file")) for (const oid of fs.readFileSync(0, "utf8").trim().split("\\n")) {',
+    '  const e = entries.find(entry => entry.oid === oid);',
+    '  process.stdout.write(e.oid + " blob " + Buffer.byteLength(e.text) + "\\n" + e.text + "\\n");',
+    '} else process.exitCode = 1;',
+  ].join('\n');
+  await writeFile(join(directory, 'git'), fakeGit, { mode: 0o755 });
+  process.env.PATH = [directory, dirname(process.execPath), originalPath].filter(Boolean).join(delimiter);
+  const snapshot = await readGitCommit(directory, 'HEAD', {
+    excludes: sourceExclusionMatcher([]), isSource: path => path.endsWith('.js'), foreignCode: () => true,
+  });
+  assert.deepEqual(snapshot.inventory?.map(({ path }) => path), ['src/main.js']);
+  assert.deepEqual(snapshot.files.map(({ path }) => path), ['src/main.js']);
+  assert.ok(snapshot.foreignCode);
+  assert.deepEqual(snapshot.foreignCode.licensedHeaders, paths.slice(0, 4).map(([path]) => path));
+  assert.deepEqual(checkNotices(snapshot.foreignCode).findings.map(({ path }) => path), ['public/vendor/lib/unlicensed.min.js']);
 });

@@ -232,6 +232,7 @@ export async function readGitCommit(directory: string, revision: string,
   const tracked = tree.filter(({ path }) => !excludes(path));
   const notices = foreignCode && foreignCodeInventory(tree.map(({ path }) => path), foreignCode);
   const vendorBanners = new Set((notices ? notices.vendored : []).filter(vendorBannerCandidate));
+  const vendorBannerEntries = tree.filter(({ path }) => vendorBanners.has(path));
   const entries = tracked.filter(({ path }) => isSource(path));
   const claimed = tracked.filter(({ path }) => !isSource(path) && claims?.(path));
   const large = claimed.filter(({ size, path }) => size !== undefined && size > claimLimit(path));
@@ -242,8 +243,10 @@ export async function readGitCommit(directory: string, revision: string,
   const requested = claimed.filter(({ path }) => !skipped.has(path));
   const supplementalEntries = supplemental
     ? tracked.filter(({ path, size }) => (size ?? 0) <= maxClaimedFileBytes && supplemental.matches(path)) : [];
+  // Vendor files excluded from source metrics can still supply headers for the notices inspection.
+  const retained = [...tracked.filter(({ path }) => !skipped.has(path)), ...vendorBannerEntries];
   const blobs = await (history ?? new GitBlobHistory()).read(
-    blobRequests(tracked.filter(({ path }) => !skipped.has(path)), entries, [...requested, ...supplementalEntries], vendorBanners), ids => readBlobs(directory, ids));
+    blobRequests(retained, entries, [...requested, ...supplementalEntries], vendorBanners), ids => readBlobs(directory, ids));
   const generated = new Set<string>();
   const files = entries.flatMap(({ path, oid }) => {
     const bytes = blobs.get(oid)?.bytes;
@@ -276,9 +279,9 @@ export async function readGitCommit(directory: string, revision: string,
     }
     supplementalFiles.sort((left, right) => comparePaths(left.path, right.path));
   }
-  const licensedHeaders = [...vendorBanners].filter(path => {
-    const details = blobs.get(blobIds.get(path) ?? '');
-    return hasVendorLicenseBanner(details?.head ?? details?.bytes);
+  const licensedHeaders = vendorBannerEntries.flatMap(({ path, oid }) => {
+    const details = blobs.get(oid);
+    return hasVendorLicenseBanner(details?.head ?? details?.bytes) ? [path] : [];
   });
   return { subject: { kind: 'commit', id }, files, blobIds, inventory,
     ...(notices ? { foreignCode: withLicensedHeaders(notices, licensedHeaders) } : {}), generatedExcluded: [...generated].sort(comparePaths),

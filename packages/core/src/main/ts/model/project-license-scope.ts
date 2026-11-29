@@ -1,5 +1,5 @@
 import { posix } from 'node:path';
-import { isLicenseDocument, isLicenseEvidenceDocument, isProjectLicenseInput, isReuseLicenseDocument, projectLicenseDeclaration, referenceFromManifest } from './project-license.js';
+import { isLicenseDocument, isLicenseEvidenceDocument, isProjectLicenseInput, isReuseLicenseDocument, projectLicenseDeclaration, publicNpmRootWithoutLicense, referenceFromManifest } from './project-license.js';
 import { isRecord } from './plugin-data.js';
 import { isClaimedText } from './source.js';
 import type { SourceFile } from './source.js';
@@ -18,7 +18,7 @@ export function projectLicenseReferences(input: readonly SourceFile[]): Readonly
 export function scopedProjectLicenseFiles(input: readonly SourceFile[]): readonly SourceFile[] {
   const { projects, referenced, files } = projectLicenseScope(input);
   const projectFolders = new Set(['.', ...projects.map(({ path }) => posix.dirname(path))]);
-  const declarations = new Set(projects.filter(file => projectLicenseDeclaration(file) !== undefined).map(({ path }) => path));
+  const declarations = new Set(projects.filter(file => projectLicenseDeclaration(file) !== undefined || publicNpmRootWithoutLicense(file)).map(({ path }) => path));
   const possible = input.filter(file => {
     const { path } = file;
     if (referenced.has(path)) return isClaimedText(file.bytes);

@@ -87,6 +87,17 @@ export function projectLicenseDeclaration({ path, bytes }: SourceFile): string |
   }
 }
 
+export function publicNpmRootWithoutLicense({ path, bytes }: SourceFile): boolean {
+  if (path !== 'package.json') return false;
+  try {
+    const manifest: unknown = JSON.parse(decoder.decode(bytes));
+    return isRecord(manifest) && typeof manifest.name === 'string' && manifest.name.trim() !== '' && manifest.private !== true
+      && manifest.license === undefined && manifest.licenses === undefined;
+  } catch {
+    return false;
+  }
+}
+
 function jsonLicense(text: string): string | undefined {
   const manifest: unknown = JSON.parse(text);
   return isRecord(manifest) && manifest.private !== true ? declaredLicense(manifest.license ?? manifest.licenses) : undefined;

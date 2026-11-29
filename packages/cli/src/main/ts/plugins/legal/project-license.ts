@@ -4,7 +4,7 @@ import type { DataContract } from '@repometry/core/internal/engine/plugin.js';
 import type { FindingResult as StoredFindingResult } from '@repometry/core/internal/model/finding.js';
 import { findingResult as storedFindings } from '@repometry/core/internal/model/finding.js';
 import { isRecord } from '@repometry/core/internal/model/plugin-data.js';
-import { checkedProjectLicense, isLicenseDocument, isLicenseEvidenceDocument, licenseFileReference, projectLicenseDeclaration, referencedLicense } from '@repometry/core/internal/model/project-license.js';
+import { checkedProjectLicense, isLicenseDocument, isLicenseEvidenceDocument, licenseFileReference, projectLicenseDeclaration, publicNpmRootWithoutLicense, referencedLicense } from '@repometry/core/internal/model/project-license.js';
 import { evidenceDirectory } from '@repometry/core/internal/model/project-license-scope.js';
 import type { SourceFile } from '@repometry/core/internal/model/source.js';
 import { maxLicenseLength } from './dependencies.js';
@@ -50,13 +50,17 @@ export function checkProjectLicense(files: readonly SourceFile[]): FindingResult
   const evidence = readLicenseDocuments(files, references);
   const { documents, conventional, paths } = evidence;
   const findings: FindingResult['findings'][number][] = [];
-  const roots = files.filter(({ path }) => declarations.has(path) || (paths.has(path) && isLicenseDocument(path)));
+  const npmRoot = files.find(publicNpmRootWithoutLicense);
+  const roots = files.filter(({ path }) => path === npmRoot?.path || declarations.has(path) || (paths.has(path) && isLicenseDocument(path)));
   const first = roots.find(({ path }) => evidenceDirectory(path) === '.' && isLicenseDocument(path))
     ?? roots.find(({ path }) => evidenceDirectory(path) === '.') ?? roots[0];
   if (first === undefined) return { findings, measurements: [], evidence: documents };
   const undocumented = [...declarations].find(([path, declaration]) => licenseFileReference.test(declaration)
     ? !hasLicenseReference(path, declaration, paths) : nearestLicense(conventional, posix.dirname(path)) === undefined);
-  if (undocumented !== undefined) {
+  if (npmRoot && !conventional.has('.')) {
+    findings.push({ check: projectLicenseCheck, level: 'medium', path: npmRoot.path, anchor: 'missing-root',
+      message: 'Add a LICENSE, LICENCE, COPYING or UNLICENSE file for this package.' });
+  } else if (undocumented !== undefined) {
     findings.push({ check: projectLicenseCheck, level: 'medium', path: undocumented[0], anchor: 'missing-root',
       message: licenseFileReference.test(undocumented[1]) ? 'Add the license file named in this package manifest.'
         : 'Add a LICENSE, LICENCE, COPYING or UNLICENSE file for this package.' });

@@ -67,7 +67,7 @@ export function hasVendorLicenseBanner(bytes: Uint8Array | undefined): boolean {
   if (!bytes?.length) return false;
   const head = new TextDecoder().decode(bytes.subarray(0, 8192));
   const leading = /^\s*((?:\/\*[\s\S]*?\*\/\s*|\/\/[^\n]*(?:\n|$)\s*)+)/.exec(head)?.[1];
-  return leading !== undefined && /(?:\bSPDX-License-Identifier:\s*\S|@license\b[^\S\r\n]+[\w(]|\b(?:licensed under|released under)\s+(?:the\s+)?[\w(]|\b(?:MIT|ISC|Apache|BSD|MPL|LGPL|GPL)[-\w. ]{0,32}\blicen[cs]e\b)/i.test(leading);
+  return leading !== undefined && /(?:\bSPDX-License-Identifier:\s*\S|\bjquery\.org\/license\b|@license\b[^\S\r\n]+[\w(]|\b(?:licensed under|released under)\s+(?:the\s+)?[\w(]|\b(?:MIT|ISC|Apache|BSD|MPL|LGPL|GPL)[-\w. ]{0,32}\blicen[cs]e\b)/i.test(leading);
 }
 
 export function withLicensedHeaders(notices: ForeignCodeInventory, licensedHeaders: readonly string[]): ForeignCodeInventory {

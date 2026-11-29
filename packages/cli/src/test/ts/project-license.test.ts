@@ -260,3 +260,19 @@ test('license fingerprints identify Apache appendices and common filled-in copyr
     assert.deepEqual(findings(await fixture.inspect()).map(({ anchor }) => anchor), ['manifest-disagrees'], id);
   }
 });
+
+test('only a public npm root needs a license when its declaration is absent', async t => {
+  const fixture = await workspace(t);
+  const root = { name: 'published', workspaces: ['packages/*'] };
+  await fixture.write('package.json', JSON.stringify({ ...root, private: true }));
+  await fixture.write('packages/member/package.json', '{"name":"member"}');
+  await fixture.write('samples/fixture/package.json', '{"name":"fixture"}');
+  assert.deepEqual(findings(await fixture.inspect()), []);
+  await fixture.write('package.json', JSON.stringify(root));
+  assert.deepEqual(findings(await fixture.inspect()).map(({ path, anchor }) => [path, anchor]), [['package.json', 'missing-root']]);
+  await fixture.write('package.json', JSON.stringify({ ...root, license: 'UNLICENSED' }));
+  assert.deepEqual(findings(await fixture.inspect()), []);
+  await fixture.write('package.json', JSON.stringify(root));
+  await fixture.write('LICENSE', await mit());
+  assert.deepEqual(findings(await fixture.inspect()), []);
+});
