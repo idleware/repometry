@@ -14,7 +14,7 @@ on:
 env:
   npm_config_audit: false
   npm_config_fund: false
-  ZBR: zx-bulk-release@4.0.1 # one version for every phase
+  ZBR: zx-bulk-release@4.0.2 # one version for every phase
 
 permissions: {}
 
