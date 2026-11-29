@@ -1,5 +1,6 @@
-import { canonicalLicense, exceptions } from './spdx-catalog.js';
-import { maxLicenseLength } from './dependencies.js';
+import type { LicenseKind } from './license-evidence.js';
+import { canonicalLicense, catalog, exceptions } from './spdx-catalog.js';
+import { maxLicenseLength } from './license-evidence.js';
 
 export type Decision = 'allowed' | 'denied' | 'unknown' | 'unclassified';
 const operators = new Set(['AND', 'OR', 'WITH', '(', ')']);
@@ -59,4 +60,12 @@ function combine(left: Decision, right: Decision, operator: 'AND' | 'OR'): Decis
   if (left === decisive || right === decisive) return decisive;
   if (left === right) return left;
   return left === 'unknown' || right === 'unknown' ? 'unknown' : 'unclassified';
+}
+
+export function licenseKind(expression: string | undefined): LicenseKind {
+  const approved = evaluateLicenseExpression(expression, id => catalog.get(id.toLowerCase())?.osiApproved ? 'allowed' : 'unknown');
+  if (approved === 'allowed') return 'osi';
+  const recognized = evaluateLicenseExpression(expression, id =>
+    id === 'UNLICENSED' || catalog.has(id.toLowerCase()) ? 'allowed' : 'unknown');
+  return recognized === 'allowed' ? 'other' : 'unknown';
 }

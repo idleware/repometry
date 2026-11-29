@@ -3,7 +3,8 @@ import type { FileMetricsReport } from './file-metrics-model.js';
 import type { InspectionContext } from './inspection-context-model.js';
 import type { ComplexFunction } from './public-history-model.js';
 import type { ComponentMetrics } from './component-model.js';
-import type { LicenseInputSummary } from '@repometry/core/internal/model/license-evidence.js';
+import type { DependencySource, Dependency } from '@repometry/core/internal/model/dependency-inventory.js';
+import type { LicenseKind, LicenseInputSummary } from '@repometry/core/internal/model/license-evidence.js';
 import type { LineCoverage } from '@repometry/core/internal/model/line-coverage.js';
 
 export interface InspectionDetails {
@@ -12,6 +13,7 @@ export interface InspectionDetails {
   readonly diagnostics: Report['diagnostics'];
   readonly findings?: Report['findings'];
   readonly licenseInputs?: readonly LicenseInputSummary[];
+  readonly dependencyAsset?: string;
   readonly components?: readonly ComponentMetrics[];
   readonly lineCoverage?: LineCoverage;
   /**
@@ -65,4 +67,18 @@ export interface InspectionAsset {
   readonly sha: string;
   readonly context?: InspectionContext;
   readonly inspection: InspectionDetails;
+}
+
+export const dependenciesSchema = 'urn:repometry:schema:viewer-dependencies:1';
+
+export interface DependencyPackage extends Omit<Dependency, 'source' | 'direct' | 'integrity'> {
+  readonly licenseKind: LicenseKind;
+  readonly direct?: boolean;
+  readonly source?: 'registry' | 'git' | 'url' | 'file' | 'workspace';
+}
+
+export interface DependencyAsset {
+  readonly schema: typeof dependenciesSchema;
+  readonly sha: string;
+  readonly inputs: readonly (Omit<DependencySource, 'packages'> & { readonly packages: readonly DependencyPackage[] })[];
 }

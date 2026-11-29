@@ -1,9 +1,9 @@
-import type { LicenseKind } from '@repometry/core/internal/model/license-evidence.js';
-import { evaluateLicenseExpression } from './expression.js';
-import type { Decision } from './expression.js';
-import { canonicalLicense, catalog } from './spdx-catalog.js';
+import { evaluateLicenseExpression } from '@repometry/core/internal/model/license-expression.js';
+import type { Decision } from '@repometry/core/internal/model/license-expression.js';
+import { canonicalLicense, catalog } from '@repometry/core/internal/model/spdx-catalog.js';
 
-export { licenseListVersion } from './spdx-catalog.js';
+export { licenseKind } from '@repometry/core/internal/model/license-expression.js';
+export { licenseListVersion } from '@repometry/core/internal/model/spdx-catalog.js';
 export const presets = ['open-source', 'weak-copyleft', 'permissive', 'osi-approved'] as const;
 type Preset = typeof presets[number];
 
@@ -57,14 +57,6 @@ function policyIds(ids: readonly string[]): ReadonlySet<string> {
 
 export function licenseDecision(expression: string | undefined, policy: Policy): Decision {
   return evaluateLicenseExpression(expression, id => decide(id, policy));
-}
-
-export function licenseKind(expression: string | undefined): LicenseKind {
-  const approved = evaluateLicenseExpression(expression, id => catalog.get(id.toLowerCase())?.osiApproved ? 'allowed' : 'unknown');
-  if (approved === 'allowed') return 'osi';
-  const recognized = evaluateLicenseExpression(expression, id =>
-    id === 'UNLICENSED' || catalog.has(id.toLowerCase()) ? 'allowed' : 'unknown');
-  return recognized === 'allowed' ? 'other' : 'unknown';
 }
 
 export function isSpdxLicenseExpression(expression: string): boolean {

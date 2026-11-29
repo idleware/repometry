@@ -13,6 +13,7 @@ import { pullReviewsSchema } from '../../json/wire/pull-review-model.js';
 import type { PullReview } from '../../json/wire/pull-review-model.js';
 import type { InspectionOptions } from '../../json/projections/inspection-details.js';
 import { badges } from './badges.js';
+import { dependencyAssetFile } from './dependency-assets.js';
 import { versionAssets } from './asset-versions.js';
 
 const appDirectory = new URL('../app/', import.meta.url);
@@ -71,7 +72,9 @@ export async function siteFiles(reports: readonly Report[], options: SiteOptions
   const details = new Map<string, string>();
   for (const report of commits) {
     const sha = report.subject.id;
-    const data = JSON.stringify(packJson(inspectionAsset(report, options))) + '\n';
+    const dependencies = dependencyAssetFile(report);
+    if (dependencies) files.set(dependencies.path, dependencies.bytes);
+    const data = JSON.stringify(packJson(inspectionAsset(report, options, dependencies?.path))) + '\n';
     const name = `details/${sha}-${digest(data)}.json`;
     details.set(sha, name);
     files.set(name, Buffer.from(data));
@@ -104,14 +107,15 @@ export async function exportSite(reader: ReportReader, destination: string, opti
   await mkdir(destination, { recursive: true, mode: 0o755 });
   if (!(await lstat(destination)).isDirectory()) throw new Error('The viewer destination must be a directory');
   const entries = await readdir(destination, { withFileTypes: true });
-  const detailDirectory = entries.some(entry => entry.name === 'details' && entry.isDirectory());
-  if (entries.some(entry => !(entry.isFile() && files.has(entry.name)) && !(entry.name === 'details' && entry.isDirectory()))) {
+  const assetDirectories = ['details', 'dependencies'];
+  const existing = entries.filter(entry => entry.isDirectory() && assetDirectories.includes(entry.name));
+  if (entries.some(entry => !(entry.isFile() && files.has(entry.name)) && !existing.includes(entry))) {
     throw new Error('Use a dedicated viewer destination containing only Repometry export files');
   }
-  if (detailDirectory) {
-    const existing = await readdir(join(destination, 'details'), { withFileTypes: true });
-    if (existing.some(entry => !entry.isFile() || !/^(?:[a-f0-9]{40}|[a-f0-9]{64})-[a-f0-9]{64}\.json$/.test(entry.name))) {
-      throw new Error('The viewer details directory contains files outside the export');
+  for (const directory of existing) {
+    const contents = await readdir(join(destination, directory.name), { withFileTypes: true });
+    if (contents.some(entry => !entry.isFile() || !/^(?:[a-f0-9]{40}|[a-f0-9]{64})-[a-f0-9]{64}\.json$/.test(entry.name))) {
+      throw new Error(`The viewer ${directory.name} directory contains files outside the export`);
     }
   }
   if (entries.length > 0) {
@@ -123,12 +127,14 @@ export async function exportSite(reader: ReportReader, destination: string, opti
   const staging = join(destination, `.export-${randomUUID()}`);
   await mkdir(staging);
   try {
-    const hasDetails = [...files.keys()].some(name => name.startsWith('details/'));
-    if (hasDetails) await mkdir(join(staging, 'details'));
+    const requiredDirectories = assetDirectories.filter(directory => [...files.keys()].some(name => name.startsWith(directory + '/')));
+    for (const directory of requiredDirectories) await mkdir(join(staging, directory));
     for (const [name, bytes] of files) await writeFile(join(staging, name), bytes, { mode: 0o644 });
     const afterDependencies = ['viewer.js', 'summary.json', 'index.html'];
     const install = (name: string) => rename(join(staging, name), join(destination, name));
-    if (hasDetails && !detailDirectory) await mkdir(join(destination, 'details'));
+    for (const directory of requiredDirectories) {
+      if (!existing.some(entry => entry.name === directory)) await mkdir(join(destination, directory));
+    }
     for (const name of files.keys()) {
       if (!afterDependencies.includes(name)) await install(name);
     }

@@ -1,13 +1,15 @@
 import { lstat, mkdir, open, readFile, readdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
+import { checkedDependencies } from '@repometry/core/internal/model/license-evidence.js';
 import type { Subject } from '@repometry/core/internal/model/snapshot.js';
 import { isRecord } from '@repometry/core/internal/engine/plugin.js';
+import { dependencyCounts } from '../projections/dependencies.js';
 import { commitSummary, needsMaintainabilityRefresh, orderSummaries, repositorySummary } from '../projections/commit-summary.js';
 import { summarySchema } from '../wire/summary-model.js';
-import type { CommitSummary } from '../wire/summary-model.js';
+import type { CommitSummary, DependencyCounts } from '../wire/summary-model.js';
 import { compactJsonSchema } from '../wire/compact-json.js';
-import { compareReports, readReport, readStoredReport, validSubjectId } from '../validation/report.js';
+import { compareReports, readReport, readStoredReport, reportRevision, validSubjectId } from '../validation/report.js';
 import type { Report, ReportStore } from '../validation/report.js';
 import { metaManifest } from '../validation/metabranch.js';
 import { validateSummaryRow } from '../validation/summary-validation.js';
@@ -54,6 +56,7 @@ function sameReport(report: Report, restored: Readonly<Record<string, unknown>>)
 export class LocalReportStore implements ReportStore {
   readonly objects: LocalObjectStore;
   private readonly cache = new ObjectCache();
+  private readonly dependencyHeaders = new Map<string, { readonly revision: string; readonly counts: DependencyCounts | undefined }>();
 
   constructor(private readonly directory: string) {
     this.objects = new LocalObjectStore(directory);
@@ -140,12 +143,30 @@ export class LocalReportStore implements ReportStore {
       const path = join(base, entry.name, 'report.json');
       try {
         if (!(await lstat(path)).isFile()) throw new Error(`Expected a report file: ${path}`);
-        summaries.push((await readSummaryHeader(path, subject.id)) ?? commitSummary(await this.read(subject)));
+        summaries.push(await this.summary(subject, path));
       } catch (error) {
         if (!hasCode(error, 'ENOENT')) throw error;
       }
     }
     return orderSummaries(summaries);
+  }
+
+  private async summary(subject: Subject, path: string): Promise<CommitSummary> {
+    const row = await readSummaryHeader(path, subject.id);
+    if (row === undefined) return commitSummary(await this.read(subject));
+    const mayHaveInventory = row.quality.legal?.inputs || row.metrics?.some(metric => metric.id === checkedDependencies);
+    if (row.dependencies !== undefined || !mayHaveInventory || row.revision === undefined) {
+      this.dependencyHeaders.delete(subject.id);
+      return row;
+    }
+    // Older stored headers may have inventory behind their existing Legal input counts.
+    const cached = this.dependencyHeaders.get(subject.id);
+    if (cached?.revision === row.revision) return cached.counts ? { ...row, dependencies: cached.counts } : row;
+    const report = await this.read(subject);
+    const summary = reportRevision(report) === row.revision ? row : commitSummary(report);
+    const counts = summary.dependencies ?? dependencyCounts(report);
+    if (summary.revision !== undefined) this.dependencyHeaders.set(subject.id, { revision: summary.revision, counts });
+    return counts ? { ...summary, dependencies: counts } : summary;
   }
 
   async refreshSummary(): Promise<void> {

@@ -3,6 +3,7 @@ import { join, sep } from 'node:path';
 import { isRecord } from '@repometry/core/internal/engine/plugin.js';
 import { unpackJson } from '../../json/wire/compact-json.js';
 import { validateSummaryIndex } from '../../json/validation/summary-validation.js';
+import { dependencyAssetRoute } from './dependency-assets.js';
 import { serveAssets } from './server.js';
 import { sourceResponse } from './source-route.js';
 import type { SourceAccess } from './source-route.js';
@@ -29,7 +30,7 @@ export async function serveExportedSite(directory: string, port: number, access?
 
   async function file(name: string): Promise<Buffer | undefined> {
     if (name !== 'summary.json' && name !== 'pulls.json' && !/^[A-Za-z0-9_-]+\.(?:html|css|js|svg)$/.test(name)
-      && !/^details\/[a-f0-9]+-[a-f0-9]{64}\.json$/.test(name)) {
+      && !/^details\/[a-f0-9]+-[a-f0-9]{64}\.json$/.test(name) && !dependencyAssetRoute.test(name)) {
       return undefined;
     }
     const path = join(root, name);

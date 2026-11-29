@@ -22,9 +22,10 @@ export interface InspectionOptions {
   readonly languages?: LanguageLookup;
 }
 
-export function inspectionAsset(report: Report, options?: InspectionOptions): InspectionAsset {
+export function inspectionAsset(report: Report, options?: InspectionOptions, dependencyAsset?: string): InspectionAsset {
   return { schema: 'urn:repometry:schema:viewer-inspection:1', sha: report.subject.id,
-    context: inspectionContext(report), inspection: inspectionDetails(report, options) };
+    context: inspectionContext(report),
+    inspection: { ...inspectionDetails(report, options), ...(dependencyAsset === undefined ? {} : { dependencyAsset }) } };
 }
 
 export function inspectionDetails(report: Report, { components = [], languages }: InspectionOptions = {}): InspectionDetails {

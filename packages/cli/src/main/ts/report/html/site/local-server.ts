@@ -7,6 +7,7 @@ import { packJson } from '../../json/wire/compact-json.js';
 import { commitSummary, orderSummaries, withCommitMetadata } from '../../json/projections/commit-summary.js';
 import type { CommitSummary } from '../../json/wire/summary-model.js';
 
+import { dependencyAssetFile, dependencyAssetRoute } from './dependency-assets.js';
 import { versionAssets } from './asset-versions.js';
 import { serveAssets } from './server.js';
 import { sourceResponse } from './source-route.js';
@@ -41,11 +42,18 @@ export async function serveSite(reader: ReportReader, port: number,
     if (name === 'summary.json' && reader.listSummaries) {
       return siteSummary(await withCommitMetadata(await reader.listSummaries(), options.readCommitMetadata), options, liveInspectionPath);
     }
+    const dependency = dependencyAssetRoute.exec(name);
+    if (dependency) {
+      const inspection = await read(dependency[1]!);
+      const asset = inspection && dependencyAssetFile(inspection);
+      return asset?.path === name ? asset.bytes : undefined;
+    }
     const versioned = /^inspection\/([a-f0-9]+)-([a-f0-9]{64})\.json$/.exec(name);
     if (versioned) {
       const inspection = await read(versioned[1]!);
-      return inspection && reportRevision(inspection) === versioned[2]
-        ? Buffer.from(JSON.stringify(packJson(inspectionAsset(inspection, options)))) : undefined;
+      if (!inspection || reportRevision(inspection) !== versioned[2]) return undefined;
+      const dependencies = dependencyAssetFile(inspection);
+      return Buffer.from(JSON.stringify(packJson(inspectionAsset(inspection, options, dependencies?.path))));
     }
     return files.get(name);
   }

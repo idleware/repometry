@@ -3,6 +3,7 @@ import type { DataContract } from '../engine/plugin.js';
 import { sourceFiles } from './snapshot.js';
 import type { SourceFile } from './source.js';
 
+export const maxLicenseLength = 256;
 export const maxLicenseFileBytes = 64 * 1024 * 1024;
 export const licenseDependencyInventory = 'repometry.license-dependencies/v2';
 export type LicenseKind = 'osi' | 'other' | 'unknown';

@@ -85,3 +85,11 @@ A plugin declares its metrics in its products. [Write a plugin](plugins.md#produ
 The Git inventory also records regular tracked files after exclusions. Binary or unavailable files have an unknown line count.
 
 Each report defines its own metric catalog. The repository summary lifts these catalogs into a single history catalog and remaps the commit values. A standalone detail asset includes its own catalog, so a summary and a detail join by metric ID. Measured values can be zero or null. An omitted metric index in a commit means it was unmeasured. An omitted file value for a measured metric means zero for a file in scope. Explicit nulls mark metrics that require provider facts unavailable for a file or aggregate. Ratios specify numerator and denominator IDs and roll up as a ratio of sums.
+
+## Dependencies
+
+The dependency inventory uses lockfiles in the inspected snapshot and any supplied SBOM. Packages keep the native group names from their dependency source. Package rows distinguish recorded source types, lockfile ranges, directness and the presence of integrity metadata. npm lockfile rows can include the recorded install-script flag and deprecation message. Fields without recorded evidence are omitted. The inventory does not affect any grade or badge. [npm lockfile fields](https://docs.npmjs.com/cli/v11/configuring-npm/package-lock-json/#packages).
+
+A commit summary can include `dependencies` with `total`, `direct`, `inputs` and `withFindings`. `direct` counts packages recorded as direct. `withFindings` counts package rows matched to Legal findings by the input path and dependency name. A file-level finding does not identify a package. The summary contains counts only.
+
+The inspection details carry `dependencyAsset`, a relative path of the form `dependencies/<sha>-<digest>.json`. It points to a separate compact JSON asset for that commit. After unpacking, the asset follows the `urn:repometry:schema:viewer-dependencies:1` schema. Input rows include the packages and their native category counts. Graphs carry their recorded roots, edges and losses when available. The local viewer serves the same format. Reports without the inventory have no asset or dependency counts.

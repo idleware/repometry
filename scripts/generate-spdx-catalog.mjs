@@ -79,6 +79,6 @@ const catalog = licenses.map(({ licenseId, isOsiApproved, isFsfLibre }) => [lice
 const content = '{\n  "version": ' + JSON.stringify(version) + ',\n  "licenses": {\n'
   + catalog.map(([id, fields]) => '    ' + JSON.stringify(id) + ': ' + JSON.stringify(fields)).join(',\n')
   + '\n  },\n  "exceptions": ' + JSON.stringify(exceptions.map(entry => entry.licenseExceptionId)) + '\n}\n';
-const output = new URL('../packages/cli/src/main/resources/licenses/spdx.json', import.meta.url);
+const output = new URL('../packages/core/src/main/resources/licenses/spdx.json', import.meta.url);
 if (flag === '--check') assert.equal(await readFile(output, 'utf8'), content, 'Generated SPDX catalogue is stale');
 else await writeFile(output, content, 'utf8');

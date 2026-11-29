@@ -46,7 +46,7 @@ async function readProject(directory: string, name: string): Promise<ProjectEntr
   if (!summary) return null;
   const latest = summary.commits[0];
   if (!latest) return { name, inspection: null, quality: null };
-  const { quality, counts, detail, revision, profileDigest, profileBoundary, metrics, values, privateMetrics, ...inspection } = latest;
+  const { quality, counts, dependencies, detail, revision, profileDigest, profileBoundary, metrics, values, privateMetrics, ...inspection } = latest;
   return { name, inspection, quality };
 }
 

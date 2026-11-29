@@ -1,4 +1,5 @@
 import { legacyLicenseLockNames, licenseDependencyInventory } from '@repometry/core/internal/model/license-evidence.js';
+import { dependencyInventory } from '@repometry/core/internal/model/dependency-inventory.js';
 import { isRecord } from '@repometry/core/internal/model/plugin-data.js';
 import type { LicenseEvidenceFile } from '@repometry/core/internal/model/license-evidence.js';
 import type { PluginData } from '@repometry/core/internal/model/plugin-data.js';
@@ -21,5 +22,8 @@ export function lockReportClaims({ id, claims }: Plugin, legacy: boolean): FileC
 
 export function lockReportData(data: PluginData | undefined): PluginData | undefined {
   if (data?.contracts?.[licenseDependencyInventory] === undefined) return data;
+  const sources = dependencyInventory(data.products);
+  if (sources?.some(row => row.packages.some(packageRow => packageRow.source !== undefined
+    || packageRow.hasIntegrity !== undefined || packageRow.installScripts !== undefined || packageRow.deprecated !== undefined))) return data;
   return { ...data, contracts: { ...data.contracts, [licenseDependencyInventory]: legacyDependencySourcesSchema } };
 }

@@ -301,6 +301,17 @@
         "profileBoundary": {
           "enum": ["changed", "unavailable"]
         },
+        "dependencies": {
+          "type": "object",
+          "required": ["total", "direct", "inputs", "withFindings"],
+          "additionalProperties": false,
+          "properties": {
+            "total": { "type": "integer", "minimum": 0 },
+            "direct": { "type": "integer", "minimum": 0 },
+            "inputs": { "type": "integer", "minimum": 0 },
+            "withFindings": { "type": "integer", "minimum": 0 }
+          }
+        },
         "detail": {
           "type": "string",
           "pattern": "^(details|inspection)/(?:[a-f0-9]{40}|[a-f0-9]{64})-[a-f0-9]{64}\\.json$"

@@ -17,10 +17,18 @@ export interface InspectionCounts {
   readonly security?: { readonly low: number; readonly medium: number; readonly high: number; readonly unknown: number };
 }
 
+export interface DependencyCounts {
+  readonly total: number;
+  readonly direct: number;
+  readonly inputs: number;
+  readonly withFindings: number;
+}
+
 export interface CommitSummary extends PublicHistoryEntry {
   readonly quality: QualitySummary;
   readonly counts?: InspectionCounts;
   readonly detail?: string;
+  readonly dependencies?: DependencyCounts;
   readonly revision?: string;
   readonly profileDigest?: string;
   readonly profileBoundary?: ProfileBoundary;

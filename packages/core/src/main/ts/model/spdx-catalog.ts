@@ -1,4 +1,4 @@
-import spdx from '../../../resources/licenses/spdx.json' with { type: 'json' };
+import spdx from '../../resources/licenses/spdx.json' with { type: 'json' };
 
 export const licenseListVersion = spdx.version;
 export const exceptions = new Set(spdx.exceptions.map(id => id.toLowerCase()));

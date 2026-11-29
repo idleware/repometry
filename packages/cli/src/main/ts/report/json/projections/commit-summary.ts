@@ -1,6 +1,7 @@
 import { canonicalMetricId, definitions } from '@repometry/core/internal/model/measurement.js';
 import { isRecord } from '@repometry/core/internal/model/plugin-data.js';
 import { qualitySummary } from '@repometry/core/internal/model/quality-summary.js';
+import { dependencyCounts } from './dependencies.js';
 import { securityCounts } from './security-summary.js';
 import { compareHistoryEntries } from '../wire/public-history-model.js';
 import type { PublicHistoryEntry } from '../wire/public-history-model.js';
@@ -17,12 +18,14 @@ export function commitSummary(report: Report): CommitSummary {
   const profileDigest = inspectionProfileDigest(report);
   const metrics = metricProjection(report);
   const security = securityCounts(report);
+  const dependencies = dependencyCounts(report);
   return {
     ...history,
     ...(report.commit === undefined ? {} : { subject: report.commit.subject, author: report.commit.author }),
     revision: reportRevision(report),
     ...(profileDigest === undefined ? {} : { profileDigest }),
     quality: qualitySummary(report),
+    ...(dependencies === undefined ? {} : { dependencies }),
     counts: {
       findingCount: report.findings?.length ?? 0,
       diagnosticCount: report.diagnostics.length,

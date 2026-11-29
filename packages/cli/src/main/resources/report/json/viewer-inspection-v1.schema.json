@@ -44,6 +44,10 @@
         "diagnostics": {
           "$ref": "urn:repometry:schema:report:2#/properties/diagnostics"
         },
+        "dependencyAsset": {
+          "type": "string",
+          "pattern": "^dependencies/(?:[a-f0-9]{40}|[a-f0-9]{64})-[a-f0-9]{64}\\.json$"
+        },
         "licenseInputs": {
           "type": "array",
           "items": {
