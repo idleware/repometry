@@ -76,7 +76,7 @@
           "properties": {
             "grade": { "enum": ["A", "B", "C", "D", "F"] },
             "checked": { "type": "integer", "minimum": 0 },
-            "inputs": { "type": "integer", "minimum": 1 },
+            "inputs": { "type": "integer", "minimum": 0 },
             "unknownLicenses": { "type": "integer", "minimum": 0 },
             "deniedLicenses": { "type": "integer", "minimum": 0 },
             "licenseKinds": {

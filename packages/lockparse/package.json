@@ -1,0 +1,33 @@
+{
+  "name": "@repometry/lockparse",
+  "version": "0.0.0",
+  "description": "Read dependency graphs from lockfiles",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/idleware/repometry.git"
+  },
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "exports": {
+    ".": {
+      "types": "./target/main/ts/index.d.ts",
+      "default": "./target/main/ts/index.js"
+    }
+  },
+  "files": [
+    "target/main",
+    "!target/main/**/*.map"
+  ],
+  "publishConfig": {
+    "access": "public"
+  },
+  "scripts": {
+    "build": "node -e \"require('node:fs').rmSync('target/main', { recursive: true, force: true })\" && tsc -p tsconfig.json",
+    "build:test": "node -e \"require('node:fs').rmSync('target/verification', { recursive: true, force: true })\" && tsc -p tsconfig.test.json",
+    "test": "npm run build:test && node --test 'target/verification/test/ts/*.test.js'",
+    "prepack": "npm run build"
+  }
+}

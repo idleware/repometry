@@ -1,5 +1,8 @@
-import { realpath } from 'node:fs/promises';
+import { lstat, open, realpath } from 'node:fs/promises';
 import { basename, dirname, join, relative, resolve, sep } from 'node:path';
+import { isExcludedDirectory } from '@repometry/core/internal/model/snapshot.js';
+import { binaryProbeBytes } from '@repometry/core/internal/model/source.js';
+import { foreignCodeInventory, hasVendorLicenseBanner, vendorBannerCandidate, withLicensedHeaders } from './foreign-code.js';
 import { gitRoot, gitWorkingTreePaths, readGitCommit } from './git.js';
 import { containsPath, readWorkingTree } from './local.js';
 import type { GitSelection } from './git.js';
@@ -12,21 +15,24 @@ export interface SourceSelection {
 }
 
 export async function readInspectionSource(request: SourceSelection, selection: GitSelection, inventory?: InventoryObserver) {
-  const { excludes, isSource, claims, claimLimit } = selection;
+  const { excludes, isSource, claims, claimLimit, supplemental, foreignCode } = selection;
   const root = await realpath('workingTree' in request.source ? request.directory : await gitRoot(request.directory));
   const output = await physicalPath(resolve(request.output));
   if (containsPath(output, root) || output.split(sep).includes('.git')) {
     throw new Error('Choose a dedicated report directory outside Git metadata');
   }
   const snapshot = 'workingTree' in request.source
-    ? await readWorkingTree(root, output, excludes, isSource, claims, await gitWorkingTreePaths(root), inventory, claimLimit)
+    ? await readWorkingTree(root, output, excludes, isSource, claims, await gitWorkingTreePaths(root), inventory, claimLimit, supplemental)
     : await readGitCommit(root, request.source.revision, selection);
   if (inventory && snapshot.subject.kind === 'commit') {
     for (const { path } of snapshot.inventory ?? []) inventory.record(path);
   }
-  const excludedOutput = snapshot.subject.kind === 'working-tree' && containsPath(root, output)
-    ? relative(root, output).split(sep).join('/') : null;
-  return { root, snapshot, excludedOutput, output };
+  const working = snapshot.subject.kind === 'working-tree';
+  const notices = working && foreignCode && foreignCodeInventory(await gitWorkingTreePaths(root, true) ?? [],
+    path => !path.split('/').slice(0, -1).some(isExcludedDirectory) && !containsPath(output, resolve(root, path)) && foreignCode(path));
+  const excludedOutput = working && containsPath(root, output) ? relative(root, output).split(sep).join('/') : null;
+  const foreign = notices ? withLicensedHeaders(notices, await readVendorHeaders(root, notices.vendored)) : undefined;
+  return { root, snapshot: foreign ? { ...snapshot, foreignCode: foreign } : snapshot, excludedOutput, output };
 }
 
 async function physicalPath(path: string): Promise<string> {
@@ -38,4 +44,25 @@ async function physicalPath(path: string): Promise<string> {
     if (parent === path) throw error;
     return join(await physicalPath(parent), basename(path));
   }
+}
+
+async function readVendorHeaders(root: string, paths: readonly string[]): Promise<string[]> {
+  const licensed: string[] = [];
+  for (const path of paths.filter(vendorBannerCandidate)) {
+    const absolute = join(root, path);
+    try {
+      if (!containsPath(root, absolute) || await realpath(absolute) !== absolute || !(await lstat(absolute)).isFile()) continue;
+      const file = await open(absolute, 'r');
+      try {
+        const bytes = Buffer.alloc(binaryProbeBytes);
+        const { bytesRead } = await file.read(bytes);
+        if (hasVendorLicenseBanner(bytes.subarray(0, bytesRead))) licensed.push(path);
+      } finally {
+        await file.close();
+      }
+    } catch (error) {
+      if (!(error instanceof Error && 'code' in error && (error.code === 'ENOENT' || error.code === 'ENOTDIR'))) throw error;
+    }
+  }
+  return licensed;
 }

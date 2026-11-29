@@ -1,5 +1,6 @@
 import type { JsonValue } from '@repometry/core/internal/model/plugin-data.js';
 import { licenses, rejectRemovedLicenseOptions } from './legal/licenses.js';
+import { notices } from './legal/notices.js';
 import type { Plugin } from '@repometry/core/internal/engine/plugin.js';
 import { bundledPlugin } from '@repometry/core/internal/engine/plugin-manifest.js';
 import { coverage } from './coverage/coverage.js';
@@ -24,4 +25,8 @@ const lcov: Plugin = { ...bundledPlugin(coverage), kinds: ['coverage', 'import']
 
 /** The built-in plugins in run order. The first language plugin is the default provider. */
 export const builtInPlugins: readonly Plugin[] = [babelProvider, bundledPlugin(structure), maintainability, duplication, lcov, bundledPlugin(diffCoverage),
-  secrets, jsSecurity, actionsSecurity, npmSupplyChain, dockerfile, licensePlugin, githubSource, gitlabSource, localSource];
+  secrets, jsSecurity, actionsSecurity, npmSupplyChain, dockerfile, licensePlugin, notices, githubSource, gitlabSource, localSource];
+
+export { inspectionLicenseMetadata } from './legal/licenses.js';
+export { withLicenseChanges } from './legal/review-license.js';
+export { legacyLockMetadata, lockReportClaims, lockReportData } from './legal/lock-report-metadata.js';

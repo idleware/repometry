@@ -2,6 +2,8 @@ import { isRecord } from './plugin-data.js';
 import type { Report } from './report.js';
 import type { LicenseKindCounts } from './license-evidence.js';
 import { checkedDependencies, licenseInputSummaries } from './license-evidence.js';
+import { checkedProjectLicense } from './project-license.js';
+import { checkedForeignCode } from './foreign-code.js';
 import { canonicalMetricId, definitions } from './measurement.js';
 
 export type Grade = 'A' | 'B' | 'C' | 'D' | 'F';
@@ -65,7 +67,7 @@ export interface LegalSummary {
 
 export function legalSummary(report: Report): LegalSummary | undefined {
   const scanned = report.measurements.filter(row => row.definition === checkedDependencies);
-  if (!scanned.length) return undefined;
+  if (!scanned.length && !report.measurements.some(({ definition }) => definition === checkedProjectLicense || definition === checkedForeignCode)) return undefined;
   const { counts, deniedLicenses, unknownLicenses } = legalFindings(report, new Set(scanned.map(({ path }) => path)));
   const checked = scanned.reduce((total, row) => total + (row.value ?? 0), 0);
   const licenseKinds = countedLicenseKinds(report, checked);

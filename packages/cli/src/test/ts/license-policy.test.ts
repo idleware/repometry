@@ -1,6 +1,7 @@
+import { declaredLicense } from '@repometry/core/internal/model/license-evidence.js';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { declaredLicense, licenseDecision, licenseKind, licensePolicy } from '../../main/ts/plugins/legal/policy.js';
+import { licenseDecision, licenseKind, licensePolicy } from '../../main/ts/plugins/legal/policy.js';
 
 test('the three license policies use SPDX flags and narrower known license classes', () => {
   const cases = [
@@ -28,7 +29,7 @@ test('the three license policies use SPDX flags and narrower known license class
 });
 
 test('the OSI preset uses the SPDX approval flag for each operand', () => {
-  const policy = licensePolicy({ policy: 'osi-approved', allow: ['CC-BY-3.0'] });
+  const policy = licensePolicy({ policy: 'osi-approved' });
   assert.equal(licenseDecision('MIT AND BlueOak-1.0.0', policy), 'allowed');
   assert.equal(licenseDecision('CC-BY-3.0', policy), 'denied');
   assert.equal(licenseDecision('CC-BY-3.0 OR MIT', policy), 'allowed');
@@ -74,7 +75,10 @@ test('policy overrides use canonical SPDX IDs, with deny taking precedence', () 
   assert.equal(licenseDecision('ISC AND ' + unclassified, policy), 'unclassified');
   assert.equal(licenseDecision('ISC OR ' + unclassified, policy), 'allowed');
   assert.equal(licenseDecision('GPL-3.0-only OR ' + unclassified, policy), 'unclassified');
-  assert.equal(licenseDecision('BUSL-1.1', licensePolicy({ allow: ['BUSL-1.1'] })), 'denied');
+  assert.throws(() => licensePolicy({ allow: ['BUSL-1.1'] }), /source-available license BUSL-1\.1.*exceptions/);
+  for (const allow of [[], ['CC-BY-3.0']]) {
+    assert.throws(() => licensePolicy({ policy: 'osi-approved', allow }), /osi-approved.*allow.*exceptions/);
+  }
   assert.throws(() => licensePolicy({ allow: ['bad identifier'] }), /SPDX/);
 });
 

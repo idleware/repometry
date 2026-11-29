@@ -11,6 +11,7 @@ export interface LicenseGroupCount { readonly name: string; readonly count: numb
 export interface LicenseInputSummary {
   readonly path: string;
   readonly checked: number;
+  readonly ecosystem?: string;
   readonly groups: readonly LicenseGroupCount[];
   readonly licenseKinds: LicenseKindCounts;
 }
@@ -29,7 +30,8 @@ export function licenseInputSummary(source: unknown): LicenseInputSummary | unde
   const kinds = licenseKindCounts(source.licenseKinds, checked);
   const groups = licenseGroupCounts(source.groups, checked);
   if (kinds === undefined || groups === undefined) return undefined;
-  return { path: source.path, checked, groups, licenseKinds: kinds };
+  const ecosystem = isRecord(source.lockfile) && typeof source.lockfile.ecosystem === 'string' ? source.lockfile.ecosystem : undefined;
+  return { path: source.path, checked, groups, licenseKinds: kinds, ...(ecosystem ? { ecosystem } : {}) };
 }
 
 function licenseKindCounts(value: unknown, checked: number): LicenseKindCounts | undefined {
@@ -55,12 +57,18 @@ function validCount(value: unknown): value is number {
 
 export const checkedDependencies = 'repometry.legal.checked-dependencies/v1';
 
-const lockfileKinds = Object.freeze({
+const legacyLockfileKinds = {
   'package-lock.json': 'npm', 'npm-shrinkwrap.json': 'npm', 'composer.lock': 'composer',
-  'Cargo.lock': 'unverified', 'go.sum': 'unverified', 'Gemfile.lock': 'unverified', 'poetry.lock': 'unverified',
-  'Pipfile.lock': 'unverified', 'pnpm-lock.yaml': 'unverified', 'yarn.lock': 'unverified', 'uv.lock': 'unverified',
+  'Cargo.lock': 'native', 'go.sum': 'unverified', 'Gemfile.lock': 'native', 'poetry.lock': 'native',
+  'Pipfile.lock': 'native', 'pnpm-lock.yaml': 'unverified', 'yarn.lock': 'unverified', 'uv.lock': 'native',
+} as const;
+const lockfileKinds = Object.freeze({ ...legacyLockfileKinds,
+  'go.mod': 'native', 'gradle.lockfile': 'native', 'buildscript-gradle.lockfile': 'native', 'packages.lock.json': 'native', 'Package.resolved': 'native',
+  'pubspec.lock': 'native', 'mix.lock': 'native', '.terraform.lock.hcl': 'native', 'renv.lock': 'native',
+  'cpanfile.snapshot': 'native', 'pdm.lock': 'native', 'conan.lock': 'native',
 } as const);
 export const licenseLockNames = Object.keys(lockfileKinds);
+export const legacyLicenseLockNames = Object.keys(legacyLockfileKinds);
 export function licenseLockKind(name: string): typeof lockfileKinds[keyof typeof lockfileKinds] | undefined {
   return Object.hasOwn(lockfileKinds, name) ? lockfileKinds[name as keyof typeof lockfileKinds] : undefined;
 }
@@ -83,11 +91,24 @@ export interface ImportedLicenseEvidence {
   readonly files: readonly LicenseImportFile[];
   readonly skipped: readonly { readonly path: string; readonly message: string }[];
 }
-export type LicenseEvidenceFile = SourceFile & { readonly format?: LicenseImportFormat };
+export type LicenseEvidenceFile = SourceFile & {
+  readonly format?: LicenseImportFormat;
+  readonly companions?: readonly SourceFile[];
+};
 
 export const licenseFiles: DataContract<readonly LicenseEvidenceFile[]> = {
   id: 'repometry.license-files/v1',
   accepts: (value): value is readonly LicenseEvidenceFile[] => sourceFiles.accepts(value)
     && value.every(file => file.bytes.byteLength <= maxLicenseFileBytes
-      && (!('format' in file) || licenseImportFormats.some(format => format === file.format))),
+      && (!('format' in file) || licenseImportFormats.some(format => format === file.format))
+      && (!('companions' in file) || (sourceFiles.accepts(file.companions)
+        && file.companions.every(manifest => manifest.bytes.byteLength <= maxLicenseFileBytes)))),
 };
+
+export function declaredLicense(value: unknown): string | undefined {
+  if (typeof value === 'string') return value.trim() || undefined;
+  if (isRecord(value) && typeof value.type === 'string') return declaredLicense(value.type);
+  if (!Array.isArray(value) || !value.length) return undefined;
+  const choices = value.map(entry => typeof entry === 'string' || isRecord(entry) ? declaredLicense(entry) : undefined);
+  return choices.every(choice => choice !== undefined) ? choices.map(choice => '(' + choice + ')').join(' OR ') : undefined;
+}

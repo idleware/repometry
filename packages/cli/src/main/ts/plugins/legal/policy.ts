@@ -1,4 +1,3 @@
-import { isRecord } from '@repometry/core/internal/engine/plugin.js';
 import type { LicenseKind } from '@repometry/core/internal/model/license-evidence.js';
 import { evaluateLicenseExpression } from './expression.js';
 import type { Decision } from './expression.js';
@@ -34,8 +33,17 @@ export const policySchema = {
   },
 } as const;
 
-export function licensePolicy({ policy: preset = 'open-source', allow = [], deny = [], exceptions = [] }: PolicyOptions = {}): Policy {
-  return { preset, allow: policyIds(allow), deny: policyIds(deny),
+export function licensePolicy({ policy: preset = 'open-source', allow, deny = [], exceptions = [] }: PolicyOptions = {}): Policy {
+  if (preset === 'osi-approved' && allow !== undefined) {
+    throw new Error('The osi-approved policy does not accept the allow option. Use exceptions to approve specific packages.');
+  }
+  const allowed = policyIds(allow ?? []);
+  for (const id of allowed) {
+    if (catalog.get(id.toLowerCase())?.kind === 'source-available') {
+      throw new Error('The allow option cannot approve the source-available license ' + id + '. Use exceptions to approve specific packages.');
+    }
+  }
+  return { preset, allow: allowed, deny: policyIds(deny),
     exceptions: new Map(exceptions.map(entry => [entry.package.trim(), entry.reason.trim()])) };
 }
 
@@ -47,12 +55,8 @@ function policyIds(ids: readonly string[]): ReadonlySet<string> {
   }));
 }
 
-export function declaredLicense(value: unknown): string | undefined {
-  if (typeof value === 'string') return value.trim() || undefined;
-  if (isRecord(value) && typeof value.type === 'string') return declaredLicense(value.type);
-  if (!Array.isArray(value) || !value.length) return undefined;
-  const choices = value.map(entry => typeof entry === 'string' || isRecord(entry) ? declaredLicense(entry) : undefined);
-  return choices.every(choice => choice !== undefined) ? choices.map(choice => '(' + choice + ')').join(' OR ') : undefined;
+export function licenseDecision(expression: string | undefined, policy: Policy): Decision {
+  return evaluateLicenseExpression(expression, id => decide(id, policy));
 }
 
 export function licenseKind(expression: string | undefined): LicenseKind {
@@ -63,8 +67,12 @@ export function licenseKind(expression: string | undefined): LicenseKind {
   return recognized === 'allowed' ? 'other' : 'unknown';
 }
 
-export function licenseDecision(expression: string | undefined, policy: Policy): Decision {
-  return evaluateLicenseExpression(expression, id => decide(id, policy));
+export function isSpdxLicenseExpression(expression: string): boolean {
+  return evaluateLicenseExpression(expression, () => 'allowed') === 'allowed';
+}
+
+export function matchesLicenseExpression(expression: string, documented: ReadonlySet<string>): boolean {
+  return evaluateLicenseExpression(expression, id => documented.has(id) ? 'allowed' : 'denied') === 'allowed';
 }
 
 function decide(id: string, { preset, allow, deny }: Policy): Decision {

@@ -1,3 +1,5 @@
+import type { ForeignCodeInventory } from './foreign-code.js';
+
 export type Subject =
   | { readonly kind: 'commit'; readonly id: string }
   | { readonly kind: 'working-tree'; readonly id: string };
@@ -39,9 +41,17 @@ export interface InventoryFile {
   readonly bytes?: number;
 }
 
+export interface SupplementalFileSelection {
+  readonly matches: (path: string) => boolean;
+  readonly accepts: (file: SourceFile) => boolean;
+  readonly references?: (files: readonly SourceFile[]) => ReadonlySet<string>;
+}
+
 export interface SourceSnapshot {
   readonly subject: Subject;
   readonly files: readonly SourceFile[];
+  readonly supplementalFiles?: readonly SourceFile[];
+  readonly foreignCode?: ForeignCodeInventory;
   /** Object IDs from the immutable Git tree, keyed by repository-relative path. */
   readonly blobIds?: ReadonlyMap<string, string>;
   readonly inventory?: readonly InventoryFile[];

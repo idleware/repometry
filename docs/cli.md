@@ -146,13 +146,17 @@ An inspection saves each plugin's options with the inspection, so keep secrets o
 
 ## License checks
 
-The built-in `licenses` plugin checks dependency declarations in npm lockfiles (v2 or v3), npm shrinkwrap, and Composer lockfiles. Other recognized lockfiles with dependencies produce an unverified finding. Import a CycloneDX or SPDX SBOM to use its declarations in place of lockfiles for that run. Each input is limited to 64 MiB.
+The built-in `licenses` plugin reads dependency inventories from the supported lockfiles. It checks declarations recorded by npm (lockfile v2 or v3), Composer and R `renv`. When a lockfile records dependency relationships, a denied license can show the chain that brought that package into the project.
+
+Lockfiles for Cargo, Go, Bundler, Poetry, uv, Pipenv, Gradle, NuGet, SwiftPM, Pub, Mix, Terraform, Carton, PDM and Conan contribute the inventory and native group names they record. The report marks missing license information for the whole input when no dependency has a declaration. Go requires both `go.mod` and `go.sum` for a dependency inventory, with source lines from `go.mod`.
+
+Import a CycloneDX or SPDX SBOM to use its declarations in place of lockfiles for that run. Each lockfile or SBOM is limited to 64 MiB.
 
 ```sh
 npx repometry analyze --import cyclonedx=bom.json
 ```
 
-The default `open-source` policy uses the bundled SPDX list's OSI and FSF flags and Repometry's license classes. The `permissive` preset allows the permissive and public-domain classes, and `weak-copyleft` also allows the weak-copyleft class. Either narrower preset flags a known license without a class for review. The separate `osi-approved` preset requires the SPDX OSI approval flag for a license to pass. An `allow` entry cannot waive that requirement. Declarations above 256 characters are also flagged. Configure the policy with a `plugins` entry for `licenses`.
+The default `open-source` policy uses the bundled SPDX list's OSI and FSF flags and Repometry's license classes. The `permissive` preset allows the permissive and public-domain classes, and `weak-copyleft` also allows the weak-copyleft class. Either narrower preset flags a known license without a class for review. The separate `osi-approved` preset requires the SPDX OSI approval flag for a license to pass. Use `exceptions` to waive a specific package. The `osi-approved` preset rejects the `allow` option. Every preset rejects `allow` entries for source-available licenses. Declarations above 256 characters are also flagged. Configure the policy with a `plugins` entry for `licenses`.
 
 ```json
 {
@@ -171,6 +175,12 @@ The default `open-source` policy uses the bundled SPDX list's OSI and FSF flags 
 ```
 
 Use SPDX IDs in `allow` and `deny` to override the presets for individual licenses. Source-available and proprietary declarations require a package exception. Exempt a package by name or exact `name@version` with a reason. Repometry checks every recorded dependency. The report carries the categories each lockfile uses so readers can filter findings by category. The previous `dev` option has been removed.
+
+`project-license` checks license texts for the repository root and declared workspace packages. Each package uses its nearest project license file or REUSE `LICENSES/` directory. Conventional names include `LICENSE.MIT`, `LICENSE-APACHE` and `COPYING.LESSER`. Third-party license lists, license headers and notices are separate files. A private npm package needs no license declaration. An npm or Composer manifest can also name a license document explicitly. The check reports missing license files and disagreements with identified texts. The report records unidentified texts as unknown evidence. The bundled SPDX fingerprints account for common headings, copyright preambles and the copyright example in the Apache appendix. It reads npm and Composer JSON, plain SPDX strings in Cargo and pyproject TOML, and plain SPDX strings in Ruby gemspecs. [SPDX license matching guidelines](https://spdx.github.io/spdx-spec/v2.2.2/license-matching-guidelines-and-templates/), [REUSE specification](https://reuse.software/spec/).
+
+`review` reports `license-changed` when a dependency already present in the base declares a different license on the changed lines. The low finding names both declarations and follows the same issue gate and ignore rules as other new findings. A full inspection evaluates the current declaration against the policy.
+
+The `notices` plugin checks the tracked inventory for executable or library artifacts and source code in `vendor`, `third_party` and `third-party`. It skips Gradle and Maven wrappers, binary test fixtures and vendor directories managed by Go, Composer, Bundler or Mix. A binary can use a license beside the file or in an ancestor directory. A vendored file can use a license up to its vendor root. A REUSE `LICENSES/` directory supplies notices to its containing package. A license banner can cover a minified vendor file. Each folder with uncovered binaries and each uncovered vendor component produce a low `unlicensed-vendored-code` finding.
 
 ## Scope
 

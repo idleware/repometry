@@ -32,6 +32,7 @@
     "packages/language-ocaml",
     "packages/language-perl",
     "packages/language-dart",
+    "packages/lockparse",
     "packages/cli",
     "packages/repometry",
     "packages/all"

@@ -28,6 +28,7 @@ type DependencyField = (typeof dependencyFields)[number];
 
 const packages = [
   { name: '@repometry/core', dir: '../core', prefix: 'core/', rank: 0 },
+  { name: '@repometry/lockparse', dir: '../lockparse', prefix: 'lockparse/', rank: 0 },
   { name: treeSitterEngine, dir: '../tree-sitter', prefix: 'plugins/language-treesitter/', rank: 1 },
   ...languageProviders,
   { name: '@repometry/cli', dir: '.', prefix: '', rank: 3 },
@@ -194,7 +195,8 @@ function allowed({ from, to, kind }: Edge): boolean {
   const summaryType = kind === 'type' && origin === 'api/git' && to === 'report/json/wire/summary-model.ts';
   // The one edge from compose to plugins: compose reads the built-ins from the composition root only.
   const compositionRoot = from === 'compose/built-ins.ts' && to === 'plugins/built-in.ts';
-  return origin === target || (origin === 'entry' && target !== 'plugins') || sharedModelType || summaryType || compositionRoot
+  const lockfileReader = from.startsWith('plugins/legal/') && target === 'lockparse';
+  return origin === target || (origin === 'entry' && target !== 'plugins') || sharedModelType || summaryType || compositionRoot || lockfileReader
     || (dependencies[origin]?.includes(target) ?? false);
 }
 

@@ -53,6 +53,7 @@
             "properties": {
               "path": { "type": "string" },
               "checked": { "type": "integer", "minimum": 0 },
+              "ecosystem": { "type": "string", "minLength": 1 },
               "licenseKinds": {
                 "type": "object",
                 "required": ["osi", "other", "unknown"],

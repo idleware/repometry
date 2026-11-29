@@ -2,17 +2,23 @@ import type { DataContract, Operation, Plugin } from '@repometry/core/internal/e
 import { changesInput } from '@repometry/core/internal/model/changes.js';
 import { cloneSources } from '@repometry/core/internal/model/clone-source.js';
 import { codeStructure, codeStructures } from '@repometry/core/internal/model/code-structure.js';
+import { foreignCode } from '@repometry/core/internal/model/foreign-code.js';
 import { lcovInput } from '@repometry/core/internal/model/coverage-input.js';
 import type { ImportedLicenseEvidence } from '@repometry/core/internal/model/license-evidence.js';
 import { isLicenseLockfile, licenseFiles, maxLicenseFileBytes } from '@repometry/core/internal/model/license-evidence.js';
+import { isProjectLicenseInput, isProjectLicensePath, projectLicenseFiles } from '@repometry/core/internal/model/project-license.js';
+import { projectLicenseReferences, scopedProjectLicenseFiles } from '@repometry/core/internal/model/project-license-scope.js';
+import type { SupplementalFileSelection } from '@repometry/core/internal/model/source.js';
 import { isClaimedText, maxClaimedFileBytes } from '@repometry/core/internal/model/source.js';
 import { sourceFile, sourceFiles } from '@repometry/core/internal/model/snapshot.js';
 import type { SourceFile, SourceSnapshot } from '@repometry/core/internal/model/source.js';
+import { isDependencyManifest, selectLockInputs } from './lock-inputs.js';
 import { builtInPluginIds } from './built-ins.js';
 import { claimMatcher } from './languages.js';
 import type { LanguageProvider, LanguageRegistry } from './languages.js';
 import { inspectionClaims } from './parser-order.js';
-import { scopedMatcher, scopeOperation } from './plugin-scope.js';
+import { exclusionMatcher } from '@repometry/core/internal/profile/exclusions.js';
+import { pluginScope, scopedMatcher, scopeOperation } from './plugin-scope.js';
 
 /**
  * A phase of a run: the host inputs it offers by external port name, and what one of its tasks covers: one file, the files
@@ -21,12 +27,13 @@ import { scopedMatcher, scopeOperation } from './plugin-scope.js';
 export type Phase = Readonly<{ offers: Readonly<Record<string, DataContract>>; task: 'file' | 'repository' | 'run' }>;
 
 /** The phases of an analysis in run order. The coverage input is offered only when coverage is given. */
-export function analysisPhases(withCoverage: boolean, withLicenseFiles = false) {
+export function analysisPhases(withCoverage: boolean, withLicenseFiles = false, withProjectLicenses = false, withForeignCode = false) {
   return {
     files: { task: 'file', offers: { file: sourceFile, syntax: codeStructure } },
     repository: { task: 'repository', offers: { files: sourceFiles } },
     afterFiles: { task: 'run', offers: { sources: cloneSources, ...(withCoverage ? { lcov: lcovInput } : {}),
-      ...(withLicenseFiles ? { licenseFiles } : {}) } },
+      ...(withLicenseFiles ? { licenseFiles } : {}), ...(withProjectLicenses ? { projectLicenseFiles } : {}),
+      ...(withForeignCode ? { foreignCode } : {}) } },
   } as const satisfies Record<string, Phase>;
 }
 
@@ -34,7 +41,7 @@ export function analysisPhases(withCoverage: boolean, withLicenseFiles = false) 
 export const diffCoveragePhases = { changedLines: { task: 'run', offers: { changes: changesInput, lcov: lcovInput } } } as const;
 
 /** The phases of each kind of run, with all their optional host inputs. Every plugin takes part in an analysis; only built-ins in diff coverage. */
-const analysisRun: readonly Phase[] = Object.values(analysisPhases(true, true));
+const analysisRun: readonly Phase[] = Object.values(analysisPhases(true, true, true, true));
 const diffCoverageRun: readonly Phase[] = Object.values(diffCoveragePhases);
 
 /** The closed list of host contracts: every contract some host run offers. */
@@ -111,8 +118,10 @@ export type Inspection = ActiveOperation & { readonly parsed: boolean; readonly 
 export type Step = Readonly<{ candidates: readonly Plugin[]; inspections: readonly Inspection[] }>;
 
 /** What runs where in an analysis: the active plugins and the four steps. */
-function analysisSteps(plugins: readonly Plugin[], languages: LanguageRegistry, withCoverage: boolean, withLicenseFiles = false) {
-  const { files, repository, afterFiles } = selectOperations(plugins, analysisPhases(withCoverage, withLicenseFiles), new Set(languages.providers.map(({ key }) => key)));
+function analysisSteps(plugins: readonly Plugin[], languages: LanguageRegistry,
+  { coverage = false, dependencyLicenses = false, projectLicenses = false, foreignCode = false } = {}) {
+  const { files, repository, afterFiles } = selectOperations(plugins, analysisPhases(coverage, dependencyLicenses, projectLicenses, foreignCode),
+    new Set(languages.providers.map(({ key }) => key)));
   // Those that read the code structure, directly or through the products of others, run on the parsed files their plugin claims.
   const readers = new Set(reached(files, [codeStructure.id], 'some'));
   const claims = new Map(plugins.map(plugin => [plugin.id, claimsOf(plugin, languages)]));
@@ -165,17 +174,38 @@ export type SelectedSource = Readonly<{ file: SourceFile; provider: LanguageProv
 
 /** Whether a file is claimed by an inspection that runs on claimed files rather than on every parsed one. */
 export function inspectionFileMatcher(languages: LanguageRegistry, fromLockfiles = true): (path: string) => boolean {
-  const { files, repository } = analysisSteps(languages.plugins, languages, false);
+  const { files, repository } = analysisSteps(languages.plugins, languages);
   const claimed = [...files.inspections, ...repository.inspections].filter(({ parsed }) => !parsed);
   const lockfile = licenseFileMatcher(languages);
   return path => (fromLockfiles && lockfile(path)) || claimed.some(({ matches }) => matches(path, false));
 }
 
+function legalReaders(languages: LanguageRegistry, contract: DataContract) {
+  return languages.plugins.filter(plugin => plugin.kinds.includes('legal')
+    && plugin.operations.some(operation => Object.values(operation.inputs).some(input => input.id === contract.id)));
+}
+
 function licenseFileMatcher(languages: LanguageRegistry): (path: string) => boolean {
-  const checks = languages.plugins.filter(plugin => plugin.kinds.includes('legal')
-    && plugin.operations.some(operation => Object.values(operation.inputs).some(contract => contract.id === licenseFiles.id)))
-    .map(plugin => claimsOf(plugin, languages));
+  const checks = legalReaders(languages, licenseFiles).map(plugin => claimsOf(plugin, languages));
   return path => isLicenseLockfile(path) && checks.some(matches => matches(path));
+}
+
+export function supplementalLicenseSelection(languages: LanguageRegistry, fromLockfiles: boolean): SupplementalFileSelection | undefined {
+  const matches = legalReaders(languages, projectLicenseFiles).map(plugin => scopedMatcher(plugin, isProjectLicensePath));
+  const exclusions = fromLockfiles ? legalReaders(languages, licenseFiles).map(plugin => exclusionMatcher(pluginScope(plugin)?.exclude ?? [])) : [];
+  if (!matches.length && !exclusions.length) return undefined;
+  const project = (path: string) => isProjectLicensePath(path) && matches.some(match => match(path));
+  const dependency = (path: string) => isDependencyManifest(path) && exclusions.some(excluded => !excluded(path));
+  return { matches: path => project(path) || dependency(path),
+    accepts: file => (project(file.path) && isProjectLicenseInput(file)) || (dependency(file.path) && isClaimedText(file.bytes)),
+    references: files => projectLicenseReferences(files.filter(({ path }) => project(path))) };
+}
+
+export function foreignCodeSelection(languages: LanguageRegistry, excluded: (path: string) => boolean) {
+  const matches = languages.plugins.filter(plugin => plugin.kinds.includes('legal')
+    && plugin.operations.some(operation => Object.values(operation.inputs).some(contract => contract.id === foreignCode.id)))
+    .map(plugin => scopedMatcher(plugin, () => true));
+  return matches.length ? (path: string) => !excluded(path) && matches.some(match => match(path)) : undefined;
 }
 
 export function inspectionFileLimit(languages: LanguageRegistry, fromLockfiles = true): (path: string) => number {
@@ -192,9 +222,13 @@ export function selectAnalysisSources(snapshot: SourceSnapshot, withCoverage: bo
     .map(({ file }) => file.path));
   const sourceFiles = sources.flatMap(({ file, provider }) => provider ? [file] : []);
   const matchesLicense = licenseFileMatcher(languages);
-  const licenseInputs = imported?.files ?? snapshot.files.filter(file => matchesLicense(file.path) && isClaimedText(file.bytes, maxLicenseFileBytes));
-  const steps = analysisSteps(languages.plugins, languages, withCoverage, licenseInputs.length > 0);
-  return { licenseInputs, languages, sources, sourceFiles, unavailableFiles, providersByPath, steps, plugins: steps.plugins };
+  const licenseInputs = imported?.files ?? selectLockInputs(
+    snapshot.files.filter(file => matchesLicense(file.path) && isClaimedText(file.bytes, maxLicenseFileBytes)),
+    snapshot.supplementalFiles ?? []);
+  const projectLicenseInputs = scopedProjectLicenseFiles(snapshot.supplementalFiles ?? []);
+  const steps = analysisSteps(languages.plugins, languages, { coverage: withCoverage, dependencyLicenses: licenseInputs.length > 0,
+    projectLicenses: projectLicenseInputs.length > 0, foreignCode: snapshot.foreignCode !== undefined });
+  return { licenseInputs, projectLicenseInputs, languages, sources, sourceFiles, unavailableFiles, providersByPath, steps, plugins: steps.plugins };
 }
 
 export type AnalysisSources = ReturnType<typeof selectAnalysisSources>;

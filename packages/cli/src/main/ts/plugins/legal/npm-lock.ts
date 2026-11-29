@@ -1,6 +1,6 @@
 import { isRecord } from '@repometry/core/internal/engine/plugin.js';
 import { locateJsonSpans, pointer } from '../json-spans.js';
-import { declaredLicense } from './policy.js';
+import { declaredLicense } from '@repometry/core/internal/model/license-evidence.js';
 
 import type { Dependency } from './dependencies.js';
 

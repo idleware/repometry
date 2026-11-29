@@ -1,0 +1,50 @@
+export type FormatId = 'composer' | 'cargo' | 'go' | 'bundler' | 'poetry' | 'uv' | 'pipenv' | 'gradle' | 'nuget' | 'swift' | 'dart' | 'mix' | 'terraform' | 'renv' | 'carton' | 'pdm' | 'conan';
+export type Ecosystem = 'composer' | 'cargo' | 'go' | 'rubygems' | 'pypi' | 'maven' | 'nuget' | 'swift' | 'pub' | 'hex' | 'terraform' | 'cran' | 'cpan' | 'conan';
+export type Loss = 'edges' | 'roots' | 'direct' | 'groups' | 'licenses' | 'resolution' | 'integrity';
+export type PackageSource = 'registry' | 'git' | 'path' | 'url' | 'unknown';
+
+export interface LockPackage {
+  readonly id: string;
+  readonly name: string;
+  readonly version?: string;
+  readonly source: PackageSource;
+  readonly integrity?: string;
+  readonly license?: string;
+  readonly groups: readonly string[];
+  readonly direct: boolean | 'unknown';
+  readonly line: number;
+  readonly endLine: number;
+}
+
+export interface LockEdge {
+  readonly from: string;
+  readonly to: string;
+}
+
+export interface LockGraph {
+  readonly format: FormatId;
+  readonly ecosystem: Ecosystem;
+  readonly packages: readonly LockPackage[];
+  readonly edges: readonly LockEdge[];
+  readonly roots: readonly string[];
+  readonly losses: readonly Loss[];
+}
+
+export interface LockInput {
+  readonly path: string;
+  readonly text: string;
+  readonly manifests?: Readonly<Record<string, string>>;
+}
+
+export interface LockError {
+  readonly error: { readonly code: 'unsupported-format' | 'invalid-input' | 'input-limit'; readonly message: string };
+}
+
+export interface LockFormat {
+  readonly id: FormatId;
+  readonly ecosystem: Ecosystem;
+  readonly files: readonly string[];
+  readonly edges: boolean;
+  readonly direct: boolean;
+  readonly licenses: boolean;
+}

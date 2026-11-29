@@ -53,8 +53,10 @@ export function comparePaths(left: string, right: string): number {
   return left < right ? -1 : left > right ? 1 : 0;
 }
 
-export function workingSnapshot(files: SourceFile[]): SourceSnapshot {
-  files.sort((left, right) => comparePaths(left.path, right.path));
+export function workingSnapshot(files: SourceFile[], supplementalFiles: SourceFile[] = []): SourceSnapshot {
+  const byPath = (left: SourceFile, right: SourceFile) => comparePaths(left.path, right.path);
+  files.sort(byPath);
+  supplementalFiles.sort(byPath);
   const id = digest(JSON.stringify(files.map(file => [file.path, digest(file.bytes)])));
-  return { subject: { kind: 'working-tree', id }, files };
+  return { subject: { kind: 'working-tree', id }, files, ...(supplementalFiles.length ? { supplementalFiles } : {}) };
 }

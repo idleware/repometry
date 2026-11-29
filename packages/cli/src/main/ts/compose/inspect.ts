@@ -16,6 +16,7 @@ import { reportSchema } from '@repometry/core/internal/model/report.js';
 import type { Diagnostic, Report } from '@repometry/core/internal/model/report.js';
 import type { FindingInput } from '@repometry/core/internal/model/scanner-import.js';
 import { isExcludedDirectory } from '@repometry/core/internal/model/snapshot.js';
+import { exclusionMatcher, normalizeExclusions } from '@repometry/core/internal/profile/exclusions.js';
 import { executeInspection } from '@repometry/core/internal/usecases/inspect.js';
 import type { InspectionPorts } from '@repometry/core/internal/usecases/inspect.js';
 import { LocalReportStore } from '../report/json/store/local-store.js';
@@ -23,6 +24,7 @@ import { analyzeSnapshot, inspectionFileLimit, inspectionFileMatcher } from './a
 import { attachChurn } from './attach-churn.js';
 import type { HistoryCache } from './history-cache.js';
 import { languageRegistry } from './languages.js';
+import { foreignCodeSelection, supplementalLicenseSelection } from './phases.js';
 import type { ParserOrder } from './parser-order.js';
 
 export interface InspectRequest extends CoverageInputs {
@@ -52,8 +54,11 @@ export async function inspectWithOptions(request: InspectRequest,
   const fromLockfiles = licenseInputs.length === 0;
   const claims = inspectionFileMatcher(languages, fromLockfiles);
   const { isSource } = languages;
+  const supplemental = supplementalLicenseSelection(languages, fromLockfiles);
+  const foreignCode = foreignCodeSelection(languages, exclusionMatcher(normalizeExclusions(request.exclude ?? [])));
   const ports: InspectionPorts = {
-    readSource: excludes => readSource(request, { excludes, isSource, claims, claimLimit: inspectionFileLimit(languages, fromLockfiles), history: history?.blobs }, deferSummary, inventory),
+    readSource: excludes => readSource(request, { excludes, isSource, claims, claimLimit: inspectionFileLimit(languages, fromLockfiles),
+      history: history?.blobs, supplemental, foreignCode }, deferSummary, inventory),
     ...(!fromLockfiles ? { readLicenseImports: source => readLicenseImports(licenseInputs, source.root) } : {}),
     analyze: input => analyzeSnapshot(input, languages, operationCache, history),
     ...(hasCoverageInputs(request) ? { readCoverage: source => readInspectionCoverage(request, source) } : {}),

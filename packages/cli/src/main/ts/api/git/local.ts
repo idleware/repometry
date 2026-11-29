@@ -1,8 +1,10 @@
-import { lstat, open, readdir, realpath, readFile } from 'node:fs/promises';
+import { readClaimedFile } from './claimed-source.js';
+import { lstat, readdir, realpath, readFile } from 'node:fs/promises';
 import { isAbsolute, join, posix, relative, sep } from 'node:path';
 import { comparePaths, isExcludedDirectory, workingSnapshot } from '@repometry/core/internal/model/snapshot.js';
 import type { SourceFile, SourceSnapshot } from '@repometry/core/internal/model/snapshot.js';
-import { binaryProbeBytes, isClaimedText, maxClaimedFileBytes } from '@repometry/core/internal/model/source.js';
+import type { SupplementalFileSelection } from '@repometry/core/internal/model/source.js';
+import { isClaimedText, maxClaimedFileBytes } from '@repometry/core/internal/model/source.js';
 import { isGeneratedSource } from '@repometry/core/internal/profile/exclusions.js';
 
 export function containsPath(parent: string, path: string): boolean {
@@ -17,9 +19,11 @@ export interface InventoryObserver {
 
 export async function readWorkingTree(directory: string, output: string, excludes: (path: string) => boolean,
   isSource: (path: string) => boolean, claims?: (path: string) => boolean, gitPaths?: readonly string[],
-  inventory?: InventoryObserver, claimLimit: (path: string) => number = () => maxClaimedFileBytes): Promise<SourceSnapshot> {
+  inventory?: InventoryObserver, claimLimit: (path: string) => number = () => maxClaimedFileBytes,
+  supplemental?: SupplementalFileSelection): Promise<SourceSnapshot> {
   const root = await realpath(directory);
   const files: SourceFile[] = [];
+  const supplementalFiles: SourceFile[] = [];
   const generatedExcluded: string[] = [];
   const oversizedClaims: string[] = [];
   if (containsPath(output, root)) throw new Error('The output directory must be separate from the source root');
@@ -37,40 +41,45 @@ export async function readWorkingTree(directory: string, output: string, exclude
 
   async function read(path: string, absolute: string, size?: number): Promise<void> {
     inventory?.record(path);
+    const extra = supplemental?.matches(path);
     if (isSource(path)) {
       const bytes = await readFile(absolute);
       if (isGeneratedSource(bytes)) generatedExcluded.push(path);
-      else files.push({ path, bytes });
+      else {
+        const file = { path, bytes };
+        files.push(file);
+        if (extra) recordSupplemental(file);
+      }
       return;
     }
-    if (!claims?.(path)) return;
-    const limit = claimLimit(path);
-    if ((size ?? (await lstat(absolute)).size) > limit) {
-      if (!await isBinaryHead(absolute)) oversizedClaims.push(path);
-      return;
-    }
-    const bytes = await readFile(absolute);
-    if (bytes.length > limit) {
-      if (!bytes.subarray(0, binaryProbeBytes).includes(0)) oversizedClaims.push(path);
-    }
-    else if (isClaimedText(bytes, limit)) files.push({ path, bytes });
+    const claimed = claims?.(path);
+    if (!claimed && !extra) return;
+    const limit = claimed ? claimLimit(path) : maxClaimedFileBytes;
+    const { bytes, oversized } = await readClaimedFile(absolute, size, limit, claimed === true);
+    if (oversized) oversizedClaims.push(path);
+    if (bytes === undefined) return;
+    const file = { path, bytes };
+    if (claimed && isClaimedText(bytes, limit)) files.push(file);
+    if (extra) recordSupplemental(file);
   }
 
+  function recordSupplemental(file: SourceFile): void {
+    if (supplemental?.accepts(file)) supplementalFiles.push(file);
+  }
+
+  const directories = new Map<string, boolean>([['.', true]]);
+  async function regularDirectory(path: string): Promise<boolean> {
+    const cached = directories.get(path);
+    if (cached !== undefined) return cached;
+    const allowed = !isExcludedDirectory(posix.basename(path)) && !excludes(path) && await regularDirectory(posix.dirname(path))
+      && (await statIfPresent(join(root, path)))?.isDirectory() === true;
+    directories.set(path, allowed);
+    return allowed;
+  }
   if (gitPaths === undefined) {
     await visit(root, '');
   } else {
-    const candidate = (path: string) => isSource(path) || claims?.(path) || inventory?.candidate(path);
-    const directories = new Map<string, boolean>([['.', true]]);
-
-    async function regularDirectory(path: string): Promise<boolean> {
-      const cached = directories.get(path);
-      if (cached !== undefined) return cached;
-      const allowed = !isExcludedDirectory(posix.basename(path)) && await regularDirectory(posix.dirname(path))
-        && (await statIfPresent(join(root, path)))?.isDirectory() === true;
-      directories.set(path, allowed);
-      return allowed;
-    }
-
+    const candidate = (path: string) => isSource(path) || claims?.(path) || supplemental?.matches(path) || inventory?.candidate(path);
     for (const path of gitPaths) {
       const absolute = join(root, path);
       if (excludes(path) || !containsPath(root, absolute) || containsPath(output, absolute)) continue;
@@ -79,7 +88,22 @@ export async function readWorkingTree(directory: string, output: string, exclude
       if (stat?.isFile()) await read(path, absolute, stat.size);
     }
   }
-  return { ...workingSnapshot(files), generatedExcluded: generatedExcluded.sort(comparePaths),
+  const references = supplemental?.references?.(supplementalFiles);
+  if (references?.size) {
+    const selected = new Set(supplementalFiles.map(({ path }) => path));
+    const available = gitPaths && new Set(gitPaths);
+    const generated = new Set(generatedExcluded);
+    for (const path of references) {
+      if (selected.has(path) || excludes(path) || generated.has(path) || available && !available.has(path)) continue;
+      const absolute = join(root, path);
+      if (!containsPath(root, absolute) || containsPath(output, absolute) || !await regularDirectory(posix.dirname(path))) continue;
+      const stat = await statIfPresent(absolute);
+      if (!stat?.isFile()) continue;
+      const { bytes } = await readClaimedFile(absolute, stat.size, maxClaimedFileBytes, false);
+      if (bytes && isClaimedText(bytes)) supplementalFiles.push({ path, bytes });
+    }
+  }
+  return { ...workingSnapshot(files, supplementalFiles), generatedExcluded: generatedExcluded.sort(comparePaths),
     ...(oversizedClaims.length ? { oversizedClaims: oversizedClaims.sort(comparePaths) } : {}) };
 }
 
@@ -89,17 +113,5 @@ async function statIfPresent(path: string) {
   } catch (error) {
     if (error instanceof Error && 'code' in error && (error.code === 'ENOENT' || error.code === 'ENOTDIR')) return undefined;
     throw error;
-  }
-}
-
-/** Whether the start of a file holds a NUL byte, without reading the rest. */
-async function isBinaryHead(path: string): Promise<boolean> {
-  const handle = await open(path, 'r');
-  try {
-    const head = Buffer.alloc(binaryProbeBytes);
-    const { bytesRead } = await handle.read(head, 0, binaryProbeBytes, 0);
-    return head.subarray(0, bytesRead).includes(0);
-  } finally {
-    await handle.close();
   }
 }

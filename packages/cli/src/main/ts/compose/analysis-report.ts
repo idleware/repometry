@@ -4,6 +4,8 @@ import type { ParserPlugin } from './parser-order.js';
 import { pluginRegistration } from './registered-plugin.js';
 import { pluginScope } from './plugin-scope.js';
 import { checkedDependencies } from '@repometry/core/internal/model/license-evidence.js';
+import { checkedForeignCode } from '@repometry/core/internal/model/foreign-code.js';
+import { checkedProjectLicense } from '@repometry/core/internal/model/project-license.js';
 import { definitions } from '@repometry/core/internal/model/measurement.js';
 import { debtModel } from '@repometry/core/internal/model/quality-summary.js';
 import { reportSchema } from '@repometry/core/internal/model/report.js';
@@ -15,6 +17,7 @@ import { duplicationSettings, structuralRules } from '@repometry/core/internal/p
 import type { AnalysisInput } from '@repometry/core/internal/usecases/inspect.js';
 import type { AnalysisResults } from './analysis-results.js';
 import type { AnalysisSources } from './phases.js';
+import { legacyLockMetadata, lockReportClaims, lockReportData } from './built-ins.js';
 import { fileTypeId } from '@repometry/core/internal/model/file-types.js';
 
 export const analysisProfile = 'repository/v4';
@@ -32,7 +35,9 @@ const measurementDefinitions = {
 };
 
 export function assembleAnalysisReport(input: AnalysisInput, sources: AnalysisSources, results: AnalysisResults): Report {
-  const pluginData = results.pluginData();
+  const data = results.pluginData();
+  const legacyLocks = legacyLockMetadata(data, sources.licenseInputs);
+  const pluginData = legacyLocks ? lockReportData(data) : data;
   const { snapshot } = input;
   const selected = new Set([...sources.providersByPath.values()].map(provider => provider.plugin.id));
   const selectors = sources.languages.reportSelection(selected);
@@ -41,12 +46,12 @@ export function assembleAnalysisReport(input: AnalysisInput, sources: AnalysisSo
     schema: reportSchema,
     subject: snapshot.subject,
     generatedAt: new Date().toISOString(),
-    appliedConfig: appliedConfiguration(input, sources, results, selectors),
+    appliedConfig: appliedConfiguration(input, sources, results, selectors, legacyLocks),
     definitions: { ...Object.fromEntries((pluginData?.metrics ?? []).map(metric => [metric.id, metric.description ?? metric.label])),
       ...measurementDefinitions },
     scope: { files: fileCount, parsed: results.parsed.size,
       ...(results.recovered.size ? { recovered: results.recovered.size } : {}) },
-    status: inspectionStatus(fileCount > 0 || results.measurements.some(row => row.definition === checkedDependencies), results),
+    status: inspectionStatus(fileCount > 0 || results.measurements.some(({ definition }) => definition === checkedDependencies || definition === checkedProjectLicense || definition === checkedForeignCode), results),
     measurements: results.measurements,
     diagnostics: results.diagnostics,
     findings: results.findings,
@@ -58,14 +63,14 @@ export function assembleAnalysisReport(input: AnalysisInput, sources: AnalysisSo
 }
 
 function appliedConfiguration({ snapshot, excludedOutput, excludedPaths = [], coverage, licenseImport }: AnalysisInput,
-  sources: AnalysisSources, results: AnalysisResults, selectors: ReturnType<LanguageRegistry['reportSelection']>): Report['appliedConfig'] {
+  sources: AnalysisSources, results: AnalysisResults, selectors: ReturnType<LanguageRegistry['reportSelection']>, legacyLocks: boolean): Report['appliedConfig'] {
   const { languages, plugins, providersByPath } = sources;
   const securityScanners = results.securityScanners(plugins);
   const active = new Set(plugins.map(plugin => plugin.id));
   const parsed = languagesForPaths(results.parsed, providersByPath);
   const provenance = languages.plugins.flatMap(plugin => {
     if (plugin.unavailableReason !== undefined && pluginRegistration(plugin)) return [pluginProvenance(plugin)];
-    if (!plugin.kinds.includes('language')) return active.has(plugin.id) ? [pluginProvenance(plugin)] : [];
+    if (!plugin.kinds.includes('language')) return active.has(plugin.id) ? [pluginProvenance(plugin, legacyLocks)] : [];
     const used = parsed.get(plugin.id);
     const ranOther = plugin.operations.some(({ id, output }) => output.id !== codeStructure.id && output.id !== codeStructures.id
       && results.ran.has(plugin.id + '/' + id));
@@ -115,8 +120,9 @@ function languagesForPaths(paths: Iterable<string>, providersByPath: AnalysisSou
   return parsed;
 }
 
-function pluginProvenance(plugin: ParserPlugin) {
-  const { id, version, api, tools, kinds, claims, settings, providesLanguages, unavailableReason } = plugin;
+function pluginProvenance(plugin: ParserPlugin, legacyLocks = false) {
+  const { id, version, api, tools, kinds, settings, providesLanguages, unavailableReason } = plugin;
+  const claims = lockReportClaims(plugin, legacyLocks);
   const image = pluginRegistration(plugin)?.image;
   return { id, version, api, tools: tools ?? {}, kinds, ...pluginScope(plugin),
     ...(image === undefined ? {} : { image }),

@@ -29,3 +29,24 @@ test('a history read fetches new object IDs and reloads a known ID if it now nee
   await history.read([source, { id: 'binary', estimatedBytes: 16, contents: false }], read);
   assert.deepEqual(batches.at(-1), ['binary'], 'objects absent from the last snapshot are discarded');
 });
+
+test('a history read can keep only the header and reuse a cache entry with full bytes', async () => {
+  const bytes = Buffer.alloc(16_384, 0x61);
+  let calls = 0;
+  const read = async () => {
+    calls++;
+    return new Map([['source', bytes]]);
+  };
+  const history = new GitBlobHistory();
+  const request = { id: 'source', estimatedBytes: bytes.length, contents: false };
+  await history.read([request], read);
+  const head = { ...request, head: true as const };
+  const selected = await history.read([head], read);
+  assert.deepEqual(selected.get('source'), { lines: 1, head: bytes.subarray(0, 8192) });
+  await history.read([head], read);
+  assert.equal(calls, 2);
+  await history.read([{ ...request, contents: true }], read);
+  const covered = await history.read([head], read);
+  assert.deepEqual(covered.get('source'), selected.get('source'));
+  assert.equal(calls, 3);
+});

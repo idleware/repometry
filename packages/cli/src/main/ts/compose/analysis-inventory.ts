@@ -7,7 +7,7 @@ import type { AnalysisSources } from './phases.js';
 
 export function reportInventory(snapshot: SourceSnapshot, sources: AnalysisSources, results: AnalysisResults) {
   const inventory = new Map((snapshot.inventory ?? []).map(({ path, lines, bytes }) => [path, { lines, bytes }]));
-  for (const { path, bytes } of snapshot.files) {
+  for (const { path, bytes } of [...snapshot.files, ...sources.projectLicenseInputs]) {
     if (!inventory.has(path)) inventory.set(path, { lines: textLineCount(bytes), bytes: bytes.length });
   }
   return [...inventory].sort(([left], [right]) => comparePaths(left, right)).map(([path, { lines, bytes }]) => {

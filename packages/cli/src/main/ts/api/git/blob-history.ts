@@ -1,14 +1,17 @@
 import { textLineCount } from '@repometry/core/internal/model/snapshot.js';
+import { binaryProbeBytes } from '@repometry/core/internal/model/source.js';
 
 export interface BlobRequest {
   readonly id: string;
   readonly estimatedBytes: number;
   readonly contents: boolean;
+  readonly head?: true;
 }
 
 interface BlobFacts {
   readonly lines: number | null;
   readonly bytes?: Buffer;
+  readonly head?: Buffer;
 }
 
 type ReadBlobs = (ids: readonly string[]) => Promise<ReadonlyMap<string, Buffer>>;
@@ -33,8 +36,11 @@ export class GitBlobHistory {
     const missing: BlobRequest[] = [];
     for (const request of requests) {
       const facts = this.previous.get(request.id);
-      if (!facts || (request.contents && facts.bytes === undefined)) missing.push(request);
-      else current.set(request.id, request.contents ? facts : { lines: facts.lines });
+      if (!facts || (request.contents && facts.bytes === undefined) || (request.head && facts.head === undefined && facts.bytes === undefined)) {
+        missing.push(request);
+      } else {
+        current.set(request.id, retainedFacts(facts.lines, request, facts.bytes, facts.head));
+      }
     }
     return missing;
   }
@@ -42,11 +48,18 @@ export class GitBlobHistory {
 
 async function readBatch(requests: readonly BlobRequest[], read: ReadBlobs, current: Map<string, BlobFacts>): Promise<void> {
   const blobs = await read(requests.map(({ id }) => id));
-  for (const { id, contents } of requests) {
+  for (const request of requests) {
+    const { id, contents } = request;
     const bytes = blobs.get(id);
     if (!bytes) throw new Error(`Git blob unavailable: ${id}`);
-    current.set(id, { lines: textLineCount(bytes), ...(contents ? { bytes: Buffer.from(bytes) } : {}) });
+    current.set(id, retainedFacts(textLineCount(bytes), request, contents ? Buffer.from(bytes) : bytes));
   }
+}
+
+function retainedFacts(lines: number | null, request: BlobRequest, bytes: Buffer | undefined, head?: Buffer): BlobFacts {
+  if (request.contents) return { lines, bytes };
+  if (!request.head) return { lines };
+  return { lines, head: head ?? Buffer.from(bytes!.subarray(0, binaryProbeBytes)) };
 }
 
 function* blobBatches(requests: readonly BlobRequest[], maxBytes: number): Generator<readonly BlobRequest[]> {

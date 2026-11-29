@@ -4,7 +4,8 @@ import { mkdtemp, mkdir, rm, truncate, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { maxLicenseFileBytes } from '@repometry/core/internal/model/license-evidence.js';
+import { licenseLockKind, maxLicenseFileBytes } from '@repometry/core/internal/model/license-evidence.js';
+import { formats } from '@repometry/lockparse';
 import { defaultCli } from './helpers/wasm-plugin.js';
 import { legalSummary } from '@repometry/core/internal/model/quality-summary.js';
 import { projectReview } from '@repometry/core/internal/usecases/review.js';
@@ -30,6 +31,12 @@ async function prepare() {
   return { directory, cleanup: () => rm(directory, { recursive: true, force: true }),
     output: join(directory, '.repometry', 'data'), source: { workingTree: true } as const };
 }
+
+test('the Legal host claims every lockfile basename supported by Lockparse', () => {
+  for (const { files, id } of formats) {
+    for (const file of files) assert.equal(licenseLockKind(file), id === 'composer' ? 'composer' : 'native', file);
+  }
+});
 
 test('an inspection records exact npm checks, exceptions, grade and scope in its store', async t => {
   const { cleanup, ...workspace } = await prepare();
@@ -185,7 +192,7 @@ test('Composer and lockfiles without license fields get measured and unverified 
   assert.deepEqual(findings.map(({ path, rule, anchor }) => [path, rule, anchor]),
     [['Cargo.lock', 'unverified-dependencies', '(file)'], ['composer.lock', 'denied-license', 'vendor/internal'],
       ['composer.lock', 'denied-license', 'vendor/dev']]);
-  assert.deepEqual(legalSummary(report), { checked: 3, inputs: 2, grade: 'D', low: 1, medium: 0, high: 2, unknown: 0, deniedLicenses: 2, licenseKinds: { osi: 1, other: 2, unknown: 0 } });
+  assert.deepEqual(legalSummary(report), { checked: 4, inputs: 2, grade: 'D', low: 1, medium: 0, high: 2, unknown: 0, deniedLicenses: 2, licenseKinds: { osi: 1, other: 2, unknown: 1 } });
   assert.deepEqual(findings.find(row => row.anchor === 'vendor/dev')?.groups, ['packages-dev']);
   assert.deepEqual(inspectionAsset(report).inspection.licenseInputs?.find(row => row.path === 'composer.lock')?.groups,
     [{ name: 'packages', count: 2 }, { name: 'packages-dev', count: 1 }]);
@@ -209,7 +216,57 @@ test('a lockfile format without licenses emits one finding even when it includes
   const findings = report.findings?.filter(row => row.category === 'legal') ?? [];
   assert.deepEqual(findings.map(row => row.path).sort(), Object.keys(locks).sort());
   assert.ok(findings.every(row => row.rule === 'unverified-dependencies' && row.level === 'low'));
-  assert.deepEqual(legalSummary(report), { checked: 0, inputs: 8, grade: 'B', low: 8, medium: 0, high: 0, unknown: 0, licenseKinds: { osi: 0, other: 0, unknown: 0 } });
+  assert.deepEqual(legalSummary(report), { checked: 2, inputs: 8, grade: 'B', low: 8, medium: 0, high: 0, unknown: 0, licenseKinds: { osi: 0, other: 0, unknown: 2 } });
+});
+
+test('Go and Composer carry scoped lock graphs and explain the chain that introduced a denied license', async t => {
+  const { cleanup, ...workspace } = await prepare();
+  t.after(cleanup);
+  await Promise.all([
+    writeFile(join(workspace.directory, 'go.mod'), 'module example.com/root\n\nrequire example.com/lib v1.0.0 // indirect\n'),
+    writeFile(join(workspace.directory, 'go.sum'), 'example.com/lib v1.0.0 h1:1234=\n'),
+    writeFile(join(workspace.directory, 'composer.json'), JSON.stringify({ name: 'example/root', require: { 'example/a': '^1' } })),
+    writeFile(join(workspace.directory, 'composer.lock'), JSON.stringify({ packages: [
+      { name: 'example/a', version: '1.0.0', license: ['MIT'], require: { 'example/b': '^2' } },
+      { name: 'example/b', version: '2.0.0', license: ['GPL-3.0-only'] },
+    ] }, null, 2)),
+  ]);
+  const plugins = await loadPlugins([{ use: 'licenses', options: { policy: 'permissive' } }], workspace.directory, undefined);
+  const report = await inspect({ ...workspace, plugins });
+  const saved = readReport(await new LocalReportStore(workspace.output).read(report.subject));
+  const licenses = saved.findings?.filter(row => row.category === 'legal') ?? [];
+  assert.equal(licenses.length, 2);
+  assert.match(licenses.find(row => row.path === 'composer.lock')?.message ?? '', /brought in by example\/a@1\.0\.0 → example\/b@2\.0\.0/);
+  assert.equal(licenses.find(row => row.path === 'go.mod')?.message,
+    'No license data for 1 go dependency in this lockfile. Import an SBOM to check the licenses.');
+  const detail = inspectionAsset(saved).inspection.licenseInputs;
+  assert.deepEqual(detail?.map(({ path, checked, ecosystem, groups }) => ({ path, checked, ecosystem, groups })), [
+    { path: 'composer.lock', checked: 2, ecosystem: 'composer', groups: [{ name: 'packages', count: 2 }] },
+    { path: 'go.mod', checked: 1, ecosystem: 'go', groups: [{ name: 'indirect', count: 1 }] },
+  ]);
+  const graph = saved.pluginData?.products['repometry.license-dependencies/v2']?.[0]?.value;
+  assert.match(JSON.stringify(graph), /"id":"pkg:golang\/example\.com\/lib@v1\.0\.0","direct":false,"source":"unknown","integrity":"h1:1234="/);
+  const withoutManifest = await inspect({ ...workspace, plugins, exclude: ['go.mod', 'composer.json'] });
+  assert.equal(withoutManifest.findings?.some(row => row.path === 'go.sum'), true);
+  assert.equal(withoutManifest.findings?.some(row => row.path === 'go.mod'), false);
+  assert.equal(withoutManifest.findings?.some(row => row.message.includes('brought in by')), false);
+});
+
+test('lockfile companions remain available outside declared project-license workspaces', async t => {
+  const { cleanup, ...workspace } = await prepare();
+  t.after(cleanup);
+  const directory = join(workspace.directory, 'samples', 'tool');
+  await mkdir(directory, { recursive: true });
+  await writeFile(join(directory, 'pyproject.toml'),
+    '[project]\nname = "tool"\nversion = "1.0"\nlicense = "MIT"\ndependencies = ["dep"]\n');
+  await writeFile(join(directory, 'pdm.lock'),
+    '[metadata]\nlock_version = "4.5.0"\ngroups = ["default"]\n[[package]]\nname = "dep"\nversion = "1.0"\ngroups = ["default"]\n');
+  const report = await inspect(workspace);
+  assert.deepEqual(report.findings?.filter(({ category }) => category === 'legal').map(({ rule, path }) => [rule, path]),
+    [['unverified-dependencies', 'samples/tool/pdm.lock']]);
+  const inventory = report.pluginData?.products['repometry.license-dependencies/v2']?.[0]?.value;
+  assert.match(JSON.stringify(inventory), /"roots":\["pkg:pypi\/tool@1\.0"\]/);
+  assert.match(JSON.stringify(inventory), /"id":"pkg:pypi\/dep@1\.0","direct":true/);
 });
 
 test('root entries and metadata alone do not imply unverified dependencies', async t => {

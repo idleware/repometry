@@ -13,6 +13,7 @@ import type { PullReview } from '@repometry/core/internal/model/pull-review.js';
 import { checkOptions, projectReview } from '@repometry/core/internal/usecases/review.js';
 import type { ReviewOptions } from '@repometry/core/internal/usecases/review.js';
 import type { SourceLines } from '@repometry/core/internal/usecases/review-effect.js';
+import { withLicenseChanges } from './built-ins.js';
 import { measureChangedLines } from './diff-coverage.js';
 import { HistoryCache } from './history-cache.js';
 import { inspectWithOptions } from './inspect.js';
@@ -63,7 +64,8 @@ export async function review(request: ReviewRequest): Promise<PullReview> {
     const sources = { base: await sourceLines(directory, mergeBase, changes, 'previous'), head: await sourceLines(directory, head, changes, 'path') };
     const settingsChanged = request.profilePath !== undefined
       && changes.files.some(file => file.path === request.profilePath || file.previous === request.profilePath);
-    return projectReview(request, { requestedBase: request.base, base, head: headReport, changes, sources, coverage, settingsChanged });
+    return projectReview(request, { requestedBase: request.base, base, head: withLicenseChanges(base, headReport, changes),
+      changes, sources, coverage, settingsChanged });
   } finally {
     await rm(output, { recursive: true, force: true });
   }

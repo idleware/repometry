@@ -5,9 +5,11 @@ import { promisify } from 'node:util';
 import { comparePaths, isExcludedDirectory, utf8 } from '@repometry/core/internal/model/snapshot.js';
 import type { SourceSnapshot } from '@repometry/core/internal/model/snapshot.js';
 import { binaryProbeBytes, isClaimedText, maxClaimedFileBytes } from '@repometry/core/internal/model/source.js';
+import type { SupplementalFileSelection } from '@repometry/core/internal/model/source.js';
 import { isGeneratedSource } from '@repometry/core/internal/profile/exclusions.js';
 import { gitExecutable } from './git-executable.js';
 import { GitBlobHistory, gitBlobBatchBytes } from './blob-history.js';
+import { foreignCodeInventory, hasVendorLicenseBanner, vendorBannerCandidate, withLicensedHeaders } from './foreign-code.js';
 import type { BlobRequest } from './blob-history.js';
 
 const git = promisify(execFile);
@@ -43,16 +45,26 @@ export async function gitUtf8(directory: string, args: readonly string[], timeou
   return utf8(result.stdout);
 }
 
-export async function gitWorkingTreePaths(directory: string): Promise<readonly string[] | undefined> {
+export async function gitWorkingTreePaths(directory: string, trackedRegular = false): Promise<readonly string[] | undefined> {
   try {
-    const { stdout } = await git(gitExecutable(), ['--no-replace-objects', 'ls-files', '--cached', '--others', '--exclude-standard', '-z', '--', '.'],
+    const selection = trackedRegular ? ['--stage'] : ['--others', '--exclude-standard'];
+    const { stdout } = await git(gitExecutable(), ['--no-replace-objects', 'ls-files', '--cached', ...selection, '-z', '--', '.'],
       { cwd: directory, env: { ...gitEnvironment(), LC_ALL: 'C' }, encoding: 'buffer', maxBuffer });
-    return [...new Set(utf8(stdout).split('\0').filter(Boolean))];
+    const listing = utf8(stdout);
+    return trackedRegular ? trackedRegularPaths(listing) : [...new Set(listing.split('\0').filter(Boolean))];
   } catch (error) {
     if (error instanceof Error && ('code' in error && error.code === 'ENOENT'
       || 'stderr' in error && /fatal: not a git repository\b/.test(String(error.stderr)))) return undefined;
     throw error;
   }
+}
+
+export function trackedRegularPaths(listing: string): string[] {
+  const stagedFile = /^100(?:644|755) [a-f0-9]{40}(?:[a-f0-9]{24})? 0\t/;
+  return listing.split('\0').flatMap(record => {
+    const header = stagedFile.exec(record);
+    return header === null ? [] : [record.slice(header[0].length)];
+  });
 }
 
 export async function resolveGitCommit(directory: string, revision: string): Promise<string> {
@@ -207,14 +219,19 @@ export interface GitSelection {
   readonly isSource: (path: string) => boolean;
   readonly claims?: (path: string) => boolean;
   readonly claimLimit?: (path: string) => number;
+  readonly supplemental?: SupplementalFileSelection;
+  readonly foreignCode?: (path: string) => boolean;
   readonly history?: GitBlobHistory;
 }
 
 export async function readGitCommit(directory: string, revision: string,
-  { excludes, isSource, claims, claimLimit = () => maxClaimedFileBytes, history }: GitSelection): Promise<SourceSnapshot> {
+  { excludes, isSource, claims, claimLimit = () => maxClaimedFileBytes, history, supplemental, foreignCode }: GitSelection): Promise<SourceSnapshot> {
   const id = await resolveGitCommit(directory, revision);
-  const tracked = (await gitTreeFiles(directory, id, undefined, true)).filter(({ path }) =>
-    !path.split('/').slice(0, -1).some(isExcludedDirectory) && !excludes(path));
+  const tree = (await gitTreeFiles(directory, id, undefined, true)).filter(({ path }) =>
+    !path.split('/').slice(0, -1).some(isExcludedDirectory));
+  const tracked = tree.filter(({ path }) => !excludes(path));
+  const notices = foreignCode && foreignCodeInventory(tree.map(({ path }) => path), foreignCode);
+  const vendorBanners = new Set((notices ? notices.vendored : []).filter(vendorBannerCandidate));
   const entries = tracked.filter(({ path }) => isSource(path));
   const claimed = tracked.filter(({ path }) => !isSource(path) && claims?.(path));
   const large = claimed.filter(({ size, path }) => size !== undefined && size > claimLimit(path));
@@ -223,8 +240,10 @@ export async function readGitCommit(directory: string, revision: string,
   const oversized = new Set(large.filter(({ path }) => !binary.has(path)).map(({ path }) => path));
   const skipped = new Set(large.map(({ path }) => path));
   const requested = claimed.filter(({ path }) => !skipped.has(path));
+  const supplementalEntries = supplemental
+    ? tracked.filter(({ path, size }) => (size ?? 0) <= maxClaimedFileBytes && supplemental.matches(path)) : [];
   const blobs = await (history ?? new GitBlobHistory()).read(
-    blobRequests(tracked.filter(({ path }) => !skipped.has(path)), entries, requested), ids => readBlobs(directory, ids));
+    blobRequests(tracked.filter(({ path }) => !skipped.has(path)), entries, [...requested, ...supplementalEntries], vendorBanners), ids => readBlobs(directory, ids));
   const generated = new Set<string>();
   const files = entries.flatMap(({ path, oid }) => {
     const bytes = blobs.get(oid)?.bytes;
@@ -240,7 +259,30 @@ export async function readGitCommit(directory: string, revision: string,
   files.sort((left, right) => comparePaths(left.path, right.path));
   const inventory = tracked.filter(({ path }) => !generated.has(path)).map(({ path, oid, size }) => ({ path, lines: blobs.get(oid)?.lines ?? null, ...(size === undefined ? {} : { bytes: size }) }));
   const blobIds = new Map(tracked.map(({ path, oid }) => [path, oid]));
-  return { subject: { kind: 'commit', id }, files, blobIds, inventory, generatedExcluded: [...generated].sort(comparePaths),
+  const supplementalFiles = supplementalEntries.flatMap(({ path, oid }) => {
+    const bytes = blobs.get(oid)?.bytes;
+    return bytes && !generated.has(path) && supplemental?.accepts({ path, bytes })
+      ? [{ path, bytes: snapshotBytes(bytes, history) }] : [];
+  });
+  const references = supplemental?.references?.(supplementalFiles);
+  if (references?.size) {
+    const selected = new Set(supplementalFiles.map(({ path }) => path));
+    const extra = tracked.filter(({ path, size }) => references.has(path) && !selected.has(path) && !generated.has(path)
+      && (size ?? 0) <= maxClaimedFileBytes);
+    const explicit = await new GitBlobHistory().read(blobRequests(extra, [], extra), ids => readBlobs(directory, ids));
+    for (const { path, oid } of extra) {
+      const bytes = explicit.get(oid)?.bytes;
+      if (bytes && isClaimedText(bytes)) supplementalFiles.push({ path, bytes });
+    }
+    supplementalFiles.sort((left, right) => comparePaths(left.path, right.path));
+  }
+  const licensedHeaders = [...vendorBanners].filter(path => {
+    const details = blobs.get(blobIds.get(path) ?? '');
+    return hasVendorLicenseBanner(details?.head ?? details?.bytes);
+  });
+  return { subject: { kind: 'commit', id }, files, blobIds, inventory,
+    ...(notices ? { foreignCode: withLicensedHeaders(notices, licensedHeaders) } : {}), generatedExcluded: [...generated].sort(comparePaths),
+    ...(supplementalFiles.length ? { supplementalFiles } : {}),
     ...(oversized.size ? { oversizedClaims: [...oversized].sort(comparePaths) } : {}) };
 }
 
@@ -264,14 +306,16 @@ function snapshotBytes(bytes: Buffer, history: GitBlobHistory | undefined): Buff
   return history === undefined ? bytes : Buffer.from(bytes);
 }
 
-function blobRequests(tracked: readonly GitFile[], sources: readonly GitFile[], claimed: readonly GitFile[]): BlobRequest[] {
+function blobRequests(tracked: readonly GitFile[], sources: readonly GitFile[], claimed: readonly GitFile[],
+  heads: ReadonlySet<string> = new Set()): BlobRequest[] {
   const required = new Set(sources.map(({ oid }) => oid));
   const contents = new Set([...required, ...claimed.map(({ oid }) => oid)]);
+  const headIds = new Set(tracked.filter(({ path }) => heads.has(path)).map(({ oid }) => oid));
   const byId = new Map(tracked.map(({ oid, size }) => [oid, size]));
   const requests: BlobRequest[] = [];
   for (const [id, size] of byId) {
     if (size !== undefined && size + 128 <= maxBuffer) {
-      requests.push({ id, estimatedBytes: size + 128, contents: contents.has(id) });
+      requests.push({ id, estimatedBytes: size + 128, contents: contents.has(id), ...(headIds.has(id) ? { head: true } : {}) });
     } else if (required.has(id)) {
       requests.push({ id, estimatedBytes: maxBuffer, contents: true });
     }
