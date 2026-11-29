@@ -8,10 +8,10 @@
 <p align="center">Track repository metrics without SaaS</p>
 
 <p align="center">
-  <a href="https://idleware.github.io/repometry/"><img src="https://idleware.github.io/repometry/maintainability.svg" alt="Maintainability"></a>
-  <a href="https://idleware.github.io/repometry/"><img src="https://idleware.github.io/repometry/coverage.svg" alt="Coverage"></a>
-  <a href="https://idleware.github.io/repometry/"><img src="https://idleware.github.io/repometry/security.svg" alt="Security"></a>
-  <a href="https://idleware.github.io/repometry/"><img src="https://idleware.github.io/repometry/legal.svg" alt="Legal"></a>
+  <a href="https://idleware.github.io/repometry/#overview?area=maintainability"><img src="https://idleware.github.io/repometry/maintainability.svg" alt="Maintainability"></a>
+  <a href="https://idleware.github.io/repometry/#overview?area=coverage"><img src="https://idleware.github.io/repometry/coverage.svg" alt="Coverage"></a>
+  <a href="https://idleware.github.io/repometry/#overview?area=security"><img src="https://idleware.github.io/repometry/security.svg" alt="Security"></a>
+  <a href="https://idleware.github.io/repometry/#overview?area=legal"><img src="https://idleware.github.io/repometry/legal.svg" alt="Legal"></a>
 </p>
 
 Git can serve as a project’s single source of truth for code, tests, docs, and CI configuration. Repometry lets you keep coverage and maintainability metrics alongside your code, commit by commit.

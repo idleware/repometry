@@ -145,6 +145,9 @@ function occurrence(finding: Finding, context: GroupContext): HTMLLIElement {
   const row = element('li', 'fx-occurrence');
   const [primary, ...others] = allLocations(finding);
   const head = element('div', 'fx-occurrence-head');
+  // A license finding is about a dependency, not a place: its name leads, and the lockfile line is where it was read.
+  const component = finding.category === 'legal' && finding.anchor && finding.anchor !== '(file)' ? finding.anchor : undefined;
+  if (component) head.append(element('code', 'fx-component', component));
   if (primary) head.append(placeLink(primary, context, formatLocation(primary), 'fx-location', 'fx-location'));
   if (finding.effortMinutes !== undefined) head.append(element('span', 'fx-occurrence-effort', duration(finding.effortMinutes)));
   const message = element('p', 'fx-occurrence-message', finding.message);

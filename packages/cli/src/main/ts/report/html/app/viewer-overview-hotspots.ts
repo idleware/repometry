@@ -1,9 +1,10 @@
-import type { Finding } from '../../json/wire/domain-types.js';
+import type { Finding, QualitySummary } from '../../json/wire/domain-types.js';
 import type { InspectionDetails } from '../../json/wire/inspection-details-model.js';
 import { renderSunburst } from './viewer-code-map.js';
 import type { SunburstOptions } from './viewer-code-map.js';
 import { byId, count, notice, parentPath, quantity } from './viewer-dom.js';
 import { hotspotScore, scorePeak } from './viewer-file-figures.js';
+import { licenseRing } from './viewer-license-ring.js';
 import { securityCategories } from './viewer-files.js';
 import type { BuiltinHotspot, Metrics } from './viewer-inspection.js';
 import { band, bandLimits } from './viewer-map-scale.js';
@@ -55,14 +56,18 @@ function overviewMap(details: InspectionDetails, sha: string, options: Pick<Sunb
 
 /** A ranked file: its name over its folder, linked, with its score in a chip. A file in the root has no folder to name. */
 function hotspotRow(path: string, target: string, chip: HTMLElement): HTMLLIElement {
+  return rankedRow(path.slice(path.lastIndexOf('/') + 1), parentPath(path), target, chip);
+}
+
+/** A ranked row: a name over the place it sits in, linked, with its score in a chip. */
+function rankedRow(title: string, directory: string, target: string, chip: HTMLElement): HTMLLIElement {
   const link = document.createElement('a');
   link.href = target;
   const label = document.createElement('span');
   label.className = 'hotspot-name';
   const name = document.createElement('strong');
-  name.textContent = path.slice(path.lastIndexOf('/') + 1);
+  name.textContent = title;
   label.append(name);
-  const directory = parentPath(path);
   if (directory) {
     const parent = document.createElement('small');
     parent.textContent = directory;
@@ -90,11 +95,16 @@ function rankedFiles(details: InspectionDetails, metric: RankedHotspot): { path:
 }
 
 /** The Overview's hotspot column for the selected quality area: the compact map and the top five files. */
-export function renderOverviewHotspots(details: InspectionDetails, sha: string, area: BuiltinMetric, scanned: boolean): void {
+export function renderOverviewHotspots(details: InspectionDetails, sha: string, area: BuiltinMetric, scanned: boolean,
+  legal?: QualitySummary['legal']): void {
   const aside = byId('overview-hotspots');
   aside.removeAttribute('aria-busy');
   aside.classList.remove('overview-stale');
   listHeading(true);
+  if (area === 'legal') {
+    renderLegalHotspots(details, sha, legal);
+    return;
+  }
   if (area === 'security') {
     renderSecurityHotspots(details, sha, scanned);
     return;
@@ -159,6 +169,36 @@ function renderSecurityHotspots(details: InspectionDetails, sha: string, scanned
     score.textContent = securityGrades[level]!;
     score.title = `${securityRisks[level]} · ${quantity(counts.get(path)!, 'finding')}`;
     return hotspotRow(path, href({ page: 'issues', sha, query: path }), score);
+  })));
+}
+
+/**
+ * Legal has no files to map: the ring shows the checked dependencies by license kind, and the list names the
+ * dependencies the policy flagged, the most severe first, each leading to its findings.
+ */
+function renderLegalHotspots(details: InspectionDetails, sha: string, legal: QualitySummary['legal']): void {
+  byId('overview-hotspots-title').textContent = 'Flagged dependencies';
+  byId('overview-sunburst').replaceChildren(licenseRing(legal));
+  allLink(href({ page: 'issues', sha, category: 'legal' }), legal !== undefined);
+  if (legal === undefined) {
+    unranked();
+    return;
+  }
+  const flagged = (details.findings ?? []).filter(finding => finding.category === 'legal' && finding.anchor && finding.anchor !== '(file)');
+  const top = [...flagged].sort((a, b) => levelSteps[b.level] - levelSteps[a.level] || a.anchor!.localeCompare(b.anchor!)).slice(0, 5);
+  const output = byId('overview-hotspot-list');
+  if (!top.length) {
+    notice(output, 'No flagged dependencies.');
+    return;
+  }
+  output.replaceChildren(hotspotList(top.map(finding => {
+    const level = levelSteps[finding.level];
+    const score = document.createElement('span');
+    score.className = 'chip chip-level';
+    score.dataset.level = String(level);
+    score.textContent = securityGrades[level]!;
+    score.title = finding.message;
+    return rankedRow(finding.anchor!, finding.path ?? '', href({ page: 'issues', sha, category: 'legal', query: finding.anchor! }), score);
   })));
 }
 

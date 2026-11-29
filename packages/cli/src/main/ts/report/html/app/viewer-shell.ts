@@ -6,10 +6,17 @@ import { byId, count } from './viewer-dom.js';
 import { labelOf } from './viewer-metrics.js';
 import type { BuiltinMetric, Metric } from './viewer-metrics.js';
 import { href, pages } from './viewer-route.js';
-import type { Page, Route } from './viewer-route.js';
+import type { Area, Page, Route } from './viewer-route.js';
 import { charted, stableWindow } from './viewer-trend-data.js';
 import type { TrendData } from './viewer-trend-data.js';
 import { renderSeries } from './viewer-trend-series.js';
+
+/** The metric each quality area charts, and back: the URL names the area, the tabs name its metric. */
+export const areaMetrics: Readonly<Record<Area, BuiltinMetric>> = { maintainability: 'debt', coverage: 'coverage', security: 'security', legal: 'legal' };
+
+export function areaOf(metric: BuiltinMetric): Area | undefined {
+  return (Object.keys(areaMetrics) as Area[]).find(area => areaMetrics[area] === metric);
+}
 
 /** The area the Overview opens on: maintainability where it was measured, else coverage, else complexity. */
 export function firstArea({ reports, quality }: ViewerData): BuiltinMetric {

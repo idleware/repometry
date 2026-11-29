@@ -500,6 +500,7 @@ code.fx-function-name { font-size: .75rem; color: var(--secondary); }
 .fx-occurrences > .fx-occurrence { display: grid; gap: .5rem; }
 .fx-occurrence-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: .25rem 1rem; }
 .fx-location { font-family: var(--mono); font-size: .8125rem; }
+.fx-component { font-family: var(--mono); font-size: .875rem; font-weight: 600; color: var(--ink); margin-right: auto; }
 .fx-occurrence-effort { font-size: .75rem; color: var(--muted); font-variant-numeric: tabular-nums; }
 .fx-occurrence-effort::before { content: "Effort "; }
 .fx-occurrence-message { margin: 0; font-size: .875rem; }

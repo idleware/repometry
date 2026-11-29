@@ -6,7 +6,7 @@ import { ignoreRecord, literalPath } from '../../main/ts/report/html/app/viewer-
 import { shareText, toggleLanguage } from '../../main/ts/report/html/app/viewer-language-bar.js';
 import { coverageGrade, gradeScope } from '../../main/ts/report/html/app/viewer-metrics.js';
 import { tableSummary } from '../../main/ts/report/html/app/viewer-profile-table.js';
-import { href, readRoute } from '../../main/ts/report/html/app/viewer-route.js';
+import { areaHash, href, readRoute } from '../../main/ts/report/html/app/viewer-route.js';
 import { excerptRange } from '../../main/ts/report/html/app/viewer-source-view.js';
 import { spokenList } from '../../main/ts/report/html/app/viewer-table-cells.js';
 import { hotspotScore, scorePeak } from '../../main/ts/report/html/app/viewer-file-figures.js';
@@ -33,6 +33,15 @@ test('a route falls back to the newest commit and the Overview, and old componen
   const unknown = readRoute('#nowhere?sha=c&line=-3&view=nonsense', commits, sha);
   assert.deepEqual([unknown.page, unknown.sha, unknown.line, unknown.view], ['overview', sha, undefined, undefined]);
   assert.deepEqual(readRoute(`#components?sha=${older}`, commits, sha), { page: 'metrics', sha: older, group: 'components' });
+});
+
+test('a badge link opens its Overview area, and choosing an area keeps the commit in the address', () => {
+  const commits = new Set([sha, older]);
+  assert.equal(readRoute('#overview?area=legal', commits, sha).area, 'legal');
+  assert.equal(readRoute('#overview?area=nonsense', commits, sha).area, undefined);
+  assert.equal(areaHash('', 'coverage'), '#overview?area=coverage');
+  assert.equal(areaHash(`#${older}`, 'security'), `#overview?sha=${older}&area=security`);
+  assert.equal(areaHash(`#overview?sha=${older}&area=legal`, 'maintainability'), `#overview?sha=${older}&area=maintainability`);
 });
 
 test('a language chip toggles by name in any case; a category chip toggles its own clause', () => {

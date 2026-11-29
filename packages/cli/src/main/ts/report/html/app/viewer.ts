@@ -13,9 +13,9 @@ import { renderLead } from './viewer-overview-lead.js';
 import { renderProfile } from './viewer-profile.js';
 import { renderDiffCoverageTrend } from './viewer-pull-trend.js';
 import { renderPulls } from './viewer-pulls.js';
-import { href, isFilePage, needsDetails, readRoute } from './viewer-route.js';
+import { areaHash, href, isFilePage, needsDetails, readRoute } from './viewer-route.js';
 import type { Page, Route } from './viewer-route.js';
-import { firstArea, readOptional, renderTrend, showPage, showTab, showTitle, updateDetailsTabs, updateTabs, verdictTabs } from './viewer-shell.js';
+import { areaMetrics, areaOf, firstArea, readOptional, renderTrend, showPage, showTab, showTitle, updateDetailsTabs, updateTabs, verdictTabs } from './viewer-shell.js';
 import { loadSource, sourcePage, useSources } from './viewer-source.js';
 import type { TrendData } from './viewer-trend-data.js';
 import { renderTrendsPage } from './viewer-trends.js';
@@ -49,8 +49,10 @@ function start(data: ViewerData): void {
   const history = { quality, context };
   let pulls: Promise<readonly PullReview[] | null> | undefined;
   let revision = 0;
-  let chartMetric = firstArea(data);
   const route = () => readRoute(location.hash, commits, reports[0]!.sha);
+  // A link to an area, as a badge's, opens the Overview on it.
+  const linkedArea = route().area;
+  let chartMetric = linkedArea ? areaMetrics[linkedArea] : firstArea(data);
 
   function selectedDetails(sha: string): Promise<InspectionAsset | null> {
     const existing = pending.get(sha);
@@ -78,12 +80,14 @@ function start(data: ViewerData): void {
   }, branch);
   const markVerdict = verdictTabs(metric => {
     chartMetric = metric;
-    byId('overview-hotspots').hidden = chartMetric === 'legal';
+    // The address names the area, so a copied link opens it; replacing it keeps the tabs out of the back button.
+    const area = areaOf(metric);
+    if (area && route().page === 'overview') window.history.replaceState(window.history.state, '', areaHash(location.hash, area));
     const { sha } = route();
     renderTrend(trendData(), bySha.get(sha)!, chartMetric, compact.matches);
     renderLead(reports, bySha.get(sha)!, history, chartMetric, cached.get(sha));
     const details = cached.get(sha);
-    if (details && chartMetric !== 'legal') renderOverviewHotspots(details, sha, chartMetric, context[sha]?.security !== undefined);
+    if (details) renderOverviewHotspots(details, sha, chartMetric, context[sha]?.security !== undefined, quality[sha]?.legal);
   });
   markVerdict(chartMetric);
   byId('inspection-meta').hidden = false;
@@ -171,7 +175,7 @@ function start(data: ViewerData): void {
       }
       // The details name the most complex function, so its figure can now lead to its line.
       renderLead(reports, report, history, chartMetric, details);
-      if (chartMetric !== 'legal') renderOverviewHotspots(details, report.sha, chartMetric, context[report.sha]?.security !== undefined);
+      renderOverviewHotspots(details, report.sha, chartMetric, context[report.sha]?.security !== undefined, quality[report.sha]?.legal);
     };
     const existing = cached.get(report.sha);
     if (existing) {
@@ -192,12 +196,16 @@ function start(data: ViewerData): void {
     const version = ++revision;
     const report = bySha.get(current.sha)!;
     const { page } = current;
+    const linked = current.area && areaMetrics[current.area];
+    if (page === 'overview' && linked && linked !== chartMetric) {
+      chartMetric = linked;
+      markVerdict(chartMetric);
+    }
     commit.set(report.sha);
     commit.hidden = page === 'pulls';
     showPage(current);
     renderInspection(report);
     renderQuality(report, quality[report.sha]);
-    byId('overview-hotspots').hidden = chartMetric === 'legal';
     if (page === 'overview') renderLead(reports, report, history, chartMetric, cached.get(report.sha));
     renderScannerContext(context?.[current.sha], report.sha);
     const detail = needsDetails(page) ? selectedDetails(report.sha) : undefined;

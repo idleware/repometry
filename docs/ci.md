@@ -64,8 +64,10 @@ jobs:
 
 The report is then at `https://OWNER.github.io/REPO/`. Five badges are next to it: `maintainability.svg`, `coverage.svg`, `security.svg`, `legal.svg` and `repometry.svg`. The `repometry.svg` badge shows the lowest grade among the categories that were measured. A category without a measurement shows a gray dash and does not count.
 
+Link a category badge to its tab of the Overview with `#overview?area=` and the category name: `maintainability`, `coverage`, `security` or `legal`.
+
 ```md
-[![Coverage](https://OWNER.github.io/REPO/coverage.svg)](https://OWNER.github.io/REPO/)
+[![Coverage](https://OWNER.github.io/REPO/coverage.svg)](https://OWNER.github.io/REPO/#overview?area=coverage)
 ```
 
 A report shows everything the store holds, and a GitHub Pages site can be public even when its repository is private. Keep security, dependency, secret and infrastructure scanner results out of this workflow, and import them into a local store instead. For a private repository, see [Private repositories](#private-repositories).

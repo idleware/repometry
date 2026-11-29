@@ -58,6 +58,7 @@ const handDrawn: ReadonlySet<string> = new Set([
 const reserved = new Set(['lang', 'language', 'component', 'path', 'in', 'has', 'analysed', 'ignored', 'lockfile', 'lockfiles', 'remediation', 'missedlines', 'churn',
   'debt', 'debt-changes', 'diff-coverage', 'effort', 'smells', 'files', 'classes', 'comments', 'code-lines', 'security', 'legal',
   'coverable-lines', 'covered-lines', 'uncovered-lines', 'security-high', 'security-medium', 'security-low',
+  'osi-licenses', 'other-licenses', 'unknown-licenses',
   ...Object.values(builtinKeys)]);
 /** Curated groups first, in this order; groups named by plugins follow in catalog order. */
 /** The metrics the viewer draws from their typed fields; a Repometry metric it has no code for goes by its descriptor. */

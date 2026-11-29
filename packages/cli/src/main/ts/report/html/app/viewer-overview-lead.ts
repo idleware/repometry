@@ -18,7 +18,7 @@ const dateTime = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeS
 const areas: Partial<Record<BuiltinMetric, readonly BuiltinMetric[]>> = {
   debt: ['debt', 'effort', 'duplication', 'complexity'],
   coverage: ['coverage', 'coverable-lines', 'covered-lines', 'uncovered-lines'],
-  legal: ['legal'],
+  legal: ['legal', 'osi-licenses', 'other-licenses', 'unknown-licenses'],
   security: ['security', 'security-high', 'security-medium', 'security-low'],
   complexity: ['complexity', 'functions', 'cognitive', 'code-lines'],
 };

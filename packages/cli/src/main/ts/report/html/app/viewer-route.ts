@@ -4,6 +4,9 @@ import type { Period, TrendView } from './viewer-trend-data.js';
 export const pages = ['overview', 'metrics', 'hotspots', 'trends', 'issues', 'diagnostics', 'settings', 'pulls'] as const;
 export type Page = typeof pages[number];
 export type FilePage = 'metrics' | 'hotspots' | 'issues' | 'diagnostics';
+/** The Overview's quality areas by their names in the URL, as the badges link to them. */
+export const areas = ['maintainability', 'coverage', 'security', 'legal'] as const;
+export type Area = typeof areas[number];
 
 /** Where the viewer is: a page at a commit, and what the page shows there. */
 export interface Route {
@@ -25,11 +28,13 @@ export interface Route {
   rank?: string;
   /** What an open file's lines show: findings, or coverage. */
   layer?: string;
+  /** The Overview's quality area. */
+  area?: Area;
 }
 
 /** The route's parts by their names in the URL, in the order the URL lists them. */
 const parameters = [['directory', 'dir'], ['file', 'file'], ['view', 'view'], ['period', 'period'], ['query', 'q'], ['group', 'group'],
-  ['line', 'line'], ['category', 'category'], ['level', 'level'], ['rank', 'rank'], ['layer', 'layer']] as const;
+  ['line', 'line'], ['category', 'category'], ['level', 'level'], ['rank', 'rank'], ['layer', 'layer'], ['area', 'area']] as const;
 
 export function href(route: Route): string {
   const params = new URLSearchParams({ sha: route.sha });
@@ -39,6 +44,15 @@ export function href(route: Route): string {
   }
   // Category lists read as written: category=structure,duplication.
   return `#${route.page}?${params.toString().replaceAll('%2C', ',')}`;
+}
+
+/** The Overview at the same commit with another quality area, for the address bar: a bare commit becomes its sha. */
+export function areaHash(hash: string, area: Area): string {
+  const [rawPage = '', query = ''] = hash.slice(1).split('?', 2);
+  const params = new URLSearchParams(query);
+  if (rawPage && rawPage !== 'overview' && !params.has('sha')) params.set('sha', rawPage);
+  params.set('area', area);
+  return `#overview?${params.toString().replaceAll('%2C', ',')}`;
 }
 
 export function isFilePage(page: Page): page is FilePage {
@@ -64,6 +78,7 @@ export function readRoute(hash: string, commits: ReadonlySet<string>, newest: st
   const optional = (name: string) => params.get(name) ?? undefined;
   const view = optional('view');
   const period = optional('period');
+  const area = optional('area');
   const line = Number(params.get('line'));
   return {
     page: pages.find(candidate => candidate === rawPage) ?? 'overview',
@@ -78,6 +93,7 @@ export function readRoute(hash: string, commits: ReadonlySet<string>, newest: st
     category: optional('category'),
     level: optional('level'),
     rank: optional('rank'),
+    area: areas.find(candidate => candidate === area),
     layer: optional('layer'),
   };
 }
