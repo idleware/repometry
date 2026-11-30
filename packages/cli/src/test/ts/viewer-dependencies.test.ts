@@ -5,7 +5,7 @@ import type { PublicHistoryEntry } from '../../main/ts/report/json/wire/public-h
 import { loadDependencies, loadedDependencies } from '../../main/ts/report/html/app/viewer-dependency-data.js';
 import type { DependencyAdvisory, DependencyCounts, DependencyInput, DependencyInventory, DependencyPackage } from '../../main/ts/report/html/app/viewer-dependency-data.js';
 import { advisoryLabel, advisoryNote, columnSpecs, findingLevels, findingsSort, dependencyRows, dependencyTotals, directness, filterRows, findRow,
-  groupKey, groupOptions, groupsLabel, inGroups, sharedName, showOptions } from '../../main/ts/report/html/app/viewer-dependency-rows.js';
+  groupKey, groupOptions, groupsLabel, inGroups, packageRoute, showOptions } from '../../main/ts/report/html/app/viewer-dependency-rows.js';
 import { labelSets } from '../../main/ts/report/html/app/viewer-dependency-ring.js';
 import { metricValue } from '../../main/ts/report/html/app/viewer-metrics.js';
 import { href, readRoute } from '../../main/ts/report/html/app/viewer-route.js';
@@ -91,7 +91,34 @@ test('the view switch, the search and the groups combine; a link finds its packa
   const shared = findRow(rows, 'psr/log', 'composer.lock')!;
   assert.equal(shared.input, composer);
   assert.equal(findRow(rows, 'psr/log', 'nowhere.lock')?.item.name, 'psr/log');
-  assert.ok(sharedName(rows, shared) && !sharedName(rows, byName(rows, 'esbuild')));
+  // psr/log has no version in either lockfile, so its link names the lockfile; esbuild's name and version say it all.
+  assert.deepEqual(packageRoute(rows, shared), { package: 'psr/log', lockfile: 'composer.lock' });
+  assert.deepEqual(packageRoute(rows, byName(rows, 'esbuild')), { package: 'esbuild@0.24.2' });
+});
+
+test('a link names one row: name@version, the lockfile where another has the same, the line where one lockfile has it twice', () => {
+  const web: DependencyInput = { path: 'package-lock.json', ecosystem: 'npm', facts: [], packages: [
+    item('yargs-parser', { version: '21.1.1', line: 10 }), item('yargs-parser', { version: '22.0.0', line: 20 }),
+    item('string-width', { version: '7.2.0', line: 30 }), item('string-width', { version: '7.2.0', line: 40 }),
+    item('string-width', { version: '8.3.0', line: 50 }),
+  ] };
+  const site: DependencyInput = { ...web, path: 'site/package-lock.json', packages: [item('string-width', { version: '8.3.0', line: 5 })] };
+  const rows = dependencyRows({ inputs: [web, site] }, []);
+  const routes = rows.map(row => packageRoute(rows, row));
+  assert.deepEqual(routes, [
+    { package: 'string-width@7.2.0', line: 30 }, { package: 'string-width@7.2.0', line: 40 },
+    { package: 'string-width@8.3.0', lockfile: 'package-lock.json' }, { package: 'string-width@8.3.0', lockfile: 'site/package-lock.json' },
+    { package: 'yargs-parser@21.1.1' }, { package: 'yargs-parser@22.0.0' },
+  ]);
+  // Each link finds its own row through the URL and back.
+  for (const [index, route] of routes.entries()) {
+    const back = readRoute(href({ page: 'dependencies', sha, ...route }), new Set([sha]), sha);
+    assert.equal(findRow(rows, back.package, back.lockfile, back.line), rows[index]);
+  }
+  assert.equal(href({ page: 'dependencies', sha, ...routes[1] }), `#dependencies?sha=${sha}&line=40&package=string-width@7.2.0`);
+  // A link from before versions were in it names the package alone and opens its first row, in its lockfile where it gives one.
+  assert.equal(findRow(rows, 'yargs-parser'), rows[4]);
+  assert.equal(findRow(rows, 'string-width', 'site/package-lock.json'), rows[3]);
 });
 
 test('a column no lockfile records is not offered; the lockfile sits under the name, its column off', () => {
@@ -115,7 +142,7 @@ test('the view switch offers Direct only where a lockfile records directness', (
 
 test('the Dependencies route carries its package, lockfile and view, and ignores an unknown view', () => {
   const link = href({ page: 'dependencies', sha, query: 'sym', package: '@scope/a', lockfile: 'composer.lock', show: 'findings' });
-  assert.equal(link, `#dependencies?sha=${sha}&q=sym&package=%40scope%2Fa&lockfile=composer.lock&show=findings`);
+  assert.equal(link, `#dependencies?sha=${sha}&q=sym&package=@scope%2Fa&lockfile=composer.lock&show=findings`);
   const back = readRoute(link, new Set([sha]), sha);
   assert.deepEqual([back.page, back.query, back.package, back.lockfile, back.show], ['dependencies', 'sym', '@scope/a', 'composer.lock', 'findings']);
   assert.equal(readRoute(`#dependencies?show=everything`, new Set([sha]), sha).show, undefined);

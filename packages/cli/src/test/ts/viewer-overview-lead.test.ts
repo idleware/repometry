@@ -175,6 +175,10 @@ test('legal findings lead to the legal issues, and the license kinds are counted
   const licensed = figures();
   assert.deepEqual([licensed[0]!.label, licensed[0]!.value, licensed[0]!.link], ['Project license', 'MIT', `#metrics?sha=${sha}&file=LICENSE`]);
   assert.equal(licensed[1]!.label, 'Legal findings');
+  // A license with no file to open reads as text.
+  renderLead([selected], selected, history({ [sha]: quality({ legal: { grade: 'A', checked: 1, inputs: 1, low: 0, medium: 0, high: 0, unknown: 0 } }) }),
+    'legal', details({ project: { license: 'Apache-2.0' } }));
+  assert.deepEqual([figures()[0]!.label, figures()[0]!.value, figures()[0]!.link], ['Project license', 'Apache-2.0', null]);
 });
 
 test('dependencies read a direct count the lockfile did not record as not recorded, and lead to the flagged packages', () => {
@@ -193,29 +197,25 @@ const digestFiles = [
   file('package-lock.json', { quality: { codeLines: 5000 } }),
 ];
 
-test('the Digest counts the history\'s commits and contributors, and adds the project license linked to its file', () => {
+test('the Digest counts the history\'s commits and contributors, and leaves the project license to Legal', () => {
   const selected = entry(sha, { commitCount: 321, contributorCount: 2 });
   renderLead([selected], selected, history({ [sha]: quality({ codeLines: 400 }) }), 'code-lines', details({
     files: digestFiles, project: { description: 'A tool', keywords: ['metrics'], license: 'MIT', licenseFile: 'LICENSE' },
   }));
   const shown = figures();
-  assert.deepEqual(shown.map(figure => figure.label), ['Code lines', 'Commits', 'Contributors', 'License']);
-  assert.deepEqual(shown.map(figure => figure.value), ['400', '321', '2', 'MIT']);
-  assert.equal(shown[3]!.link, `#metrics?sha=${sha}&file=LICENSE`);
-  assert.equal(shown[3]!.delta, '');
+  assert.deepEqual(shown.map(figure => figure.label), ['Code lines', 'Commits', 'Contributors']);
+  assert.deepEqual(shown.map(figure => figure.value), ['400', '321', '2']);
   // The manifest's words head the Digest.
   assert.equal(document.getElementById('digest-head')!.hidden, false);
   assert.equal(document.getElementById('digest-about')!.textContent, 'A tool');
 });
 
-test('the Digest leaves out the history counts no inspection recorded, and a license the inspection does not name', () => {
+test('the Digest leaves out the history counts no inspection recorded', () => {
   const selected = entry(sha);
   renderLead([selected, entry(before)], selected, history({ [sha]: quality({ codeLines: 300 }) }), 'code-lines',
     details({ files: [digestFiles[0]!], project: { license: 'Apache-2.0' } }));
   const shown = figures();
-  assert.deepEqual(shown.map(figure => figure.label), ['Code lines', 'License']);
-  assert.equal(shown[1]!.value, 'Apache-2.0');
-  assert.equal(shown[1]!.link, null);
+  assert.deepEqual(shown.map(figure => figure.label), ['Code lines']);
   assert.equal(document.getElementById('digest-head')!.hidden, true);
   renderLead([selected], selected, history({ [sha]: quality({ codeLines: 300 }) }), 'code-lines', details());
   assert.deepEqual(figures().map(figure => figure.label), ['Code lines']);

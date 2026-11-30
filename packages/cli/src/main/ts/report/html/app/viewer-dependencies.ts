@@ -8,7 +8,7 @@ import { emptyDependencies, packagePanel, totalsPanel } from './viewer-dependenc
 import type { Links } from './viewer-dependency-aside.js';
 import { dependencyColumns } from './viewer-dependency-cells.js';
 import type { DependencyColumn } from './viewer-dependency-cells.js';
-import { dependencyRows, ecosystemOf, filterRows, findRow, groupOptions, groupsLabel, recordsDirect, sharedName, showOptions,
+import { dependencyRows, ecosystemOf, filterRows, findRow, groupOptions, groupsLabel, packageRoute, recordsDirect, showOptions,
   unlabelled } from './viewer-dependency-rows.js';
 import type { ColumnId, DependencyCounts, DependencyInventory, DependencyRow, Show } from './viewer-dependency-rows.js';
 import { collator, compareValues, count, element, link, quantity, scrollableTable } from './viewer-dom.js';
@@ -22,6 +22,8 @@ export interface DependencyRoute {
   readonly show?: Show | undefined;
   readonly package?: string | undefined;
   readonly lockfile?: string | undefined;
+  /** The package's lockfile line, where the same name and version is in that lockfile twice. */
+  readonly line?: number | undefined;
   /** The Advisories view instead of the package list, where the page offers it. */
   readonly view?: string | undefined;
 }
@@ -130,10 +132,10 @@ export function dependenciesView(details: InspectionDetails, inventory: Dependen
   }
   const directKnown = inventory.inputs.some(recordsDirect);
   const state = { query: route.query ?? '', show: route.show === 'direct' && !directKnown ? undefined : route.show };
-  const selected = findRow(rows, route.package, route.lockfile);
-  const pageLink = (options: { package?: string; lockfile?: string } = {}) =>
+  const selected = findRow(rows, route.package, route.lockfile, route.line);
+  const pageLink = (options: { package?: string; lockfile?: string; line?: number } = {}) =>
     links({ page: 'dependencies', query: state.query.trim(), show: state.show, ...options });
-  const rowLink = (row: DependencyRow) => pageLink({ package: row.item.name, ...sharedName(rows, row) ? { lockfile: row.input.path } : {} });
+  const rowLink = (row: DependencyRow) => pageLink(packageRoute(rows, row));
 
   const { split, main, showAside } = splitView();
   view.append(split);
@@ -175,7 +177,7 @@ export function dependenciesView(details: InspectionDetails, inventory: Dependen
   function restart(): void {
     pages.page = 0;
     // The URL follows the search and the view, without a new history entry per keystroke.
-    history.replaceState(history.state, '', pageLink(selected ? { package: route.package!, ...route.lockfile ? { lockfile: route.lockfile } : {} } : {}));
+    history.replaceState(history.state, '', pageLink(selected ? packageRoute(rows, selected) : {}));
     refresh();
   }
 

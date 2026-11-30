@@ -5,7 +5,7 @@ import { pager, searchField, segmented } from './viewer-controls.js';
 import { advisoryTotalsPanel } from './viewer-dependency-aside.js';
 import type { Links } from './viewer-dependency-aside.js';
 import { levelState } from './viewer-dependency-cells.js';
-import { sharedName } from './viewer-dependency-rows.js';
+import { packageRoute } from './viewer-dependency-rows.js';
 import type { DependencyCounts, DependencyInventory, DependencyRow } from './viewer-dependency-rows.js';
 import { element, externalLink, link, scrollableTable } from './viewer-dom.js';
 import { pageSize } from './viewer-inspection.js';
@@ -71,8 +71,7 @@ export function advisoriesView(rows: readonly DependencyRow[], inventory: Depend
   const all = advisoryRows(inventory, rows);
   const columns = advisoryColumns(all);
   const state = { query };
-  const packageLink = (item: DependencyRow) =>
-    links({ page: 'dependencies', package: item.item.name, ...sharedName(rows, item) ? { lockfile: item.input.path } : {} });
+  const packageLink = (item: DependencyRow) => links({ page: 'dependencies', ...packageRoute(rows, item) });
 
   const { split, main, showAside } = splitView();
 

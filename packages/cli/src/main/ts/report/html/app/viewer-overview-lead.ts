@@ -112,16 +112,13 @@ function figureNode(label: string, value: string | HTMLElement, delta: HTMLEleme
   return node;
 }
 
-/**
- * The project license the Legal chapter identified, linked to its file: last among the Digest's figures, first among
- * Legal's. Left out where the inspection names none.
- */
-function licenseFigure(label: string, details: InspectionDetails | undefined, sha: string): HTMLElement[] {
+/** The project license the Legal chapter identified, linked to its file, first among Legal's figures; left out where none is named. */
+function licenseFigure(details: InspectionDetails | undefined, sha: string): HTMLElement[] {
   const project = (details as { readonly project?: { readonly license?: string; readonly licenseFile?: string } } | undefined)?.project;
   if (!project?.license) return [];
   const file = project.licenseFile;
   const value = file ? link(href({ page: 'metrics', sha, file, directory: parentPath(file) }), project.license) : project.license;
-  return [figureNode(label, value, element('dd', 'figure-delta'))];
+  return [figureNode('Project license', value, element('dd', 'figure-delta'))];
 }
 
 function figureValue({ metric, value }: Figure, sha: string, details: InspectionDetails | undefined): string | HTMLElement {
@@ -151,7 +148,6 @@ export function renderLead(reports: readonly PublicHistoryEntry[], selected: Pub
     return;
   }
   const since = previous ? `Since ${sinceWhen(previous)} (${previous.sha.slice(0, 7)})` : '';
-  byId('lead').replaceChildren(...area === 'legal' ? licenseFigure('Project license', details, selected.sha) : [],
-    ...figures.map(figure => figureNode(labelOf(figure.metric), figureValue(figure, selected.sha, details), figureDelta(figure, since))),
-    ...area === 'code-lines' ? licenseFigure('License', details, selected.sha) : []);
+  byId('lead').replaceChildren(...area === 'legal' ? licenseFigure(details, selected.sha) : [],
+    ...figures.map(figure => figureNode(labelOf(figure.metric), figureValue(figure, selected.sha, details), figureDelta(figure, since))));
 }

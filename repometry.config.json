@@ -12,15 +12,8 @@
   "ignore": [
     {
       "path": "packages/*/src/test/**",
-      "reason": "Tests compute Git object ids, which are SHA-1 by Git's design.",
-      "plugin": "js-security",
-      "check": "weak-hash"
-    },
-    {
-      "path": "packages/*/src/test/**",
-      "reason": "Lockfile fixtures use http registry URLs on purpose, to test the supply-chain rules.",
-      "plugin": "js-security",
-      "check": "http-url"
+      "reason": "The test suite is not shipped: it builds DOM fixtures, computes Git's SHA-1 ids and uses http registry URLs on purpose.",
+      "plugin": "js-security"
     }
   ],
   "components": [

@@ -201,16 +201,33 @@ export function filterRows(rows: readonly DependencyRow[], { show, query, groups
     && grouped(row) && contains(text, [row.item.name, row.item.version, row.item.license]));
 }
 
-/** The row a link names: by package, and by lockfile where the name is in several. */
-export function findRow(rows: readonly DependencyRow[], name: string | undefined, lockfile: string | undefined): DependencyRow | undefined {
-  if (name === undefined) return undefined;
-  return rows.find(row => row.item.name === name && (lockfile === undefined || row.input.path === lockfile))
-    ?? rows.find(row => row.item.name === name);
+/** A package as a link names it: name@version where the lockfile records a version, else the name. */
+function packageKey(item: DependencyPackage): string {
+  return item.version ? `${item.name}@${item.version}` : item.name;
 }
 
-/** Whether a link to the package must name its lockfile: the same name is in another one. */
-export function sharedName(rows: readonly DependencyRow[], row: DependencyRow): boolean {
-  return rows.some(other => other.item.name === row.item.name && other.input !== row.input);
+/**
+ * The link parts that name one row and no other: its name@version, then its lockfile where another lockfile has the
+ * same, then its line where its own lockfile has the same twice, as at different install paths.
+ */
+export function packageRoute(rows: readonly DependencyRow[], row: DependencyRow): { package: string; lockfile?: string; line?: number } {
+  const key = packageKey(row.item);
+  const twins = rows.filter(other => other !== row && packageKey(other.item) === key);
+  return { package: key, ...twins.some(other => other.input !== row.input) ? { lockfile: row.input.path } : {},
+    ...twins.some(other => other.input === row.input) ? { line: row.item.line } : {} };
+}
+
+/**
+ * The row a link names, read as packageRoute writes it. A link from before versions were part of it names the package
+ * alone: the first row of that name, in its lockfile where it gives one.
+ */
+export function findRow(rows: readonly DependencyRow[], key: string | undefined, lockfile?: string, line?: number): DependencyRow | undefined {
+  if (key === undefined) return undefined;
+  const keyed = rows.filter(row => packageKey(row.item) === key);
+  const named = keyed.length ? keyed : rows.filter(row => row.item.name === key);
+  const filed = named.filter(row => row.input.path === lockfile);
+  const candidates = filed.length ? filed : named;
+  return candidates.find(row => row.item.line === line) ?? candidates[0];
 }
 
 export type ColumnId = 'version' | 'groups' | 'lockfile' | 'ecosystem' | 'direct' | 'license' | 'kind' | 'source' | 'checksum'

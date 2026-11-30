@@ -48,15 +48,20 @@
   --neutral-2: #98a4b0;
   --neutral-3: #6b7987;
   --neutral-4: #435160;
-  /* Categories with no order or worth, such as dependency label sets: five hues checked apart for colour-blind readers. */
-  --cat-0: #2a78d6;
-  --cat-1: #eb6834;
-  --cat-2: #1baf7a;
-  --cat-3: #eda100;
-  --cat-4: #e87ba4;
+  /*
+   * Categories with no worth, such as dependency label sets, largest first: the green and yellow every other chart uses,
+   * and between them sky, violet and pink at one clean chroma. Every pair stays apart for colour-blind readers on either
+   * theme's surface, so the three are shared and the green and yellow follow the theme as the grades do.
+   */
+  --cat-0: var(--grade-a);
+  --cat-1: oklch(0.76 0.14 227);
+  --cat-2: var(--grade-c);
+  --cat-3: oklch(0.68 0.14 287);
+  --cat-4: oklch(0.76 0.14 347);
   --grade-a: #1f9d5a;
   --grade-b: #74a83a;
-  --grade-c: #d9a400;
+  /* A clean amber at the gamut's full chroma rather than a muted ochre, dark enough to carry a white letter. */
+  --grade-c: oklch(0.80 0.16 80);
   --grade-d: #ec8a2c;
   --grade-f: #db4a3f;
   --grade-none: #c4ccd4;
@@ -127,14 +132,9 @@
     --neutral-2: #52616f;
     --neutral-3: #75869a;
     --neutral-4: #a3b3c3;
-    --cat-0: #3987e5;
-    --cat-1: #d95926;
-    --cat-2: #199e70;
-    --cat-3: #c98500;
-    --cat-4: #d55181;
     --grade-a: #2aa766;
     --grade-b: #7fae44;
-    --grade-c: #d1a01a;
+    --grade-c: oklch(0.82 0.16 83);
     --grade-d: #e58835;
     --grade-f: #e2574c;
     --grade-none: #3a4552;

@@ -20,7 +20,10 @@ export interface Route extends LinkOptions {
   period?: Period;
   /** The Overview's quality area. */
   area?: Area;
-  /** The Dependencies page's package, its lockfile where the name is in several, and the view: direct or flagged only. */
+  /**
+   * The Dependencies page's package as name@version, its lockfile where that is in several (and its line, in LinkOptions,
+   * where one lockfile has it twice), and the view: direct or flagged only.
+   */
   package?: string;
   lockfile?: string;
   show?: Show;
@@ -37,8 +40,8 @@ export function href(route: Route): string {
     const value = route[key];
     if (value) params.set(name, String(value));
   }
-  // Category lists read as written: category=structure,duplication.
-  return `#${route.page}?${params.toString().replaceAll('%2C', ',')}`;
+  // Category lists read as written, category=structure,duplication, and so does a package, package=glob@10.4.5.
+  return `#${route.page}?${params.toString().replaceAll('%2C', ',').replaceAll('%40', '@')}`;
 }
 
 /** The Overview at the same commit with another quality area, for the address bar: a bare commit becomes its sha. */

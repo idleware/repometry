@@ -82,8 +82,8 @@ test('the Advisories view lists each advisory once, the most severe first, with 
   assert.deepEqual(packages.map(text), ['glob@10.4.5', 'glob@7.2.3']);
   assert.deepEqual(packages.map(node => node.title), ['glob@10.4.5', 'glob@7.2.3']);
   // The name is in both lockfiles, so each link names its own.
-  assert.deepEqual(packages.map(node => node.getAttribute('href')), [`#dependencies?sha=${sha}&package=glob&lockfile=package-lock.json`,
-    `#dependencies?sha=${sha}&package=glob&lockfile=site%2Fpackage-lock.json`]);
+  assert.deepEqual(packages.map(node => node.getAttribute('href')), [`#dependencies?sha=${sha}&package=glob@10.4.5`,
+    `#dependencies?sha=${sha}&package=glob@7.2.3`]);
   assert.equal(text(cells[3]), '10.5.0, 11.1.0');
   const chain = [...cells[4]!.querySelectorAll<HTMLElement>('.deps-advisory-chain')];
   // An unknown chain keeps its line with a no-break space.

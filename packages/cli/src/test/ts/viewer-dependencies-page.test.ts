@@ -7,7 +7,7 @@ import { dependenciesView } from '../../main/ts/report/html/app/viewer-dependenc
 import type { DependencyRoute } from '../../main/ts/report/html/app/viewer-dependencies.js';
 import type { Links } from '../../main/ts/report/html/app/viewer-dependency-aside.js';
 import type { DependencyAdvisory, DependencyCounts, DependencyInput, DependencyInventory, DependencyPackage } from '../../main/ts/report/html/app/viewer-dependency-data.js';
-import { href } from '../../main/ts/report/html/app/viewer-route.js';
+import { href, readRoute } from '../../main/ts/report/html/app/viewer-route.js';
 
 const sha = 'c'.repeat(40);
 const links: Links = route => href({ ...route, sha });
@@ -122,10 +122,10 @@ test('the table lists every package by name, each linked to its details, with th
   assert.equal(text(scoped.querySelector('.fx-entry-folder')), '@scope/');
   assert.equal(text(scoped.querySelector('.fx-entry-name')), 'util');
   assert.equal(text(scoped.querySelector('.deps-name-lockfile')), 'web/package-lock.json');
-  assert.equal(scoped.querySelector('th a')!.getAttribute('href'), `#dependencies?sha=${sha}&package=%40scope%2Futil`);
-  // A name in two lockfiles links with its lockfile, so the link opens the right one.
+  assert.equal(scoped.querySelector('th a')!.getAttribute('href'), `#dependencies?sha=${sha}&package=@scope%2Futil@2.0.0`);
+  // A link names the package with its version, which tells the two lockfiles' psr/log apart.
   assert.equal(rowOf(view, 'psr/log', 'composer.lock').querySelector('th a')!.getAttribute('href'),
-    `#dependencies?sha=${sha}&package=psr%2Flog&lockfile=composer.lock`);
+    `#dependencies?sha=${sha}&package=psr%2Flog@3.0.0`);
 
   // Without the advisory check there is no view switch, and the findings cell is no link.
   assert.equal(view.querySelector('[aria-label="View"]'), null);
@@ -375,13 +375,52 @@ test('a chosen package is marked in the table, and its panel lists its facts, ch
   assert.equal(open.getAttribute('href'), `#metrics?sha=${sha}&file=composer.lock&line=200`);
 });
 
-test('a filtered page keeps the chosen package in the URL as the search changes', () => {
+test('a filtered page keeps the chosen package in the URL as the search changes, a link from before in today\'s form', () => {
   const view = render(both, { package: 'psr/log', lockfile: 'web/package-lock.json' });
   assert.equal(text(view.querySelector('aside .fx-aside-path')), 'web/package-lock.json, line 30');
   type(view.querySelector<HTMLInputElement>('input[type="search"]')!, 'psr');
-  assert.equal(location.hash, `#dependencies?sha=${sha}&q=psr&package=psr%2Flog&lockfile=web%2Fpackage-lock.json`);
+  assert.equal(location.hash, `#dependencies?sha=${sha}&q=psr&package=psr%2Flog@1.1.4`);
   // The close link keeps the search.
   assert.equal(view.querySelector('aside .fx-close')!.getAttribute('href'), `#dependencies?sha=${sha}&q=psr`);
+});
+
+/** One npm lockfile with a name at two versions and a name and version installed at two paths, each reached its own way. */
+const twins: DependencyInput = { path: 'package-lock.json', ecosystem: 'npm', facts: ['edges', 'license'], packages: [
+  item('cliui', { id: 'node_modules/cliui', version: '8.0.1', line: 10 }),
+  item('yargs', { id: 'node_modules/yargs', version: '18.0.0', line: 20 }),
+  item('string-width', { id: 'node_modules/cliui/node_modules/string-width', version: '7.2.0', line: 30 }),
+  item('string-width', { id: 'node_modules/yargs/node_modules/string-width', version: '7.2.0', line: 40 }),
+  item('yargs-parser', { id: 'node_modules/yargs-parser', version: '21.1.1', line: 50 }),
+  item('yargs-parser', { id: 'node_modules/yargs/node_modules/yargs-parser', version: '22.0.0', line: 60 }),
+], lockfile: { ecosystem: 'npm', roots: ['root'], edges: [{ from: 'root', to: 'node_modules/cliui' }, { from: 'root', to: 'node_modules/yargs' },
+  { from: 'node_modules/cliui', to: 'node_modules/cliui/node_modules/string-width' },
+  { from: 'node_modules/yargs', to: 'node_modules/yargs/node_modules/string-width' },
+  { from: 'node_modules/cliui', to: 'node_modules/yargs-parser' }, { from: 'node_modules/yargs', to: 'node_modules/yargs/node_modules/yargs-parser' }] } };
+
+test('each row of a repeated name opens its own panel, and its URL opens it again after a reload', () => {
+  const shown = (route: DependencyRoute) => {
+    const aside = render({ inputs: [twins] }, route).querySelector('aside')!;
+    return [facts(aside).Version![0], text(aside.querySelector('.fx-aside-path')), [...aside.querySelectorAll('.deps-chain li')].map(text).join(' > ')];
+  };
+  const hrefs = [...render({ inputs: [twins] }).querySelectorAll('tbody tr th a')].map(link => link.getAttribute('href')!)
+    .filter(link => /string-width|yargs-parser/.test(link));
+  assert.deepEqual(hrefs, [`#dependencies?sha=${sha}&line=30&package=string-width@7.2.0`, `#dependencies?sha=${sha}&line=40&package=string-width@7.2.0`,
+    `#dependencies?sha=${sha}&package=yargs-parser@21.1.1`, `#dependencies?sha=${sha}&package=yargs-parser@22.0.0`]);
+  const opened = hrefs.map(link => {
+    const route = readRoute(link, new Set([sha]), sha);
+    const view = render({ inputs: [twins] }, route);
+    // The chosen row is the one highlighted, and the address keeps naming it as the search changes.
+    assert.equal(view.querySelector('tbody tr[data-selected] th a')!.getAttribute('href'), link);
+    type(view.querySelector<HTMLInputElement>('input[type="search"]')!, '');
+    assert.equal(location.hash, link);
+    return shown(route);
+  });
+  assert.deepEqual(opened, [
+    ['7.2.0', 'package-lock.json, line 30', 'Project > cliui > string-width'], ['7.2.0', 'package-lock.json, line 40', 'Project > yargs > string-width'],
+    ['21.1.1', 'package-lock.json, line 50', 'Project > cliui > yargs-parser'], ['22.0.0', 'package-lock.json, line 60', 'Project > yargs > yargs-parser'],
+  ]);
+  // A link from before names the package alone and opens its first row, as it always did.
+  assert.deepEqual(shown({ package: 'yargs-parser' }), ['21.1.1', 'package-lock.json, line 50', 'Project > cliui > yargs-parser']);
 });
 
 test('the package panel says a direct requirement, an advisory with its fix, and what the lockfile does not record', () => {

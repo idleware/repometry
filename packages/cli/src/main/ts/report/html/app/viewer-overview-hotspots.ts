@@ -7,7 +7,7 @@ import { codeByLanguage, languageRing } from './viewer-language-ring.js';
 import { levelState } from './viewer-dependency-cells.js';
 import { loadDependencies, loadedDependencies } from './viewer-dependency-data.js';
 import type { DependencyInventory } from './viewer-dependency-data.js';
-import { dependencyRows, findingLevels, findingsSort, hasFindings, worstFinding } from './viewer-dependency-rows.js';
+import { dependencyRows, findingLevels, findingsSort, hasFindings, packageRoute, worstFinding } from './viewer-dependency-rows.js';
 import { basename, byId, count, element, link, notice, parentPath, quantity } from './viewer-dom.js';
 import { hotspotScore, scorePeak } from './viewer-file-figures.js';
 import { licenseRing } from './viewer-license-ring.js';
@@ -219,9 +219,10 @@ function renderDependencyHotspots(details: InspectionDetails, sha: string): void
     return;
   }
   const rank = (inventory: DependencyInventory | null) => {
-    const flagged = inventory ? dependencyRows(inventory, details.findings).filter(hasFindings) : [];
+    const rows = inventory ? dependencyRows(inventory, details.findings) : [];
+    const flagged = rows.filter(hasFindings);
     ranking(flagged.sort((a, b) => findingsSort(a) - findingsSort(b)).slice(0, 5).map(row => {
-      const target = href({ page: 'dependencies', sha, package: row.item.name, ...inputs.length > 1 ? { lockfile: row.input.path } : {} });
+      const target = href({ page: 'dependencies', sha, ...packageRoute(rows, row) });
       // The chip names the worst level; a legal finding at that level says what was flagged.
       const level = findingLevels(row)[0]!;
       const legal = worstFinding(row.findings);
