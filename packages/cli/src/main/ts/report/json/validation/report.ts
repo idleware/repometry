@@ -5,6 +5,7 @@ import { isRecord } from '@repometry/core/internal/engine/plugin.js';
 import { isMetricDescriptor } from '@repometry/core/internal/engine/manifest.js';
 import { isFinding } from '@repometry/core/internal/model/finding.js';
 import { canonicalMetricId } from '@repometry/core/internal/model/measurement.js';
+import { dependencyAdvisoryRecords, reportAdvisories, reportAdvisoryRecords } from '@repometry/core/internal/model/dependency-advisory.js';
 import { lcovLines } from '@repometry/core/internal/model/line-coverage.js';
 import { digest } from '@repometry/core/internal/model/snapshot.js';
 import type { Subject } from '@repometry/core/internal/model/source.js';
@@ -69,6 +70,14 @@ export function readReport(value: unknown): Report {
     const ids = new Set(metrics.map(metric => metric.id));
     if (new Set([...ids].map(canonicalMetricId)).size !== metrics.length || !metrics.every(isMetricDescriptor)
       || [...measured, ...privateMetrics ?? []].some(id => !ids.has(id))) throw new Error('Invalid report: inconsistent metric catalog');
+    if (dependencyAdvisoryRecords.id in value.pluginData.products) {
+      const records = reportAdvisoryRecords(value.pluginData.products);
+      const scan = reportAdvisories(value.pluginData.products);
+      const linked = new Set(scan?.state === 'checked' ? scan.links.flatMap(({ ids }) => ids) : []);
+      if (!records || !scan || records.length !== linked.size || records.some(record => !linked.has(record.id) || record.withdrawn)) {
+        throw new Error('Invalid report: inconsistent advisory records');
+      }
+    }
     const lines = value.pluginData.products[lcovLines.id];
     if (lines && !lcovLines.accepts(lines[0]?.value)) throw new Error('Invalid report: LCOV line ranges must be sorted and merged');
   }

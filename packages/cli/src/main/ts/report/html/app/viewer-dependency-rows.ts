@@ -229,12 +229,14 @@ export interface ColumnSpec {
 /**
  * The table's columns after the package, as the Columns menu lists them: a few on by default. The lockfile stays off,
  * since the name's line already names it where there are several. A column no input records is not offered at all:
- * a control that cannot work on this data is not shown. Findings holds legal findings and advisories in one cell, so the
- * default columns fit beside the side panel and a finding never scrolls out of view.
+ * a control that cannot work on this data is not shown. Findings holds legal findings and advisories in one cell and
+ * comes first, so a finding never scrolls out of view.
  */
 export function columnSpecs(inputs: readonly DependencyInput[]): ColumnSpec[] {
   const fact = (name: LockFact) => inputs.some(input => recordsFact(input, name));
   const columns: (ColumnSpec & { readonly recorded?: boolean })[] = [
+    // Findings sits next to the package: however wide the other columns grow, no sideways scroll hides one.
+    { id: 'findings', label: 'Findings', on: true },
     { id: 'version', label: 'Version', on: true },
     { id: 'groups', label: 'Groups', on: true },
     { id: 'lockfile', label: 'Lockfile', on: false },
@@ -247,7 +249,6 @@ export function columnSpecs(inputs: readonly DependencyInput[]): ColumnSpec[] {
     { id: 'scripts', label: 'Install scripts', on: false, recorded: fact('installScripts') },
     { id: 'deprecated', label: 'Deprecated', on: false, recorded: fact('deprecated') },
     { id: 'line', label: 'Lockfile line', on: false },
-    { id: 'findings', label: 'Findings', on: true },
   ];
   return columns.filter(column => column.recorded !== false).map(({ recorded, ...column }) => column);
 }

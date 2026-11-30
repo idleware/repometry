@@ -13,7 +13,7 @@ import { inspect } from '../../main/ts/compose/inspect.js';
 import { loadPlugins } from '../../main/ts/compose/load-plugins.js';
 import { readReport } from '../../main/ts/report/json/validation/report.js';
 import { LocalReportStore } from '../../main/ts/report/json/store/local-store.js';
-import { dependencyDetails } from '../../main/ts/report/json/projections/dependencies.js';
+import { dependencyCounts, dependencyDetails } from '../../main/ts/report/json/projections/dependencies.js';
 import { inspectionAsset } from '../../main/ts/report/json/projections/inspection-details.js';
 import { decodeDependencyAsset, encodeDependencyAsset } from '../../main/ts/report/json/wire/dependency-table.js';
 
@@ -96,6 +96,12 @@ test('empty lockfile evidence differs from an inspection without a legal input',
   const empty = await inspect(workspace);
   assert.equal(legalSummary(empty), undefined);
   assert.equal(JSON.stringify(empty).includes('"licenses"'), false);
+  const saved = readReport(await new LocalReportStore(workspace.output).read(empty.subject));
+  assert.deepEqual(dependencyCounts(saved), { total: 0, inputs: 0, withFindings: 0 });
+  assert.equal(dependencyDetails(saved), undefined);
+  const { dependencyInventoryEmpty, ...legacy } = saved;
+  assert.equal(dependencyInventoryEmpty, true);
+  assert.equal(dependencyCounts(legacy), undefined);
   await writeFile(join(workspace.directory, 'package-lock.json'), lock({ '': {} }));
   const report = await inspect(workspace);
   assert.deepEqual(legalSummary(report), { checked: 0, inputs: 1, grade: 'A', low: 0, medium: 0, high: 0, unknown: 0, licenseKinds: { osi: 0, other: 0, unknown: 0 } });

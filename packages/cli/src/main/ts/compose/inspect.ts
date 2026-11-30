@@ -26,9 +26,6 @@ import type { HistoryCache } from './history-cache.js';
 import { languageRegistry } from './languages.js';
 import { foreignCodeSelection, supplementalLicenseSelection } from './phases.js';
 import type { ParserOrder } from './parser-order.js';
-import { advisories, advisoryPluginId } from './built-ins.js';
-import { pluginRegistration } from './registered-plugin.js';
-import { scopedMatcher } from './plugin-scope.js';
 
 export interface InspectRequest extends CoverageInputs {
   readonly directory: string;
@@ -53,22 +50,15 @@ export async function inspectWithOptions(request: InspectRequest,
   { history, deferSummary = false, recordChurn = true, inventory }:
     { history?: HistoryCache; deferSummary?: boolean; recordChurn?: boolean; inventory?: InventoryObserver } = {}): Promise<Report> {
   const { findingInputs = [], licenseInputs = [], plugins = [], operationCache } = request;
-  let store: LocalReportStore | undefined;
-  const bound = plugins.map(plugin => plugin.id === advisoryPluginId && pluginRegistration(plugin)?.builtIn
-    ? { ...plugin, operations: advisories(() => store, scopedMatcher(plugin, () => true), undefined, history?.advisoryLookup).operations } : plugin);
-  const languages = languageRegistry(bound, request.parsers);
+  const languages = languageRegistry(plugins, request.parsers);
   const fromLockfiles = licenseInputs.length === 0;
   const claims = inspectionFileMatcher(languages, fromLockfiles);
   const { isSource } = languages;
   const supplemental = supplementalLicenseSelection(languages, fromLockfiles);
   const foreignCode = foreignCodeSelection(languages, exclusionMatcher(normalizeExclusions(request.exclude ?? [])));
   const ports: InspectionPorts = {
-    async readSource(excludes) {
-      const source = await readSource(request, { excludes, isSource, claims, claimLimit: inspectionFileLimit(languages, fromLockfiles),
-        history: history?.blobs, supplemental, foreignCode }, deferSummary, inventory);
-      store = source.store;
-      return source;
-    },
+    readSource: excludes => readSource(request, { excludes, isSource, claims, claimLimit: inspectionFileLimit(languages, fromLockfiles),
+      history: history?.blobs, supplemental, foreignCode }, deferSummary, inventory),
     ...(!fromLockfiles ? { readLicenseImports: source => readLicenseImports(licenseInputs, source.root) } : {}),
     analyze: input => analyzeSnapshot(input, languages, operationCache, history),
     ...(hasCoverageInputs(request) ? { readCoverage: source => readInspectionCoverage(request, source) } : {}),
@@ -82,7 +72,7 @@ export async function inspectWithOptions(request: InspectRequest,
 async function readSource(request: InspectRequest, selection: GitSelection, deferSummary: boolean, inventory?: InventoryObserver) {
   const source = await readInspectionSource(request, selection, inventory);
   const store = new LocalReportStore(source.output);
-  return { ...source, store, save: (report: Report) => store.save(report, { deferSummary }) };
+  return { ...source, save: (report: Report) => store.save(report, { deferSummary }) };
 }
 
 export async function attachFindings(report: Report, inputs: readonly FindingInput[], root: string, findingRoot: string,

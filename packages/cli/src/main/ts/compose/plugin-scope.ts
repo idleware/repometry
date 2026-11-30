@@ -20,9 +20,14 @@ export function pluginScope(plugin: Plugin) {
 
 export function scopedMatcher(plugin: Plugin, defaultMatches: Matches): Matches {
   const scope = pluginScope(plugin);
-  if (!scope) return defaultMatches;
-  const included = scope.include === undefined ? defaultMatches : exclusionMatcher(scope.include);
-  const excluded = exclusionMatcher(scope.exclude ?? []);
+  return pathScope(scope?.include, scope?.exclude, defaultMatches);
+}
+
+export function pathScope(include: readonly string[] | undefined, exclude: readonly string[] | undefined,
+  defaultMatches: Matches): Matches {
+  if (include === undefined && exclude === undefined) return defaultMatches;
+  const included = include === undefined ? defaultMatches : exclusionMatcher(include);
+  const excluded = exclusionMatcher(exclude ?? []);
   return path => included(path) && !excluded(path);
 }
 

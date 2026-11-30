@@ -19,6 +19,12 @@ There are two forms of plugin, and both use the same manifest schema:
 
 The report saves some fields under names that older stores also use. A saved finding has the fields `tool` for the plugin and `rule` for the check, and the applied configuration of a saved report lists a plugin's `api`, `kinds`, `claims`, `settings` and `providesLanguages`. These names stay as they are so that old stores stay readable. This page uses the manifest names.
 
+## Optional packages
+
+| Package | What it adds |
+| --- | --- |
+| `@repometry/advisories` | Checks public registry dependencies against OSV when [configured](cli.md#dependency-advisories). |
+
 ## The manifest
 
 A JavaScript plugin exports a manifest as the default export of its module. Import the types and the contracts from `repometry/plugin`.
@@ -122,6 +128,7 @@ A plugin's version is saved in the report and starts a new profile when it chang
 
 - `options` is the validated options of the config entry, or `undefined` when the plugin has no `optionsSchema`.
 - `context.root` is the absolute path of the repository root, or of the directory of a working-tree analysis.
+- `context.matchesPath(path)` checks a repository-relative path against the effective plugin globs. Repository operations can use it when they read collections whose rows refer to paths.
 - It runs in `analyze`, `review` and the library requests. `repometry plugins`, `report` and `view` do not call it.
 - An error that it throws stops the run, and the message names the config file.
 - It must return an object with exactly the keys `operations` and `produces`, and each operation must have an `execute` function. Otherwise the error is `plugins/<n>/manifest/create must return executable operations and declared products`.

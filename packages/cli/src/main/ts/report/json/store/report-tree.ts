@@ -1,3 +1,4 @@
+import { dependencyAdvisoryRecords } from '@repometry/core/internal/model/dependency-advisory.js';
 import { licenseDependencyInventory } from '@repometry/core/internal/model/license-evidence.js';
 import { isRecord } from '@repometry/core/internal/model/plugin-data.js';
 import { comparePaths, digest } from '@repometry/core/internal/model/snapshot.js';
@@ -134,7 +135,7 @@ export function splitReport(report: Row): { readonly stored: StoredReport; reado
   mapParts(report, {
     list(slot, rows) {
       if (!Array.isArray(rows)) return;
-      if (slot === `products/${licenseDependencyInventory}` && rows.length > 0) {
+      if (rows.length > 0 && (slot === `products/${licenseDependencyInventory}` || slot === `products/${dependencyAdvisoryRecords.id}`)) {
         products[slot] = put(rows, slot);
       } else {
         lists.push([slot, rows]);

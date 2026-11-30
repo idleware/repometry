@@ -25,6 +25,8 @@ export interface Report {
   readonly definitions: Readonly<Record<string, string>>;
   readonly scope: { readonly files: number; readonly parsed: number; readonly recovered?: number };
   readonly status: 'complete' | 'partial' | 'not-applicable';
+  /** The inspected source scope contained no readable lockfile inputs. */
+  readonly dependencyInventoryEmpty?: true;
   readonly measurements: readonly Measurement[];
   readonly diagnostics: readonly Diagnostic[];
   readonly findings?: readonly Finding[];

@@ -90,7 +90,7 @@ function present(row: Dependency, licenseKind: LicenseKind): DependencyPackage {
 
 export function dependencyCounts(report: Report): DependencyCounts | undefined {
   const sources = dependencyInventory(report.pluginData?.products);
-  if (sources === undefined) return undefined;
+  if (sources === undefined) return report.dependencyInventoryEmpty ? { total: 0, inputs: 0, withFindings: 0 } : undefined;
   const scan = reportAdvisories(report.pluginData?.products);
   const affected = new Set(scan?.state === 'checked' ? scan.links.map(({ source, package: id }) => packageKey(source, id)) : []);
   const found = new Map<string, Set<string>>();
@@ -113,15 +113,17 @@ export function dependencyCounts(report: Report): DependencyCounts | undefined {
   }
   return { total, ...(direct === undefined ? {} : { direct }), inputs: sources.length, withFindings,
     ...(scan === undefined ? {} : { advisoryStatus: scan.state, advisoryUnchecked: scan.unchecked,
-      ...(scan.state === 'checked' ? { vulnerable: scan.links.length, advisoryCheckedAt: scan.checkedAt } : {}) }) };
+      ...(scan.state === 'checked' ? { vulnerable: scan.links.length, advisoryCheckedAt: scan.checkedAt }
+        : { advisoryReason: scan.reason }) }) };
 }
 
 function packageKey(source: number, id: string): string {
   return source + '\0' + id;
 }
 
-/** Older summaries have no inventory counts or may record zero for unknown directness. */
+/** Older summaries may lack counts or a check reason, or may record zero for unknown directness. */
 export function needsDependencyCountRefresh(row: CommitSummary): boolean {
-  if (row.dependencies !== undefined) return row.dependencies.direct === 0;
+  if (row.dependencies !== undefined) return row.dependencies.direct === 0
+    || (row.dependencies.advisoryStatus === 'not-checked' && row.dependencies.advisoryReason === undefined);
   return Boolean(row.quality.legal?.inputs || row.metrics?.some(metric => metric.id === checkedDependencies));
 }

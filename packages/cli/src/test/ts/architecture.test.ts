@@ -31,6 +31,7 @@ const packages = [
   { name: '@repometry/lockparse', dir: '../lockparse', prefix: 'lockparse/', rank: 0 },
   { name: treeSitterEngine, dir: '../tree-sitter', prefix: 'plugins/language-treesitter/', rank: 1 },
   ...languageProviders,
+  { name: '@repometry/advisories', dir: '../advisories', prefix: 'advisories/', rank: 2 },
   { name: '@repometry/cli', dir: '.', prefix: '', rank: 3 },
   { name: 'repometry', dir: '../repometry', prefix: 'distributions/default/', rank: 4 },
   { name: '@repometry/all', dir: '../all', prefix: 'distributions/all/', rank: 4 },
@@ -88,6 +89,7 @@ test('language engines are declared only by their owning packages', () => {
 
 const dependencies: Readonly<Record<string, readonly string[]>> = {
   core: [],
+  advisories: ['core', 'lockparse'],
   plugins: ['core'],
   'api/cache': [],
   'api/git': ['api/cache', 'core', 'report/json'],

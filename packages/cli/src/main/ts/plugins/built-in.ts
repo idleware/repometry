@@ -15,7 +15,6 @@ import { npmSupplyChain } from './security/npm-supply-chain.js';
 import { secrets } from './security/secrets.js';
 import { githubSource, gitlabSource, localSource } from './source/forges.js';
 import { structure } from './structure/structure.js';
-import { advisories } from './advisories/advisories.js';
 
 // The review path uses the importer kind, which is also part of existing inspection profiles.
 const licensePlugin = licenses();
@@ -27,10 +26,6 @@ const lcov: Plugin = { ...bundledPlugin(coverage), kinds: ['coverage', 'import']
 /** The built-in plugins in run order. The first language plugin is the default provider. */
 export const builtInPlugins: readonly Plugin[] = [babelProvider, bundledPlugin(structure), maintainability, duplication, lcov, bundledPlugin(diffCoverage),
   secrets, jsSecurity, actionsSecurity, npmSupplyChain, dockerfile, licensePlugin, notices, githubSource, gitlabSource, localSource];
-export const optInBuiltIns: readonly Plugin[] = [advisories()];
-
-export { advisories, advisoryPluginId } from './advisories/advisories.js';
-export { AdvisorySession } from './advisories/lookup.js';
 export { inspectionLicenseMetadata } from './legal/licenses.js';
 export { withLicenseChanges } from './legal/review-license.js';
 export { legacyLockMetadata, lockReportClaims, lockReportData } from './legal/lock-report-metadata.js';

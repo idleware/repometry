@@ -1,5 +1,5 @@
 import { dirname, resolve } from 'node:path';
-import { builtInConfigurations, builtInOptionChecks, builtInPlugins, optInBuiltIns } from './built-ins.js';
+import { builtInConfigurations, builtInOptionChecks, builtInPlugins } from './built-ins.js';
 import { installedModule, javaScriptManifest, localModule } from './js-plugin.js';
 import type { PluginContext } from './js-plugin.js';
 import { validatePluginOptions } from './plugin-options.js';
@@ -18,7 +18,7 @@ export async function loadPlugins(entries: readonly PluginInput[], root: string,
   distribution: Distribution = slimDistribution) {
   const plugins: RegisteredPlugin[] = [];
   const configured = new Map<string, string>();
-  const builtIns = new Map([...builtInPlugins, ...optInBuiltIns, ...distribution.bundled].map(plugin => [plugin.id, plugin]));
+  const builtIns = new Map([...builtInPlugins, ...distribution.bundled].map(plugin => [plugin.id, plugin]));
   const folder = configFile === undefined ? root : dirname(configFile);
   for (const [index, input] of entries.entries()) {
     const base = 'Config plugins/' + index;

@@ -122,11 +122,11 @@ A string is the same as an object with only `use`. An entry accepts no other key
 
 ### Dependency advisories
 
-Add `"advisories"` to the `plugins` array in `repometry.config.json` to check dependencies against [OSV](https://osv.dev/). The plugin is disabled by default. It runs during `analyze` and the inspections that supply `review`. Publishing or opening a report reads the stored results.
+Install `@repometry/advisories` as a dev dependency and add `{ "use": "@repometry/advisories" }` to the `plugins` array in `repometry.config.json` to check dependencies against [OSV](https://osv.dev/). The check runs only when the package is installed and listed. It runs during `analyze` and the inspections that supply `review`. Publishing or opening a report reads the stored results.
 
 Repometry sends only versioned Package URLs for dependencies whose lockfiles prove a public registry origin. This covers npm, Cargo, uv, Bundler and Dart when their public origin is recorded. The request contains the package type, name and version. Local paths, repository names, private registries, Git dependencies, workspace packages, SBOM entries and packages without public origin evidence stay local. Their package rows count as unchecked.
 
-Each result reflects OSV's data on the recorded check date. A range shares completed queries and advisory records across its commits and workers. A failed query reports `Advisories not checked` with the reason. A successful check records how many eligible packages matched advisories. A static report includes the matching package names, versions and findings, so publish it to the intended audience.
+Each result reflects OSV's data on the recorded check date. Each range worker reuses its completed queries and advisory records across its commits. When no dependency has public registry evidence, Repometry records the reason and completes the analysis without querying OSV. A failed query reports `Advisories not checked` with the reason and leaves the analysis partial. A successful check records how many eligible packages matched advisories. A static report includes the matching package names, versions and findings, so publish it to the intended audience.
 
 ### References
 

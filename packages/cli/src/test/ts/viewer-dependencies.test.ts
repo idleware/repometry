@@ -105,7 +105,7 @@ test('a column no lockfile records is not offered; the lockfile sits under the n
   const only = Object.fromEntries(columnSpecs([npm]).map(column => [column.id, column]));
   assert.equal(only.lockfile!.on, false);
   assert.deepEqual(columnSpecs([npm, composer]).filter(column => column.on).map(column => column.id),
-    ['version', 'groups', 'direct', 'license', 'findings']);
+    ['findings', 'version', 'groups', 'direct', 'license']);
 });
 
 test('the view switch offers Direct only where a lockfile records directness', () => {

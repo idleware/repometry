@@ -1,6 +1,7 @@
 {
   "$schema": "./packages/cli/src/main/resources/report/json/config-v2.schema.json",
   "plugins": [
+    { "use": "@repometry/advisories" },
     {
       "use": "licenses",
       "options": {

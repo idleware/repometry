@@ -642,10 +642,18 @@ body > main { flex: 1 0 auto; width: 100%; box-sizing: border-box; padding-botto
 .deps-lockfile { font-family: var(--mono); font-size: .75rem; color: var(--secondary); white-space: nowrap; }
 /* The package's lockfile under its name, in the Overview list's small grey line. */
 .deps-name-lockfile { display: block; overflow: hidden; font-size: .75rem; font-weight: 400; color: var(--muted); white-space: nowrap; text-overflow: ellipsis; }
-/* A package name keeps its tags on its line; the table scrolls sideways instead, as Metrics does. */
+/* Package names are never broken; beside the side panel they need room, so the page takes one column a little sooner
+   than the other split pages and the totals follow the table. Findings comes first, so no sideways scroll hides one. */
 @media (min-width: 42.0625rem) { #dependencies .fx-path-column, #dependencies .fx-path-column .fx-entry { white-space: nowrap; } }
-.deps-groups-cell { font-size: .8125rem; white-space: nowrap; }
-.deps-via { font-size: .8125rem; color: var(--secondary); white-space: nowrap; }
+@media (max-width: 75rem) {
+  #dependencies .fx-split { grid-template-columns: minmax(0, 1fr); row-gap: 1.5rem; }
+  #dependencies .fx-split > .fx-splitter { display: none; }
+  #dependencies .fx-split > .fx-aside { position: static; margin-top: 0; }
+}
+/* A package name keeps its tags on its line; the table scrolls sideways instead, as Metrics does. */
+.deps-groups-cell { font-size: .8125rem; }
+/* A long direct dependency is cut short; its full name is on hover. */
+.deps-via { display: inline-block; max-width: 8rem; overflow: hidden; text-overflow: ellipsis; vertical-align: bottom; font-size: .8125rem; color: var(--secondary); white-space: nowrap; }
 .deps-via code { font-family: var(--mono); font-size: .8125rem; color: var(--ink); }
 .deps-license { font-size: .8125rem; white-space: nowrap; }
 /* The package table's columns are short: it fits the column beside the side panel instead of scrolling sideways, and its

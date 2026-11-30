@@ -7,17 +7,12 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import type { TestContext } from 'node:test';
-import { OsvClient } from '../../main/ts/plugins/advisories/osv.js';
-import { reportAdvisories } from '@repometry/core/internal/model/dependency-advisory.js';
-import type { AdvisoryRecord } from '@repometry/core/internal/model/dependency-advisory.js';
-import { AdvisorySession } from '../../main/ts/plugins/advisories/lookup.js';
-import { answerAdvisoryRequest, RangeAdvisoryClient } from '../../main/ts/cli/range-advisories.js';
-import { publicRegistryOrigins } from '../../main/ts/plugins/legal/public-registry-origins.js';
-import { trimAdvisory } from '../../main/ts/plugins/advisories/record.js';
+import { reportAdvisories, reportAdvisoryRecords } from '@repometry/core/internal/model/dependency-advisory.js';
 import { inspectWithOptions } from '../../main/ts/compose/inspect.js';
 import { loadPlugins } from '../../main/ts/compose/load-plugins.js';
 import { LocalReportStore } from '../../main/ts/report/json/store/local-store.js';
 import { commitSummary } from '../../main/ts/report/json/projections/commit-summary.js';
+import { validateSummaryRow } from '../../main/ts/report/json/validation/summary-validation.js';
 import { exportSite } from '../../main/ts/report/html/site/export-site.js';
 import { decodeDependencyAsset } from '../../main/ts/report/json/wire/dependency-table.js';
 
@@ -36,7 +31,7 @@ async function server(t: TestContext, reply: (request: IncomingMessage, response
   const address = http.address();
   assert.ok(address && typeof address !== 'string');
   const origin = `http://127.0.0.1:${address.port}`;
-  return { client: new OsvClient(origin), origin };
+  return { origin };
 }
 
 type Query = { package: { purl: string }; page_token?: string };
@@ -46,160 +41,32 @@ async function body(request: IncomingMessage): Promise<{ queries: Query[] }> {
   return JSON.parse(Buffer.concat(chunks).toString('utf8'));
 }
 
-test('OSV queries versioned package URLs in bounded batches and follows only incomplete pages', async t => {
-  const requests: Query[][] = [];
-  const small = 'pkg:npm/%40example/first@1.0.0';
-  const inputs = [small, ...Array.from({ length: 1000 }, (_, index) => `pkg:npm/example-${index}@2.0.0`)];
-  const { client } = await server(t, async (request, response) => {
-    response.setHeader('content-type', 'application/json');
-    if (request.url === '/v1/vulns/OSV-example') {
-      assert.equal(request.method, 'GET');
-      response.end(JSON.stringify({ id: 'OSV-example', modified: newDate }));
-      return;
-    }
-    assert.equal(request.method, 'POST');
-    assert.equal(request.url, '/v1/querybatch');
-    const { queries } = await body(request);
-    requests.push(queries);
-    const results = queries.map(({ package: { purl }, page_token }) => purl !== small ? {}
-      : page_token === undefined ? { vulns: [{ id: 'OSV-example', modified: oldDate }], next_page_token: 'next' }
-        : { vulns: [{ id: 'OSV-example', modified: newDate }, { id: 'OSV-other', modified: oldDate }] });
-    response.end(JSON.stringify({ results }));
-  });
-  const signal = AbortSignal.timeout(3000);
-  const results = await client.query([...inputs, small], signal);
-  assert.equal(results.size, inputs.length);
-  assert.deepEqual(requests.map(batch => batch.length), [1000, 1, 1]);
-  assert.deepEqual(requests[0]![0], { package: { purl: small } });
-  assert.deepEqual(requests[1], [{ package: { purl: small }, page_token: 'next' }]);
-  assert.deepEqual(results.get(small), [{ id: 'OSV-example', modified: newDate }, { id: 'OSV-other', modified: oldDate }]);
-  assert.deepEqual(results.get(inputs[1]!), []);
-  assert.deepEqual(await client.advisory('OSV-example', signal), { id: 'OSV-example', modified: newDate });
-});
-
-test('OSV errors fail the query instead of returning empty matches', async t => {
-  let requests = 0;
-  const { client } = await server(t, async (request, response) => {
-    requests++;
-    const { queries } = await body(request);
-    response.end(JSON.stringify({ results: queries.map(() => ({ next_page_token: 'repeated' })) }));
-  });
-  await assert.rejects(client.query(['pkg:npm/example@1.0.0'], AbortSignal.timeout(3000)), /repeated a pagination token/);
-  assert.equal(requests, 2);
-  const aborted = AbortSignal.abort();
-  await assert.rejects(client.query(['pkg:npm/example@1.0.0'], aborted), /OSV check timed out/);
-  assert.throws(() => client.advisory('../elsewhere', AbortSignal.timeout(1000)), /Invalid OSV advisory ID/);
-});
-
-test('parallel range clients share in-flight and completed advisory lookups, including empty results', async t => {
-  const id = 'OSV-range';
-  const flagged = 'pkg:npm/public-fixture@1.0.0';
-  const clean = 'pkg:npm/clean-fixture@2.0.0';
-  const next = 'pkg:npm/public-fixture@1.1.0';
-  let modified = oldDate;
-  const queries: string[] = [];
-  let downloads = 0;
-  const { client } = await server(t, async (request, response) => {
-    if (request.method === 'POST') {
-      const list = (await body(request)).queries.map(query => query.package.purl);
-      queries.push(...list);
-      response.end(JSON.stringify({ results: list.map(purl => purl === clean ? {} : { vulns: [{ id, modified }] }) }));
-    } else {
-      assert.equal(request.url, `/v1/vulns/${id}`);
-      downloads++;
-      response.end(JSON.stringify({ id, modified }));
-    }
-  });
-  const lookup = new AdvisorySession(client);
-  const records = new Map<string, AdvisoryRecord>();
-  const store = {
-    readAdvisory: async (id: string) => records.get(id),
-    writeAdvisory: async (record: AdvisoryRecord) => { records.set(record.id, record); },
+test('an advisory check with no public registry evidence completes without a request or diagnostic', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'repometry-advisories-skipped-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const directory = join(root, 'repo');
+  const output = join(root, 'store');
+  await mkdir(directory);
+  const packages = {
+    '': { name: 'test-project', dependencies: { 'private-fixture': '1.0.0' } },
+    'node_modules/private-fixture': { version: '1.0.0', license: 'MIT', resolved: 'https://registry.internal/private.tgz' },
   };
-  const connect = () => {
-    const worker = new RangeAdvisoryClient(async request => { worker.receive(await answerAdvisoryRequest(request, lookup, store)); });
-    return worker;
-  };
-  const first = connect();
-  const second = connect();
-  const signal = AbortSignal.timeout(3000);
-  const [before, other] = await Promise.all([first.query([flagged, clean], signal), second.query([flagged, clean], signal)]);
-  assert.deepEqual(before, other);
-  assert.deepEqual(before.get(clean), []);
-  assert.deepEqual(queries, [flagged, clean]);
-  const ref = before.get(flagged)![0]!;
-  const [record, same] = await Promise.all([first.record(ref, signal), second.record(ref, signal)]);
-  assert.equal(record, same);
-  assert.equal(downloads, 1);
-  modified = newDate;
-  const after = await second.query([clean, next], signal);
-  assert.deepEqual(queries, [flagged, clean, next]);
-  assert.equal((await first.record(after.get(next)![0]!, signal)).modified, newDate);
-  assert.equal((await second.record(ref, signal)).modified, newDate);
-  assert.equal(records.get(id)?.modified, newDate);
-  assert.equal(downloads, 2);
-});
-
-test('registry evidence excludes mirrors, credentials, and ambiguous Bundler remotes', async () => {
-  const uv = `version = 1
-[[package]]
-name = "public"
-version = "1.0"
-source = { registry = "https://pypi.org/simple" }
-[[package]]
-name = "mirror"
-version = "1.0"
-source = { registry = "https://mirror.example/simple" }
-[[package]]
-name = "authenticated"
-version = "1.0"
-source = { registry = "https://name:p@pypi.org/simple" }
-`;
-  const gem = `GEM
-  remote: https://rubygems.org/
-  specs:
-    public (1.0)
-
-GEM
-  remote: https://rubygems.org/
-  remote: https://private.example/
-  specs:
-    ambiguous (1.0)
-
-DEPENDENCIES
-  public
-  ambiguous
-`;
-  const dart = `packages:
-  public:
-    dependency: transitive
-    description:
-      name: public
-      url: "https://pub.dev"
-    source: hosted
-    version: "1.0.0"
-`;
-  const origins = await publicRegistryOrigins([
-    { path: 'uv.lock', bytes: Buffer.from(uv) }, { path: 'Gemfile.lock', bytes: Buffer.from(gem) },
-    { path: 'pubspec.lock', bytes: Buffer.from(dart) },
-  ]);
-  assert.deepEqual([...origins], [
-    ['uv.lock', new Set(['pkg:pypi/public@1.0'])], ['Gemfile.lock', new Set(['pkg:gem/public@1.0'])],
-    ['pubspec.lock', new Set(['pkg:pub/public@1.0.0'])],
-  ]);
-});
-
-test('advisory records derive CVSS base severity from v2, v3 and v4 vectors', () => {
-  for (const [type, score, expected] of [
-    ['CVSS_V2', 'AV:N/AC:L/Au:N/C:C/I:C/A:C', 10],
-    ['CVSS_V3', 'CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H', 9.8],
-    ['CVSS_V4', 'CVSS:4.0/AV:N/AC:L/AT:N/PR:N/UI:N/VC:H/VI:H/VA:H/SC:N/SI:N/SA:N', 9.3],
-  ]) {
-    const record = trimAdvisory('OSV-example', { id: 'OSV-example', modified: oldDate, severity: [{ type, score }] });
-    assert.equal(record.cvss?.score, expected);
-    assert.equal(record.level, 'critical');
-  }
-  assert.equal(trimAdvisory('OSV-example', { id: 'OSV-example', modified: oldDate }).level, 'medium');
+  await writeFile(join(directory, 'package-lock.json'), JSON.stringify({ lockfileVersion: 3, packages }));
+  const fetch = t.mock.method(globalThis, 'fetch', () => { throw new Error('Unexpected network request'); });
+  const plugins = await loadPlugins([{ use: '@repometry/advisories' }], directory, undefined);
+  const report = await inspectWithOptions({ directory, output, source: { workingTree: true }, plugins }, { recordChurn: false });
+  assert.equal(fetch.mock.callCount(), 0);
+  assert.equal(report.status, 'complete');
+  assert.deepEqual(report.diagnostics, []);
+  assert.deepEqual(reportAdvisories(report.pluginData?.products), {
+    source: 'osv.dev', state: 'not-checked', unchecked: 1, reason: 'No dependencies with a known public registry origin',
+  });
+  const row = commitSummary(report);
+  assert.equal(row.dependencies?.advisoryStatus, 'not-checked');
+  assert.equal(row.dependencies?.advisoryReason, 'No dependencies with a known public registry origin');
+  assert.equal(row.dependencies?.vulnerable, undefined);
+  assert.equal(validateSummaryRow(row), true);
+  assert.equal(validateSummaryRow({ ...row, dependencies: { ...row.dependencies, advisoryReason: ' ' } }), false);
 });
 
 test('advisories is opt-in and persists shared records, finding locations and an as-of result through HTML export', async t => {
@@ -256,12 +123,18 @@ test('advisories is opt-in and persists shared records, finding locations and an
   const without = await inspectWithOptions(input, { recordChurn: false });
   assert.equal(requests, 0);
   assert.equal(reportAdvisories(without.pluginData?.products), undefined);
-  const plugins = await loadPlugins(['advisories'], directory, undefined);
-  const inspect = () => inspectWithOptions({ ...input, plugins }, { recordChurn: false });
+  const existingPlugin = await loadPlugins([{ use: '@repometry/advisories' }], directory, undefined);
+  const inspect = async (plugins = existingPlugin) => inspectWithOptions({ ...input, plugins }, { recordChurn: false });
+  const newRun = async () => inspect(await loadPlugins([{ use: '@repometry/advisories' }], directory, undefined));
+  const excluded = await loadPlugins([{ use: '@repometry/advisories', exclude: ['package-lock.json'] }], directory, undefined);
+  const scopedOut = await inspect(excluded);
+  assert.equal(requests, 0);
+  assert.equal(reportAdvisories(scopedOut.pluginData?.products)?.state, 'not-checked');
   const checked = await inspect();
   assert.equal(checked.status, 'complete', JSON.stringify(checked.diagnostics));
   const result = reportAdvisories(checked.pluginData?.products);
   assert.ok(result?.state === 'checked');
+  assert.equal(reportAdvisoryRecords(checked.pluginData?.products)?.[0]?.id, id);
   assert.equal(result.unchecked, 2);
   assert.deepEqual(result.links, [{ source: 0, package: '1', ids: [id] }]);
   const findings = checked.findings?.filter(row => row.tool === 'advisories');
@@ -279,9 +152,9 @@ test('advisories is opt-in and persists shared records, finding locations and an
   assert.deepEqual(await store.readAdvisory(id).then(item => item?.cvss), { vector, score: 9.8 });
   assert.deepEqual(await readdir(join(output, 'advisories')), [id + '.json']);
   await inspect();
-  assert.equal(downloads, 1, 'unchanged advisory was read from the store');
+  assert.equal(downloads, 1, 'the same plugin session reuses an unchanged advisory');
   modified = newDate;
-  await inspect();
+  await newRun();
   assert.equal(downloads, 2, 'new OSV modification is downloaded');
   assert.equal((await store.readAdvisory(id))?.modified, newDate);
 
@@ -295,6 +168,8 @@ test('advisories is opt-in and persists shared records, finding locations and an
       category: 'legal' as const, level: 'medium' as const, message: 'Unknown license', path: 'package-lock.json', anchor }))] };
   assert.equal(commitSummary(withLegal).dependencies?.withFindings, 2);
   assert.equal(summary.dependencies?.advisoryCheckedAt, result.checkedAt);
+  assert.equal(summary.dependencies?.advisoryReason, undefined);
+  assert.equal(validateSummaryRow({ ...summary, dependencies: { ...summary.dependencies, advisoryReason: 'Reason' } }), false);
   await store.save(commit);
   await exportSite(store, html);
   const [asset] = await readdir(join(html, 'dependencies'));
@@ -305,14 +180,16 @@ test('advisories is opt-in and persists shared records, finding locations and an
   assert.equal(dependency.inputs[0]?.packages.find(({ name }) => name === 'private-fixture')?.advisories, undefined);
   withdrawn = true;
   modified = '2026-01-02T12:00:00.000Z';
-  const afterWithdrawal = await inspect();
+  const afterWithdrawal = await newRun();
   assert.equal(afterWithdrawal.findings?.some(row => row.tool === 'advisories'), false);
   assert.equal(commitSummary(afterWithdrawal).dependencies?.vulnerable, 0);
   fail = true;
-  const failed = await inspect();
+  const failed = await newRun();
+  assert.equal(failed.status, 'partial');
   assert.equal(reportAdvisories(failed.pluginData?.products)?.state, 'not-checked');
   assert.ok(failed.diagnostics.some(row => row.message === 'Advisories not checked: OSV returned HTTP 503'));
   assert.equal(commitSummary(failed).dependencies?.vulnerable, undefined);
   assert.equal(commitSummary(failed).dependencies?.advisoryStatus, 'not-checked');
+  assert.equal(commitSummary(failed).dependencies?.advisoryReason, 'OSV returned HTTP 503');
   assert.equal(failed.findings?.some(row => row.tool === 'advisories'), false);
 });

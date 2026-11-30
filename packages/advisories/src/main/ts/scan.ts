@@ -1,7 +1,8 @@
 import { advisoryLabel, advisoryLevel, dependencyPackageUrl, osvSource } from '@repometry/core/internal/model/dependency-advisory.js';
-import type { AdvisoryLevel, AdvisoryLink, AdvisoryLookup, AdvisoryRecord, AdvisoryReference, AdvisoryResult, AdvisoryStore } from '@repometry/core/internal/model/dependency-advisory.js';
+import type { AdvisoryLevel, AdvisoryLink, AdvisoryRecord, AdvisoryReference, AdvisoryResult } from '@repometry/core/internal/model/dependency-advisory.js';
 import type { Dependency, DependencySource } from '@repometry/core/internal/model/dependency-inventory.js';
 import { versionedPackageUrl } from '@repometry/core/internal/model/package-url.js';
+import { comparePaths } from '@repometry/core/internal/model/snapshot.js';
 import { AdvisorySession } from './lookup.js';
 
 export const advisoryRule = 'vulnerable-dependency';
@@ -19,6 +20,8 @@ interface AdvisoryFinding {
 export interface AdvisoryScan {
   readonly result: AdvisoryResult;
   readonly findings: readonly AdvisoryFinding[];
+  readonly records: readonly AdvisoryRecord[];
+  readonly failed?: true;
 }
 
 interface Target {
@@ -48,7 +51,9 @@ function targets(sources: readonly DependencySource[], origins: ReadonlyMap<stri
   }));
 }
 
-async function matchedAdvisories(lookup: AdvisoryLookup, matches: Iterable<readonly AdvisoryReference[]>, store: AdvisoryStore | undefined,
+type Lookup = Pick<AdvisorySession, 'query' | 'record'>;
+
+async function matchedAdvisories(lookup: Lookup, matches: Iterable<readonly AdvisoryReference[]>,
   signal: AbortSignal) {
   const refs = new Map<string, AdvisoryReference>();
   for (const batch of matches) for (const ref of batch) {
@@ -63,7 +68,7 @@ async function matchedAdvisories(lookup: AdvisoryLookup, matches: Iterable<reado
     try {
       for (let next = queue.pop(); next !== undefined; next = queue.pop()) {
         pending.throwIfAborted();
-        const advisory = await lookup.record(next, pending, store);
+        const advisory = await lookup.record(next, pending);
         if (!advisory.withdrawn) records.set(advisory.id, advisory);
       }
     } catch (error) {
@@ -85,15 +90,15 @@ function findingFor(target: Target, advisory: AdvisoryRecord): AdvisoryFinding {
 }
 
 export async function scanAdvisories(sources: readonly DependencySource[], origins: ReadonlyMap<string, ReadonlySet<string>>,
-  { store, lookup = new AdvisorySession(), signal = AbortSignal.timeout(10_000), include = () => true }:
-  { store?: AdvisoryStore; lookup?: AdvisoryLookup; signal?: AbortSignal; include?: (path: string) => boolean } = {}): Promise<AdvisoryScan> {
+  { lookup = new AdvisorySession(), signal = AbortSignal.timeout(10_000), include = () => true }:
+  { lookup?: Lookup; signal?: AbortSignal; include?: (path: string) => boolean } = {}): Promise<AdvisoryScan> {
   const eligible = targets(sources, origins, include);
   const total = sources.reduce((count, source) => count + source.packages.length, 0);
   if (eligible.length === 0) return { result: { source: osvSource, state: 'not-checked', unchecked: total,
-    reason: 'No dependencies with a known public registry origin' }, findings: [] };
+    reason: 'No dependencies with a known public registry origin' }, findings: [], records: [] };
   try {
     const matches = await lookup.query(eligible.map(({ purl }) => purl), signal);
-    const advisories = await matchedAdvisories(lookup, matches.values(), store, signal);
+    const advisories = await matchedAdvisories(lookup, matches.values(), signal);
     const links: AdvisoryLink[] = [];
     const findings: AdvisoryFinding[] = [];
     const reported = new Set<string>();
@@ -108,10 +113,11 @@ export async function scanAdvisories(sources: readonly DependencySource[], origi
         findings.push(findingFor(target, advisories.get(id)!));
       }
     }
-    return { result: { source: osvSource, state: 'checked', checkedAt: new Date().toISOString(), unchecked: total - eligible.length, links }, findings };
+    return { result: { source: osvSource, state: 'checked', checkedAt: new Date().toISOString(), unchecked: total - eligible.length, links }, findings,
+      records: [...advisories.values()].sort((a, b) => comparePaths(a.id, b.id)) };
   } catch (error) {
     const reason = signal.aborted ? 'OSV check timed out' : error instanceof Error && /^OSV |^Could not reach OSV/.test(error.message)
-      ? error.message : 'Could not read or save advisory data';
-    return { result: { source: osvSource, state: 'not-checked', unchecked: total, reason }, findings: [] };
+      ? error.message : 'Could not read advisory data';
+    return { result: { source: osvSource, state: 'not-checked', unchecked: total, reason }, findings: [], records: [], failed: true };
   }
 }

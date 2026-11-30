@@ -26,6 +26,7 @@ export interface DependencyCounts {
   readonly advisoryCheckedAt?: string;
   readonly advisoryUnchecked?: number;
   readonly advisoryStatus?: 'checked' | 'not-checked';
+  readonly advisoryReason?: string;
 }
 
 export interface CommitSummary extends PublicHistoryEntry {

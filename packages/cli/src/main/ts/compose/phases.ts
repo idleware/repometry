@@ -225,10 +225,13 @@ export function selectAnalysisSources(snapshot: SourceSnapshot, withCoverage: bo
   const licenseInputs = imported?.files ?? selectLockInputs(
     snapshot.files.filter(file => matchesLicense(file.path) && isClaimedText(file.bytes, maxLicenseFileBytes)),
     snapshot.supplementalFiles ?? []);
+  const dependencyInventoryEmpty = imported === undefined && licenseInputs.length === 0
+    && legalReaders(languages, licenseFiles).length > 0 && !snapshot.oversizedClaims?.some(matchesLicense);
   const projectLicenseInputs = scopedProjectLicenseFiles(snapshot.supplementalFiles ?? []);
   const steps = analysisSteps(languages.plugins, languages, { coverage: withCoverage, dependencyLicenses: licenseInputs.length > 0,
     projectLicenses: projectLicenseInputs.length > 0, foreignCode: snapshot.foreignCode !== undefined });
-  return { licenseInputs, projectLicenseInputs, languages, sources, sourceFiles, unavailableFiles, providersByPath, steps, plugins: steps.plugins };
+  return { licenseInputs, dependencyInventoryEmpty, projectLicenseInputs, languages, sources, sourceFiles, unavailableFiles,
+    providersByPath, steps, plugins: steps.plugins };
 }
 
 export type AnalysisSources = ReturnType<typeof selectAnalysisSources>;

@@ -29,8 +29,9 @@ function validRow(row: CommitSummary, fallback?: readonly MetricDescriptor[]): b
     && validCatalog(row.metrics, row.privateMetrics) && validPositions(row, fallback);
 }
 
-function validAdvisoryCounts({ total, vulnerable, advisoryUnchecked, advisoryCheckedAt, advisoryStatus }:
+function validAdvisoryCounts({ total, vulnerable, advisoryUnchecked, advisoryCheckedAt, advisoryStatus, advisoryReason }:
   NonNullable<CommitSummary['dependencies']>): boolean {
+  if (advisoryReason !== undefined && (advisoryStatus !== 'not-checked' || !advisoryReason.trim())) return false;
   if (advisoryStatus === undefined) return vulnerable === undefined && advisoryUnchecked === undefined && advisoryCheckedAt === undefined;
   if (advisoryUnchecked === undefined || advisoryUnchecked > total) return false;
   if (advisoryStatus === 'not-checked') return vulnerable === undefined && advisoryCheckedAt === undefined;

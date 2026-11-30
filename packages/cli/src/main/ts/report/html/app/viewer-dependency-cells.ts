@@ -68,7 +68,9 @@ export function directValue(row: DependencyRow): HTMLElement {
   if (known.kind === 'direct') return element('span', '', 'Direct');
   if (known.kind === 'indirect') return element('span', '', 'Indirect');
   if (known.kind === 'unrecorded') return notRecorded();
+  // The direct dependency's name can be long; the cell keeps its width and the full name stays on hover.
   const via = element('span', 'deps-via', 'via ');
+  via.title = `via ${known.through}`;
   via.append(element('code', '', known.through));
   return via;
 }

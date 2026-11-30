@@ -70,6 +70,7 @@
       },
       "additionalProperties": false
     },
+    "dependencyInventoryEmpty": { "const": true },
     "status": {
       "enum": [
         "complete",

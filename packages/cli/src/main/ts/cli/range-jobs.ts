@@ -3,12 +3,9 @@ import type { ChildProcess } from 'node:child_process';
 import { lstat, realpath } from 'node:fs/promises';
 import { availableParallelism } from 'node:os';
 import { join } from 'node:path';
-import { AdvisorySession } from '../compose/built-ins.js';
-import type { AdvisoryLookup } from '@repometry/core/internal/model/dependency-advisory.js';
 import { LocalReportStore } from '../report/json/store/local-store.js';
-import { answerAdvisoryRequest } from './range-advisories.js';
 import { inspectCommits, rangeInspector } from './range-inspection.js';
-import type { CommitOutcome, RangeConfiguration, RangeInspection, RangeMessage, RangeReply } from './range-inspection.js';
+import type { CommitOutcome, RangeConfiguration, RangeInspection, RangeMessage } from './range-inspection.js';
 import type { loadConfig } from './config.js';
 
 const minimumChunkSize = 25;
@@ -58,9 +55,7 @@ export async function analyzeCommits(commits: readonly string[], options: RangeO
     if (!signal.aborted && chunks.length === 1) {
       await inspectCommits(chunks[0]!, inspectCommit, () => signal.aborted, record);
     } else if (!signal.aborted) {
-      const lookup = new AdvisorySession();
-      const store = new LocalReportStore(inspection.output);
-      await Promise.all(chunks.map(chunk => runChunk(chunk, inspection, configuration, signal, record, lookup, store)));
+      await Promise.all(chunks.map(chunk => runChunk(chunk, inspection, configuration, signal, record)));
     }
     const results = collectOutcomes(commits, outcomes);
     if (results.analyzed.length || results.skipped.length) {
@@ -112,7 +107,7 @@ function collectOutcomes(commits: readonly string[], outcomes: ReadonlyMap<strin
 }
 
 async function runChunk(commits: readonly string[], inspection: RangeInspection, configuration: RangeConfiguration, signal: AbortSignal,
-  record: (outcome: CommitOutcome) => void, lookup: AdvisoryLookup, store: LocalReportStore): Promise<void> {
+  record: (outcome: CommitOutcome) => void): Promise<void> {
   const pending = new Set(commits);
   try {
     // A terminal interrupt reaches the coordinator. Workers finish their current Git and analyzer subprocesses.
@@ -121,11 +116,7 @@ async function runChunk(commits: readonly string[], inspection: RangeInspection,
     });
     const message: RangeMessage = { kind: 'start', commits, inspection, configuration };
     await runWorker(worker, message, signal, reply => {
-      if ('kind' in reply) {
-        void answerAdvisoryRequest(reply, lookup, store).then(response => {
-          if (worker.connected) worker.send(response, () => {});
-        });
-      } else if (pending.delete(reply.commit)) record(reply);
+      if (pending.delete(reply.commit)) record(reply);
     });
     failPending('Range worker exited before reporting the remaining commits');
   } catch (error) {
@@ -138,7 +129,7 @@ async function runChunk(commits: readonly string[], inspection: RangeInspection,
 }
 
 function runWorker(worker: ChildProcess, message: RangeMessage, signal: AbortSignal,
-  record: (reply: RangeReply) => void): Promise<void> {
+  record: (reply: CommitOutcome) => void): Promise<void> {
   return new Promise((resolve, reject) => {
     const stop = () => {
       const interrupt: RangeMessage = { kind: 'stop' };

@@ -317,7 +317,14 @@
             "vulnerable": { "type": "integer", "minimum": 0 },
             "advisoryCheckedAt": { "type": "string", "minLength": 1 },
             "advisoryUnchecked": { "type": "integer", "minimum": 0 },
-            "advisoryStatus": { "enum": ["checked", "not-checked"] }
+            "advisoryStatus": { "enum": ["checked", "not-checked"] },
+            "advisoryReason": { "type": "string", "minLength": 1 }
+          },
+          "dependentSchemas": {
+            "advisoryReason": {
+              "required": ["advisoryStatus"],
+              "properties": { "advisoryStatus": { "const": "not-checked" } }
+            }
           }
         },
         "detail": {

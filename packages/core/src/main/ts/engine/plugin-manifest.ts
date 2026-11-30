@@ -39,7 +39,7 @@ export interface PluginManifest<Options = JsonValue> {
     readonly tools?: readonly string[];
   };
   readonly checks?: readonly Check[];
-  create(options: Options | undefined, context: { readonly root: string }):
+  create(options: Options | undefined, context: { readonly root: string; readonly matchesPath?: (path: string) => boolean }):
     PluginOperations | Promise<PluginOperations>;
 }
 

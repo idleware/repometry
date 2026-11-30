@@ -16,6 +16,7 @@ import { checkDirectory, ensureDirectory, hasCode } from './directory.js';
 import { LocalObjectStore } from './object-store.js';
 import { replaceFile } from './replace-file.js';
 import { readLocalAdvisory, writeLocalAdvisory } from './advisory-files.js';
+import { reportAdvisoryRecords } from '@repometry/core/internal/model/dependency-advisory.js';
 import type { AdvisoryRecord } from '@repometry/core/internal/model/dependency-advisory.js';
 import { ObjectCache, rebuildReport, splitReport, storedReportSchema } from './report-tree.js';
 import type { ObjectSource } from './report-tree.js';
@@ -76,6 +77,9 @@ export class LocalReportStore implements ReportStore {
     await replaceFile(this.directory, 'manifest.json', `${JSON.stringify(metaManifest, null, 2)}\n`, true);
     // Objects go first, so a published commit file never names a missing object.
     await this.objects.write(objects);
+    for (const record of reportAdvisoryRecords(report.pluginData?.products) ?? []) {
+      await writeLocalAdvisory(this.directory, record);
+    }
     // Keep the small index row on the first line of the same atomic file as the report.
     const body = JSON.stringify(stored).slice(1);
     await replaceFile(folder, 'report.json', row ? `${headerStart},"summary":${JSON.stringify(row)},\n${body}\n` : `${headerStart},${body}\n`);
@@ -88,10 +92,6 @@ export class LocalReportStore implements ReportStore {
 
   readAdvisory(id: string): Promise<AdvisoryRecord | undefined> {
     return readLocalAdvisory(this.directory, id);
-  }
-
-  writeAdvisory(record: AdvisoryRecord): Promise<void> {
-    return writeLocalAdvisory(this.directory, record);
   }
 
   async list(): Promise<readonly Report[]> {

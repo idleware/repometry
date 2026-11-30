@@ -6,6 +6,7 @@ import { isRecord } from '@repometry/core/internal/engine/plugin.js';
 import type { PluginManifest } from '@repometry/core/internal/engine/plugin-manifest.js';
 import { checkManifest, dockerFields, manifestScope } from './plugin-manifest.js';
 import type { PluginReference } from './plugin-reference.js';
+import { pathScope } from './plugin-scope.js';
 import { validatePluginOptions } from './plugin-options.js';
 import { readRequirements, unmetRequirement } from './plugin-requirements.js';
 import type { Distribution } from './distribution.js';
@@ -82,17 +83,19 @@ export async function javaScriptManifest(value: unknown, entry: PluginReference,
   const unavailableReason = await unmetRequirement(readRequirements(manifest.requires, base + '/manifest/requires'), context.distribution?.packageUrl);
   const version = packageFile === undefined ? manifest.version ?? '0.0.0' : await packageVersion(packageFile, base);
   const versionSource = packageFile === undefined ? (manifest.version === undefined ? 'default' : 'manifest') : 'package.json';
+  const scope = manifestScope(manifest, base);
+  const matchesPath = pathScope(entry.include ?? scope.include, entry.exclude ?? scope.exclude, () => true);
   const factory = !metadataOnly && unavailableReason === undefined
-    ? await createPlugin(manifest, create as PluginManifest['create'], options, context)
+    ? await createPlugin(manifest, create as PluginManifest['create'], options, context, matchesPath)
     : { operations: [], produces: [] };
   const plugin = { ...manifestPlugin(manifest, version), ...factory,
     ...(options === undefined ? {} : { settings: options }), ...(unavailableReason === undefined ? {} : { unavailableReason }) };
-  return { plugin, versionSource, requires: manifest.requires, ...manifestScope(manifest, base) };
+  return { plugin, versionSource, requires: manifest.requires, ...scope };
 }
 
 async function createPlugin(manifest: Pick<PluginManifest, 'id' | 'category'>,
-  create: PluginManifest['create'], options: PluginReference['options'], { root, base }: PluginContext) {
-  const created = await create(structuredClone(options), { root });
+  create: PluginManifest['create'], options: PluginReference['options'], { root, base }: PluginContext, matchesPath: (path: string) => boolean) {
+  const created = await create(structuredClone(options), { root, matchesPath });
   if (!isRecord(created) || !Array.isArray(created.operations) || !Array.isArray(created.produces)
     || Object.keys(created).some(key => !['operations', 'produces'].includes(key))
     || created.operations.some(operation => !isRecord(operation) || typeof operation.execute !== 'function')) {
