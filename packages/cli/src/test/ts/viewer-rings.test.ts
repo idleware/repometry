@@ -206,7 +206,8 @@ test('the language bar weighs the languages by size, lockfiles and ignored files
   const legend = container.querySelector('.fx-language-legend')!;
   assert.equal(legend.getAttribute('role'), 'group');
   assert.equal(legend.getAttribute('aria-label'), 'Languages by size');
-  assert.equal(container.querySelector('.fx-language-measure')!.textContent, 'Share of size');
+  // The legend's label names what the bar weighs; nothing on screen repeats it.
+  assert.equal(container.querySelector('.fx-language-measure'), null);
   assert.ok(container.querySelector('button.fx-language-lockfile'));
   assert.ok(container.querySelector('button.fx-language-unread'));
   const segments = [...container.querySelectorAll<HTMLElement>('.fx-language-segment')];
@@ -251,7 +252,7 @@ test('the bar says what it weighs when the files carry no sizes', () => {
   const container = document.createElement('div');
   renderLanguages(container, [file('a.ts', { language: 0, quality: { codeLines: 30 } }), file('b.css', { language: 1, quality: { codeLines: 10 } })],
     [], () => {});
-  assert.equal(container.querySelector('.fx-language-measure')!.textContent, 'Share of code lines');
+  assert.equal(container.querySelector('.fx-language-legend')!.getAttribute('aria-label'), 'Languages by code lines');
   renderLanguages(container, [file('a.ts', { language: 0, lines: 30 }), file('b.css', { language: 1, lines: 10, analysed: false })], [], () => {});
   assert.equal(container.querySelector('.fx-language-legend')!.getAttribute('aria-label'), 'Languages by physical lines');
   assert.deepEqual(chips(container).map(chip => [chip.name, chip.share]), [['TypeScript', '75%'], ['Ignored', '25%']]);

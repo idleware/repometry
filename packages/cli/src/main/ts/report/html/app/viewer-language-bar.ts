@@ -80,7 +80,5 @@ export function renderLanguages(container: HTMLElement, files: readonly Metrics[
     toggle.addEventListener('click', () => set(toggleLanguage(clauses, language)));
     legend.append(toggle);
   }
-  // The bar says what it weighs, so its shares can be checked against a column of the table.
-  legend.append(element('span', 'fx-language-measure', `Share of ${measured}`));
   container.replaceChildren(bar, legend);
 }

@@ -1,14 +1,10 @@
 # Publish metrics from CI
 
-This guide sets up Repometry in GitHub Actions. On each push to the default branch, it analyses the commit with your test coverage, saves the inspection to a `repometry` branch in your repository, and publishes the HTML report and badges to GitHub Pages. On each pull request, it reviews the change and posts the result as one comment.
-
-Repometry does this for itself with one workflow file, [`repometry.yaml`](../.github/workflows/repometry.yaml), which its [CI workflow](../.github/workflows/ci.yaml) calls after the build. The file is the whole setup, and you copy it into your project.
+On each push to the default branch, GitHub Actions analyses the commit with your coverage, saves the inspection to a `repometry` branch and publishes the report and badges to GitHub Pages. On each pull request, it reviews the change. Repometry does this for itself with [`repometry.yaml`](../.github/workflows/repometry.yaml), which its [CI workflow](../.github/workflows/ci.yaml) calls after the build; copy it.
 
 ## Why a separate branch
 
-The `repometry` branch shares no history with your code. It holds only the store: a manifest, a report file for each inspected commit, and the objects those files refer to. [Store format](store.md) describes them. Each inspection is a commit on this branch, so your default branch and its history stay as they are.
-
-The data is still part of your repository. It is versioned, it has the repository's access rules, and anyone who can fetch the repository can open the report without a checkout of the branch:
+The `repometry` branch shares no history with your code and holds only the [store](store.md). Each inspection is a commit there, so your default branch stays untouched. The data keeps the repository's access rules, and anyone who can fetch the repository can open the report:
 
 ```sh
 git fetch origin repometry
@@ -17,12 +13,12 @@ npx repometry view --store git:origin/repometry
 
 ## Set up
 
-1. Copy [`repometry.yaml`](../.github/workflows/repometry.yaml) to `.github/workflows/` in your project, and change what is specific to Repometry's own build:
-   - Run a release instead of the build: replace `node packages/repometry/target/main/ts/cli/main.js` with `npx --yes repometry@0.16.11`, and remove the `npm ci` steps. Repometry needs Node.js 24 or later.
-   - The `build` artifact holds Repometry's build and coverage. Download the artifact with your coverage instead, and change the `--import` paths to match. For Go coverage, Python coverage or a Cobertura XML file from any tool, see [Importing coverage](native-languages.md#importing-coverage).
-   - The Git author comes from repository variables. Set `GIT_AUTHOR_NAME`, `GIT_AUTHOR_EMAIL`, `GIT_COMMITTER_NAME` and `GIT_COMMITTER_EMAIL` in your repository, or write the values in the file.
-2. In your CI workflow, upload the coverage from the job that runs your tests, and call the file after it, as below.
-3. In your repository's settings, under Pages, set the source to GitHub Actions.
+1. Copy [`repometry.yaml`](../.github/workflows/repometry.yaml) to `.github/workflows/` and adapt it:
+   - Replace `node packages/repometry/target/main/ts/cli/main.js` with `npx --yes repometry@0.16.16`, and remove the `npm ci` steps. Repometry needs Node.js 24 or later.
+   - Download your coverage artifact instead of `build`, and change the `--import` paths. For Go, Python or Cobertura coverage, see [Importing coverage](native-languages.md#importing-coverage).
+   - Set the repository variables `GIT_AUTHOR_NAME`, `GIT_AUTHOR_EMAIL`, `GIT_COMMITTER_NAME` and `GIT_COMMITTER_EMAIL`, or write the values in the file.
+2. In your CI workflow, upload the coverage from the test job and call the file after it, as below.
+3. In the repository settings, under Pages, set the source to GitHub Actions.
 4. Push. The first push to the default branch creates the `repometry` branch and deploys the report.
 
 ```yaml
@@ -62,102 +58,86 @@ jobs:
     uses: ./.github/workflows/repometry.yaml
 ```
 
-The report is then at `https://OWNER.github.io/REPO/`. Five badges are next to it: `maintainability.svg`, `coverage.svg`, `security.svg`, `legal.svg` and `repometry.svg`. The `repometry.svg` badge shows the lowest grade among the categories that were measured. A category without a measurement shows a gray dash and does not count.
-
-Link a category badge to its tab of the Overview with `#overview?area=` and the category name: `maintainability`, `coverage`, `security` or `legal`. `digest` and `dependencies` open the other two tabs.
+The report is then at `https://OWNER.github.io/REPO/`, with five badges: `maintainability.svg`, `coverage.svg`, `security.svg`, `legal.svg` and `repometry.svg`. `repometry.svg` shows the lowest measured grade; an unmeasured category shows a gray dash and does not count. Link a badge to its Overview tab with `#overview?area=` and `maintainability`, `coverage`, `security`, `legal`, `digest` or `dependencies`:
 
 ```md
 [![Coverage](https://OWNER.github.io/REPO/coverage.svg)](https://OWNER.github.io/REPO/#overview?area=coverage)
 ```
 
-A report shows everything the store holds, and a GitHub Pages site can be public even when its repository is private. Keep security, dependency, secret and infrastructure scanner results out of this workflow, and import them into a local store instead. For a private repository, see [Private repositories](#private-repositories).
+A report shows everything its store holds, and a GitHub Pages site can be public even for a private repository. Keep security, dependency, secret and infrastructure scanner results out of this workflow; import them into a local store instead. See [Private repositories](#private-repositories).
 
-The file has three jobs. `review` runs on a pull request. `history` and then `pages` run on a push. Your CI workflow decides which pushes those are: call the file only for the default branch.
+The file has three jobs: `review` on a pull request, and `history` then `pages` on a push. Call the file only for pushes to the default branch.
 
 ## On a push
 
-`history` fetches the `repometry` branch, analyses the commits the catch-up finds, then the pushed commit with your coverage, and builds the report from the whole branch. It then pushes the new inspections to the branch and uploads the report, which `pages` deploys to GitHub Pages.
+`history` fetches the `repometry` branch, runs the catch-up, analyses the pushed commit with your coverage, builds the report from the whole branch, pushes the new inspections and uploads the report for `pages` to deploy. GitHub Pages serves the report from the deployment, not from a branch; each deployment replaces the previous one and holds every inspection saved before it.
 
-The full history is for churn: how many first-parent commits touched each file in the 90 days up to the inspected commit. Nothing else in an inspection needs earlier commits. `report` also counts each commit's history for the [Digest](cli.md#digest), and a shallow clone gives no count.
-
-`analyze` exits with 0 when the inspection is complete, 2 when it is partial, for example when a file can't be parsed, and 1 when it can't run; [Exit codes](cli.md#exit-codes) lists every command's codes. Go and Python files need no tool on the runner, because the built-in parser reads them. A file the parser rejects makes the inspection partial, and the report lists a diagnostic for it. The job saves a partial inspection, marked as partial, and its log says what is missing. Any other failure fails the run, and nothing is saved.
+- The checkout needs full history for churn: how many first-parent commits touched each file in the 90 days up to the commit. The [Digest](cli.md#digest) counts also need it; a shallow clone gives none.
+- The runner needs no compiler or language tool; Repometry's parsers run inside Node.js.
+- A file the parser rejects makes the inspection partial (exit code 2). The job saves it marked as partial, and the log says what is missing. Any other failure fails the run and saves nothing. See [Exit codes](cli.md#exit-codes).
 
 ### The queue and the catch-up
 
-Only one `history` job runs at a time, so two jobs never push from the same branch tip. The others wait in a queue, up to 100 of them, in the order they arrive, and none is cancelled. Your CI workflow must not cancel runs on the default branch either, or their commits wait for the catch-up.
+One `history` job runs at a time, so two never push from the same tip. Up to 100 wait in arrival order, and none is cancelled. Do not cancel default-branch runs in your CI workflow either.
 
-Some commits still get no run of their own. Each run's catch-up analyses the first-parent commits before it that the branch doesn't hold, up to 20 of them:
+Each run's catch-up analyses up to 20 earlier first-parent commits that the branch lacks: commits whose run failed or was cancelled, commits pushed with `[skip ci]`, and on the first run the history before setup. It stops before the root commit.
 
-- a commit whose run failed, for example because a test failed;
-- a commit whose run was cancelled, for example by a concurrency group that cancels older runs;
-- a commit pushed with `[skip ci]`, such as a release commit;
-- the commits before you set up the workflow, on the first run.
-
-The catch-up stops before the root commit, which only its own run inspects. These inspections have no coverage, because your tests ran on another commit. The report shows their coverage as missing, not as zero. When a commit's own run comes after another run caught it up, its inspection with coverage replaces the caught-up one. A caught-up inspection never replaces one that's already on the branch.
-
-### The report
-
-GitHub Pages serves the report from the deployment, so no branch holds it, and each deployment replaces the one before. Runs take turns, so each report holds every inspection saved before it.
+Caught-up inspections have no coverage, and the report shows it as missing, not zero. A commit's own run later replaces a caught-up inspection; a caught-up inspection never replaces one already saved.
 
 ## Permissions and the token
 
-`permissions: {}` at the top removes every permission from the workflow's token, and each job asks only for what it needs. Your test job gets `contents: read`. `review` gets `pull-requests: write` for the comment, `history` gets `contents: write` for the branch, and `pages` gets `pages: write` and `id-token: write` to deploy. Your CI workflow grants them to the call.
+`permissions: {}` removes every permission from the token, and each job asks only for what it needs: the test job `contents: read`, `review` `pull-requests: write`, `history` `contents: write`, `pages` `pages: write` and `id-token: write`.
 
-Your tests and their dependencies run in your test job, with a read-only token. Repometry runs in `review` and `history`, and `pages` runs only GitHub's deploy action. The token reaches only the steps that fetch, push and comment, and every checkout uses `persist-credentials: false`, so the token is never written to a Git configuration on disk.
+Your tests and their dependencies run in the test job with a read-only token. Only the steps that fetch, push and comment get the token, and every checkout uses `persist-credentials: false`, so it is never written to disk. `pages` runs only GitHub's deploy action.
 
-Branch rules that cover `repometry` must let the workflow push. The `github-pages` environment that GitHub creates lets the default branch deploy.
+Branch rules on `repometry` must let the workflow push. The `github-pages` environment that GitHub creates lets the default branch deploy.
 
 ## Forks
 
-`history` runs only on pushes. A pull request from a fork can't store inspections: GitHub gives its runs a read-only token, so they can't push to `repometry`. They shouldn't either. The inspection would come from code that nobody has merged, and once it is on the branch it stays in the history. Don't give such runs a write token with `pull_request_target`, which runs in the context of your repository. Their reviews still appear on the pull request, as annotations and in the run summary, but not as a comment: GitHub gives their runs a token that can't comment.
+A pull request from a fork never stores inspections: its token is read-only, and its unmerged code must not enter the branch history. Do not give it a write token with `pull_request_target`. Its review appears as annotations and in the run summary, but not as a comment, because its token cannot comment.
 
 ## Pull requests
 
-`repometry review` shows what a pull request does to the code it changes, and nothing else. It analyses the merge base and the pull request's head, compares them, and keeps the issues on the changed lines:
+`repometry review` compares the merge base with the pull request's head and keeps the issues on the changed lines:
 
-| Group | What it holds | Fails the check |
+| Group | Holds | Fails the check |
 | --- | --- | --- |
-| New | issues on the changed lines that the base didn't have | yes |
-| Worsened | issues the base had, whose value went up, such as a function's complexity going from 17 to 19 | yes |
-| Improved | issues the change removed, or whose value went down | no |
-| Touched | issues the base had on these lines, unchanged | no |
+| New | Issues the base did not have | yes |
+| Worsened | Base issues whose value went up, such as complexity from 17 to 19 | yes |
+| Improved | Issues removed, or whose value went down | no |
+| Touched | Base issues on these lines, unchanged | no |
 
-An issue keeps its identity through renames and moves within its file. A duplicate shows once, on the copy the change touched. Whole-file issues, such as file complexity, are new when the change crosses the limit and worsened when the file grows past it.
+An issue keeps its identity through renames and moves within its file. A duplicate shows once, on the copy the change touched. A whole-file issue, such as file complexity, is new when the change crosses the limit and worsened when the file grows past it.
 
-The review summary gives one status line to each inspected category, in this order: Maintainability, Coverage, Security, Legal and Dependencies. A category that neither side inspected has no line. A line says `not measured` with the reason when an input of that category failed on the changed files.
+The summary has one line per inspected category, in this order; a line says `not measured` with the reason when an input failed on the changed files:
 
-- Maintainability counts the new, worsened and improved issues, and the debt they add and remove.
-- Coverage gives the changed-line coverage and the minimum, or `not imported`.
-- Security counts the findings by group, with their levels.
-- Legal counts the findings and lists up to three dependencies whose license changed.
-- Dependencies compares the two inventories by lockfile, package name and version. Its added, removed and updated counts are informational.
+| Category | Line |
+| --- | --- |
+| Maintainability | New, worsened and improved issues, and the debt added and removed. |
+| Coverage | Changed-line coverage and the minimum, or `not imported`. |
+| Security | Findings by group, with levels. |
+| Legal | Findings, and up to three dependencies whose license changed. |
+| Dependencies | Added, removed and updated packages by lockfile; informational. |
 
-Changed-line coverage fails below 80% once at least 20 changed lines are measured. Churn, SBOM imports and single-checkout scanner imports such as SARIF, ESLint and OSV are outside this comparison. Set `maxNewIssues`, `minCoverage` and `minLines` in `repometry.config.json` to change the limits. The command exits with 0 when the check passes, 3 when it fails, 2 when a measurement it needs is missing on the head, and 1 when it can't run ([Exit codes](cli.md#exit-codes)). The review job's result is the check.
+Coverage fails below `minCoverage` (80%) once `minLines` (20) changed lines are measured, and issues fail above `maxNewIssues` (0); set them in `repometry.config.json`. Churn, SBOM imports and single-checkout scanner imports (SARIF, ESLint, OSV) are not compared. The job's result is the check: exit code 0 passes, 3 fails, 2 means a measurement is missing on the head.
 
-The review is shown in three places: annotations on the pull request's diff, the run summary, and one comment on the pull request that is updated on every push. `review --ci github` writes the annotations and the run summary. `--markdown PATH` writes the comment text, which the workflow posts with `gh pr comment`. [Review](cli.md#review) lists the options. A pull request from a fork gets no comment. It's never stored, on the `repometry` branch or anywhere else.
+`review --ci github` writes annotations on the diff and the run summary. `--markdown PATH` writes the comment, which the workflow posts with `gh pr comment` and updates on every push. A review is never stored. See [Review](cli.md#review) for the options.
 
-The review compares the pull request's own head, the commit its diff shows, with the merge base, so the test job checks out that head too, and the coverage describes the same lines. If you feed this job's coverage to your own coverage gate, so the tests run once, the gate measures that head, not its merge with the base branch, which a job on the default `pull_request` checkout would measure. Run the gate in a job of its own when that difference matters.
+The test job checks out the pull request's own head, so the coverage matches the lines the review compares. A coverage gate fed from this job therefore measures that head, not its merge with the base branch; run the gate in its own job when that matters.
 
-When your tests fail, `review` doesn't run, and an earlier comment stays as it was. It names the commit it reviewed.
+When your tests fail, `review` does not run, and the earlier comment, which names the commit it reviewed, stays.
 
 ## Private repositories
 
-A GitHub Pages site can be public even when its repository is private. To keep the report off GitHub Pages, remove the `pages` job, and the `report` line and the last step of `history`. The inspections are still saved to the `repometry` branch, which has the repository's access rules, and you can open the report from it:
-
-```sh
-git fetch origin repometry
-npx repometry view --store git:origin/repometry
-```
-
-For a private repository, also change `--source github` to `--source none`. The report then leaves out the source view, because a browser can't load private files from GitHub.
+To keep the report off GitHub Pages, remove the `pages` job, the `report` line and the last step of `history`. The `repometry` branch still keeps the inspections, and you can open them with `view --store git:origin/repometry`. Also change `--source github` to `--source none`, because a browser cannot load private files from GitHub; the report then has no source view.
 
 ## Repair a store
 
-`store check` reads every inspection in a store and reports missing or damaged objects. `--repair` restores them from another copy, such as the branch. To restore missing objects in your local `.repometry/` store from the branch:
+`store check` reports missing or damaged objects, and `--repair --from` restores them from another copy. To restore your local `.repometry/` store from the branch:
 
 ```sh
 git fetch origin repometry
 npx repometry store check --repair --from git:origin/repometry
 ```
 
-Where `repometry` is a local branch, `--from git:repometry` reads the same data. To check a checkout of the branch, run `npx repometry store check --store .` in it. The branch has no `summary.json`, because the workflow leaves it out. Repometry doesn't need it to read the branch, and `store check` reports it as `stale`. [Checking a store](store.md#checking-a-store) lists every check.
+Use `--from git:repometry` for a local branch. To check a checkout of the branch, run `npx repometry store check --store .` in it; it reports `summary.json` as `stale`, because the workflow leaves it out and Repometry does not need it. [Checking a store](store.md#checking-a-store) lists every check.

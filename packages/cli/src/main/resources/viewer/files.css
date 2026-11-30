@@ -372,7 +372,6 @@
 .fx-language-segment { min-width: 2px; transition: opacity .15s; }
 .fx-language-segment.fx-off { opacity: .2; }
 .fx-language-legend { display: flex; flex-wrap: wrap; gap: .125rem .25rem; margin-left: -.375rem; }
-.fx-language-measure { display: inline-flex; align-items: center; min-height: 1.75rem; margin-left: auto; font-size: .75rem; color: var(--muted); }
 .fx-view .fx-language { display: inline-flex; align-items: center; gap: .375rem; min-height: 1.75rem; padding: 0 .375rem; font-size: .8125rem; color: var(--ink); background: transparent; border: 0; border-radius: 6px; }
 .fx-view .fx-language:hover { background: var(--surface-2); }
 .fx-view .fx-language[aria-pressed="true"] { background: var(--accent-soft); }

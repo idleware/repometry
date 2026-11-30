@@ -1,42 +1,40 @@
 # Languages
 
-Repometry parses Go, Python, Java, Ruby, PHP, Kotlin, HCL, Lua, Scala, Elixir, Rust, R, Zig, OCaml, Perl, C#, C, C++, Swift, Bash and Dart with tree-sitter grammars. Each grammar runs as a WebAssembly module inside Node.js. Analysis needs no compiler, interpreter, download or cache. JavaScript and TypeScript use the built-in `babel-syntax` plugin, which this page does not cover.
+Repometry parses the languages below with tree-sitter grammars compiled to WebAssembly, inside Node.js: no compiler, interpreter, download or cache. JavaScript and TypeScript use the built-in `babel-syntax` plugin and ship in every package.
 
-Each language is one plugin in its own package. The plugin ID is `language-<id>`, its operation is `language-<id>/parse`, and the package is `@repometry/language-<id>`. A grammar loads when the first file of its language is parsed.
-
-A [Docker language plugin](process-plugins.md) or a [JavaScript language plugin](plugins.md#languages) that provides one of these languages does not replace the parser by itself. Both providers compete for the language, so the config needs a `parsers` line that chooses between them. [Parsers](cli.md#parsers) gives the rule. [Write a plugin](plugins.md#languages) lists the fields of a language.
+Each language is plugin `language-<id>` in package `@repometry/language-<id>`, with operation `language-<id>/parse`. A grammar loads with the first file of its language. Another plugin that provides one of these languages competes with it, and a [`parsers`](cli.md#parsers) entry chooses; [Languages](plugins.md#languages) lists the fields of a language.
 
 ## Supported languages
 
-| Language | ID | Files | Plugin | Ships in |
+| Language | ID | Files | Built into | Notes |
 | --- | --- | --- | --- | --- |
-| Go | `go` | `.go` | `language-go` | `repometry`, `@repometry/all` |
-| Python | `python` | `.py` | `language-python` | `repometry`, `@repometry/all` |
-| Java | `java` | `.java` | `language-java` | `repometry`, `@repometry/all` |
-| Ruby | `ruby` | `.rb` | `language-ruby` | `@repometry/all` |
-| PHP | `php` | `.php` | `language-php` | `repometry`, `@repometry/all` |
-| Kotlin | `kotlin` | `.kt`, `.kts` | `language-kotlin` | `@repometry/all` |
-| HCL | `hcl` | `.hcl`, `.tf`, `.tfvars` | `language-hcl` | `@repometry/all` |
-| Lua | `lua` | `.lua` | `language-lua` | `@repometry/all` |
-| Scala | `scala` | `.scala` | `language-scala` | `@repometry/all` |
-| Elixir | `elixir` | `.ex`, `.exs` | `language-elixir` | `@repometry/all` |
-| R | `r` | `.r`, `.R` | `language-r` | `@repometry/all` |
-| OCaml | `ocaml` | `.ml`, `.mli` | `language-ocaml` | `@repometry/all` |
-| Perl | `perl` | `.pl`, `.pm` | `language-perl` | `@repometry/all`. `.t` test files are listed but not analysed. |
-| Rust | `rust` | `.rs` | `language-rust` | `@repometry/all`. A file with code the grammar cannot read keeps its lines and every function outside that code; the report counts such files. |
-| Zig | `zig` | `.zig` | `language-zig` | `@repometry/all`. A file with code the grammar cannot read keeps its lines and every function outside that code; the report counts such files. |
-| C# | `csharp` | `.cs` | `language-csharp` | `@repometry/all`, or `@repometry/language-csharp` next to `repometry` or `@repometry/cli`. A file with code the grammar cannot read, mostly around preprocessor directives, keeps its lines and every function outside that code; the report counts such files. |
-| C | `c` | `.c`, `.h` | `language-c` | `@repometry/all`, or `@repometry/language-c` next to `repometry` or `@repometry/cli`. Experimental: macros and conditional compilation hide part of the code. A file with code the grammar cannot read keeps its lines and every function outside that code; the report counts such files. |
-| C++ | `cpp` | `.cc`, `.cpp`, `.cxx`, `.hpp`, `.hh` | `language-cpp` | `@repometry/all`, or `@repometry/language-cpp` next to `repometry` or `@repometry/cli`. Experimental: macros and conditional compilation hide part of the code. A file with code the grammar cannot read keeps its lines and every function outside that code; the report counts such files. `.h` files go to C unless the config gives them to C++. |
-| Dart | `dart` | `.dart` | `language-dart` | `@repometry/all`, or `@repometry/language-dart` next to `repometry` or `@repometry/cli`. Experimental. A file with a full-file parser error retains line data only. |
-| Swift | `swift` | `.swift` | `language-swift` | `@repometry/all`, or `@repometry/language-swift` next to `repometry` or `@repometry/cli`. Experimental: the grammar cannot read some valid constructs. A file with code the grammar cannot read keeps its lines and every function outside that code; the report counts such files. |
-| Bash | `bash` | `.sh`, `.bash` | `language-bash` | `@repometry/all`, or `@repometry/language-bash` next to `repometry` or `@repometry/cli`. Experimental: some valid extended glob patterns hide functions. A file with code the grammar cannot read keeps its lines and every function outside that code; the report counts such files. |
+| Go | `go` | `.go` | `repometry` | |
+| Python | `python` | `.py` | `repometry` | |
+| Java | `java` | `.java` | `repometry` | |
+| PHP | `php` | `.php` | `repometry` | |
+| Ruby | `ruby` | `.rb` | `@repometry/all` | |
+| Kotlin | `kotlin` | `.kt`, `.kts` | `@repometry/all` | |
+| HCL | `hcl` | `.hcl`, `.tf`, `.tfvars` | `@repometry/all` | |
+| Lua | `lua` | `.lua` | `@repometry/all` | |
+| Scala | `scala` | `.scala` | `@repometry/all` | |
+| Elixir | `elixir` | `.ex`, `.exs` | `@repometry/all` | |
+| R | `r` | `.r`, `.R` | `@repometry/all` | |
+| OCaml | `ocaml` | `.ml`, `.mli` | `@repometry/all` | |
+| Perl | `perl` | `.pl`, `.pm` | `@repometry/all` | `.t` test files are listed, not analysed. |
+| Rust | `rust` | `.rs` | `@repometry/all` | Partial files. |
+| Zig | `zig` | `.zig` | `@repometry/all` | Partial files. |
+| C# | `csharp` | `.cs` | `@repometry/all` | Partial files, mostly around preprocessor directives. |
+| C | `c` | `.c`, `.h` | `@repometry/all` | Experimental: macros and conditional compilation hide code. Partial files. |
+| C++ | `cpp` | `.cc`, `.cpp`, `.cxx`, `.hpp`, `.hh` | `@repometry/all` | Experimental, as C. Partial files. `.h` goes to C unless the config gives it to C++. |
+| Dart | `dart` | `.dart` | `@repometry/all` | Experimental. A file with a full-file parse error keeps line data only. |
+| Swift | `swift` | `.swift` | `@repometry/all` | Experimental: some valid constructs are unreadable. Partial files. |
+| Bash | `bash` | `.sh`, `.bash` | `@repometry/all` | Experimental: some extended glob patterns hide functions. Partial files. |
 
-JavaScript and TypeScript ship in every package. A language in the package you run needs no setup; see [Packages](cli.md#packages). A file of a language without a plugin stays in the inventory as not analysed.
+`@repometry/all` includes everything `repometry` does. A partial file has code the grammar cannot read: it keeps its lines and every function outside that code, and the report counts such files. A file of a language without a plugin stays in the inventory as not analysed.
 
 ### Add a language to a smaller package
 
-Install the package next to Repometry, then reference it in `repometry.config.json`:
+Install the language package next to Repometry and list it:
 
 ```sh
 npm install @repometry/language-kotlin
@@ -46,11 +44,11 @@ npm install @repometry/language-kotlin
 { "plugins": ["@repometry/language-kotlin"] }
 ```
 
-[Plugins](cli.md#plugins) lists the reference forms. A language that the package includes needs no entry, but `"plugins": ["language-java"]` configures it by ID.
+A built-in language needs no entry; `"plugins": ["language-java"]` configures it by ID. See [References](cli.md#references).
 
 ## Measurements
 
-Every language reports physical code and comment lines and cyclomatic and cognitive complexity for each function. Nested functions get separate scores. Class bodies count toward the file score only. Anonymous functions are displayed as `(anonymous)`. Named methods and nested functions keep their [qualified names](metrics.md).
+Every language measures lines, code and comment lines, functions, cyclomatic and cognitive complexity per function, structural check inputs and duplication. Lines are 1-based. Nested functions score separately, class bodies count toward the file score only, anonymous functions show as `(anonymous)`, and named methods and nested functions keep [qualified names](metrics.md#code-structure). A source file that is not valid UTF-8 is rejected with a diagnostic.
 
 | | Go | Python | Java | Ruby | PHP | Kotlin |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -61,30 +59,39 @@ Every language reports physical code and comment lines and cyclomatic and cognit
 | Syntax colours | yes | yes | yes | no | no | yes |
 | Duplication scheme | `go-tokens/v1` | `python-tokens/v1` | `java-tokens/v1` | `ruby-tokens/v1` | `php-tokens/v1` | `kotlin-tokens/v1` |
 
-All languages measure functions, complexity, comment and code lines, structural checks and duplication. Lines are 1-based. A file in a language without syntax colours shows as plain text. A source file that is not valid UTF-8 is rejected with a diagnostic.
+A language without syntax colours shows as plain text. Colouring details:
 
-Configured C and C++ parsers use the same source colours as the file-type catalogue. C++ colours raw strings with an empty delimiter. Kotlin, Scala, Rust and Swift colour nested block comments. Rust and Swift colour raw strings with markers up to eight characters. C# colours verbatim strings, including doubled quotes. Interpolation, Rust lifetimes and C++ raw strings with custom delimiters have limited colouring.
+- C and C++ use the file-type catalogue's colours; C++ colours raw strings with an empty delimiter.
+- Kotlin, Scala, Rust and Swift colour nested block comments. Rust and Swift colour raw strings with markers up to eight characters. C# colours verbatim strings with doubled quotes.
+- Dart, Elixir and Zig colour line comments, ordinary quoted literals and reserved words. R and `go.mod` colour line comments and ordinary quoted forms.
+- Colouring is limited for interpolation, Rust lifetimes, C++ raw strings with custom delimiters, Dart nested comments, Elixir sigils, Zig multiline strings and R raw strings.
 
-Dart, Elixir and Zig colour line comments, ordinary quoted literals and reserved words. R and `go.mod` colour line comments and ordinary quoted forms. Dart nested comments, Elixir sigils, Zig multiline strings and R raw strings have limited colouring.
+### Complexity
+
+These rules feed the shared [debt model](metrics.md#technical-debt):
+
+- Cyclomatic complexity starts at one; cognitive complexity at zero.
+- A cognitive decision adds one plus its nesting depth. An `else if` or `elif` adds one at the original depth, and a separate `else` adds one.
+- A run of the same boolean operator adds one.
+- Only explicit `return` statements count as returns.
+- File scores include functions, methods and code outside them.
 
 ### Go and Python rules
 
-- Go counts one plus each `if`, loop, non-default switch or select clause, `&&`, and `||`. Functions include function literals.
-- Python counts one plus decisions in conditions, loops, exception handlers, conditional expressions, boolean operands after the first, comprehensions, and refutable pattern cases and guards. Functions include async functions and lambdas.
+- Go: cyclomatic adds one per `if`, loop, non-default switch or select clause, `&&` and `||`. Switch, type switch and select are nested decisions whose clauses add no cognitive points. Labeled jumps add one. Functions include function literals. Parameter counts exclude the receiver.
+- Python: cyclomatic adds one per decision in conditions, loops, exception handlers, conditional expressions, boolean operands after the first, comprehensions, and refutable pattern cases and guards. Match dispatch, guards, each comprehension loop or filter, and exception handlers are cognitive decisions; `try`, `finally` and `with` add no depth. Functions include async functions and lambdas. Parameter counts include `self`, `cls` and each variadic parameter.
 
 ### HCL rules
 
-HCL is declarative, so a file has no functions, classes or complexity. Repometry measures:
+HCL has no functions, classes or complexity. It measures:
 
 - lines, code lines and comment lines;
-- blocks: every block declaration, nested and unlabelled ones included. Attributes and object literals are not blocks. The metric is `repometry.hcl-blocks/v1`, a file metric under Size;
-- duplication, with the `hcl-tokens/v1` scheme and the common thresholds. The similar sequence keeps block kinds, keys and operators, and replaces literal spellings.
+- blocks, `repometry.hcl-blocks/v1`, a file metric under Size: every block declaration, nested and unlabelled ones included, but not attributes or object literals;
+- duplication, scheme `hcl-tokens/v1` with the common thresholds; the similar sequence keeps block kinds, keys and operators and replaces literals.
 
-`.tf.json` and other JSON variants stay JSON. A template that is not valid HCL until it is expanded, such as a Go format string with `%q`, is rejected with a diagnostic. In test corpora the grammar rejected 0% of Terraform module files and about 1.8% of Packer files, all of them such templates. The grammar file keeps its upstream Apache-2.0 licence next to it in the package.
+`.tf.json` files stay JSON. A template that is valid HCL only after expansion, such as a Go format string with `%q`, is rejected with a diagnostic; in test corpora that was 0% of Terraform module files and about 1.8% of Packer files. The grammar keeps its upstream Apache-2.0 license file next to it in the package.
 
 ### Java, Ruby, PHP and Kotlin rules
-
-Cyclomatic complexity starts at one in every language. Cognitive complexity adds one plus the nesting depth for a nested decision. A chained `else if` and a separate `else` add one each, at no depth. A run of the same boolean operator adds one. Only explicit `return` statements count as returns.
 
 | | Java | Ruby |
 | --- | --- | --- |
@@ -104,62 +111,44 @@ Cyclomatic complexity starts at one in every language. Cognitive complexity adds
 | Extra cognitive points | `goto`, a numeric `break` or `continue` level | none |
 | Parameters | Each parameter. Closure `use` variables do not count. | Each value parameter. Receivers, `it` and defaults do not count. |
 
-- A `when` entry or `match` arm with several values adds one. `elseif` and `else if` score the same in PHP.
-- A Kotlin function is named `constructor`, `property.get` or `property.set` where it has no name of its own. A nameless companion object is `Companion`.
-- Java, Ruby and Kotlin count a line with code and a comment as a code line. Ruby counts `=begin` blocks as comments and heredoc text as code. Kotlin counts triple-quoted string text as code.
-- PHP counts markup outside `<?php` tags as code lines.
-
-## Maintainability
-
-Every language measures the inputs for the shared debt model. They report parameter and return counts, nesting depth, boolean operator counts, and cognitive complexity for functions and files. Cognitive complexity starts at zero. Control-flow decisions add one plus their nesting depth. An `else if` or `elif` adds one at the original depth, and a separate `else` adds one. A run of the same boolean operator adds one. File scores include functions, methods and flow outside them.
-
-The rules below are for Go and Python. The other languages follow [their rules](#java-ruby-php-and-kotlin-rules).
-
-- Go treats switch, type switch and select as nested decisions. Their individual clauses do not add cognitive points. Labeled jumps add one. Method parameter counts exclude the receiver.
-- Python treats match dispatch and guards and each comprehension loop or filter as decisions. Exception handlers add a decision. The try and finally suites and with blocks do not add depth. Parameter counts include `self`, `cls` and each declared variadic parameter.
+- A `when` entry or `match` arm with several values adds one. PHP scores `elseif` and `else if` the same.
+- A nameless Kotlin function is named `constructor`, `property.get` or `property.set`; a nameless companion object is `Companion`.
+- Java, Ruby and Kotlin count a line with code and a comment as code. Ruby counts `=begin` blocks as comments and heredoc text as code. Kotlin counts triple-quoted string text as code. PHP counts markup outside `<?php` tags as code.
 
 ## Duplication
 
-Duplication counts tokens in every language. The detector compares only files of the same language. [Technical debt](metrics.md#technical-debt) gives the matching and cost rules.
+Duplication compares tokens, only between files of the same language; [Technical debt](metrics.md#technical-debt) gives the matching and costs.
 
-A candidate is a declaration, statement or block with at least 50 significant tokens that spans at least 12 code lines. Each candidate gets two fingerprints:
+A candidate is a declaration, statement or block with at least 50 significant tokens over at least 12 code lines. Files under 12 code lines have none, and import declarations never are. A definition and its inner block can both be candidates; candidates with the same token range count once. Each candidate gets two fingerprints, recorded under the scheme `<language>-tokens/v1`:
 
-- The exact fingerprint hashes the token spellings.
-- The similar-code fingerprint hashes the same sequence with each identifier and literal replaced by its kind.
+- exact: a hash of the token spellings;
+- similar: the same with each identifier and literal replaced by its kind.
 
-Comments, whitespace and layout do not change a fingerprint. A file with fewer than 12 code lines has no candidates. Import declarations are never candidates. A definition and the block inside it can both be candidates. Candidates with the same token range count once.
-
-The facts record the scheme `<language>-tokens/v1`, such as `go-tokens/v1`.
+Comments, whitespace and layout do not change a fingerprint.
 
 ### Token sequence
 
-A token sequence is a list of token entries. These rules apply to both languages:
-
-- A token is a lexical token of the language, as its own lexer reports it, minus the tokens that each language section omits.
-- A token belongs to a candidate when it starts inside the candidate's source range. The candidate's tokens are consecutive in the file's sequence.
-- An entry in the exact sequence is the length of the token's spelling in UTF-16 code units, a colon, and the spelling. For example, `main` gives `4:main`.
-- An entry in the similar sequence is the same as the exact entry, except that a token with a kind gives `!kind:`. For example, `main` gives `!identifier:`. A token without a kind keeps its exact entry.
-- A fingerprint is the SHA-256 digest of the concatenated entries of the candidate's tokens, in base64url.
-- The line count of a candidate is the number of code lines between its first and last token, inclusive. Lines with only comments or blanks are not code lines.
+- A token is a lexical token as the language's own lexer reports it, minus the tokens its section below omits.
+- A candidate's tokens are those starting inside its source range; they are consecutive in the file.
+- An exact entry is the spelling's length in UTF-16 code units, a colon and the spelling: `main` gives `4:main`.
+- A similar entry replaces a token that has a kind with `!kind:`: `main` gives `!identifier:`. Other tokens keep their exact entry.
+- A fingerprint is the base64url SHA-256 of the candidate's concatenated entries.
+- A candidate's line count is the code lines from its first to its last token, inclusive.
 
 ### Java, Ruby, PHP and Kotlin tokens
 
-These languages use the same thresholds and fingerprints. The sequence omits comments and whitespace. The exact sequence keeps every other token's spelling. The similar sequence replaces identifiers and literals with their kind: strings, numbers, booleans and null. In Kotlin, an interpolated expression keeps its tokens. In PHP, the sequence also omits `<?php` tags and markup outside them.
-
-Candidates are declarations, bodies, clauses and statements, and multi-line control flow or expressions.
+The sequence omits comments and whitespace, and in PHP also `<?php` tags and the markup outside them. The similar sequence replaces identifiers and literals (strings, numbers, booleans, null) with their kind. A Kotlin interpolated expression keeps its tokens. Candidates are declarations, bodies, clauses, statements, and multi-line control flow or expressions.
 
 ### Go tokens
 
-The sequence follows the tokens of `go/scanner`.
+The sequence follows `go/scanner`.
 
-- Omit comments, whitespace and the semicolons that the scanner inserts at a newline. Keep explicit semicolons, keywords, operators and punctuation.
+- Omit comments, whitespace and the semicolons inserted at newlines. Keep explicit semicolons, keywords, operators and punctuation.
 - Spell a raw string literal without its carriage returns.
-- Kinds: `identifier` for identifiers, including predeclared names, `true`, `false`, `nil` and `iota`; `string` for raw and interpreted strings; `rune`; `integer`; `float`; `imaginary`.
-- The blank identifier `_` has no kind. Its spelling stays `_` in both sequences.
+- Kinds: `identifier` (including predeclared names, `true`, `false`, `nil`, `iota`), `string` (raw and interpreted), `rune`, `integer`, `float`, `imaginary`.
+- `_` has no kind and stays `_`.
 
-Candidates:
-
-| Group | Syntax |
+| Candidates | Syntax |
 | --- | --- |
 | Declarations | `const`, `var` and `type` declarations, function and method declarations, function literals |
 | Statements | assignment, short variable declaration, increment, decrement, expression, send, `return`, `break`, `continue`, `goto`, `fallthrough`, labeled, `go`, `defer`, `if`, `for`, expression switch, type switch, `select` |
@@ -168,17 +157,15 @@ Candidates:
 
 ### Python tokens
 
-The sequence follows the tokens of Python's `tokenize` module.
+The sequence follows Python's `tokenize`.
 
-- Omit the encoding marker, comments, indentation and dedentation, line endings and line continuations. Keep keywords, operators and punctuation.
-- Treat `match`, `case`, `type`, `__future__`, `print` and `exec` as identifiers in every context.
-- A quoted string, with its prefix, is one token. When a lexer splits an f-string into parts, join the parts into one token.
-- Kinds: `identifier`; `boolean` for `True` and `False`; `none` for `None`; `string`; `integer`; `float`; `imaginary` for a number that ends in `j` or `J`.
-- The name `_` has no kind. Its spelling stays `_` in both sequences, also when it is a wildcard.
+- Omit the encoding marker, comments, indentation and dedentation, line endings and continuations. Keep keywords, operators and punctuation.
+- `match`, `case`, `type`, `__future__`, `print` and `exec` are always identifiers.
+- A quoted string with its prefix is one token; f-string parts join into one token.
+- Kinds: `identifier`, `boolean` (`True`, `False`), `none` (`None`), `string`, `integer`, `float`, `imaginary` (ending in `j` or `J`).
+- `_` has no kind and stays `_`, also as a wildcard.
 
-Candidates:
-
-| Group | Syntax |
+| Candidates | Syntax |
 | --- | --- |
 | Definitions | `def`, `class`, `lambda`, `type` alias statements |
 | Statements | expression, `assert`, `break`, `continue`, `del`, `global`, `nonlocal`, `pass`, `raise`, `return`, `exec` and `print` statements |
@@ -187,7 +174,7 @@ Candidates:
 
 ## Failure and limits
 
-A file that the parser cannot parse gets one diagnostic from `language-<id>/parse`. It gives the line and column of the first token the grammar rejects and, when the grammar knows it, the expected token. Lines and columns are 1-based. A Go column counts bytes, and a Python column counts characters. The operations that read the file's structure are recorded as blocked, with `Unavailable inputs: syntax`. The file stays in the inventory as not analysed, the inspection is partial, and the run goes on. For example:
+A file the parser cannot parse gets one diagnostic from `language-<id>/parse`, with the 1-based line and column of the first rejected token and, when known, the expected token. Go columns count bytes, Python columns characters. Operations reading its structure are blocked with `Unavailable inputs: syntax`. The file stays in the inventory as not analysed, the inspection is partial, and the run goes on.
 
 ```text
 Expected ")" at line 2, column 8
@@ -195,26 +182,28 @@ Expected ":" or "->" at line 1, column 8
 Unexpected syntax at line 3, column 9
 ```
 
-A Go file must start with a package clause. Otherwise the diagnostic is `Expected a package clause at line 1, column 1`.
+A Go file without a leading package clause gets `Expected a package clause at line 1, column 1`.
 
-The parser differs from the compiler's own parser in these ways:
+Unlike the compilers:
 
 - Python 2 files, and Python nested deeper than CPython allows, are measured.
-- The Kotlin, PHP and Ruby providers keep line metrics when the parser encounters a syntax error. They measure declarations whose syntax is intact, and the report records the error location and the number of recognized declarations omitted. Grammar limitations include Kotlin suspend lambdas, PHP heredocs that contain `<?php` and some modern Ruby patterns. Files that cannot be decoded still fail analysis.
+- Kotlin, PHP and Ruby keep line metrics on a syntax error and measure the intact declarations; the report records the error location and how many declarations were omitted. Known gaps: Kotlin suspend lambdas, PHP heredocs containing `<?php`, some modern Ruby patterns. Undecodable files still fail.
 - Duplication fingerprints depend on token-level formatting, such as a trailing comma or adjacent string literals.
-- A very large file needs much memory: about 110 to 160 MB for each MiB of source in Go and Python. A 1 MiB file needs about 0.3 GB, and a 10 MiB file 1.1 to 1.6 GB. Expect similar growth in the other languages.
+- Memory grows with file size: about 110 to 160 MB per MiB of Go or Python source, so 0.3 GB for a 1 MiB file and 1.1 to 1.6 GB for 10 MiB. Expect similar growth in other languages.
 
 ## Profile
 
-An inspection records the plugins and grammars that took part. The profile covers:
+An inspection's profile records:
 
 - the language plugins that parsed at least one file;
-- the grammars those plugins used, by name and version, such as `tree-sitter-go` `0.25.0` or `@tree-sitter-grammars/tree-sitter-kotlin` `1.1.0`;
-- the file selectors, the `include` globs, of the languages the repository contains.
+- the grammars they used, by name and version, such as `tree-sitter-go` `0.25.0` or `@tree-sitter-grammars/tree-sitter-kotlin` `1.1.0`;
+- the `include` globs of the languages present.
 
-Adding or updating a grammar for a language the repository does not contain does not change its profile. A change in a grammar a repository uses does. Trends then shows an "Inspection profile changed" mark, and no trend delta crosses it.
+A grammar change for a language the repository lacks does not change its profile; one it uses does. Trends then shows "Inspection profile changed", and no trend delta crosses it.
 
 ## Importing coverage
+
+Generate coverage with the project's tools; importing it needs none.
 
 ```sh
 go test -coverprofile=coverage.out ./...
@@ -228,10 +217,7 @@ coverage xml -o coverage.xml
 npx repometry analyze --import cobertura=coverage.xml
 ```
 
-Generating coverage uses the project's own tools: `go test -coverprofile` and coverage.py. Importing it needs no tool.
-
-The Go importer accepts `set`, `count` and `atomic` profiles. It maps module-qualified paths using the modules in the inspected revision. Each nonempty block contributes hits to its source lines. When blocks overlap a line, the importer takes the greatest hit count in that profile. Repeat `--import` to combine profiles. Go's format reports block counts. Python LCOV can contribute line, branch and function measurements when the generating tool provides them.
-
-The Cobertura importer reads the XML that coverage.py, c8, Istanbul, coverlet, PHPUnit and other tools write. It maps each class `filename` to a repository file. An absolute filename is the only candidate. A relative one is tried under each `<source>` in the file and under the repository root. When exactly one candidate is a file of the inspected revision, the importer uses it. When two or more are, the import fails with `Ambiguous Cobertura source`. When none is, the file is reported as a coverage gap, `LCOV source is outside the inspected file set`. `--import-root` does not apply. In the `imports` key of `repometry.config.json`, use the same `cobertura=PATH` form with a path relative to the repository root.
-
-Line hits come from each class's `<lines>`. Branches come from the `condition-coverage` counts on those lines. Functions come from `<methods>`, with a method's first line as its declaration. coverage.py writes no methods, so its Cobertura file gives no function coverage; its LCOV file does.
+- Go: `set`, `count` and `atomic` profiles. Module-qualified paths map through the modules in the inspected revision. Each nonempty block adds hits to its lines, and overlapping blocks give a line the greatest count in that profile. Repeat `--import` to combine profiles.
+- Python LCOV gives line, branch and function coverage when the tool writes them.
+- Cobertura: the XML of coverage.py, c8, Istanbul, coverlet, PHPUnit and others. Each class `filename` maps to a repository file: an absolute name is the only candidate, and a relative one is tried under each `<source>` and the repository root. One matching file of the revision is used; two or more fail with `Ambiguous Cobertura source`; none is a coverage gap, `LCOV source is outside the inspected file set`. `--import-root` does not apply. In `imports`, write `cobertura=PATH` relative to the repository root.
+- Cobertura line hits come from each class's `<lines>`, branches from their `condition-coverage`, and functions from `<methods>`, declared on a method's first line. coverage.py writes no methods, so use its LCOV output for function coverage.
