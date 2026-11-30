@@ -13,82 +13,103 @@ import { inspectionHotspots } from '../wire/inspection-hotspots.js';
 import { fileMetricsSchema } from '../wire/file-metrics-model.js';
 import type { Complexity, DirectoryMetrics, FileMetricsReport, Maintainability, Metrics, Quality } from '../wire/file-metrics-model.js';
 
+type Projection = NonNullable<ReturnType<typeof metricProjection>>;
+type Inventory = NonNullable<NonNullable<Report['pluginData']>['inventory']>[number];
+type Finding = NonNullable<Report['findings']>[number];
+type Language = { id: string; label?: string; color?: string; analysed: boolean };
+type Display = { readonly label?: string; readonly color?: string };
+type Collector = (file: (path: string) => Metrics, path: string, value: number, duplicated: Map<string, number>) => void;
+
 export function fileMetrics(report: Report, registry: LanguageLookup = { id: fileTypeId, catalog: [] }): FileMetricsReport {
   const byPath = new Map<string, Metrics>();
   const pluginMetrics = metricProjection(report);
-  const languages: { id: string; label?: string; color?: string; analysed: boolean }[] = [];
   const recorded = new Map(report.pluginData?.languages?.map(item => [canonicalFileTypeId(item.id), item]));
   const languageCatalog = new Map([...fileTypes, ...registry.catalog, ...recorded.values()].map(item => [canonicalFileTypeId(item.id), item]));
-  const languageIndexes = new Map<string, number>();
-  function file(path: string): Metrics {
-    const existing = byPath.get(path);
-    if (existing) return existing;
-    const metrics = emptyMetrics(path);
-    byPath.set(path, metrics);
-    return metrics;
+  const { languages, languageIndex } = languageTable(languageCatalog);
+  const file = (path: string): Metrics => entry(byPath, path, emptyMetrics);
+  function diagnosticTarget({ path, operation }: Report['diagnostics'][number]): Metrics | undefined {
+    if (path === undefined) return undefined;
+    return createsFile(operation) ? file(path) : byPath.get(path);
   }
 
+  for (const item of report.pluginData?.inventory ?? []) {
+    addInventory(file(item.path), item, languageIndex(inventoryLanguage(item, recorded), item.analysed));
+  }
+  const duplicatedLines = collectMeasurements(report.measurements, file, pluginMetrics !== undefined);
+  const skipped = new Set(report.ruleSkips?.map(({ path }) => path));
+  addDuplication(byPath, duplicatedLines, path => report.findings !== undefined && !skipped.has(path));
+  addSmells(byPath, report.findings ?? []);
+  const targets = report.diagnostics.map(diagnosticTarget);
+  const assigned = targets.filter(target => target !== undefined);
+  for (const target of assigned) target.diagnosticCount++;
+
+  const files = [...byPath.values()].sort(byName);
+  const directories = new Map<string, DirectoryMetrics>();
+  for (const metrics of files) {
+    const measured = [metrics.lines, metrics.lineCoverage, metrics.functions].some(known);
+    metrics.language ??= languageIndex(registry.id(metrics.path), measured);
+    projectFile(metrics, pluginMetrics);
+    rollUpFile(directories, metrics);
+  }
+  if (pluginMetrics) directories.forEach(directory => applyDirectoryProjection(directory, pluginMetrics));
+
+  return { schema: fileMetricsSchema, subject: report.subject, generatedAt: report.generatedAt,
+    status: report.status, scope: report.scope, files, directories: [...directories.values()].sort(byName),
+    unassignedDiagnostics: targets.length - assigned.length,
+    ...(pluginMetrics === undefined ? {} : { catalog: pluginMetrics.catalog }),
+    ...(languages.length === 0 ? {} : { languages }),
+    ...readChurnWindow(report.appliedConfig),
+    hotspots: inspectionHotspots(files) };
+}
+
+const fallbackLabels = new Map([['other', 'Other']]);
+
+/** Numbers languages in the order files first name them. */
+function languageTable(catalog: ReadonlyMap<string, Display>) {
+  const languages: Language[] = [];
+  const indexes = new Map<string, number>();
   function languageIndex(id: string, analysed: boolean): number {
-    const existing = languageIndexes.get(id);
+    const existing = indexes.get(id);
     if (existing !== undefined) {
       languages[existing]!.analysed ||= analysed;
       return existing;
     }
-    const index = languages.length;
-    languageIndexes.set(id, index);
-    const display = languageCatalog.get(id);
-    languages.push({ id, label: display?.label ?? (id === 'other' ? 'Other' : id.toUpperCase()),
+    indexes.set(id, languages.length);
+    const display = catalog.get(id);
+    languages.push({ id, label: display?.label ?? fallbackLabels.get(id) ?? id.toUpperCase(),
       ...(display?.color === undefined ? {} : { color: display.color }), analysed });
-    return index;
+    return languages.length - 1;
   }
+  return { languages, languageIndex };
+}
 
-  for (const { path, lines, bytes, language, analysed, provider } of report.pluginData?.inventory ?? []) {
-    const entry = file(path);
-    entry.lines = lines;
-    if (bytes !== undefined) entry.bytes = bytes;
-    const id = canonicalFileTypeId(language);
-    entry.language = languageIndex(provider !== undefined || recorded.has(id) ? id : fileTypeId(path, id), analysed);
-    entry.analysed = analysed;
-    if (provider !== undefined) entry.provider = provider;
+function inventoryLanguage({ path, language, provider }: Inventory, recorded: ReadonlyMap<string, unknown>): string {
+  const id = canonicalFileTypeId(language);
+  return provider !== undefined || recorded.has(id) ? id : fileTypeId(path, id);
+}
+
+function addInventory(metrics: Metrics, { lines, bytes, analysed, provider }: Inventory, language: number): void {
+  metrics.lines = lines;
+  if (bytes !== undefined) metrics.bytes = bytes;
+  metrics.language = language;
+  metrics.analysed = analysed;
+  if (provider !== undefined) metrics.provider = provider;
+}
+
+/** Diagnostics from parsers name files that may have no other record. */
+function createsFile(operation: string): boolean {
+  return operation === `${legacySyntaxPlugin}/parse` || operation.startsWith('structure/');
+}
+
+function projectFile(metrics: Metrics, projection: Projection | undefined): void {
+  if (projection && metrics.analysed !== false) setValues(metrics, projection.values(metrics.path));
+  if (metrics.functions === 0 && !metrics.complexity && projection?.isAvailable(definitions.complexity, metrics.path) !== false) {
+    metrics.complexity = { sum: 0, maximum: null, measuredFunctions: 0 };
   }
+}
 
-  const duplicatedLines = collectMeasurements(report.measurements, file, pluginMetrics !== undefined);
-  const skipped = new Set(report.ruleSkips?.map(({ path }) => path));
-  addFileQuality(byPath, duplicatedLines, report.findings, skipped);
-
-  let unassignedDiagnostics = 0;
-  for (const { path, operation } of report.diagnostics) {
-    const target = path === undefined ? undefined
-      : operation === `${legacySyntaxPlugin}/parse` || operation.startsWith('structure/') ? file(path) : byPath.get(path);
-    if (target) target.diagnosticCount++;
-    else unassignedDiagnostics++;
-  }
-
-  const files = [...byPath.values()].sort(byName);
-  const directories = new Map<string, DirectoryMetrics>();
-  for (const entry of files) {
-    entry.language ??= languageIndex(registry.id(entry.path),
-      entry.lines !== null || entry.lineCoverage !== null || entry.functions !== null);
-    if (pluginMetrics && entry.analysed !== false) {
-      const values = pluginMetrics.values(entry.path);
-      if (Object.keys(values).length) entry.values = values;
-    }
-    if (entry.functions === 0 && !entry.complexity && pluginMetrics?.isAvailable(definitions.complexity, entry.path) !== false) {
-      entry.complexity = { sum: 0, maximum: null, measuredFunctions: 0 };
-    }
-    rollUpFile(directories, entry);
-  }
-  if (pluginMetrics) {
-    for (const entry of directories.values()) applyDirectoryProjection(entry, pluginMetrics);
-  }
-  const churnWindow = readChurnWindow(report.appliedConfig);
-
-  return { schema: fileMetricsSchema, subject: report.subject, generatedAt: report.generatedAt,
-    status: report.status, scope: report.scope, files, directories: [...directories.values()].sort(byName), unassignedDiagnostics,
-    ...(pluginMetrics === undefined ? {} : { catalog: pluginMetrics.catalog }),
-    ...(languages.length === 0 ? {} : { languages }),
-    ...(churnWindow === undefined ? {} : { churnWindow }),
-    hotspots: inspectionHotspots(files) };
+function setValues(metrics: Metrics, values: ReturnType<Projection['values']>): void {
+  if (Object.keys(values).length) metrics.values = values;
 }
 
 const qualityFields = new Map<string, keyof Omit<Quality, 'duplication' | 'maintainability'>>([
@@ -96,63 +117,89 @@ const qualityFields = new Map<string, keyof Omit<Quality, 'duplication' | 'maint
   [definitions.cognitiveComplexity, 'cognitiveComplexity'], [definitions.churn, 'churn'],
 ]);
 
+const qualityCounts = ['codeLines', 'commentLines', 'classes', 'cognitiveComplexity', 'churn'] as const;
+
+/** Whole-number measurements by target and metric. */
+const collectors = new Map<string, Collector>([
+  ...[...qualityFields].map(([id, field]): [string, Collector] => [`file ${id}`, (file, path, value) => {
+    quality(file(path))[field] = value;
+  }]),
+  [`file ${definitions.lines}`, (file, path, value) => { file(path).lines = value; }],
+  [`file ${definitions.functions}`, (file, path, value) => { file(path).functions = value; }],
+  [`file ${definitions.duplicatedLines}`, (_file, path, value, duplicated) => { duplicated.set(path, value); }],
+  [`function ${definitions.complexity}`, (file, path, value) => {
+    const metrics = file(path);
+    metrics.complexity = addComplexity(metrics.complexity, { sum: value, maximum: value, measuredFunctions: 1 });
+  }],
+]);
+
 function collectMeasurements(rows: readonly Measurement[], file: (path: string) => Metrics, includeMeasuredFiles: boolean) {
   const duplicated = new Map<string, number>();
-  for (const { path, target, value, definition, covered, total } of rows) {
-    if (!path) continue;
-    if (includeMeasuredFiles) file(path);
-    const id = canonicalMetricId(definition);
-    if (target === 'file' && id === definitions.coverage && covered !== undefined && total !== undefined) {
-      file(path).lineCoverage = { covered, total };
-    }
-    if (value === null || !Number.isSafeInteger(value) || value < 0) continue;
-    if (target === 'file') {
-      const field = qualityFields.get(id);
-      if (field) quality(file(path))[field] = value;
-      else if (id === definitions.lines) file(path).lines = value;
-      else if (id === definitions.functions) file(path).functions = value;
-      else if (id === definitions.duplicatedLines) duplicated.set(path, value);
-    } else if (target === 'function' && id === definitions.complexity) {
-      const entry = file(path);
-      entry.complexity = addComplexity(entry.complexity, { sum: value, maximum: value, measuredFunctions: 1 });
-    }
-  }
+  const located = rows.filter((row): row is Measurement & { readonly path: string } => Boolean(row.path));
+  if (includeMeasuredFiles) located.forEach(({ path }) => file(path));
+  for (const row of located) collectMeasurement(row, file, duplicated);
   return duplicated;
 }
 
-function applyDirectoryProjection(entry: DirectoryMetrics, projection: NonNullable<ReturnType<typeof metricProjection>>): void {
-  const values = projection.values(entry.path, true);
-  if (Object.keys(values).length) entry.values = values;
-  const known = (id: string) => projection.isAvailable(id, entry.path, true);
-  if (!known(definitions.functions)) entry.functions = null;
-  if (!known(definitions.complexity)) entry.complexity = null;
-  if (!entry.quality) return;
-  for (const [id, field] of qualityFields) if (!known(id)) delete entry.quality[field];
-  if (!known(definitions.duplicatedLines) || !known(definitions.codeLines)) delete entry.quality.duplication;
+function collectMeasurement({ path, target, value, definition, covered, total }: Measurement & { readonly path: string },
+  file: (path: string) => Metrics, duplicated: Map<string, number>): void {
+  const id = canonicalMetricId(definition);
+  if (target === 'file' && id === definitions.coverage && covered !== undefined && total !== undefined) {
+    file(path).lineCoverage = { covered, total };
+  }
+  if (count(value, 0)) collectors.get(`${target} ${id}`)?.(file, path, value, duplicated);
 }
 
-function addFileQuality(byPath: ReadonlyMap<string, Metrics>, duplicated: ReadonlyMap<string, number>,
-  findings: Report['findings'], skipped: ReadonlySet<string>): void {
-  for (const [path, duplicatedLines] of duplicated) {
-    const entry = byPath.get(path);
-    const codeLines = entry?.quality?.codeLines;
-    if (!entry || codeLines === undefined || duplicatedLines > codeLines) continue;
-    const result = quality(entry);
-    result.duplication = { duplicatedLines, codeLines };
-    if (findings !== undefined && !skipped.has(path)) result.maintainability = { smells: 0, effortMinutes: 0 };
-  }
-  for (const finding of findings ?? []) {
-    if (!finding.path || (finding.category !== 'structure' && finding.category !== 'duplication')) continue;
-    const observations = byPath.get(finding.path)?.quality;
-    if (!observations?.maintainability) continue;
-    observations.maintainability = addMaintainability(observations.maintainability, {
-      smells: 1, effortMinutes: finding.effortMinutes ?? null,
-    });
-  }
+function applyDirectoryProjection(directory: DirectoryMetrics, projection: Projection): void {
+  setValues(directory, projection.values(directory.path, true));
+  const unknown = (id: string) => !projection.isAvailable(id, directory.path, true);
+  if (unknown(definitions.functions)) directory.functions = null;
+  if (unknown(definitions.complexity)) directory.complexity = null;
+  if (!directory.quality) return;
+  for (const [, field] of [...qualityFields].filter(([id]) => unknown(id))) delete directory.quality[field];
+  if ([definitions.duplicatedLines, definitions.codeLines].some(unknown)) delete directory.quality.duplication;
+}
+
+function addDuplication(byPath: ReadonlyMap<string, Metrics>, duplicated: ReadonlyMap<string, number>,
+  tracked: (path: string) => boolean): void {
+  for (const [path, duplicatedLines] of duplicated) addFileDuplication(byPath.get(path), duplicatedLines, tracked(path));
+}
+
+function addFileDuplication(metrics: Metrics | undefined, duplicatedLines: number, tracked: boolean): void {
+  const codeLines = metrics?.quality?.codeLines;
+  if (!metrics || codeLines === undefined || duplicatedLines > codeLines) return;
+  const result = quality(metrics);
+  result.duplication = { duplicatedLines, codeLines };
+  if (tracked) result.maintainability = { smells: 0, effortMinutes: 0 };
+}
+
+const smellCategories = new Set<string>(['structure', 'duplication']);
+
+/** Structure and duplication findings count against files whose maintainability is tracked. */
+function addSmells(byPath: ReadonlyMap<string, Metrics>, findings: readonly Finding[]): void {
+  const smells = findings.filter(({ path, category }) => path && smellCategories.has(category));
+  for (const { path, effortMinutes } of smells) addSmell(byPath.get(path!)?.quality, effortMinutes);
+}
+
+function addSmell(observations: Quality | undefined, effortMinutes: number | undefined): void {
+  if (!observations?.maintainability) return;
+  observations.maintainability = addMaintainability(observations.maintainability, { smells: 1, effortMinutes: effortMinutes ?? null });
 }
 
 function emptyMetrics(path: string): Metrics {
   return { path, lines: null, functions: null, complexity: null, lineCoverage: null, diagnosticCount: 0 };
+}
+
+function emptyDirectory(path: string): DirectoryMetrics {
+  return { ...emptyMetrics(path), files: 0, sizeMeasuredFiles: 0, coverageMeasuredFiles: 0 };
+}
+
+function entry<T>(entries: Map<string, T>, path: string, create: (path: string) => T): T {
+  const existing = entries.get(path);
+  if (existing) return existing;
+  const created = create(path);
+  entries.set(path, created);
+  return created;
 }
 
 function byName(left: Metrics, right: Metrics): number {
@@ -163,73 +210,83 @@ function rollUpFile(directories: Map<string, DirectoryMetrics>, file: Metrics): 
   let path = file.path;
   do {
     path = path.slice(0, Math.max(0, path.lastIndexOf('/')));
-    let directory = directories.get(path);
-    if (!directory) {
-      directory = { ...emptyMetrics(path), files: 0, sizeMeasuredFiles: 0, coverageMeasuredFiles: 0 };
-      directories.set(path, directory);
-    }
-    directory.files++;
-    if (file.lines !== null) directory.sizeMeasuredFiles++;
-    directory.lines = sumKnown(directory.lines, file.lines);
-    if (file.bytes !== undefined) directory.bytes = (directory.bytes ?? 0) + file.bytes;
-    directory.functions = sumKnown(directory.functions, file.functions);
-    directory.complexity = addComplexity(directory.complexity, file.complexity);
-    if (file.lineCoverage) {
-      directory.coverageMeasuredFiles++;
-      directory.lineCoverage = {
-        covered: (directory.lineCoverage?.covered ?? 0) + file.lineCoverage.covered,
-        total: (directory.lineCoverage?.total ?? 0) + file.lineCoverage.total,
-      };
-    }
-    directory.diagnosticCount += file.diagnosticCount;
-    if (file.quality) addQuality(quality(directory), file.quality);
+    addToDirectory(entry(directories, path, emptyDirectory), file);
   } while (path !== '');
 }
 
-function quality(entry: Metrics): Quality {
-  return entry.quality ??= {};
+function addToDirectory(directory: DirectoryMetrics, file: Metrics): void {
+  directory.files++;
+  if (file.lines !== null) directory.sizeMeasuredFiles++;
+  directory.lines = sumKnown(directory.lines, file.lines);
+  if (file.bytes !== undefined) directory.bytes = plus(directory.bytes, file.bytes);
+  directory.functions = sumKnown(directory.functions, file.functions);
+  directory.complexity = addComplexity(directory.complexity, file.complexity);
+  if (file.lineCoverage) {
+    directory.coverageMeasuredFiles++;
+    directory.lineCoverage = {
+      covered: plus(directory.lineCoverage?.covered, file.lineCoverage.covered),
+      total: plus(directory.lineCoverage?.total, file.lineCoverage.total),
+    };
+  }
+  directory.diagnosticCount += file.diagnosticCount;
+  if (file.quality) addQuality(quality(directory), file.quality);
+}
+
+function quality(metrics: Metrics): Quality {
+  return metrics.quality ??= {};
 }
 
 function addQuality(target: Quality, source: Quality): void {
-  for (const key of ['codeLines', 'commentLines', 'classes', 'cognitiveComplexity', 'churn'] as const) {
-    const value = source[key];
-    if (value !== undefined) target[key] = (target[key] ?? 0) + value;
-  }
+  for (const key of qualityCounts.filter(key => source[key] !== undefined)) target[key] = plus(target[key], source[key]!);
   if (source.duplication) {
     target.duplication = {
-      duplicatedLines: (target.duplication?.duplicatedLines ?? 0) + source.duplication.duplicatedLines,
-      codeLines: (target.duplication?.codeLines ?? 0) + source.duplication.codeLines,
+      duplicatedLines: plus(target.duplication?.duplicatedLines, source.duplication.duplicatedLines),
+      codeLines: plus(target.duplication?.codeLines, source.duplication.codeLines),
     };
   }
   if (source.maintainability) {
-    target.maintainability = addMaintainability(target.maintainability ?? { smells: 0, effortMinutes: 0 }, source.maintainability);
+    target.maintainability = addMaintainability(target.maintainability, source.maintainability);
   }
 }
 
-function readChurnWindow(config: Report['appliedConfig']): FileMetricsReport['churnWindow'] {
+function readChurnWindow(config: Report['appliedConfig']): Pick<FileMetricsReport, 'churnWindow'> {
   const { churn, churnWindow } = config;
-  if (!isRecord(churn) || !isRecord(churnWindow)) return undefined;
+  if (!isRecord(churn) || !isRecord(churnWindow)) return {};
   const { lookbackDays, maxCommits } = churn;
   const { endingAt, commits, shallow, capReached } = churnWindow;
-  if (typeof lookbackDays !== 'number' || !Number.isSafeInteger(lookbackDays) || lookbackDays < 1
-    || typeof maxCommits !== 'number' || !Number.isSafeInteger(maxCommits) || maxCommits < 1
-    || typeof commits !== 'number' || !Number.isSafeInteger(commits) || commits < 0 || commits > maxCommits
-    || typeof endingAt !== 'string' || !Number.isFinite(Date.parse(endingAt))
-    || typeof shallow !== 'boolean' || typeof capReached !== 'boolean') return undefined;
-  return { lookbackDays, maxCommits, endingAt, commits, shallow, capReached };
+  if (!count(lookbackDays, 1) || !count(maxCommits, 1) || !count(commits, 0, maxCommits) || !timestamp(endingAt)) return {};
+  if (typeof shallow !== 'boolean' || typeof capReached !== 'boolean') return {};
+  return { churnWindow: { lookbackDays, maxCommits, endingAt, commits, shallow, capReached } };
 }
 
-function addMaintainability(left: Maintainability, right: Maintainability): Maintainability {
+function count(value: unknown, minimum: number, maximum = Number.MAX_SAFE_INTEGER): value is number {
+  return typeof value === 'number' && Number.isSafeInteger(value) && value >= minimum && value <= maximum;
+}
+
+function timestamp(value: unknown): value is ChurnWindow['endingAt'] {
+  return typeof value === 'string' && Number.isFinite(Date.parse(value));
+}
+
+function known(value: unknown): boolean {
+  return value !== null;
+}
+
+function addMaintainability(left: Maintainability = { smells: 0, effortMinutes: 0 }, right: Maintainability): Maintainability {
   return { smells: left.smells + right.smells, effortMinutes: left.effortMinutes === null || right.effortMinutes === null
     ? null : left.effortMinutes + right.effortMinutes };
 }
 
+function plus(left: number | null | undefined, right: number): number {
+  return (left ?? 0) + right;
+}
+
 function sumKnown(left: number | null, right: number | null): number | null {
-  return right === null ? left : (left ?? 0) + right;
+  return right === null ? left : plus(left, right);
 }
 
 function addComplexity(left: Complexity | null, right: Complexity | null): Complexity | null {
-  if (!left || !right) return left ?? right;
+  if (!right) return left;
+  if (!left) return right;
   const maximum = left.maximum === null ? right.maximum : Math.max(left.maximum, right.maximum ?? left.maximum);
   return { sum: left.sum + right.sum, maximum, measuredFunctions: left.measuredFunctions + right.measuredFunctions };
 }

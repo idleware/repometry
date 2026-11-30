@@ -10,99 +10,122 @@ import { changedDependencyLicenses, compareDependencySources } from './review-de
 import type { ReviewInputs } from './review.js';
 
 type FindingCategory = typeof category.maintainability | typeof category.security | typeof category.legal;
+type Categories = Partial<Record<ReviewCategory, true | ReviewReason>>;
+type Inventory = NonNullable<ReturnType<typeof dependencyInventory>>;
+/** A plugin's category, and whether running the plugin makes that category available. */
+type Claim = readonly [plugin: string, category: ReviewCategory, available: boolean];
+
+const findingCategories: Readonly<Record<string, FindingCategory>> = {
+  legal: category.legal, structure: category.maintainability, duplication: category.maintainability, lint: category.maintainability,
+};
+
+const kindCategories = new Map<unknown, readonly [ReviewCategory, boolean]>([
+  ['coverage', [category.coverage, true]], ['security', [category.security, true]], ['legal', [category.legal, true]],
+  ['language', [category.maintainability, false]], ['analysis', [category.maintainability, false]],
+]);
 
 export function reviewFindingCategory(kind: string): FindingCategory | undefined {
-  if (kind === 'legal') return category.legal;
-  if (kind === 'structure' || kind === 'duplication' || kind === 'lint') return category.maintainability;
-  if (isSensitiveFinding(kind as Finding['category'])) return category.security;
-  return undefined;
+  if (Object.hasOwn(findingCategories, kind)) return findingCategories[kind];
+  return isSensitiveFinding(kind as Finding['category']) ? category.security : undefined;
 }
 
 export function projectReviewDigest({ base, head, changes, coverage }: ReviewInputs, issues: readonly ReviewedIssue[]): ReviewDigest {
-  const categories: Partial<Record<ReviewCategory, true | ReviewReason>> = {};
+  const categories: Categories = {};
   const before = dependencyInventory(base.pluginData?.products);
   const after = dependencyInventory(head.pluginData?.products);
   const renamed = new Map(changes.files.flatMap(({ path, previous }) => path !== null && previous !== null ? [[path, previous] as const] : []));
-
   for (const report of [base, head]) {
-    for (const finding of report.findings ?? []) {
-      const category = reviewFindingCategory(finding.category);
-      if (category !== undefined) categories[category] ??= true;
-    }
-    const pluginCategories = inspectionCategories(report, categories);
-    const inventoryReaders = inventoryOperations(report);
-    const paths = new Set(changes.files.map(file => report === base ? file.previous : file.path));
-    for (const diagnostic of report.diagnostics) {
-      const { operation, message, path } = diagnostic;
-      if (path !== undefined && !paths.has(path) && !inventoryReaders.has(operation)) continue;
-      const plugin = operation.slice(0, operation.lastIndexOf('/'));
-      const affected = pluginCategories.get(plugin) ?? [];
-      const reason = { operation, message, ...(path === undefined ? {} : { path }) };
-      for (const category of affected) incomplete(categories, category, reason);
-      if (categories.maintainability !== undefined && operation === recoveredSourceOperation) incomplete(categories, category.maintainability, reason);
-      if (inventoryReaders.has(operation)) incomplete(categories, 'dependencies', reason);
-    }
+    reviewReport(categories, report, new Set(changes.files.map(file => report === base ? file.previous : file.path)));
   }
   // Changed-line coverage is a host capability, including when the input was not supplied.
   categories.coverage ??= true;
   if (coverage?.report.gaps.length) incomplete(categories, 'coverage', { message: 'coverage has no record for some changed files' });
-
-  const available = [...before ?? [], ...after ?? []];
-  if (available.some(input => input.unverified)) incomplete(categories, 'legal', { message: 'dependency licence evidence is incomplete' });
-  if (available.some(input => input.unverified && input.lockfile === undefined && input.packages.length === 0)) {
-    incomplete(categories, 'dependencies', { message: 'a dependency inventory is unavailable for one or more lockfiles' });
-  }
-  if (before === undefined && after === undefined) delete categories.dependencies;
-  else categories.dependencies ??= true;
-  const dependencies = categories.dependencies === true ? compareDependencySources(before ?? [], after ?? [], renamed) : undefined;
-  const licenseChanges = reviewedLicenseChanges(before ?? [], after ?? [], renamed, issues);
-  return { categories, ...(dependencies === undefined ? {} : { dependencies }),
+  const [previous = [], current = []] = [before, after];
+  reviewInventories(categories, [...previous, ...current], [before, after].some(inventory => inventory !== undefined));
+  const licenseChanges = reviewedLicenseChanges(previous, current, renamed, issues);
+  return { categories,
+    ...(categories.dependencies === true ? { dependencies: compareDependencySources(previous, current, renamed) } : {}),
     ...(licenseChanges.length ? { licenseChanges } : {}) };
 }
 
-function inspectionCategories(report: Report, categories: Partial<Record<ReviewCategory, true | ReviewReason>>) {
+function reviewReport(categories: Categories, report: Report, paths: ReadonlySet<string | null>): void {
+  markAvailable(categories, (report.findings ?? []).flatMap(finding => reviewFindingCategory(finding.category) ?? []));
+  const plugins = inspectionCategories(report, categories);
+  const readers = inventoryOperations(report);
+  const relevant = report.diagnostics.filter(({ operation, path }) => path === undefined || paths.has(path) || readers.has(operation));
+  for (const { operation, message, path } of relevant) {
+    const reason = diagnosticReason(operation, message, path);
+    for (const name of affectedCategories(categories, plugins, readers, operation)) incomplete(categories, name, reason);
+  }
+}
+
+function diagnosticReason(operation: string, message: string, path: string | undefined): ReviewReason {
+  return { operation, message, ...(path === undefined ? {} : { path }) };
+}
+
+/** Categories a diagnostic of this operation leaves incomplete. */
+function affectedCategories(categories: Categories, plugins: ReadonlyMap<string, ReadonlySet<ReviewCategory>>,
+  readers: ReadonlySet<string>, operation: string): ReviewCategory[] {
+  const recovered = categories.maintainability !== undefined && operation === recoveredSourceOperation;
+  return [...plugins.get(operation.slice(0, operation.lastIndexOf('/'))) ?? [],
+    ...(recovered ? [category.maintainability] : []), ...(readers.has(operation) ? ['dependencies' as const] : [])];
+}
+
+function inspectionCategories(report: Report, categories: Categories): ReadonlyMap<string, ReadonlySet<ReviewCategory>> {
+  const claims = [...configuredClaims(report), ...ruleClaims(report)];
+  markAvailable(categories, claims.filter(([, , available]) => available).map(([, affected]) => affected));
   const result = new Map<string, Set<ReviewCategory>>();
-  const add = (plugin: string, category: ReviewCategory) => {
-    const known = result.get(plugin) ?? new Set<ReviewCategory>();
-    known.add(category);
-    result.set(plugin, known);
-    categories[category] ??= true;
-  };
-  const plugins = report.appliedConfig.plugins;
-  if (Array.isArray(plugins)) {
-    for (const plugin of plugins) {
-      if (!isRecord(plugin) || typeof plugin.id !== 'string' || !Array.isArray(plugin.kinds)) continue;
-      for (const kind of plugin.kinds) {
-        if (kind === 'coverage' || kind === 'security' || kind === 'legal') add(plugin.id, kind);
-        if (kind === 'language' || kind === 'analysis') {
-          const affected = result.get(plugin.id) ?? new Set<ReviewCategory>();
-          affected.add(category.maintainability);
-          result.set(plugin.id, affected);
-        }
-      }
-    }
-  }
-  for (const { plugin, rules } of report.pluginData?.rules ?? []) {
-    for (const rule of rules) {
-      const category = reviewFindingCategory(rule.category);
-      if (category !== undefined) add(plugin, category);
-    }
-  }
+  for (const [plugin, affected] of claims) result.set(plugin, (result.get(plugin) ?? new Set<ReviewCategory>()).add(affected));
   return result;
 }
 
-function incomplete(categories: Partial<Record<ReviewCategory, true | ReviewReason>>, category: ReviewCategory, reason: ReviewReason) {
-  const state = categories[category];
-  if (state === undefined || state === true) categories[category] = reason;
+function configuredClaims({ appliedConfig }: Report): Claim[] {
+  return list(appliedConfig.plugins).filter(isConfiguredPlugin).flatMap(({ id, kinds }) => kinds.flatMap(kind => {
+    const claim = kindCategories.get(kind);
+    return claim === undefined ? [] : [[id, ...claim] as const];
+  }));
 }
 
+function isConfiguredPlugin(value: unknown): value is { readonly id: string; readonly kinds: readonly unknown[] } {
+  return isRecord(value) && typeof value.id === 'string' && Array.isArray(value.kinds);
+}
+
+function ruleClaims(report: Report): Claim[] {
+  return (report.pluginData?.rules ?? []).flatMap(({ plugin, rules }) =>
+    rules.flatMap(rule => reviewFindingCategory(rule.category) ?? []).map(found => [plugin, found, true] as const));
+}
+
+function markAvailable(categories: Categories, available: readonly ReviewCategory[]): void {
+  for (const name of available) categories[name] ??= true;
+}
+
+function incomplete(categories: Categories, category: ReviewCategory, reason: ReviewReason) {
+  // An absent or complete category records the first reason it is incomplete.
+  if (typeof categories[category] !== 'object') categories[category] = reason;
+}
+
+function reviewInventories(categories: Categories, inputs: Inventory, inventoried: boolean): void {
+  if (inputs.some(input => input.unverified)) incomplete(categories, 'legal', { message: 'dependency licence evidence is incomplete' });
+  if (inputs.some(input => input.unverified && input.lockfile === undefined && input.packages.length === 0)) {
+    incomplete(categories, 'dependencies', { message: 'a dependency inventory is unavailable for one or more lockfiles' });
+  }
+  if (inventoried) categories.dependencies ??= true;
+  else delete categories.dependencies;
+}
+
+
 function inventoryOperations({ appliedConfig }: Report): ReadonlySet<string> {
-  const records = Array.isArray(appliedConfig.operations) ? appliedConfig.operations : [];
-  return new Set(records.flatMap(record => {
-    if (!isRecord(record) || typeof record.key !== 'string' || !isRecord(record.inputs)) return [];
-    const inputs = Object.values(record.inputs);
-    return inputs.length === 1 && isRecord(inputs[0]) && inputs[0].external === 'licenseFiles' ? [record.key] : [];
-  }));
+  return new Set(list(appliedConfig.operations).filter(readsLicenseFiles).map(({ key }) => key));
+}
+
+function readsLicenseFiles(record: unknown): record is { readonly key: string } {
+  if (!isRecord(record) || typeof record.key !== 'string' || !isRecord(record.inputs)) return false;
+  const inputs = Object.values(record.inputs);
+  return inputs.length === 1 && isRecord(inputs[0]) && inputs[0].external === 'licenseFiles';
+}
+
+function list(value: unknown): readonly unknown[] {
+  return Array.isArray(value) ? value : [];
 }
 
 function reviewedLicenseChanges(before: NonNullable<ReturnType<typeof dependencyInventory>>, after: typeof before,

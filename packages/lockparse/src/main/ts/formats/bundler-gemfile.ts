@@ -11,46 +11,70 @@ interface Arguments {
   readonly options: Map<string, Literal>;
 }
 
-const words = /[A-Za-z_][A-Za-z0-9_!?]*/y;
-const options = /[A-Za-z_][A-Za-z0-9_]*:/y;
-const symbol = /:[A-Za-z_][A-Za-z0-9_]*[!?]?/y;
-const strings = /"[^"\\\r\n]*"|'[^'\\\r\n]*'/y;
-const punctuation = new Set(['(', ')', '[', ']', ',']);
+interface Block {
+  readonly labels: string[];
+  readonly platform: boolean;
+}
+
+interface Declarations {
+  readonly blocks: Block[];
+  readonly groups: Map<string, Set<string>>;
+}
+
+/**
+ * Tried in order at each position. Each entry keeps the lexeme between `from` and `to`.
+ * Double-quoted text that interpolates Ruby code (`#{`, `#@`, `#$`) matches nothing.
+ */
+const lexemes: readonly { kind?: Token['kind']; pattern: RegExp; from: number; to?: number }[] = [
+  { pattern: /[ \t]+/y, from: 0 },
+  { kind: 'punctuation', pattern: /[()[\],]/y, from: 0 },
+  { kind: 'text', pattern: /"(?:[^"\\\r\n#]|#(?![@{$]))*"|'[^'\\\r\n]*'/y, from: 1, to: -1 },
+  { kind: 'symbol', pattern: /:[A-Za-z_][A-Za-z0-9_]*[!?]?/y, from: 1 },
+  { kind: 'option', pattern: /[A-Za-z_][A-Za-z0-9_]*:/y, from: 0, to: -1 },
+  { kind: 'word', pattern: /[A-Za-z_][A-Za-z0-9_!?]*/y, from: 0 },
+];
+const keywords = new Map<string, Literal>([['true', true], ['false', false], ['nil', null]]);
+const scalars = new Set<Token['kind']>(['text', 'symbol']);
+const closers = new Map([['(', ')'], ['[', ']']]);
+const closing = new Set(closers.values());
 const openBlocks = new Set(['group', 'source', 'platforms', 'platform', 'git', 'path']);
+const platforms = ['platform', 'platforms'];
 const leafStatements = new Set(['source', 'ruby', 'gemspec']);
 
 export function literalGemGroups(text: string): ReadonlyMap<string, ReadonlySet<string>> {
-  const blocks: { labels: string[]; platform: boolean }[] = [];
-  const groups = new Map<string, Set<string>>();
-  for (const row of statements(text)) {
-    const first = row[0];
-    if (first?.kind !== 'word') throw unsupported();
-    if (first.value === 'end' && row.length === 1) {
-      if (blocks.pop() === undefined) throw unsupported();
-      continue;
-    }
-    const opener = row.at(-1);
-    const opens = opener?.kind === 'word' && opener.value === 'do';
-    const args = argumentsOf(row.slice(1, opens ? -1 : undefined));
-    if (opens) {
-      if (!openBlocks.has(first.value) || blocks.length === 64) throw unsupported();
-      blocks.push({ labels: first.value === 'group' ? groupLabels(args.positional) : [],
-        platform: first.value === 'platform' || first.value === 'platforms' });
-    } else if (first.value === 'gem') {
-      const name = args.positional[0];
-      if (typeof name !== 'string' || !/^[A-Za-z0-9_.-]+$/.test(name)) throw unsupported();
-      if (blocks.some(block => block.platform) || args.options.has('platform') || args.options.has('platforms')) continue;
-      const originalGroups = args.options.get('groups') || args.options.get('group');
-      const literals = groupLabels(originalGroups === undefined || originalGroups === null ? []
-        : Array.isArray(originalGroups) ? originalGroups : [originalGroups]);
-      const declared = [...blocks.flatMap(block => block.labels), ...literals];
-      const known = groups.get(name) ?? new Set<string>();
-      for (const label of declared.length ? declared : ['default']) known.add(label);
-      groups.set(name, known);
-    } else if (!leafStatements.has(first.value)) throw unsupported();
-  }
-  if (blocks.length > 0) throw unsupported();
-  return groups;
+  const declarations: Declarations = { blocks: [], groups: new Map() };
+  for (const row of statements(text)) declare(declarations, row);
+  if (declarations.blocks.length > 0) throw unsupported();
+  return declarations.groups;
+}
+
+function declare(declarations: Declarations, row: readonly Token[]): void {
+  const keyword = row[0];
+  if (keyword?.kind !== 'word') throw unsupported();
+  if (keyword.value === 'end' && row.length === 1) return closeBlock(declarations.blocks);
+  const opens = isToken(row.at(-1), 'word', 'do');
+  const args = argumentsOf(row.slice(1, opens ? -1 : undefined));
+  if (opens) openBlock(declarations.blocks, keyword.value, args);
+  else if (keyword.value === 'gem') declareGem(declarations, args);
+  else if (!leafStatements.has(keyword.value)) throw unsupported();
+}
+
+function closeBlock(blocks: Block[]): void {
+  if (blocks.pop() === undefined) throw unsupported();
+}
+
+function openBlock(blocks: Block[], keyword: string, args: Arguments): void {
+  if (!openBlocks.has(keyword) || blocks.length === 64) throw unsupported();
+  blocks.push({ labels: keyword === 'group' ? groupLabels(args.positional) : [], platform: platforms.includes(keyword) });
+}
+
+function declareGem({ blocks, groups }: Declarations, { positional, options }: Arguments): void {
+  const name = positional[0];
+  if (typeof name !== 'string' || !/^[A-Za-z0-9_.-]+$/.test(name)) throw unsupported();
+  if (blocks.some(block => block.platform) || platforms.some(option => options.has(option))) return;
+  const literals = groupLabels([(options.get('groups') || options.get('group')) ?? []].flat());
+  const declared = [...blocks.flatMap(block => block.labels), ...literals];
+  groups.set(name, new Set([...(groups.get(name) ?? []), ...(declared.length ? declared : ['default'])]));
 }
 
 function groupLabels(values: readonly Literal[]): string[] {
@@ -64,14 +88,15 @@ function unsupported(): Error {
   return new Error('Gemfile uses nonliteral declarations');
 }
 
+function isToken(token: Token | undefined, kind: Token['kind'], value: string): boolean {
+  return token?.kind === kind && token.value === value;
+}
+
 function* statements(text: string): IterableIterator<readonly Token[]> {
   const collections: string[] = [];
   let tokens: Token[] = [];
   for (const { text: row } of readLines(text)) {
-    for (const token of tokenize(row)) {
-      if (token.kind === 'punctuation') trackCollections(collections, token.value);
-      tokens.push(token);
-    }
+    tokens.push(...Array.from(tokenize(row), token => track(collections, token)));
     if (tokens.length && collections.length === 0 && tokens.at(-1)?.value !== ',') {
       yield tokens;
       tokens = [];
@@ -80,101 +105,82 @@ function* statements(text: string): IterableIterator<readonly Token[]> {
   if (tokens.length > 0) throw unsupported();
 }
 
-function trackCollections(collections: string[], char: string): void {
-  if (char === '(' || char === '[') {
-    collections.push(char === '(' ? ')' : ']');
-    if (collections.length > 64) throw unsupported();
-  } else if ((char === ')' || char === ']') && collections.pop() !== char) throw unsupported();
+/** Records open brackets so a statement can continue on the next line. */
+function track(collections: string[], token: Token): Token {
+  if (token.kind !== 'punctuation') return token;
+  const closer = closers.get(token.value);
+  if (closer !== undefined) collections.push(closer);
+  else if (closing.has(token.value) && collections.pop() !== token.value) throw unsupported();
+  if (collections.length > 64) throw unsupported();
+  return token;
 }
 
 function* tokenize(row: string): IterableIterator<Token> {
-  for (let position = 0; position < row.length;) {
-    const char = row[position]!;
-    if (char === ' ' || char === '\t') {
-      position++;
-    } else if (char === '#') {
-      return;
-    } else if (punctuation.has(char)) {
-      yield { kind: 'punctuation', value: char };
-      position++;
-    } else {
-      const [token, end] = literalToken(row, position, char);
-      yield token;
-      position = end;
-    }
+  for (let position = 0; position < row.length && row[position] !== '#';) {
+    const [token, end] = lexeme(row, position);
+    if (token !== undefined) yield token;
+    position = end;
   }
 }
 
-function literalToken(row: string, position: number, character: string): [Token, number] {
-  if (character === '"' || character === "'") {
-    const [value, end] = matchAt(strings, row, position);
-    const content = value.slice(1, -1);
-    if (character === '"' && /#[@{$]/.test(content)) throw unsupported();
-    return [{ kind: 'text', value: content }, end];
+function lexeme(row: string, position: number): [Token | undefined, number] {
+  for (const { kind, pattern, from, to } of lexemes) {
+    pattern.lastIndex = position;
+    const match = pattern.exec(row)?.[0];
+    if (match !== undefined) return [kind && { kind, value: match.slice(from, to) }, pattern.lastIndex];
   }
-  if (character === ':') {
-    const [value, end] = matchAt(symbol, row, position);
-    return [{ kind: 'symbol', value: value.slice(1) }, end];
-  }
-  options.lastIndex = position;
-  const option = options.exec(row);
-  if (option) return [{ kind: 'option', value: option[0].slice(0, -1) }, options.lastIndex];
-  const [value, end] = matchAt(words, row, position);
-  return [{ kind: 'word', value }, end];
-}
-
-function matchAt(pattern: RegExp, row: string, position: number): [string, number] {
-  pattern.lastIndex = position;
-  const result = pattern.exec(row);
-  if (result === null) throw unsupported();
-  return [result[0], pattern.lastIndex];
+  throw unsupported();
 }
 
 function argumentsOf(input: readonly Token[]): Arguments {
-  let tokens = input;
-  if (input[0]?.value === '(') {
-    if (input.at(-1)?.value !== ')') throw unsupported();
-    tokens = input.slice(1, -1);
-  }
+  const tokens = unwrap(input);
   const positional: Literal[] = [];
   const options = new Map<string, Literal>();
   for (let index = 0; index < tokens.length;) {
-    const token = tokens[index]!;
-    const named = token.kind === 'option';
-    const [literal, end] = argument(tokens, named ? index + 1 : index);
-    index = end;
-    if (named) options.set(token.value, literal);
-    else positional.push(literal);
-    if (index < tokens.length) {
-      if (tokens[index]?.value !== ',') throw unsupported();
-      index++;
-    }
+    const [name, literal, end] = namedArgument(tokens, index);
+    if (name === undefined) positional.push(literal);
+    else options.set(name, literal);
+    index = separator(tokens, end);
   }
   return { positional, options };
 }
 
+function unwrap(tokens: readonly Token[]): readonly Token[] {
+  if (tokens[0]?.value !== '(') return tokens;
+  if (tokens.at(-1)?.value !== ')') throw unsupported();
+  return tokens.slice(1, -1);
+}
+
+function separator(tokens: readonly Token[], index: number): number {
+  if (index >= tokens.length) return index;
+  if (tokens[index]!.value !== ',') throw unsupported();
+  return index + 1;
+}
+
+function namedArgument(tokens: readonly Token[], index: number): [string | undefined, Literal, number] {
+  const token = tokens[index]!;
+  return token.kind === 'option' ? [token.value, ...argument(tokens, index + 1)] : [undefined, ...argument(tokens, index)];
+}
+
 function argument(tokens: readonly Token[], index: number): [Literal, number] {
   const token = tokens[index];
-  if (token?.kind === 'text' || token?.kind === 'symbol') return [token.value, index + 1];
-  if (token?.kind === 'word') {
-    if (token.value === 'true' || token.value === 'false') return [token.value === 'true', index + 1];
-    if (token.value === 'nil') return [null, index + 1];
-  }
+  const literal = token === undefined ? undefined : scalar(token);
+  if (literal !== undefined) return [literal, index + 1];
   if (token?.value === '[') return array(tokens, index);
   throw unsupported();
 }
 
+function scalar({ kind, value }: Token): Literal | undefined {
+  if (scalars.has(kind)) return value;
+  return kind === 'word' ? keywords.get(value) : undefined;
+}
+
+/** Reads `[item, item, ...]` with an optional trailing comma. */
 function array(tokens: readonly Token[], start: number): [readonly string[], number] {
-  const result: string[] = [];
-  for (let index = start + 1; index < tokens.length; index++) {
-    const token = tokens[index]!;
-    if (token.kind === 'punctuation' && token.value === ']') return [result, index + 1];
-    if ((index - start) % 2) {
-      if (token.kind !== 'text' && token.kind !== 'symbol') throw unsupported();
-      result.push(token.value);
-    } else if (token.kind !== 'punctuation' || token.value !== ',') {
-      throw unsupported();
-    }
+  const end = tokens.findIndex((token, index) => index > start && isToken(token, 'punctuation', ']'));
+  const items = tokens.slice(start + 1, end);
+  if (end < 0 || !items.every((token, index) => index % 2 ? isToken(token, 'punctuation', ',') : scalars.has(token.kind))) {
+    throw unsupported();
   }
-  throw unsupported();
+  return [items.filter((_, index) => index % 2 === 0).map(token => token.value), end + 1];
 }

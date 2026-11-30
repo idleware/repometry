@@ -5,6 +5,9 @@ import { definitions, measurements } from '../model/measurement.js';
 import { structureMeasures } from '../model/code-structure.js';
 import { isLanguageDisplay, isLanguageSyntax } from '../model/language.js';
 
+type Check = (value: unknown) => boolean;
+type Fields = readonly (readonly [key: string, check: Check])[];
+
 const kinds = new Set(['language', 'analysis', 'coverage', 'security', 'legal', 'import', 'source']);
 const persistence = new Set(['report', 'cache', 'transient']);
 const units = new Set(['count', 'ratio', 'minutes']);
@@ -12,113 +15,175 @@ const scopes = new Set(['repository', 'file', 'function']);
 const aggregates = new Set(['sum', 'max', 'none']);
 const directions = new Set(['lower', 'higher', 'none']);
 const coreMetrics = new Set<string>(Object.values(definitions));
+const rowContracts = new Set<unknown>([measurements.id, findingResult.id]);
+const ruleDefaults = new Set(['limit', 'cost']);
+
+/** Checked in order: the first failure names the problem. */
+const manifestChecks: readonly (readonly [valid: (plugin: Plugin) => boolean, message: (id: string) => string])[] = [
+  [plugin => [plugin.kinds, plugin.claims, plugin.providesLanguages, plugin.produces].some(field => field !== undefined),
+    id => `Missing plugin manifest for ${id}. Declare its category and products.`],
+  [plugin => !Object.hasOwn(plugin, 'languages'), id => `Plugin ${id} must pass its language declarations through the manifest loader`],
+  [plugin => strings(plugin.kinds) && plugin.kinds.length > 0 && plugin.kinds.every(kind => kinds.has(kind)),
+    id => `Invalid categories for plugin ${id}`],
+  [plugin => optional(validClaims)(plugin.claims), id => `Invalid file selection for plugin ${id}`],
+  [plugin => optional(languages => plugin.kinds.includes('language') && validLanguages(languages))(plugin.providesLanguages),
+    id => `Invalid provided languages for plugin ${id}`],
+  [plugin => Array.isArray(plugin.produces), id => `Plugin ${id} must declare its products`],
+  [plugin => optional(validRules)(plugin.rules), id => `Invalid or duplicate checks for plugin ${id}`],
+  [plugin => optional(isSchema)(plugin.config), id => `Invalid configuration schema for plugin ${id}`],
+];
+
+const claimChecks: Readonly<Record<string, Check>> = {
+  extensions: extensionList, globs: strings, languages: strings, scanOnly: value => typeof value === 'boolean',
+};
+
+const languageFields: Fields = [
+  ['syntax', optional(isLanguageSyntax)], ['extensions', optional(extensionList)], ['globs', optional(strings)],
+  ['measures', optional(validMeasures)],
+];
+
+const ruleFields: Fields = [
+  ['id', text], ['category', text], ['description', optional(text)], ['measure', optional(text)],
+  ['per', optional(value => Array.isArray(value) && value.length === 2 && value.every(text))],
+  ['defaults', optional(value => isRecord(value) && Object.entries(value).every(([key, amount]) =>
+    ruleDefaults.has(key) && optional(isAmount)(amount)))],
+];
+
+const metricFields: Fields = [
+  ['id', text], ['label', text], ['unit', oneOf(units)], ['scope', oneOf(scopes)], ['aggregate', oneOf(aggregates)],
+  ['better', oneOf(directions)], ['short', optional(text)], ['description', optional(text)], ['group', optional(text)],
+  ['bands', optional(isBands)],
+];
+
 export function manifestProducts(plugin: Plugin): ReadonlyMap<string, ProductDeclaration> {
   const { id, produces, rules } = manifestDeclarations(plugin);
   const products = new Map<string, ProductDeclaration>();
   const catalog = new Map<string, MetricDescriptor>();
   for (const product of produces) {
-    if (!isRecord(product) || !text(product.contract) || !text(product.persistence) || !persistence.has(product.persistence)
-      || products.has(product.contract)) throw new Error(`Invalid or duplicate product for plugin ${id}`);
-    const { contract, schema, metrics } = product;
-    // Only rows need no schema: the core row contracts, or a report product that declares its metrics.
-    const rows = [measurements.id, findingResult.id].includes(contract) || (product.persistence === 'report' && metrics !== undefined);
-    if (schema === undefined ? product.persistence !== 'transient' && !rows : typeof schema !== 'boolean' && !isRecord(schema)) {
-      throw new Error(`Missing or invalid product schema for ${contract} in plugin ${id}`);
-    }
-    if (metrics !== undefined && (!Array.isArray(metrics) || !metrics.every(isMetricDescriptor))) {
-      throw new Error(`Invalid metric descriptors for ${contract} in plugin ${id}`);
-    }
-    const declaration = product as unknown as ProductDeclaration;
-    for (const metric of declaration.metrics ?? []) {
-      if (catalog.has(metric.id)) throw new Error(`Duplicate metric ${metric.id} in plugin ${id}`);
-      catalog.set(metric.id, metric);
-    }
-    products.set(contract, declaration);
+    const declaration = productDeclaration(id, product, products);
+    addMetrics(catalog, id, declaration.metrics ?? []);
+    products.set(declaration.contract, declaration);
   }
   const undeclared = rules?.find(rule => rule.measure !== undefined && !catalog.has(rule.measure));
   if (undeclared) throw new Error(`Check ${undeclared.id} in plugin ${id} references undeclared metric ${undeclared.measure}`);
-  for (const metric of catalog.values()) {
-    if (!metric.ratio) continue;
-    const invalid = [metric.ratio.of, metric.ratio.over].find(component =>
-      component === metric.id || (!catalog.has(component) && !coreMetrics.has(component)));
-    if (invalid !== undefined) throw new Error(`Ratio ${metric.id} in plugin ${id} references invalid component ${invalid}`);
-  }
+  const [ratio, invalid] = invalidRatio(catalog) ?? [];
+  if (invalid !== undefined) throw new Error(`Ratio ${ratio} in plugin ${id} references invalid component ${invalid}`);
   return products;
 }
 
 function manifestDeclarations(plugin: Plugin) {
-  const { id, kinds: declaredKinds, claims, providesLanguages, produces, rules, config } = plugin;
-  if (declaredKinds === undefined && claims === undefined && providesLanguages === undefined && produces === undefined) {
-    throw new Error(`Missing plugin manifest for ${id}. Declare its category and products.`);
+  const failed = manifestChecks.find(([valid]) => !valid(plugin));
+  if (failed) throw new Error(failed[1](plugin.id));
+  return plugin;
+}
+
+function productDeclaration(plugin: string, product: unknown, products: ReadonlyMap<string, ProductDeclaration>): ProductDeclaration {
+  if (!isRecord(product) || !text(product.contract) || !oneOf(persistence)(product.persistence)
+    || products.has(product.contract)) throw new Error(`Invalid or duplicate product for plugin ${plugin}`);
+  if (!validSchema(product)) throw new Error(`Missing or invalid product schema for ${product.contract} in plugin ${plugin}`);
+  if (!optional(value => Array.isArray(value) && value.every(isMetricDescriptor))(product.metrics)) {
+    throw new Error(`Invalid metric descriptors for ${product.contract} in plugin ${plugin}`);
   }
-  if (Object.hasOwn(plugin, 'languages')) throw new Error(`Plugin ${id} must pass its language declarations through the manifest loader`);
-  if (!strings(declaredKinds) || declaredKinds.length === 0 || declaredKinds.some(kind => !kinds.has(kind))) {
-    throw new Error(`Invalid categories for plugin ${id}`);
+  return product as unknown as ProductDeclaration;
+}
+
+function validSchema({ contract, persistence: stored, schema, metrics }: Readonly<Record<string, unknown>>): boolean {
+  if (schema !== undefined) return isSchema(schema);
+  // Only rows need no schema: the core row contracts, or a report product that declares its metrics.
+  return stored === 'transient' || rowContracts.has(contract) || (stored === 'report' && metrics !== undefined);
+}
+
+function addMetrics(catalog: Map<string, MetricDescriptor>, plugin: string, metrics: readonly MetricDescriptor[]): void {
+  for (const metric of metrics) {
+    if (catalog.has(metric.id)) throw new Error(`Duplicate metric ${metric.id} in plugin ${plugin}`);
+    catalog.set(metric.id, metric);
   }
-  if (claims !== undefined && (!isRecord(claims) || Object.entries(claims).some(([key, values]) =>
-    key === 'scanOnly' ? typeof values !== 'boolean'
-    : !['extensions', 'globs', 'languages'].includes(key) || !strings(values)
-    || (key === 'extensions' && !values.every(isExtension))))) {
-    throw new Error(`Invalid file selection for plugin ${id}`);
-  }
-  if (providesLanguages !== undefined && (!declaredKinds.includes('language') || !validLanguages(providesLanguages))) {
-    throw new Error(`Invalid provided languages for plugin ${id}`);
-  }
-  if (!Array.isArray(produces)) throw new Error(`Plugin ${id} must declare its products`);
-  if (rules !== undefined && (!Array.isArray(rules) || !rules.every(isRuleDescriptor)
-    || new Set(rules.map(rule => rule.id)).size !== rules.length)) throw new Error(`Invalid or duplicate checks for plugin ${id}`);
-  if (config !== undefined && typeof config !== 'boolean' && !isRecord(config)) throw new Error(`Invalid configuration schema for plugin ${id}`);
-  return { id, produces, rules };
+}
+
+/** The first ratio component that is the ratio itself or names no known metric. */
+function invalidRatio(catalog: ReadonlyMap<string, MetricDescriptor>): readonly [ratio: string, component: string] | undefined {
+  const components = [...catalog.values()].flatMap(({ id, ratio }) => ratio ? [[id, ratio.of], [id, ratio.over]] as const : []);
+  return components.find(([id, component]) => component === id || !(catalog.has(component) || coreMetrics.has(component)));
+}
+
+function validClaims(claims: unknown): boolean {
+  return isRecord(claims) && Object.entries(claims).every(([key, values]) => Object.hasOwn(claimChecks, key) && claimChecks[key]!(values));
+}
+
+function validRules(rules: unknown): boolean {
+  return Array.isArray(rules) && rules.every(isRuleDescriptor) && unique(rules.map(rule => rule.id));
 }
 
 function validLanguages(values: unknown): boolean {
-  if (!Array.isArray(values) || values.length === 0) return false;
-  const ids = new Set<string>();
-  for (const value of values as unknown[]) {
-    if (!isRecord(value) || !isLanguageDisplay(value) || ids.has(value.id)) return false;
-    const { extensions, globs, measures, syntax } = value;
-    if (syntax !== undefined && !isLanguageSyntax(syntax)) return false;
-    if (extensions !== undefined && (!strings(extensions) || !extensions.every(isExtension))) return false;
-    if (globs !== undefined && !strings(globs)) return false;
-    if (measures !== undefined && (!strings(measures) || measures.some(measure => !(structureMeasures as readonly string[]).includes(measure))
-      || measures.includes('duplication') && !measures.includes('codeLines'))) return false;
-    if (!(Array.isArray(extensions) && extensions.length || Array.isArray(globs) && globs.length)) return false;
-    ids.add(value.id);
-  }
-  return true;
+  return Array.isArray(values) && values.length > 0 && values.every(validLanguage) && unique(values.map(value => value.id));
+}
+
+function validLanguage(value: unknown): boolean {
+  return isLanguageDisplay(value) && matches(value, languageFields) && [value.extensions, value.globs].some(nonEmpty);
+}
+
+function validMeasures(measures: unknown): boolean {
+  return strings(measures) && measures.every(measure => (structureMeasures as readonly string[]).includes(measure))
+    && (!measures.includes('duplication') || measures.includes('codeLines'));
 }
 
 function isRuleDescriptor(value: unknown): value is RuleDescriptor {
-  return isRecord(value) && text(value.id) && text(value.category) && optionalText(value.description)
-    && optionalText(value.measure) && (value.per === undefined || (Array.isArray(value.per) && value.per.length === 2 && value.per.every(text)))
-    && (value.defaults === undefined || (isRecord(value.defaults)
-      && Object.entries(value.defaults).every(([key, amount]) => (key === 'limit' || key === 'cost')
-        && (amount === undefined || (typeof amount === 'number' && Number.isFinite(amount) && amount >= 0)))));
+  return matches(value, ruleFields);
 }
 
 export function isMetricDescriptor(value: unknown): value is MetricDescriptor {
-  return isRecord(value) && text(value.id) && text(value.label)
-    && text(value.unit) && units.has(value.unit) && text(value.scope) && scopes.has(value.scope)
-    && text(value.aggregate) && aggregates.has(value.aggregate) && text(value.better) && directions.has(value.better)
-    && optionalText(value.short) && optionalText(value.description) && optionalText(value.group)
-    && (value.ratio === undefined || (value.unit === 'ratio' && isRecord(value.ratio) && text(value.ratio.of) && text(value.ratio.over)))
-    && (value.bands === undefined || (Array.isArray(value.bands) && value.bands.length === 4
-      && value.bands.every((limit, index, array) => typeof limit === 'number' && Number.isFinite(limit)
-        && (index === 0 || limit > array[index - 1]))));
+  return matches(value, metricFields) && validRatio(value);
+}
+
+function validRatio({ unit, ratio }: Readonly<Record<string, unknown>>): boolean {
+  return ratio === undefined || (unit === 'ratio' && isRecord(ratio) && text(ratio.of) && text(ratio.over));
+}
+
+function isBands(value: unknown): boolean {
+  return Array.isArray(value) && value.length === 4
+    && value.every((limit, index, array) => typeof limit === 'number' && Number.isFinite(limit) && (index === 0 || limit > array[index - 1]));
+}
+
+function isAmount(value: unknown): boolean {
+  return typeof value === 'number' && Number.isFinite(value) && value >= 0;
+}
+
+function isSchema(value: unknown): boolean {
+  return typeof value === 'boolean' || isRecord(value);
+}
+
+function matches(value: unknown, fields: Fields): value is Record<string, unknown> {
+  return isRecord(value) && fields.every(([key, check]) => check(value[key]));
+}
+
+function oneOf(options: ReadonlySet<string>): Check {
+  return value => text(value) && options.has(value);
+}
+
+function optional(check: Check): Check {
+  return value => value === undefined || check(value);
+}
+
+function nonEmpty(value: unknown): boolean {
+  return Array.isArray(value) && value.length > 0;
 }
 
 function isExtension(value: string): boolean {
   return /^\.[\w-]+$/.test(value);
 }
 
+function extensionList(value: unknown): boolean {
+  return strings(value) && value.every(isExtension);
+}
+
 function strings(value: unknown): value is readonly string[] {
-  return Array.isArray(value) && value.every(text) && new Set(value).size === value.length;
+  return Array.isArray(value) && value.every(text) && unique(value);
+}
+
+function unique(values: readonly unknown[]): boolean {
+  return new Set(values).size === values.length;
 }
 
 function text(value: unknown): value is string {
   return typeof value === 'string' && value.trim().length > 0;
-}
-
-function optionalText(value: unknown): boolean {
-  return value === undefined || text(value);
 }
