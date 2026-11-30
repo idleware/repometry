@@ -3,9 +3,9 @@ import { test } from 'node:test';
 import type { Finding } from '../../main/ts/report/json/wire/domain-types.js';
 import type { PublicHistoryEntry } from '../../main/ts/report/json/wire/public-history-model.js';
 import { loadDependencies, loadedDependencies } from '../../main/ts/report/html/app/viewer-dependency-data.js';
-import type { DependencyInput, DependencyPackage } from '../../main/ts/report/html/app/viewer-dependency-data.js';
-import { columnSpecs, dependencyRows, dependencyTotals, directness, filterRows, findRow, flaggedPackages, groupKey, groupOptions,
-  groupsLabel, inGroups, sharedName, showOptions } from '../../main/ts/report/html/app/viewer-dependency-rows.js';
+import type { DependencyAdvisory, DependencyCounts, DependencyInput, DependencyInventory, DependencyPackage } from '../../main/ts/report/html/app/viewer-dependency-data.js';
+import { advisoryLabel, advisoryNote, columnSpecs, findingLevels, findingsSort, dependencyRows, dependencyTotals, directness, filterRows, findRow,
+  flaggedPackages, groupKey, groupOptions, groupsLabel, inGroups, sharedName, showOptions } from '../../main/ts/report/html/app/viewer-dependency-rows.js';
 import { labelSets } from '../../main/ts/report/html/app/viewer-dependency-ring.js';
 import { metricValue } from '../../main/ts/report/html/app/viewer-metrics.js';
 import { href, readRoute } from '../../main/ts/report/html/app/viewer-route.js';
@@ -101,11 +101,11 @@ test('a column no lockfile records is not offered; the lockfile sits under the n
   assert.ok(ids([npm]).includes('scripts') && ids([npm]).includes('deprecated') && ids([npm]).includes('checksum'));
   const bare = { ...npm, path: 'yarn.lock', facts: [] };
   assert.ok(!ids([bare, composer]).includes('scripts'));
-  assert.ok(ids([npm, composer]).includes('direct') && !ids([npm, composer]).includes('security' as never));
+  assert.ok(ids([npm, composer]).includes('direct'));
   const only = Object.fromEntries(columnSpecs([npm]).map(column => [column.id, column]));
   assert.equal(only.lockfile!.on, false);
   assert.deepEqual(columnSpecs([npm, composer]).filter(column => column.on).map(column => column.id),
-    ['version', 'groups', 'direct', 'license', 'legal']);
+    ['version', 'groups', 'direct', 'license', 'findings']);
 });
 
 test('the view switch offers Direct only where a lockfile records directness', () => {
@@ -166,4 +166,64 @@ test('the Overview ring counts each package once by its label set, labels as wri
   assert.equal(sets.reduce((sum, set) => sum + set.count, 0), npm.packages.length + composer.packages.length);
   assert.deepEqual(sets.map(set => [set.name, set.count]),
     [['packages', 3], ['dev', 1], ['dev + optional', 1], ['packages-dev', 1], ['no label', 2]]);
+});
+
+const advisory = (id: string, level: DependencyAdvisory['level'], alias?: string): DependencyAdvisory =>
+  ({ id, ...alias ? { alias } : {}, level, fixed: [], summary: `${id} summary`, url: `https://osv.dev/vulnerability/${id}` });
+
+/** lodash has two advisories and a legal finding; minimist one advisory alone; left-pad a legal finding alone. */
+const audited: DependencyInventory = {
+  advisories: [advisory('GHSA-1', 'medium'), advisory('GHSA-2', 'critical', 'CVE-2021-1'), advisory('GHSA-3', 'high'), advisory('GHSA-4', 'critical')],
+  inputs: [{ path: 'package-lock.json', facts: ['license'], packages: [
+    item('lodash', { advisories: [0, 1] }), item('minimist', { advisories: [3] }), item('qs', { advisories: [2] }),
+    item('left-pad'), item('react'),
+  ] }],
+};
+const auditFindings = [finding('package-lock.json', 'lodash', 'high'), finding('package-lock.json', 'left-pad', 'medium')];
+
+test('a package carries its advisories, the most severe first, labelled by alias where there is one', () => {
+  const rows = dependencyRows(audited, auditFindings);
+  assert.deepEqual(byName(rows, 'lodash').advisories.map(advisoryLabel), ['CVE-2021-1', 'GHSA-1']);
+  assert.deepEqual(byName(rows, 'react').advisories, []);
+});
+
+test('Findings is one column for legal findings and advisories, sorted by the most severe of either, then by how many', () => {
+  const rows = dependencyRows(audited, auditFindings);
+  assert.deepEqual(findingLevels(byName(rows, 'lodash')), ['critical', 'high', 'medium']);
+  assert.deepEqual(findingLevels(byName(rows, 'react')), []);
+  const order = [...rows].sort((a, b) => findingsSort(a) - findingsSort(b) || a.item.name.localeCompare(b.item.name)).map(row => row.item.name);
+  assert.deepEqual(order, ['lodash', 'minimist', 'qs', 'left-pad', 'react']);
+});
+
+test('With findings counts a package with a legal finding or an advisory once, and the view switch agrees', () => {
+  const rows = dependencyRows(audited, auditFindings);
+  assert.equal(dependencyTotals(rows, audited.inputs).withFindings, 4);
+  assert.deepEqual(filterRows(rows, { show: 'findings', query: '', groups: new Set() }).map(row => row.item.name),
+    ['left-pad', 'lodash', 'minimist', 'qs']);
+});
+
+test('the advisory line says when the check ran and what it missed, or that it did not run, never with counts it did not make', () => {
+  const counts = (extra: Partial<DependencyCounts>): DependencyCounts => ({ total: 5, inputs: 1, withFindings: 0, ...extra });
+  assert.equal(advisoryNote(undefined), undefined);
+  assert.equal(advisoryNote(counts({})), undefined);
+  const checked = advisoryNote(counts({ advisoryStatus: 'checked', advisoryCheckedAt: '2026-11-30T12:00:00Z', vulnerable: 2 }))!;
+  assert.match(checked, /^Advisories checked on .*2026\.$/);
+  assert.match(advisoryNote(counts({ advisoryStatus: 'checked', advisoryCheckedAt: '2026-11-30T12:00:00Z', advisoryUnchecked: 1 }))!,
+    /, 1 package not checked\.$/);
+  assert.match(advisoryNote(counts({ advisoryStatus: 'checked', advisoryUnchecked: 3 }))!, /^Advisories checked, 3 packages not checked\.$/);
+  const unchecked = advisoryNote(counts({ advisoryStatus: 'not-checked', vulnerable: 0, advisoryUnchecked: 0 }))!;
+  assert.equal(unchecked, 'Advisories not checked.');
+  assert.doesNotMatch(unchecked, /\d/);
+  assert.equal(advisoryNote(counts({ advisoryStatus: 'not-checked', advisoryReason: 'the advisory database was offline.' })),
+    'Advisories not checked: the advisory database was offline.');
+});
+
+test('an inventory keeps its advisories and each package\'s links to them', async t => {
+  const input = { ...npm, ecosystem: 'npm', groups: [], licenseKinds: { osi: 3, other: 0, unknown: 1 },
+    packages: npm.packages.map((entry, index) => index === 0 ? { ...entry, advisories: [0] } : entry) };
+  const asset = encodeDependencyAsset({ schema: dependenciesSchema, advisories: [advisory('GHSA-9', 'high', 'CVE-2024-9')], inputs: [input] } as DependencyAsset);
+  t.mock.method(globalThis, 'fetch', async () => new Response(asset));
+  const inventory = (await loadDependencies('dependencies/advised.tsv'))!;
+  assert.deepEqual(inventory.advisories?.map(advisoryLabel), ['CVE-2024-9']);
+  assert.deepEqual(dependencyRows(inventory, []).find(row => row.item.name === 'esbuild')?.advisories.map(entry => entry.id), ['GHSA-9']);
 });

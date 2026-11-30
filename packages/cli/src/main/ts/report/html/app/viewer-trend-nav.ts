@@ -1,7 +1,7 @@
 // The Trends page's sidebar: the series in their groups, each with its value at the selected commit, and the period.
 import type { PublicHistoryEntry } from '../../json/wire/public-history-model.js';
 import { element } from './viewer-dom.js';
-import { coverageGrade, formatMetric, gradeScope } from './viewer-metrics.js';
+import { coverageGrade, findingGrade, formatMetric, gradeScope } from './viewer-metrics.js';
 import { groups, trendValue, viewLabel, viewMetric } from './viewer-trend-data.js';
 import type { Period, TrendData, TrendView } from './viewer-trend-data.js';
 
@@ -12,8 +12,9 @@ function gradeLabel(text: string, grade: string): HTMLElement {
 }
 
 /**
- * What a quality group comes to at the selected commit, as the badges show it: the maintainability grade, and line
- * coverage in its grade's colour, from green at 90% to red below 60%. Other groups carry no total: it would repeat a row.
+ * What a quality group comes to at the selected commit, as the badges show it: the maintainability, security and legal
+ * grades, and line coverage in its grade's colour, from green at 90% to red below 60%. Size carries no total: it would
+ * repeat a row.
  */
 const groupReadings: Readonly<Record<string, (data: TrendData, selected: PublicHistoryEntry) => HTMLElement | null>> = {
   Maintainability: (data, selected) => {
@@ -23,6 +24,14 @@ const groupReadings: Readonly<Record<string, (data: TrendData, selected: PublicH
   Coverage: (data, selected) => {
     const ratio = trendValue(data, selected, 'coverage');
     return ratio === null ? null : gradeLabel(formatMetric(ratio, 'coverage'), coverageGrade(ratio));
+  },
+  Security: (data, selected) => {
+    const counts = data.context?.[selected.sha]?.security;
+    return counts ? gradeLabel(findingGrade(counts), findingGrade(counts)) : null;
+  },
+  Legal: (data, selected) => {
+    const grade = data.quality[selected.sha]?.legal?.grade;
+    return grade ? gradeLabel(grade, grade) : null;
   },
 };
 

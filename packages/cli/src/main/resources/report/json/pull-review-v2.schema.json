@@ -33,11 +33,47 @@
       },
       "additionalProperties": false
     },
+    "digest": { "$ref": "#/$defs/digest" },
     "unmeasured": { "type": "array", "items": { "$ref": "#/$defs/reason" } },
     "notes": { "type": "array", "items": { "$ref": "#/$defs/reason" } }
   },
   "additionalProperties": false,
   "$defs": {
+    "digest": {
+      "type": "object",
+      "required": ["categories"],
+      "properties": {
+        "categories": {
+          "type": "object",
+          "propertyNames": { "enum": ["maintainability", "coverage", "security", "legal", "dependencies"] },
+          "additionalProperties": { "anyOf": [{ "const": true }, { "$ref": "#/$defs/reason" }] }
+        },
+        "dependencies": {
+          "type": "object",
+          "required": ["added", "removed", "updated"],
+          "properties": {
+            "added": { "$ref": "urn:repometry:schema:report:2#/$defs/count" },
+            "removed": { "$ref": "urn:repometry:schema:report:2#/$defs/count" },
+            "updated": { "$ref": "urn:repometry:schema:report:2#/$defs/count" }
+          },
+          "additionalProperties": false
+        },
+        "licenseChanges": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["name", "before", "after"],
+            "properties": {
+              "name": { "type": "string", "minLength": 1 },
+              "before": { "type": "string" },
+              "after": { "type": "string" }
+            },
+            "additionalProperties": false
+          }
+        }
+      },
+      "additionalProperties": false
+    },
     "issue": {
       "type": "object",
       "required": ["effect", "finding", "before", "fixed", "context", "debtMinutes"],

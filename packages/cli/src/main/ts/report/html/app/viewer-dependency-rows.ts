@@ -1,17 +1,20 @@
-// The Dependencies page's rows: each lockfile's packages with their legal findings and the chain that brings them in.
+// The Dependencies page's rows: each lockfile's packages with their legal findings, their advisories and the chain that
+// brings them in.
 import type { Finding } from '../../json/wire/domain-types.js';
 import { chosenLabel } from './viewer-controls.js';
-import type { DependencyFact, DependencyInput, DependencyInventory, DependencyPackage } from './viewer-dependency-data.js';
-import { collator, contains } from './viewer-dom.js';
+import type { DependencyAdvisory, DependencyCounts, DependencyFact, DependencyInput, DependencyInventory, DependencyPackage } from './viewer-dependency-data.js';
+import { collator, contains, quantity } from './viewer-dom.js';
 import { levelOrder } from './viewer-issue-group.js';
 
-export type { DependencyInput, DependencyInventory, DependencyPackage };
+export type { DependencyAdvisory, DependencyCounts, DependencyInput, DependencyInventory, DependencyPackage };
 
 export interface DependencyRow {
   readonly item: DependencyPackage;
   readonly input: DependencyInput;
   /** The policy's legal findings on this package, as the inspection anchors them: by lockfile and package name. */
   readonly findings: readonly Finding[];
+  /** The known advisories on this package, the most severe first; empty where none is known or none was checked. */
+  readonly advisories: readonly DependencyAdvisory[];
   /** The packages from a direct dependency down to this one; absent where the lockfile records no path to it. */
   readonly chain?: readonly string[];
 }
@@ -62,14 +65,27 @@ function findingIndex(findings: readonly Finding[] | undefined): Map<string, Fin
   return index;
 }
 
-/** Every package of every input, with its findings and chain, ordered by name. */
+/** The most severe advisory first, then by label. */
+function bySeverity(a: DependencyAdvisory, b: DependencyAdvisory): number {
+  return levelOrder[a.level] - levelOrder[b.level] || collator.compare(advisoryLabel(a), advisoryLabel(b));
+}
+
+/** What an advisory is called: its alias, as a CVE, where it has one, else its own id. */
+export function advisoryLabel(advisory: DependencyAdvisory): string {
+  return advisory.alias ?? advisory.id;
+}
+
+/** Every package of every input, with its findings, advisories and chain, ordered by name. */
 export function dependencyRows(inventory: DependencyInventory, findings: readonly Finding[] | undefined): DependencyRow[] {
   const found = findingIndex(findings);
+  const known = inventory.advisories ?? [];
   return inventory.inputs.flatMap(input => {
     const chainOf = chains(input);
     return input.packages.map(item => {
       const chain = chainOf(item);
-      return { item, input, findings: found.get(JSON.stringify([input.path, item.name])) ?? [], ...chain ? { chain } : {} };
+      const advisories = (item.advisories ?? []).map(index => known[index])
+        .filter((advisory): advisory is DependencyAdvisory => advisory !== undefined).sort(bySeverity);
+      return { item, input, findings: found.get(JSON.stringify([input.path, item.name])) ?? [], advisories, ...chain ? { chain } : {} };
     });
   }).sort((a, b) => collator.compare(a.item.name, b.item.name) || collator.compare(a.input.path, b.input.path));
 }
@@ -77,6 +93,23 @@ export function dependencyRows(inventory: DependencyInventory, findings: readonl
 /** The most severe of a package's findings: high, then medium, then low. */
 export function worstFinding(findings: readonly Finding[]): Finding | undefined {
   return findings.reduce<Finding | undefined>((worst, item) => !worst || levelOrder[item.level] < levelOrder[worst.level] ? item : worst, undefined);
+}
+
+/** Whether the package has something to act on: a legal finding or a known advisory. */
+export function hasFindings(row: DependencyRow): boolean {
+  return row.findings.length > 0 || row.advisories.length > 0;
+}
+
+/** A package's legal findings and advisories by level, most severe first. */
+export function findingLevels(row: DependencyRow): Finding['level'][] {
+  return [...row.findings.map(finding => finding.level), ...row.advisories.map(advisory => advisory.level)]
+    .sort((a, b) => levelOrder[a] - levelOrder[b]);
+}
+
+/** The Findings column's order: the most severe finding of either kind first, then the most findings; packages without any last. */
+export function findingsSort(row: DependencyRow): number {
+  const levels = findingLevels(row);
+  return levels.length ? (levelOrder[levels[0]!] + 1) * 100_000 - levels.length : Number.MAX_SAFE_INTEGER;
 }
 
 export type Directness = { readonly kind: 'direct' } | { readonly kind: 'indirect' } | { readonly kind: 'unrecorded' }
@@ -167,7 +200,7 @@ export interface RowFilter {
 export function filterRows(rows: readonly DependencyRow[], { show, query, groups }: RowFilter): DependencyRow[] {
   const text = query.trim().toLowerCase();
   const grouped = inGroups(groups);
-  return rows.filter(row => (show !== 'direct' || directness(row).kind === 'direct') && (show !== 'findings' || row.findings.length > 0)
+  return rows.filter(row => (show !== 'direct' || directness(row).kind === 'direct') && (show !== 'findings' || hasFindings(row))
     && grouped(row) && contains(text, [row.item.name, row.item.version, row.item.license]));
 }
 
@@ -184,7 +217,7 @@ export function sharedName(rows: readonly DependencyRow[], row: DependencyRow): 
 }
 
 export type ColumnId = 'version' | 'groups' | 'lockfile' | 'ecosystem' | 'direct' | 'license' | 'kind' | 'source' | 'checksum'
-  | 'scripts' | 'deprecated' | 'line' | 'legal';
+  | 'scripts' | 'deprecated' | 'line' | 'findings';
 
 export interface ColumnSpec {
   readonly id: ColumnId;
@@ -196,7 +229,8 @@ export interface ColumnSpec {
 /**
  * The table's columns after the package, as the Columns menu lists them: a few on by default. The lockfile stays off,
  * since the name's line already names it where there are several. A column no input records is not offered at all:
- * a control that cannot work on this data is not shown.
+ * a control that cannot work on this data is not shown. Findings holds legal findings and advisories in one cell, so the
+ * default columns fit beside the side panel and a finding never scrolls out of view.
  */
 export function columnSpecs(inputs: readonly DependencyInput[]): ColumnSpec[] {
   const fact = (name: LockFact) => inputs.some(input => recordsFact(input, name));
@@ -213,7 +247,7 @@ export function columnSpecs(inputs: readonly DependencyInput[]): ColumnSpec[] {
     { id: 'scripts', label: 'Install scripts', on: false, recorded: fact('installScripts') },
     { id: 'deprecated', label: 'Deprecated', on: false, recorded: fact('deprecated') },
     { id: 'line', label: 'Lockfile line', on: false },
-    { id: 'legal', label: 'Legal', on: true },
+    { id: 'findings', label: 'Findings', on: true },
   ];
   return columns.filter(column => column.recorded !== false).map(({ recorded, ...column }) => column);
 }
@@ -238,13 +272,31 @@ export function dependencyTotals(rows: readonly DependencyRow[], inputs: readonl
   return {
     packages: rows.length,
     ...inputs.some(recordsDirect) ? { direct: rows.filter(row => directness(row).kind === 'direct').length } : {},
-    withFindings: rows.filter(row => row.findings.length > 0).length,
+    withFindings: rows.filter(hasFindings).length,
     kinds,
     installScripts: tally(item => item.installScripts === true),
     deprecated: tally(item => item.deprecated !== undefined),
     withoutChecksum: tally(item => item.hasIntegrity === false),
     notFromRegistry: tally(item => item.source !== undefined && item.source !== 'registry'),
   };
+}
+
+const checkDay = new Intl.DateTimeFormat(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
+
+/**
+ * The totals' line about the advisory check at the commit: when it ran and what it could not check, or that it did not
+ * run and why, where the inspection says. Nothing where the inspection records no check; never a count it did not make.
+ */
+export function advisoryNote(counts: DependencyCounts | undefined): string | undefined {
+  if (counts?.advisoryStatus === 'checked') {
+    const time = counts.advisoryCheckedAt === undefined ? Number.NaN : Date.parse(counts.advisoryCheckedAt);
+    const unchecked = counts.advisoryUnchecked ?? 0;
+    return `Advisories checked${Number.isNaN(time) ? '' : ` on ${checkDay.format(time)}`}${unchecked > 0
+      ? `, ${quantity(unchecked, 'package')} not checked` : ''}.`;
+  }
+  if (counts?.advisoryStatus !== 'not-checked') return undefined;
+  const reason = counts.advisoryReason?.trim().replace(/\.$/, '');
+  return reason ? `Advisories not checked: ${reason}.` : 'Advisories not checked.';
 }
 
 /** A package the policy flagged, by its lockfile, with its most severe finding. */

@@ -1,21 +1,21 @@
 // The Dependencies page's side panel: totals over the packages in view, or the details of the package chosen.
-import { checksumValue, groupsValue, kindNames, levelState, licenseValue, notRecorded, quiet, sourceValue } from './viewer-dependency-cells.js';
+import { advisoryState, checksumValue, groupsValue, kindNames, levelState, licenseValue, notRecorded, quiet, sourceValue } from './viewer-dependency-cells.js';
 import { count, element, externalLink, link, parentPath } from './viewer-dom.js';
-import { dependencyTotals, directness, recordsDirect, recordsFact } from './viewer-dependency-rows.js';
-import type { DependencyInput, DependencyRow, LockFact } from './viewer-dependency-rows.js';
+import { advisoryLabel, advisoryNote, dependencyTotals, directness, recordsDirect, recordsFact } from './viewer-dependency-rows.js';
+import type { DependencyCounts, DependencyInput, DependencyRow, LockFact } from './viewer-dependency-rows.js';
 import type { Route } from './viewer-route.js';
 import { spokenList } from './viewer-table-cells.js';
 
 /** A link elsewhere in the report at the page's commit. */
 export type Links = (route: Omit<Route, 'sha'>) => string;
 
-/** One row of the panel's facts; a value may be an element, as a quiet "Not recorded" is. */
-function fact(label: string, value: string | HTMLElement, context?: string): HTMLElement {
+/** One row of the panel's facts; a value may be an element, as a quiet "Not recorded" is, with quieter lines under it. */
+function fact(label: string, value: string | HTMLElement, ...context: (string | undefined)[]): HTMLElement {
   const pair = element('div');
   const shown = element('dd');
   shown.append(value);
   pair.append(element('dt', '', label), shown);
-  if (context) pair.append(element('dd', 'fx-note', context));
+  for (const line of context) if (line) pair.append(element('dd', 'fx-note', line));
   return pair;
 }
 
@@ -46,8 +46,12 @@ function recordedIn(inputs: readonly DependencyInput[], records: (input: Depende
   return paths.length && paths.length < inputs.length ? `Recorded in ${spokenList(paths)} only.` : undefined;
 }
 
-/** The totals of the packages in view, with the lockfile facts the inputs record. */
-export function totalsPanel(rows: readonly DependencyRow[], inputs: readonly DependencyInput[], links: Links): HTMLElement {
+/**
+ * The totals of the packages in view, with the lockfile facts the inputs record. With findings counts the packages with
+ * a legal finding or a known advisory; a line under the totals says whether and when advisories were checked.
+ */
+export function totalsPanel(rows: readonly DependencyRow[], inputs: readonly DependencyInput[], links: Links,
+  counts?: DependencyCounts): HTMLElement {
   const { aside } = panel('Dependency totals', inputs.length === 1 ? inputs[0]!.path : 'All lockfiles');
   const totals = dependencyTotals(rows, inputs);
   aside.append(facts(
@@ -56,6 +60,8 @@ export function totalsPanel(rows: readonly DependencyRow[], inputs: readonly Dep
     fact('Lockfiles', count(inputs.length)),
     fact('With findings', count(totals.withFindings)),
   ));
+  const checked = advisoryNote(counts);
+  if (checked) aside.append(element('p', 'fx-note deps-advisory-note', checked));
   const legal = element('p', 'fx-aside-links');
   legal.append(link(links({ page: 'overview', area: 'legal' }), 'License details in Legal', 'fx-inline-link'));
   aside.append(section('Licenses', facts(fact('OSI-approved', count(totals.kinds.osi)), fact('Other licenses', count(totals.kinds.other)),
@@ -83,6 +89,22 @@ function chainSection(row: DependencyRow): HTMLElement[] {
   return [section('Chain', chain)];
 }
 
+/** The package's advisories, the most severe first: each leads to its own page, with what it says and where it is fixed. */
+function advisoriesSection(row: DependencyRow): HTMLElement[] {
+  if (!row.advisories.length) return [];
+  const list = element('ul', 'deps-advisories');
+  list.append(...row.advisories.map(advisory => {
+    const item = element('li');
+    const head = element('div', 'deps-advisory-head');
+    head.append(externalLink(advisory.url, advisoryLabel(advisory), 'deps-advisory-link'), advisoryState(advisory));
+    item.append(head);
+    if (advisory.summary) item.append(element('p', 'deps-advisory-summary', advisory.summary));
+    if (advisory.fixed.length) item.append(element('p', 'fx-note deps-advisory-fixed', `Fixed in ${advisory.fixed.join(', ')}`));
+    return item;
+  }));
+  return [section('Advisories', list)];
+}
+
 function findingsSection(row: DependencyRow, links: Links): HTMLElement[] {
   if (!row.findings.length) return [];
   const list = element('ul', 'deps-findings');
@@ -94,7 +116,7 @@ function findingsSection(row: DependencyRow, links: Links): HTMLElement[] {
   return [section('Findings', list)];
 }
 
-/** A package's facts, each one its lockfile does not record reading so; then its chain, its findings and its line. */
+/** A package's facts, each one its lockfile does not record reading so; then its advisories, chain, findings and line. */
 export function packagePanel(row: DependencyRow, links: Links, close: string): HTMLElement {
   const { item, input } = row;
   const { aside, heading } = panel('Package details', item.name, 'fx-aside fx-file');
@@ -108,12 +130,13 @@ export function packagePanel(row: DependencyRow, links: Links, close: string): H
     fact('Version', item.version ? element('span', 'deps-version', item.version) : notRecorded()),
     fact('Groups', item.groups.length ? groupsValue(item) : quiet('None')),
     fact('Direct', known === 'unrecorded' ? notRecorded() : known === 'direct' ? 'Yes' : 'No'),
-    fact('License', licenseValue(item, input), kindNames[item.licenseKind]),
+    fact('License', licenseValue(item, input), kindNames[item.licenseKind],
+      item.licenseSource === 'go-module-cache' ? 'Identified from the license text in the local Go module cache' : undefined),
     fact('Source', sourceValue(item)),
     fact('Checksum', checksumValue(item)),
     fact('Install scripts', flag('installScripts', item.installScripts)),
     ...item.deprecated === undefined ? [] : [fact('Deprecated', 'Yes', item.deprecated)],
-  ), ...chainSection(row), ...findingsSection(row, links));
+  ), ...advisoriesSection(row), ...chainSection(row), ...findingsSection(row, links));
   const source = element('p', 'fx-aside-links');
   source.append(link(links({ page: 'metrics', file: input.path, directory: parentPath(input.path), line: item.line }),
     `Open ${input.path} at line ${count(item.line)}`, 'fx-inline-link'));
@@ -121,9 +144,14 @@ export function packagePanel(row: DependencyRow, links: Links, close: string): H
   return aside;
 }
 
-/** The page at a commit with no lockfile or SBOM: what is missing, and where the supported inputs are listed. */
-export function emptyDependencies(): HTMLElement {
-  const empty = element('p', 'deps-empty', 'No dependency inventory for this commit: it has no lockfile and imports no SBOM. ');
+/**
+ * The page at a commit without a package list: what is missing, and where the supported inputs are listed. Only the
+ * summary's counts with no lockfile say the commit has none; without counts the inspection may predate the inventory.
+ */
+export function emptyDependencies(counts?: DependencyCounts): HTMLElement {
+  const empty = element('p', 'deps-empty', counts?.inputs === 0
+    ? 'No dependency inventory for this commit: it has no lockfile and imports no SBOM. '
+    : 'This inspection has no dependency data. Inspections made with an earlier Repometry version did not record it. ');
   empty.append(externalLink('https://github.com/idleware/repometry/blob/master/docs/cli.md#license-checks', 'Supported lockfiles'));
   return empty;
 }

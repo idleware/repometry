@@ -9,7 +9,7 @@ import { splitter } from './viewer-layout.js';
 import { atPath, locationPaths } from './viewer-locations.js';
 import { duration, labelOf } from './viewer-metrics.js';
 
-const severities = ['high', 'medium', 'low', 'unknown'] as const;
+const severities = ['critical', 'high', 'medium', 'low', 'unknown'] as const;
 
 /** How often each value occurs: the tally a multiple choice offers. */
 function tally(values: readonly string[], labels?: Readonly<Record<string, string>>): (readonly [string, string, number])[] {

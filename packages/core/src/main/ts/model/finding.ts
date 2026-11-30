@@ -4,7 +4,7 @@ import { measurements } from './measurement.js';
 import type { Measurement } from './measurement.js';
 
 export const findingCategories = ['structure', 'duplication', 'lint', 'security', 'dependency', 'secret', 'infrastructure', 'legal'] as const;
-export const findingLevels = ['low', 'medium', 'high', 'unknown'] as const;
+export const findingLevels = ['low', 'medium', 'high', 'critical', 'unknown'] as const;
 
 export interface FindingLocation {
   readonly path: string;

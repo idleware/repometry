@@ -15,6 +15,7 @@ interface Source {
   readonly key: string;
   readonly kind: PackageSource;
   readonly path?: string;
+  readonly registry?: string;
 }
 
 const sourceTypes = new Map<string, PackageSource>([
@@ -31,7 +32,8 @@ function sourceOf(value: TomlValue | undefined): Source {
   const kind = tag === undefined ? 'unknown' : sourceTypes.get(tag)!;
   const path = tag === 'virtual' || tag === 'editable' || tag === 'directory' ? textField(table, tag) : undefined;
   const key = JSON.stringify([...table].sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0));
-  return { key, kind, path };
+  const registry = tag === 'registry' ? textField(table, tag) : undefined;
+  return { key, kind, path, registry };
 }
 
 function references(value: TomlValue | undefined, group?: string): Reference[] {

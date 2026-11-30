@@ -14,7 +14,7 @@ export interface InspectionCounts {
   readonly diagnosticCount: number;
   readonly componentCount: number;
   readonly hasCoverage: boolean;
-  readonly security?: { readonly low: number; readonly medium: number; readonly high: number; readonly unknown: number };
+  readonly security?: { readonly critical?: number; readonly low: number; readonly medium: number; readonly high: number; readonly unknown: number };
 }
 
 export interface DependencyCounts {
@@ -22,6 +22,10 @@ export interface DependencyCounts {
   readonly direct?: number;
   readonly inputs: number;
   readonly withFindings: number;
+  readonly vulnerable?: number;
+  readonly advisoryCheckedAt?: string;
+  readonly advisoryUnchecked?: number;
+  readonly advisoryStatus?: 'checked' | 'not-checked';
 }
 
 export interface CommitSummary extends PublicHistoryEntry {

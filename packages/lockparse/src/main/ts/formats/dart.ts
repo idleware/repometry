@@ -1,4 +1,5 @@
 import { readLines } from './lines.js';
+import { registryHost } from './public-registry.js';
 import type { LockFormat, LockGraph, LockInput, LockPackage, Loss, PackageSource } from '../model.js';
 
 export const dart: LockFormat = { id: 'dart', ecosystem: 'pub', files: ['pubspec.lock'],
@@ -100,7 +101,7 @@ function packageRows(text: string): Iterable<Row> {
   return table.rows.values();
 }
 
-function packageOf({ name, line, endLine, details, description }: Row): LockPackage {
+function packageOf({ name, line, endLine, details, description }: Row, detectPublicRegistry: boolean): LockPackage {
   const version = details.get('version');
   const source = details.get('source');
   if (!version || !packageVersion.test(version) || !source) throw new Error('Incomplete Dart package record');
@@ -110,11 +111,12 @@ function packageOf({ name, line, endLine, details, description }: Row): LockPack
   const direct = dependency === 'transitive' ? false : dependency?.startsWith('direct ') ? true : 'unknown';
   return { name, id: 'pkg:pub/' + encodeURIComponent(name) + '@' + encodeURIComponent(version), version,
     source: kinds.get(source) ?? 'unknown', direct, line, endLine, groups: dependency === undefined ? [] : [dependency],
+    ...(detectPublicRegistry && source === 'hosted' && registryHost(description.get('url'), 'pub.dev') ? { publicRegistry: true as const } : {}),
     ...(integrity === undefined ? {} : { integrity }) };
 }
 
-export function readDart({ text }: LockInput): LockGraph {
-  const packages = Array.from(packageRows(text), packageOf);
+export function readDart({ text, detectPublicRegistry = false }: LockInput): LockGraph {
+  const packages = Array.from(packageRows(text), row => packageOf(row, detectPublicRegistry));
   const losses: Loss[] = ['edges', 'roots'];
   if (packages.some(pkg => pkg.direct === 'unknown')) losses.push('direct');
   if (packages.some(pkg => pkg.groups.length === 0)) losses.push('groups');

@@ -5,6 +5,7 @@ import { summarySchema } from '../wire/summary-model.js';
 import type { CommitSummary, RepositorySummary } from '../wire/summary-model.js';
 import type { MetricDescriptor } from '../wire/summary-model.js';
 import { isMetricDescriptor } from '@repometry/core/internal/engine/manifest.js';
+import { advisoryDate } from '@repometry/core/internal/model/dependency-advisory.js';
 
 const validator = new Ajv2020({ schemas: [metricCatalog, summaryContract] });
 
@@ -23,9 +24,17 @@ export function validateSummaryRow(value: unknown): value is CommitSummary {
 function validRow(row: CommitSummary, fallback?: readonly MetricDescriptor[]): boolean {
   const { dependencies } = row;
   return (dependencies === undefined || (dependencies.direct === undefined || dependencies.direct <= dependencies.total)
-    && dependencies.withFindings <= dependencies.total)
+    && dependencies.withFindings <= dependencies.total && validAdvisoryCounts(dependencies))
     && (row.recovered === undefined || row.recovered <= row.parsed)
     && validCatalog(row.metrics, row.privateMetrics) && validPositions(row, fallback);
+}
+
+function validAdvisoryCounts({ total, vulnerable, advisoryUnchecked, advisoryCheckedAt, advisoryStatus }:
+  NonNullable<CommitSummary['dependencies']>): boolean {
+  if (advisoryStatus === undefined) return vulnerable === undefined && advisoryUnchecked === undefined && advisoryCheckedAt === undefined;
+  if (advisoryUnchecked === undefined || advisoryUnchecked > total) return false;
+  if (advisoryStatus === 'not-checked') return vulnerable === undefined && advisoryCheckedAt === undefined;
+  return vulnerable !== undefined && vulnerable <= total - advisoryUnchecked && advisoryDate(advisoryCheckedAt);
 }
 
 function validCatalog(catalog: readonly MetricDescriptor[] | undefined, privateMetrics: readonly string[] = []): boolean {

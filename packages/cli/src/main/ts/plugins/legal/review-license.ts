@@ -2,8 +2,9 @@ import type { LineChanges } from '@repometry/core/internal/model/changes.js';
 import { normalizeFindingIgnore, partitionFindings } from '@repometry/core/internal/model/finding-ignore.js';
 import type { Finding } from '@repometry/core/internal/model/finding.js';
 import type { Report } from '@repometry/core/internal/model/report.js';
+import { changedDependencyLicenses } from '@repometry/core/internal/usecases/review-dependencies.js';
 import { dependencySources } from './dependencies.js';
-import type { Dependency, DependencySource } from './dependencies.js';
+import type { DependencySource } from './dependencies.js';
 
 export const changedLicenseCheck = 'license-changed';
 
@@ -36,44 +37,10 @@ function sourceByPath(report: Report): ReadonlyMap<string, DependencySource> {
 }
 
 function changedLicenses(base: DependencySource, head: DependencySource): Finding[] {
-  const previous = groupPackages(base.packages, 'name');
-  const current = groupPackages(head.packages, 'name');
-  const findings: Finding[] = [];
-  for (const [name, packages] of current) {
-    const earlier = previous.get(name);
-    if (!earlier) continue;
-    for (const [before, after] of pairPackages(earlier, packages)) {
-      if (before.license === undefined || after.license === undefined || normalize(before.license) === normalize(after.license)) continue;
-      const label = after.version === undefined ? name : name + '@' + after.version;
-      findings.push({ tool: 'licenses', rule: changedLicenseCheck, category: 'legal', level: 'low', path: head.path,
-        line: after.line, endLine: after.endLine, anchor: name, groups: after.groups,
-        message: `${label} changed its declared license from ${JSON.stringify(before.license)} to ${JSON.stringify(after.license)}.` });
-    }
-  }
-  return findings;
-}
-
-function pairPackages(before: readonly Dependency[], after: readonly Dependency[]): readonly (readonly [Dependency, Dependency])[] {
-  if (before.length === 1 && after.length === 1) return [[before[0]!, after[0]!]];
-  // Several copies of one dependency need an unambiguous match by version.
-  const previous = groupPackages(before, 'version');
-  const current = groupPackages(after, 'version');
-  return [...current].flatMap(([version, packages]) => {
-    const earlier = previous.get(version);
-    return version !== undefined && earlier?.length === 1 && packages.length === 1 ? [[earlier[0]!, packages[0]!] as const] : [];
+  return changedDependencyLicenses(base, head).map(({ dependency, before, after }) => {
+    const { name, version, line, endLine, groups } = dependency;
+    const label = version === undefined ? name : name + '@' + version;
+    return { tool: 'licenses', rule: changedLicenseCheck, category: 'legal', level: 'low', path: head.path, line, endLine,
+      anchor: name, groups, message: `${label} changed its declared license from ${JSON.stringify(before)} to ${JSON.stringify(after)}.` };
   });
-}
-
-function groupPackages<Key extends 'name' | 'version'>(packages: readonly Dependency[], key: Key): Map<Dependency[Key], Dependency[]> {
-  const result = new Map<Dependency[Key], Dependency[]>();
-  for (const dependency of packages) {
-    const group = result.get(dependency[key]);
-    if (group) group.push(dependency);
-    else result.set(dependency[key], [dependency]);
-  }
-  return result;
-}
-
-function normalize(declaration: string): string {
-  return declaration.trim().replace(/\s+/g, ' ').toLowerCase();
 }

@@ -13,7 +13,7 @@ import { renderSeries } from './viewer-trend-series.js';
 
 /** The metric each quality area charts, and back: the URL names the area, the tabs name its metric. */
 export const areaMetrics: Readonly<Record<Area, BuiltinMetric>> = {
-  maintainability: 'debt', coverage: 'coverage', security: 'security', legal: 'legal', dependencies: 'dependencies',
+  digest: 'code-lines', maintainability: 'debt', coverage: 'coverage', security: 'security', legal: 'legal', dependencies: 'dependencies',
 };
 
 export function areaOf(metric: BuiltinMetric): Area | undefined {
@@ -127,4 +127,6 @@ export function showTitle(): void {
   if (!title) return;
   document.title = `${title} · Repometry`;
   byId('project-name').textContent = title;
+  // The Digest card is the repository itself: it carries the project's name.
+  byId('digest-title').textContent = title;
 }

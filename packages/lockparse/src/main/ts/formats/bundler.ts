@@ -69,6 +69,7 @@ export function readBundler(input: LockInput): LockGraph {
     const direct = requested.has(id) ? true : lock.hasDirect ? false : 'unknown';
     const groups = direct === true ? [...labels.get(name) ?? []].sort() : [];
     return { id, name, version, source, line, endLine, groups, direct,
+      ...(input.detectPublicRegistry && gem.publicRegistry ? { publicRegistry: true as const } : {}),
       ...(checksum === undefined ? {} : { integrity: 'sha256:' + checksum }) };
   });
   const losses: Loss[] = [];

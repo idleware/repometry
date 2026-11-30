@@ -5,6 +5,9 @@ import { utf8 } from '@repometry/core/internal/model/snapshot.js';
 import type { Subject } from '@repometry/core/internal/model/snapshot.js';
 import { compareReports, readStoredReport, validSubjectId } from '../../report/json/validation/report.js';
 import { headerSummary } from '../../report/json/store/local-store.js';
+import { advisoryPath } from '../../report/json/store/advisory-files.js';
+import { readAdvisoryRecord } from '@repometry/core/internal/model/dependency-advisory.js';
+import type { AdvisoryRecord } from '@repometry/core/internal/model/dependency-advisory.js';
 import { ObjectCache, objectPath, storedObjects } from '../../report/json/store/report-tree.js';
 import type { ObjectSource } from '../../report/json/store/report-tree.js';
 import type { Report, ReportReader } from '../../report/json/validation/report.js';
@@ -36,6 +39,11 @@ export class GitReportReader implements ReportReader {
     const reports: Report[] = [];
     for (const subject of await this.subjects()) reports.push(await this.read(subject));
     return reports.sort(compareReports);
+  }
+
+  async readAdvisory(id: string): Promise<AdvisoryRecord | undefined> {
+    const text = await this.text(await this.pinnedSnapshot(), advisoryPath(id));
+    return text === undefined ? undefined : readAdvisoryRecord(id, text);
   }
 
   async subjects(): Promise<readonly Subject[]> {

@@ -14,7 +14,7 @@ import { pullReviewsSchema } from '../../json/wire/pull-review-model.js';
 import type { PullReview } from '../../json/wire/pull-review-model.js';
 import type { InspectionOptions } from '../../json/projections/inspection-details.js';
 import { badges } from './badges.js';
-import { dependencyAssetFile, dependencyAssetRoute } from './dependency-assets.js';
+import { dependencyAssetRoute, loadDependencyAsset } from './dependency-assets.js';
 import { InspectionPathCollector, inspectionPathRoute } from '../../json/wire/inspection-path-index.js';
 import { writeInspectionFiles } from './inspection-assets.js';
 import type { WriteViewerAsset } from './inspection-assets.js';
@@ -69,14 +69,15 @@ export async function viewerAssets(rows: readonly CommitSummary[], { title = '',
   return files;
 }
 
-export async function siteFiles(reports: readonly Report[], options: SiteOptions = {}): Promise<Map<string, Buffer>> {
+export async function siteFiles(reports: readonly Report[], options: SiteOptions = {},
+  readAdvisory?: ReportReader['readAdvisory']): Promise<Map<string, Buffer>> {
   const commits = reports.filter(report => report.subject.kind === 'commit');
   const byId = new Map(commits.map(report => [report.subject.id, report]));
   const { rows, pathIndex } = await collectSite(commits, options);
   const files = await viewerAssets(rows, options);
   const details = await siteDetails(rows, pathIndex, options, async sha => byId.get(sha)!, (name, bytes) => {
     files.set(name, bytes);
-  });
+  }, readAdvisory);
   files.set('summary.json', siteSummary(rows, options, row => details.get(row.sha)));
   return versionAssets(files);
 }
@@ -108,12 +109,12 @@ async function collectSite(reports: Iterable<Report> | AsyncIterable<Report>, op
 }
 
 function siteDetails(rows: readonly CommitSummary[], pathIndex: string, options: SiteOptions,
-  read: (sha: string) => Promise<Report>, write: WriteViewerAsset) {
+  read: (sha: string) => Promise<Report>, write: WriteViewerAsset, readAdvisory?: ReportReader['readAdvisory']) {
   async function* inspections() {
     for (const row of rows) {
       const report = await read(row.sha);
       if (reportRevision(report) !== row.revision) throw new Error(`Inspection changed during export: ${row.sha}. Retry the export.`);
-      const dependencies = dependencyAssetFile(report);
+      const dependencies = await loadDependencyAsset(report, readAdvisory);
       if (dependencies) await write(dependencies.path, dependencies.bytes);
       yield inspectionAsset(report, options, dependencies?.path);
     }
@@ -183,7 +184,8 @@ export async function exportSite(reader: ReportReader, destination: string, opti
       await writeFile(join(staging, name), bytes, { mode: 0o644 });
       staged.add(name);
     };
-    const details = await siteDetails(rows, pathIndex, options, id => reader.read({ kind: 'commit', id }), stage);
+    const details = await siteDetails(rows, pathIndex, options, id => reader.read({ kind: 'commit', id }), stage,
+      reader.readAdvisory?.bind(reader));
     files.set('summary.json', siteSummary(rows, options, row => details.get(row.sha)));
     for (const [name, bytes] of versionAssets(files)) await stage(name, bytes);
     const afterDependencies = ['viewer.js', 'summary.json', 'index.html'];

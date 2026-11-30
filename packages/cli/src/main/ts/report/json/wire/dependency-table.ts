@@ -1,5 +1,5 @@
 import { dependenciesSchema, dependencyFacts } from './inspection-details-model.js';
-import type { DependencyAsset, DependencyPackage } from './inspection-details-model.js';
+import type { DependencyAdvisory, DependencyAsset, DependencyPackage } from './inspection-details-model.js';
 
 type Input = DependencyAsset['inputs'][number];
 type Graph = NonNullable<Input['lockfile']>;
@@ -7,11 +7,13 @@ type Graph = NonNullable<Input['lockfile']>;
 const sources = ['registry', 'git', 'url', 'file', 'workspace'] as const;
 const licenseKinds = ['osi', 'other', 'unknown'] as const;
 const formats = ['cyclonedx', 'spdx'] as const;
+const advisoryLevels = ['critical', 'high', 'medium', 'low', 'unknown'] as const;
 const escapes: Readonly<Record<string, string>> = { '\\': '\\', t: '\t', n: '\n', r: '\r' };
 const quoted: Readonly<Record<string, string>> = { '\\': '\\\\', '\t': '\\t', '\n': '\\n', '\r': '\\r' };
 const flags = {
   directRecorded: 1, direct: 2, hasIntegrity: 4, installScripts: 8, deprecated: 16,
   noIntegrity: 32, noInstallScripts: 64, overlongLicense: 128, emptyVersion: 256,
+  goModuleLicense: 512,
 } as const;
 const allFlags = Object.values(flags).reduce((bits, flag) => bits | flag, 0);
 
@@ -39,7 +41,8 @@ function packageFlags(item: DependencyPackage): number | undefined {
     | (item.installScripts === undefined ? 0 : item.installScripts ? flags.installScripts : flags.noInstallScripts)
     | (item.deprecated === undefined ? 0 : flags.deprecated)
     | (item.overlongLicense ? flags.overlongLicense : 0)
-    | (item.version === '' ? flags.emptyVersion : 0);
+    | (item.version === '' ? flags.emptyVersion : 0)
+    | (item.licenseSource === 'go-module-cache' ? flags.goModuleLicense : 0);
   return bits || undefined;
 }
 
@@ -61,6 +64,7 @@ function encodeInput(input: Input): string[] {
   const groups = table(packages.map(item => item.groups.length ? row(...item.groups) : undefined));
   const licenses = table(packages.map(item => item.license === undefined ? undefined : row(item.license, item.licenseKind)));
   const { osi, other, unknown } = input.licenseKinds;
+  const advisoryLinks = packages.flatMap(({ advisories }, index) => advisories?.length ? [row(index, ...advisories)] : []);
   return [
     ...section('input', [row(input.path, input.ecosystem, input.format, input.unverified ? 1 : undefined, osi, other, unknown)]),
     ...section('facts', input.facts.map(fact => row(fact))),
@@ -74,12 +78,15 @@ function encodeInput(input: Input): string[] {
       licenses.index(item.license === undefined ? undefined : row(item.license, item.licenseKind)), packageFlags(item), item.line, item.endLine - item.line + 1))),
     ...section('extras', packages.flatMap(({ id, deprecated }, index) => id !== undefined || deprecated !== undefined ? [row(index, id, deprecated)] : [])),
     ...encodeGraph(input.lockfile, packages),
+    ...(advisoryLinks.length ? section('advisory-links', advisoryLinks) : []),
   ];
 }
 
 /** Canonical UTF-8 text. Commit identity lives in the inspection that points to these bytes. */
 export function encodeDependencyAsset(asset: DependencyAsset): string {
-  return [dependenciesSchema, row('inputs', asset.inputs.length), ...asset.inputs.flatMap(encodeInput), ''].join('\n');
+  const advisories = asset.advisories === undefined ? [] : section('advisories', asset.advisories.map(item =>
+    row(item.id, item.alias, item.level, item.summary, item.url, ...item.fixed)));
+  return [dependenciesSchema, ...advisories, row('inputs', asset.inputs.length), ...asset.inputs.flatMap(encodeInput), ''].join('\n');
 }
 
 function invalid(field: string): never {
@@ -138,6 +145,10 @@ class TableReader {
     return Array.from({ length: this.count(name) }, read);
   }
 
+  has(name: string): boolean {
+    return this.lines[this.position]?.startsWith(name + '\t') === true;
+  }
+
   end(): void {
     if (this.position !== this.lines.length) invalid('trailing content');
   }
@@ -181,6 +192,7 @@ function decodePackage(reader: TableReader, tables: {
     ...(license === undefined ? {} : { license: license.license }), licenseKind: license?.kind ?? 'unknown',
     ...(direct === undefined ? {} : { direct }), ...(hasIntegrity === undefined ? {} : { hasIntegrity }),
     ...(installScripts === undefined ? {} : { installScripts }), ...(bits & flags.overlongLicense ? { overlongLicense: true } : {}),
+    ...(bits & flags.goModuleLicense ? { licenseSource: 'go-module-cache' as const } : {}),
     line, endLine,
   } };
 }
@@ -203,7 +215,7 @@ function decodeGraph(reader: TableReader, packages: readonly DependencyPackage[]
   return { format: required(format!, 'graph format'), ecosystem: required(ecosystem!, 'graph ecosystem'), roots, edges, losses };
 }
 
-function decodeInput(reader: TableReader): Input {
+function decodeInput(reader: TableReader, advisoryCount: number): Input {
   if (reader.count('input') !== 1) invalid('input count');
   const [path, ecosystem, kind, unverified, osi, other, unknown] = reader.line(7);
   if (unverified !== '' && unverified !== '1') invalid('input verification');
@@ -237,6 +249,18 @@ function decodeInput(reader: TableReader): Input {
   const counts = { osi: number(osi!, 'license count'), other: number(other!, 'license count'), unknown: number(unknown!, 'license count') };
   if (counts.osi + counts.other + counts.unknown !== packages.length || groupCounts.some(({ count }) => count > packages.length)) invalid('input counts');
   const lockfile = decodeGraph(reader, packages, losses);
+  if (reader.has('advisory-links')) {
+    const seen = new Set<number>();
+    for (const [position, ...refs] of reader.rows('advisory-links', () => reader.line())) {
+      const index = number(position ?? '', 'advisory package position');
+      const item = packages[index];
+      const advisories = refs.map(value => number(value, 'advisory position'));
+      if (!item || seen.has(index) || !advisories.length || advisories.some(value => value >= advisoryCount)
+        || new Set(advisories).size !== advisories.length) invalid('advisory links');
+      seen.add(index);
+      packages[index] = { ...item, advisories };
+    }
+  }
   return { path: required(path!, 'input path'), ecosystem: required(ecosystem!, 'ecosystem'),
     ...(format === undefined ? {} : { format }), ...(unverified ? { unverified: true } : {}),
     packages, groups: groupCounts, licenseKinds: counts, facts, ...(lockfile === undefined ? {} : { lockfile }) };
@@ -245,7 +269,14 @@ function decodeInput(reader: TableReader): Input {
 /** Decodes the public table into the same package and graph model used by the viewer. */
 export function decodeDependencyAsset(text: string): DependencyAsset {
   const reader = new TableReader(text);
-  const inputs = reader.rows('inputs', () => decodeInput(reader));
+  const advisories: DependencyAdvisory[] | undefined = reader.has('advisories') ? reader.rows('advisories', () => {
+    const [id, alias, level, summary, url, ...fixed] = reader.line();
+    if (!id || alias === undefined || !level || !summary || !url?.startsWith('https://') || fixed.some(version => !version)) {
+      invalid('advisory row');
+    }
+    return { id, ...(alias ? { alias } : {}), level: choice(level, advisoryLevels, 'advisory level'), summary, url, fixed };
+  }) : undefined;
+  const inputs = reader.rows('inputs', () => decodeInput(reader, advisories?.length ?? 0));
   reader.end();
-  return { schema: dependenciesSchema, inputs };
+  return { schema: dependenciesSchema, inputs, ...(advisories === undefined ? {} : { advisories }) };
 }

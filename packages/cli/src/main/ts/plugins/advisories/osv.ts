@@ -1,0 +1,93 @@
+import { advisoryDate, advisoryId } from '@repometry/core/internal/model/dependency-advisory.js';
+import type { AdvisoryReference } from '@repometry/core/internal/model/dependency-advisory.js';
+import { isRecord } from '@repometry/core/internal/model/plugin-data.js';
+
+const batchSize = 1000;
+
+interface Query {
+  readonly purl: string;
+  readonly token?: string;
+}
+
+interface Page {
+  readonly references: readonly AdvisoryReference[];
+  readonly next?: string;
+}
+
+function parsePage(value: unknown): Page {
+  if (!isRecord(value)) throw new Error('OSV returned an invalid query result');
+  const { vulns = [], next_page_token: next } = value;
+  if (!Array.isArray(vulns) || (next !== undefined && typeof next !== 'string')) {
+    throw new Error('OSV returned an invalid query page');
+  }
+  const references = vulns.map(item => {
+    if (!isRecord(item) || !advisoryId(item.id) || !advisoryDate(item.modified)) {
+      throw new Error('OSV returned an invalid advisory reference');
+    }
+    return { id: item.id, modified: item.modified };
+  });
+  return { references, ...(next ? { next } : {}) };
+}
+
+export class OsvClient {
+  constructor(private readonly origin = 'https://api.osv.dev') {}
+
+  async query(purls: readonly string[], signal: AbortSignal): Promise<ReadonlyMap<string, readonly AdvisoryReference[]>> {
+    const results = new Map<string, readonly AdvisoryReference[]>();
+    const distinct = [...new Set(purls)];
+    for (let start = 0; start < distinct.length; start += batchSize) {
+      await this.queryBatch(distinct.slice(start, start + batchSize), results, signal);
+    }
+    return results;
+  }
+
+  advisory(id: string, signal: AbortSignal): Promise<unknown> {
+    if (!advisoryId(id)) throw new Error('Invalid OSV advisory ID');
+    return this.read('/v1/vulns/' + encodeURIComponent(id), { method: 'GET' }, signal);
+  }
+
+  private async queryBatch(purls: readonly string[], results: Map<string, readonly AdvisoryReference[]>, signal: AbortSignal): Promise<void> {
+    const collected = new Map(purls.map(purl => [purl, new Map<string, AdvisoryReference>()]));
+    const pages = new Map(purls.map(purl => [purl, new Set<string>()]));
+    let pending: Query[] = purls.map(purl => ({ purl }));
+    while (pending.length > 0) {
+      const body = JSON.stringify({ queries: pending.map(({ purl, token }) => ({
+        package: { purl }, ...(token === undefined ? {} : { page_token: token }),
+      })) });
+      const reply = await this.read('/v1/querybatch', { method: 'POST', headers: { 'content-type': 'application/json' }, body }, signal);
+      if (!isRecord(reply) || !Array.isArray(reply.results) || reply.results.length !== pending.length) {
+        throw new Error('OSV returned a different number of results than queried packages');
+      }
+      const batch = reply.results;
+      pending = pending.flatMap(({ purl }, index) => {
+        const { references, next } = parsePage(batch[index]);
+        const matches = collected.get(purl)!;
+        for (const reference of references) {
+          const previous = matches.get(reference.id);
+          if (!previous || Date.parse(reference.modified) > Date.parse(previous.modified)) matches.set(reference.id, reference);
+        }
+        if (next === undefined) return [];
+        const seen = pages.get(purl)!;
+        if (seen.has(next)) throw new Error('OSV repeated a pagination token');
+        seen.add(next);
+        return [{ purl, token: next }];
+      });
+    }
+    for (const [purl, matches] of collected) results.set(purl, [...matches.values()]);
+  }
+
+  private async read(path: string, request: RequestInit, signal: AbortSignal): Promise<unknown> {
+    let response: Response;
+    try {
+      response = await fetch(new URL(path, this.origin), { ...request, signal, redirect: 'error' });
+    } catch {
+      throw new Error(signal.aborted ? 'OSV check timed out' : 'Could not reach OSV');
+    }
+    if (!response.ok) throw new Error('OSV returned HTTP ' + response.status);
+    try {
+      return await response.json();
+    } catch {
+      throw new Error(signal.aborted ? 'OSV check timed out' : 'OSV returned invalid JSON');
+    }
+  }
+}

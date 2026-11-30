@@ -10,7 +10,7 @@ import type { TrendData } from './viewer-trend-data.js';
 import { seriesPoints, tickUnit, trendLegend } from './viewer-trend-points.js';
 
 /** The measure drawn beside a series as a grey line on its own scale: the time behind the ratio, the lines behind the share. */
-export const companions: Readonly<Partial<Record<Metric, Metric>>> = { debt: 'effort', coverage: 'uncovered-lines' };
+export const companions: Readonly<Partial<Record<Metric, Metric>>> = { debt: 'effort', coverage: 'uncovered-lines', 'code-lines': 'commits' };
 
 const hiddenKey = 'repometry.hidden-series';
 let hiddenSeries: Set<string> | undefined;

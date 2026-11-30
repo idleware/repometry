@@ -7,6 +7,7 @@ Repometry saves inspections in a store. By default the store is the `.repometry/
 - `commits/<sha>/report.json` holds the inspection of one commit. The folder name is the full commit ID.
 - `working-trees/<id>/report.json` holds an inspection made with `analyze --working-tree`. The ID is a SHA-256 digest of the analysed files' paths and contents.
 - `objects/<2 hex>/<content id>-<path hint>.json` holds the parts that report files refer to.
+- `advisories/<id>.json` holds a shared OSV advisory when the [advisories plugin](cli.md#dependency-advisories) is enabled. Reports keep package links and the state of the check. Repometry saves a newer copy when OSV changes the advisory.
 - `summary.json` lists a summary row for each saved commit.
 - `reviews/<number>.json` holds a pull request review saved by Repometry 0.8 and earlier. The viewer still lists these files. `repometry review` no longer saves anything.
 - `manifest.json` marks a store. Repometry writes it when it first saves into a store that has none. A store saved by Repometry 0.10 or earlier may have none and stays readable, but reading a storage branch with `--store git:REF` requires it.

@@ -3,7 +3,7 @@ import type { PublicHistoryEntry } from '../../json/wire/public-history-model.js
 import type { PullReview, PullReviews } from '../../json/wire/pull-review-model.js';
 import { createCommitPicker } from './viewer-commit-picker.js';
 import { emptyDependencies } from './viewer-dependency-aside.js';
-import { loadDependencies, loadedDependencies } from './viewer-dependency-data.js';
+import { dependencyCounts, loadDependencies, loadedDependencies } from './viewer-dependency-data.js';
 import type { DependencyInventory } from './viewer-dependency-data.js';
 import { dependenciesView } from './viewer-dependencies.js';
 import { loadViewerData, ViewerSummaryChanged } from './viewer-data.js';
@@ -11,7 +11,7 @@ import type { ViewerData } from './viewer-data.js';
 import { byId, notice } from './viewer-dom.js';
 import { renderFileView } from './viewer-files.js';
 import { useCatalog } from './viewer-metrics.js';
-import { renderInspection, renderQuality, renderScannerContext } from './viewer-overview-cards.js';
+import { renderInspection, renderQuality, renderRepository, renderScannerContext } from './viewer-overview-cards.js';
 import { overviewStub, renderOverviewHotspots } from './viewer-overview-hotspots.js';
 import { renderLead } from './viewer-overview-lead.js';
 import { renderProfile } from './viewer-profile.js';
@@ -45,6 +45,7 @@ function start(data: ViewerData): void {
   const { reports, quality, context, counts, pullReviewCount, branch, metrics, sources, loadDetails } = data;
   useCatalog(metrics);
   useSources(sources);
+  renderRepository(sources);
   const commits = new Set(reports.map(report => report.sha));
   const bySha = new Map(reports.map(report => [report.sha, report]));
   const cached = new Map<string, InspectionDetails>();
@@ -165,12 +166,14 @@ function start(data: ViewerData): void {
   /** The Dependencies page: the details name the package list, which loads only here, once per path. */
   function showDependencies(target: HTMLElement, details: InspectionDetails, current: Route, sha: string, version: number): void {
     const path = details.dependencyAsset;
+    // The summary's counts say whether the advisory check ran and whether the inspection looked for lockfiles at all.
+    const counts = dependencyCounts(bySha.get(sha)!);
     if (path === undefined) {
-      target.replaceChildren(emptyDependencies());
+      target.replaceChildren(emptyDependencies(counts));
       return;
     }
     const draw = (inventory: DependencyInventory) =>
-      target.replaceChildren(dependenciesView(details, inventory, current, route => href({ ...route, sha })));
+      target.replaceChildren(dependenciesView(details, inventory, current, route => href({ ...route, sha }), counts));
     const ready = loadedDependencies(path);
     if (ready) {
       draw(ready);

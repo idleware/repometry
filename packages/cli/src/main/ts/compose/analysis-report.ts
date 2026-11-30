@@ -17,8 +17,9 @@ import { duplicationSettings, structuralRules } from '@repometry/core/internal/p
 import type { AnalysisInput } from '@repometry/core/internal/usecases/inspect.js';
 import type { AnalysisResults } from './analysis-results.js';
 import type { AnalysisSources } from './phases.js';
-import { legacyLockMetadata, lockReportClaims, lockReportData } from './built-ins.js';
+import { advisoryPluginId, legacyLockMetadata, lockReportClaims, lockReportData } from './built-ins.js';
 import { fileTypeId } from '@repometry/core/internal/model/file-types.js';
+import { reportAdvisories } from '@repometry/core/internal/model/dependency-advisory.js';
 
 export const analysisProfile = 'repository/v4';
 
@@ -46,7 +47,8 @@ export function assembleAnalysisReport(input: AnalysisInput, sources: AnalysisSo
     schema: reportSchema,
     subject: snapshot.subject,
     generatedAt: new Date().toISOString(),
-    appliedConfig: appliedConfiguration(input, sources, results, selectors, legacyLocks),
+    appliedConfig: appliedConfiguration(input, sources, results, selectors, legacyLocks,
+      reportAdvisories(pluginData?.products)?.state === 'checked'),
     definitions: { ...Object.fromEntries((pluginData?.metrics ?? []).map(metric => [metric.id, metric.description ?? metric.label])),
       ...measurementDefinitions },
     scope: { files: fileCount, parsed: results.parsed.size,
@@ -63,9 +65,10 @@ export function assembleAnalysisReport(input: AnalysisInput, sources: AnalysisSo
 }
 
 function appliedConfiguration({ snapshot, excludedOutput, excludedPaths = [], coverage, licenseImport }: AnalysisInput,
-  sources: AnalysisSources, results: AnalysisResults, selectors: ReturnType<LanguageRegistry['reportSelection']>, legacyLocks: boolean): Report['appliedConfig'] {
+  sources: AnalysisSources, results: AnalysisResults, selectors: ReturnType<LanguageRegistry['reportSelection']>,
+  legacyLocks: boolean, checkedAdvisories: boolean): Report['appliedConfig'] {
   const { languages, plugins, providersByPath } = sources;
-  const securityScanners = results.securityScanners(plugins);
+  const securityScanners = results.securityScanners(plugins).filter(({ name }) => name !== advisoryPluginId || checkedAdvisories);
   const active = new Set(plugins.map(plugin => plugin.id));
   const parsed = languagesForPaths(results.parsed, providersByPath);
   const provenance = languages.plugins.flatMap(plugin => {

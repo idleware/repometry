@@ -1,7 +1,12 @@
 {
   "$schema": "./packages/cli/src/main/resources/report/json/config-v2.schema.json",
   "plugins": [
-    { "use": "licenses", "options": { "policy": "osi-approved" } }
+    {
+      "use": "licenses",
+      "options": {
+        "policy": "osi-approved"
+      }
+    }
   ],
   "ignore": [
     {
@@ -15,6 +20,302 @@
       "reason": "Lockfile fixtures use http registry URLs on purpose, to test the supply-chain rules.",
       "plugin": "js-security",
       "check": "http-url"
+    }
+  ],
+  "components": [
+    {
+      "name": "core",
+      "include": [
+        "packages/core/*"
+      ],
+      "description": "@repometry/core: engine, model and use cases"
+    },
+    {
+      "name": "cli",
+      "include": [
+        "packages/cli/src/main/ts/api/*",
+        "packages/cli/src/main/ts/cli/*",
+        "packages/cli/src/main/ts/compose/*",
+        "packages/cli/src/main/ts/report/json/*",
+        "packages/cli/src/main/ts/report/markdown/*",
+        "packages/cli/src/main/ts/report/html/site/*",
+        "packages/cli/src/main/ts/index.ts",
+        "packages/cli/src/main/ts/plugin.ts",
+        "packages/cli/src/main/ts/report.ts",
+        "packages/cli/src/main/ts/runtime.ts",
+        "packages/cli/src/main/ts/plugins/built-in.ts",
+        "packages/cli/src/main/ts/plugins/json-spans.ts",
+        "packages/cli/src/main/resources/report/*",
+        "packages/cli/src/main/resources/licenses/*",
+        "packages/cli/src/main/resources/language-catalog.json",
+        "packages/cli/src/test/*",
+        "packages/cli/package.json",
+        "packages/cli/CHANGELOG.md",
+        "packages/cli/tsconfig.json",
+        "packages/cli/tsconfig.browser.json",
+        "packages/cli/tsconfig.test.json"
+      ],
+      "description": "@repometry/cli: commands, composition, store and report output"
+    },
+    {
+      "name": "viewer",
+      "include": [
+        "packages/cli/src/main/ts/report/html/app/*",
+        "packages/cli/src/main/resources/viewer/*"
+      ],
+      "description": "The HTML report app"
+    },
+    {
+      "name": "structure",
+      "include": [
+        "packages/cli/src/main/ts/plugins/structure/*"
+      ],
+      "description": "Built-in plugin: structure"
+    },
+    {
+      "name": "maintainability",
+      "include": [
+        "packages/cli/src/main/ts/plugins/maintainability/*"
+      ],
+      "description": "Built-in plugin: maintainability"
+    },
+    {
+      "name": "duplication",
+      "include": [
+        "packages/cli/src/main/ts/plugins/duplication/*"
+      ],
+      "description": "Built-in plugin: duplication"
+    },
+    {
+      "name": "coverage",
+      "include": [
+        "packages/cli/src/main/ts/plugins/coverage/*"
+      ],
+      "description": "Built-in plugins: coverage and diff-coverage"
+    },
+    {
+      "name": "language-js",
+      "include": [
+        "packages/cli/src/main/ts/plugins/language-js/*"
+      ],
+      "description": "Built-in plugin: babel-syntax, with js-security"
+    },
+    {
+      "name": "security",
+      "include": [
+        "packages/cli/src/main/ts/plugins/security/*"
+      ],
+      "description": "Built-in plugins: secrets, actions-security, npm-supply-chain, dockerfile"
+    },
+    {
+      "name": "legal",
+      "include": [
+        "packages/cli/src/main/ts/plugins/legal/*"
+      ],
+      "description": "Built-in plugins: licenses and notices"
+    },
+    {
+      "name": "advisories",
+      "include": [
+        "packages/cli/src/main/ts/plugins/advisories/*"
+      ],
+      "description": "Built-in plugin, opt-in: advisories"
+    },
+    {
+      "name": "source",
+      "include": [
+        "packages/cli/src/main/ts/plugins/source/*"
+      ],
+      "description": "Built-in plugins: github, gitlab and local sources"
+    },
+    {
+      "name": "lockparse",
+      "include": [
+        "packages/lockparse/*"
+      ],
+      "description": "@repometry/lockparse: lockfile parser"
+    },
+    {
+      "name": "tree-sitter",
+      "include": [
+        "packages/tree-sitter/*"
+      ],
+      "description": "@repometry/tree-sitter: shared WebAssembly runtime for language plugins"
+    },
+    {
+      "name": "language-bash",
+      "include": [
+        "packages/language-bash/*"
+      ],
+      "description": "Language plugin @repometry/language-bash"
+    },
+    {
+      "name": "language-c",
+      "include": [
+        "packages/language-c/*"
+      ],
+      "description": "Language plugin @repometry/language-c"
+    },
+    {
+      "name": "language-cpp",
+      "include": [
+        "packages/language-cpp/*"
+      ],
+      "description": "Language plugin @repometry/language-cpp"
+    },
+    {
+      "name": "language-csharp",
+      "include": [
+        "packages/language-csharp/*"
+      ],
+      "description": "Language plugin @repometry/language-csharp"
+    },
+    {
+      "name": "language-dart",
+      "include": [
+        "packages/language-dart/*"
+      ],
+      "description": "Language plugin @repometry/language-dart"
+    },
+    {
+      "name": "language-elixir",
+      "include": [
+        "packages/language-elixir/*"
+      ],
+      "description": "Language plugin @repometry/language-elixir"
+    },
+    {
+      "name": "language-go",
+      "include": [
+        "packages/language-go/*"
+      ],
+      "description": "Language plugin @repometry/language-go"
+    },
+    {
+      "name": "language-hcl",
+      "include": [
+        "packages/language-hcl/*"
+      ],
+      "description": "Language plugin @repometry/language-hcl"
+    },
+    {
+      "name": "language-java",
+      "include": [
+        "packages/language-java/*"
+      ],
+      "description": "Language plugin @repometry/language-java"
+    },
+    {
+      "name": "language-kotlin",
+      "include": [
+        "packages/language-kotlin/*"
+      ],
+      "description": "Language plugin @repometry/language-kotlin"
+    },
+    {
+      "name": "language-lua",
+      "include": [
+        "packages/language-lua/*"
+      ],
+      "description": "Language plugin @repometry/language-lua"
+    },
+    {
+      "name": "language-ocaml",
+      "include": [
+        "packages/language-ocaml/*"
+      ],
+      "description": "Language plugin @repometry/language-ocaml"
+    },
+    {
+      "name": "language-perl",
+      "include": [
+        "packages/language-perl/*"
+      ],
+      "description": "Language plugin @repometry/language-perl"
+    },
+    {
+      "name": "language-php",
+      "include": [
+        "packages/language-php/*"
+      ],
+      "description": "Language plugin @repometry/language-php"
+    },
+    {
+      "name": "language-python",
+      "include": [
+        "packages/language-python/*"
+      ],
+      "description": "Language plugin @repometry/language-python"
+    },
+    {
+      "name": "language-r",
+      "include": [
+        "packages/language-r/*"
+      ],
+      "description": "Language plugin @repometry/language-r"
+    },
+    {
+      "name": "language-ruby",
+      "include": [
+        "packages/language-ruby/*"
+      ],
+      "description": "Language plugin @repometry/language-ruby"
+    },
+    {
+      "name": "language-rust",
+      "include": [
+        "packages/language-rust/*"
+      ],
+      "description": "Language plugin @repometry/language-rust"
+    },
+    {
+      "name": "language-scala",
+      "include": [
+        "packages/language-scala/*"
+      ],
+      "description": "Language plugin @repometry/language-scala"
+    },
+    {
+      "name": "language-swift",
+      "include": [
+        "packages/language-swift/*"
+      ],
+      "description": "Language plugin @repometry/language-swift"
+    },
+    {
+      "name": "language-zig",
+      "include": [
+        "packages/language-zig/*"
+      ],
+      "description": "Language plugin @repometry/language-zig"
+    },
+    {
+      "name": "distributions",
+      "include": [
+        "packages/repometry/*",
+        "packages/all/*"
+      ],
+      "description": "repometry and @repometry/all packages"
+    },
+    {
+      "name": "docs",
+      "include": [
+        "docs/*",
+        "README.md",
+        "LICENSE"
+      ]
+    },
+    {
+      "name": "build and ci",
+      "include": [
+        ".github/*",
+        "scripts/*",
+        "package.json",
+        "package-lock.json",
+        "tsconfig.base.json",
+        ".gitignore",
+        "repometry.config.json"
+      ]
     }
   ]
 }

@@ -4,6 +4,7 @@ import type { PullReview, ReviewReason } from '../model/pull-review.js';
 import { isRecord } from '../model/plugin-data.js';
 import type { Diagnostic, Report } from '../model/report.js';
 import { classifyIssues, debtEffect } from './review-effect.js';
+import { projectReviewDigest } from './review-digest.js';
 import type { SourceLines } from './review-effect.js';
 import type { DiffCoverageReport } from './diff-coverage.js';
 
@@ -43,7 +44,7 @@ export function projectReview(options: ReviewOptions, inputs: ReviewInputs): Pul
   return { schema: pullReviewSchema, number: number ?? null, generatedAt: new Date().toISOString(),
     base: inputs.requestedBase, mergeBase: inputs.base.subject.id, head: inputs.head.subject.id, changedFiles: inputs.changes.files.length,
     verdict: unmeasured.length ? 'unmeasured' : failed ? 'failed' : 'passed',
-    issues, debt: debtEffect(issues), coverage, issueGate, unmeasured,
+    issues, debt: debtEffect(issues), coverage, issueGate, digest: projectReviewDigest(inputs, issues), unmeasured,
     notes: inputs.settingsChanged ? [...notes, { message: settingsNote }] : notes };
 }
 

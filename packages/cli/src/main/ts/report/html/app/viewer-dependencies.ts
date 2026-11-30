@@ -8,7 +8,7 @@ import { dependencyColumns } from './viewer-dependency-cells.js';
 import type { DependencyColumn } from './viewer-dependency-cells.js';
 import { dependencyRows, ecosystemOf, filterRows, findRow, groupOptions, groupsLabel, recordsDirect, sharedName, showOptions,
   unlabelled } from './viewer-dependency-rows.js';
-import type { ColumnId, DependencyInventory, DependencyRow, Show } from './viewer-dependency-rows.js';
+import type { ColumnId, DependencyCounts, DependencyInventory, DependencyRow, Show } from './viewer-dependency-rows.js';
 import { collator, count, element, link, quantity, scrollableTable } from './viewer-dom.js';
 import { pageSize } from './viewer-inspection.js';
 import { splitter } from './viewer-layout.js';
@@ -106,11 +106,15 @@ function linksNote(inventory: DependencyInventory): string {
   return unlinked.length ? `This inspection has no dependency links for ${spokenList(unlinked)}.` : '';
 }
 
-/** The Dependencies page for an inspection's inventory; links keep the page's commit. */
-export function dependenciesView(details: InspectionDetails, inventory: DependencyInventory, route: DependencyRoute, links: Links): HTMLElement {
+/**
+ * The Dependencies page for an inspection's inventory; links keep the page's commit. The summary's counts at the commit
+ * say whether its advisories were checked, which the totals' note reports.
+ */
+export function dependenciesView(details: InspectionDetails, inventory: DependencyInventory, route: DependencyRoute, links: Links,
+  counts?: DependencyCounts): HTMLElement {
   const view = element('div', 'fx-view');
   if (!inventory.inputs.length) {
-    view.append(emptyDependencies());
+    view.append(emptyDependencies(counts));
     return view;
   }
   const rows = rowsOf(details, inventory);
@@ -208,7 +212,7 @@ export function dependenciesView(details: InspectionDetails, inventory: Dependen
     tableWrap.hidden = list.length === 0;
     pages.section.hidden = list.length <= pageSize;
     pages.update(state.page, pagesTotal);
-    const next = selected ? packagePanel(selected, links, pageLink()) : totalsPanel(list, inventory.inputs, links);
+    const next = selected ? packagePanel(selected, links, pageLink()) : totalsPanel(list, inventory.inputs, links, counts);
     aside.replaceWith(next);
     aside = next;
   }

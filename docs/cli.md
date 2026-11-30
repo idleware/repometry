@@ -120,6 +120,14 @@ A string is the same as an object with only `use`. An entry accepts no other key
 }
 ```
 
+### Dependency advisories
+
+Add `"advisories"` to the `plugins` array in `repometry.config.json` to check dependencies against [OSV](https://osv.dev/). The plugin is disabled by default. It runs during `analyze` and the inspections that supply `review`. Publishing or opening a report reads the stored results.
+
+Repometry sends only versioned Package URLs for dependencies whose lockfiles prove a public registry origin. This covers npm, Cargo, uv, Bundler and Dart when their public origin is recorded. The request contains the package type, name and version. Local paths, repository names, private registries, Git dependencies, workspace packages, SBOM entries and packages without public origin evidence stay local. Their package rows count as unchecked.
+
+Each result reflects OSV's data on the recorded check date. A range shares completed queries and advisory records across its commits and workers. A failed query reports `Advisories not checked` with the reason. A successful check records how many eligible packages matched advisories. A static report includes the matching package names, versions and findings, so publish it to the intended audience.
+
 ### References
 
 Repometry reads `use` with the first row of this table that fits.
@@ -149,6 +157,8 @@ An inspection saves each plugin's options with the inspection, so keep secrets o
 The built-in `licenses` plugin reads dependency inventories from the supported lockfiles. It checks declarations recorded by npm (lockfile v2 or v3), Composer and R `renv`. When a lockfile records dependency relationships, a denied license can show the chain that brought that package into the project.
 
 Lockfiles for Cargo, Go, Bundler, Poetry, uv, Pipenv, Gradle, NuGet, SwiftPM, Pub, Mix, Terraform, Carton, PDM and Conan contribute the inventory and native group names they record. The report marks missing license information for the whole input when no dependency has a declaration. Go requires both `go.mod` and `go.sum` for a dependency inventory, with source lines from `go.mod`.
+
+For Go, Repometry checks root license files in the local module cache when its recorded module checksum matches `go.sum`. It uses `GOMODCACHE`, the first entry in `GOPATH` with `pkg/mod` appended, or `~/go/pkg/mod`, and reads the cache without invoking Go or downloading modules. If some modules are missing from the cache, run `go mod download` before analysis or import an SBOM for the same scope.
 
 Import a CycloneDX or SPDX SBOM to use its declarations in place of lockfiles for that run. Each lockfile or SBOM is limited to 64 MiB.
 

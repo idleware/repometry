@@ -1,4 +1,5 @@
 import { readLines } from './lines.js';
+import { registryHost } from './public-registry.js';
 import type { PackageSource } from '../model.js';
 
 const sources = new Map<string, PackageSource>([
@@ -21,6 +22,7 @@ export interface GemSpec extends Coordinate {
   readonly line: number;
   endLine: number;
   readonly requirements: Requirement[];
+  readonly publicRegistry: boolean;
 }
 
 interface Lock {
@@ -40,6 +42,8 @@ export function readBundlerLock(text: string): Lock {
   let source: PackageSource | undefined;
   let inSpecs = false;
   let sawSpecs = false;
+  let remotes: string[] = [];
+  let publicRegistry = false;
   for (const { text: row, offset } of readLines(text)) {
     if (!row.trim()) continue;
     if (!row.startsWith(' ')) {
@@ -48,6 +52,8 @@ export function readBundlerLock(text: string): Lock {
       source = sources.get(section);
       spec = undefined;
       inSpecs = false;
+      remotes = [];
+      publicRegistry = false;
       lock.hasDirect ||= section === 'DEPENDENCIES';
       continue;
     }
@@ -56,10 +62,13 @@ export function readBundlerLock(text: string): Lock {
         if (inSpecs) throw invalid(offset);
         inSpecs = true;
         sawSpecs = true;
+        publicRegistry = source === 'registry' && remotes.length === 1 && registryHost(remotes[0], 'rubygems.org');
       } else if (inSpecs) {
-        spec = readSpecRow(lock.specs, spec, row, source, offset);
+        spec = readSpecRow(lock.specs, spec, row, source, offset, publicRegistry);
       } else if (!/^ {2}[A-Za-z_-]+: .+$/.test(row)) {
         throw invalid(offset);
+      } else if (row.startsWith('  remote: ')) {
+        remotes.push(row.slice('  remote: '.length).trim());
       }
     } else {
       readSectionRow(lock, section, row, offset);
@@ -69,7 +78,8 @@ export function readBundlerLock(text: string): Lock {
   return lock;
 }
 
-function readSpecRow(specs: GemSpec[], current: GemSpec | undefined, row: string, source: PackageSource, offset: number): GemSpec {
+function readSpecRow(specs: GemSpec[], current: GemSpec | undefined, row: string, source: PackageSource, offset: number,
+  publicRegistry: boolean): GemSpec {
   if (/^ {6}\S/.test(row) && current !== undefined) {
     current.requirements.push(requirement(row.trim(), offset));
     current.endLine = offset + 1;
@@ -79,7 +89,7 @@ function readSpecRow(specs: GemSpec[], current: GemSpec | undefined, row: string
   const match = coordinate.exec(row.trim());
   if (match === null || match[4] !== '') throw invalid(offset);
   const [, name, version, platform] = match;
-  const spec = { name: name!, version: version!, platform, source, line: offset + 1, endLine: offset + 1,
+  const spec = { name: name!, version: version!, platform, source, publicRegistry, line: offset + 1, endLine: offset + 1,
     requirements: [] };
   specs.push(spec);
   return spec;

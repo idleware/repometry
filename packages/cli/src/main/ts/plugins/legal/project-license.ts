@@ -8,12 +8,10 @@ import { checkedProjectLicense, isLicenseDocument, isLicenseEvidenceDocument, li
 import { evidenceDirectory } from '@repometry/core/internal/model/project-license-scope.js';
 import type { SourceFile } from '@repometry/core/internal/model/source.js';
 import { maxLicenseLength } from './dependencies.js';
-import { licenseFingerprint } from './license-fingerprint.js';
+import { identifyLicenseText } from './license-fingerprint.js';
 import { isSpdxLicenseExpression, matchesLicenseExpression } from './policy.js';
-import catalog from '../../../resources/licenses/project-fingerprints.json' with { type: 'json' };
 
 export const projectLicenseCheck = 'project-license';
-const fingerprints: Readonly<Record<string, readonly string[]>> = catalog.fingerprints;
 
 type DocumentEvidence = { readonly path: string; readonly kind: 'unknown' }
   | { readonly path: string; readonly kind: 'identified'; readonly ids: readonly string[] };
@@ -82,7 +80,7 @@ function readLicenseDocuments(files: readonly SourceFile[], references: Readonly
     .map(({ path }) => evidenceDirectory(path)));
   for (const { path, bytes } of documents) {
     const directory = evidenceDirectory(path);
-    const ids = fingerprints[licenseFingerprint(decoder.decode(bytes))] ?? [];
+    const ids = identifyLicenseText(decoder.decode(bytes));
     evidence.push(ids.length ? { path, kind: 'identified', ids } : { path, kind: 'unknown' });
     if (!isLicenseDocument(path)) {
       if (isLicenseEvidenceDocument(path)) recordAncestors(subtree, directory, ids, packages);

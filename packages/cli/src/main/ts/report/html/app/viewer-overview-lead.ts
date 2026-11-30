@@ -5,7 +5,7 @@ import type { PublicHistoryEntry } from '../../json/wire/public-history-model.js
 import { byId, element, parentPath } from './viewer-dom.js';
 import { difference, formatMetric, labelOf, metricValue } from './viewer-metrics.js';
 import type { BuiltinMetric, Direction, Metric } from './viewer-metrics.js';
-import { legalLink, securityLink, smellsLink, uncoveredLink } from './viewer-overview-cards.js';
+import { legalLink, renderDigestHead, securityLink, smellsLink, uncoveredLink } from './viewer-overview-cards.js';
 import { href } from './viewer-route.js';
 import { commitTime } from './viewer-trend-data.js';
 
@@ -22,6 +22,8 @@ const areas: Partial<Record<BuiltinMetric, readonly BuiltinMetric[]>> = {
   security: ['security', 'security-high', 'security-medium', 'security-low'],
   complexity: ['complexity', 'functions', 'cognitive', 'code-lines'],
   dependencies: ['dependencies', 'direct-dependencies', 'lockfiles', 'dependencies-with-findings'],
+  // The Digest: the repository's size and history.
+  'code-lines': ['code-lines', 'commits', 'files', 'functions'],
 };
 
 const emptyAreas: Partial<Record<BuiltinMetric, string>> = {
@@ -84,10 +86,14 @@ interface History {
 }
 
 /** A figure shows its change only when it moved, and only against an inspection under the same profile. */
-function leadFigures(selected: PublicHistoryEntry, previous: PublicHistoryEntry | undefined, area: BuiltinMetric, history: History): Figure[] {
+function leadFigures(reports: readonly PublicHistoryEntry[], selected: PublicHistoryEntry, previous: PublicHistoryEntry | undefined,
+  area: BuiltinMetric, history: History): Figure[] {
   const read = (report: PublicHistoryEntry, metric: BuiltinMetric) => metricValue(report, metric, history.quality[report.sha], history.context?.[report.sha]);
   const comparable = previous !== undefined && history.context?.[selected.sha]?.boundary !== 'changed';
-  return (areas[area] ?? areas.debt!).map(metric => {
+  // A figure no inspection in the history measured is left out rather than shown as a dash: commits are recorded from
+  // this Repometry version on.
+  const recorded = (metric: BuiltinMetric) => metric !== 'commits' || reports.some(report => read(report, metric) !== null);
+  return (areas[area] ?? areas.debt!).filter(recorded).map(metric => {
     const value = read(selected, metric);
     const prior = comparable ? read(previous, metric) : null;
     return { metric, value, change: value !== null && prior !== null ? difference(value, prior, metric) : null };
@@ -129,7 +135,9 @@ function figureDelta(figure: Figure, since: string): HTMLElement {
 export function renderLead(reports: readonly PublicHistoryEntry[], selected: PublicHistoryEntry, history: History, area: BuiltinMetric,
   details?: InspectionDetails): void {
   const previous = reports[reports.indexOf(selected) + 1];
-  const figures = leadFigures(selected, previous, area, history);
+  // The inspection details carry the root manifest's description and keywords, read for the commit in view.
+  renderDigestHead(area === 'code-lines', (details as { readonly project?: { readonly description?: string; readonly keywords?: readonly string[] } } | undefined)?.project);
+  const figures = leadFigures(reports, selected, previous, area, history);
   // An area with nothing measured at this commit says so once, instead of a row of dashes.
   if (figures.every(entry => entry.value === null)) {
     const empty = document.createElement('p');

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdtemp, mkdir, rm, truncate, writeFile } from 'node:fs/promises';
+import { mkdtemp, mkdir, readFile, rm, truncate, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -15,6 +15,7 @@ import { readReport } from '../../main/ts/report/json/validation/report.js';
 import { LocalReportStore } from '../../main/ts/report/json/store/local-store.js';
 import { dependencyDetails } from '../../main/ts/report/json/projections/dependencies.js';
 import { inspectionAsset } from '../../main/ts/report/json/projections/inspection-details.js';
+import { decodeDependencyAsset, encodeDependencyAsset } from '../../main/ts/report/json/wire/dependency-table.js';
 
 const lock = (packages: Record<string, unknown>) => JSON.stringify({ lockfileVersion: 3, packages }, null, 2);
 const deps = {
@@ -245,7 +246,7 @@ test('Go and Composer carry scoped lock graphs and explain the chain that introd
   assert.equal(licenses.length, 2);
   assert.match(licenses.find(row => row.path === 'composer.lock')?.message ?? '', /brought in by example\/a@1\.0\.0 → example\/b@2\.0\.0/);
   assert.equal(licenses.find(row => row.path === 'go.mod')?.message,
-    'No license data for 1 go dependency in this lockfile. Import an SBOM to check the licenses.');
+    'No license data for 1 go dependency in this lockfile. Run go mod download, or import an SBOM, to check the licenses.');
   const detail = inspectionAsset(saved).inspection.licenseInputs;
   assert.deepEqual(detail?.map(({ path, checked, ecosystem, groups }) => ({ path, checked, ecosystem, groups })), [
     { path: 'composer.lock', checked: 2, ecosystem: 'Composer', groups: [{ name: 'packages', count: 2 }] },
@@ -261,6 +262,63 @@ test('Go and Composer carry scoped lock graphs and explain the chain that introd
   const inputs = dependencyDetails(withoutManifest)?.inputs;
   assert.equal(inputs?.find(input => input.path === 'go.sum')?.ecosystem, 'Go');
   assert.equal(inputs?.find(input => input.path === 'composer.lock')?.ecosystem, 'Composer');
+});
+
+test('Go dependency licenses use matching local cache entries and preserve their provenance in the report', async t => {
+  const { cleanup, ...workspace } = await prepare();
+  t.after(cleanup);
+  const cache = await mkdtemp(join(tmpdir(), 'repometry-go-cache-'));
+  t.after(() => rm(cache, { recursive: true, force: true }));
+  const previousCache = process.env.GOMODCACHE;
+  process.env.GOMODCACHE = cache;
+  t.after(() => {
+    if (previousCache === undefined) delete process.env.GOMODCACHE;
+    else process.env.GOMODCACHE = previousCache;
+  });
+  const hash = 'h1:' + Buffer.alloc(32, 1).toString('base64');
+  const wrongHash = 'h1:' + Buffer.alloc(32, 2).toString('base64');
+  const mit = await readFile(join('..', '..', 'LICENSE'));
+  const modules = [
+    { name: 'example.com/Upper/Mod', version: 'v1.2.3-RC1', escaped: 'example.com/!upper/!mod', escapedVersion: 'v1.2.3-!r!c1', sum: hash, text: mit },
+    { name: 'example.com/mismatch', version: 'v1.2.3', escaped: 'example.com/mismatch', escapedVersion: 'v1.2.3', sum: wrongHash, text: mit },
+    { name: 'example.com/unknown', version: 'v1.2.3', escaped: 'example.com/unknown', escapedVersion: 'v1.2.3', sum: hash, text: 'Unknown license terms' },
+  ] as const;
+  for (const { escaped, escapedVersion, sum, text } of modules) {
+    const versions = join(cache, 'cache', 'download', escaped, '@v');
+    const unpacked = join(cache, escaped + '@' + escapedVersion);
+    await mkdir(versions, { recursive: true });
+    await mkdir(join(unpacked, 'nested'), { recursive: true });
+    await writeFile(join(versions, escapedVersion + '.ziphash'), sum + '\n');
+    await writeFile(join(unpacked, 'LICENSE'), text);
+    await writeFile(join(unpacked, 'nested', 'LICENSE'), mit);
+  }
+  await writeFile(join(workspace.directory, 'go.mod'), 'module example.com/root\n\nrequire (\n'
+    + modules.map(({ name, version }, index) => '  ' + name + ' ' + version + (index ? ' // indirect' : '')).join('\n') + '\n)\n');
+  await writeFile(join(workspace.directory, 'go.sum'), modules.map(({ name, version }) => name + ' ' + version + ' ' + hash).join('\n') + '\n');
+  const plugins = await loadPlugins([{ use: 'licenses', options: { deny: ['MIT'] } }], workspace.directory, undefined);
+  const report = await inspect({ ...workspace, plugins });
+  const saved = readReport(await new LocalReportStore(workspace.output).read(report.subject));
+  const asset = dependencyDetails(saved);
+  assert.ok(asset);
+  const encoded = encodeDependencyAsset(asset);
+  const input = decodeDependencyAsset(encoded).inputs[0];
+  assert.ok(input);
+  assert.equal(input.path, 'go.mod');
+  assert.deepEqual(input.facts, ['direct', 'integrity', 'license']);
+  assert.deepEqual(input.packages.map(({ name, direct, groups, license, licenseSource }) => [name, direct, groups, license, licenseSource]), [
+    ['example.com/Upper/Mod', true, [], 'MIT', 'go-module-cache'],
+    ['example.com/mismatch', false, ['indirect'], undefined, undefined],
+    ['example.com/unknown', false, ['indirect'], undefined, 'go-module-cache'],
+  ]);
+  assert.equal(input.lockfile?.edges.length, modules.length);
+  assert.ok(!encoded.includes(hash) && !encoded.includes(cache));
+  const findings = saved.findings?.filter(({ category }) => category === 'legal') ?? [];
+  assert.equal(findings.length, 3);
+  assert.equal(findings.find(({ rule }) => rule === 'unverified-dependencies')?.message,
+    'No license data for 1 go dependency in this lockfile. Run go mod download, or import an SBOM, to check the licenses.');
+  assert.equal(findings.find(({ rule }) => rule === 'denied-license')?.message,
+    'example.com/Upper/Mod@v1.2.3-RC1 is licensed under MIT, which the open-source policy does not allow.');
+  assert.match(findings.find(({ rule }) => rule === 'unknown-license')?.message ?? '', /no recognized license text in the Go module cache/);
 });
 
 test('lockfile companions remain available outside declared project-license workspaces', async t => {

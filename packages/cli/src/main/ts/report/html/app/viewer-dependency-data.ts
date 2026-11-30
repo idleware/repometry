@@ -1,14 +1,26 @@
 // The dependency inventory: counts from the summary for the Overview, and each inspection's packages on demand. Only
 // this module knows how the package list is encoded; every page reads the decoded shape below.
 import { decodeDependencyAsset } from '../../json/wire/dependency-table.js';
+import type { DependencyAdvisory } from '../../json/wire/inspection-details-model.js';
 import type { PublicHistoryEntry } from '../../json/wire/public-history-model.js';
 
-/** The summary's counts at a commit. `direct` is absent where no lockfile records which packages are direct. */
+export type { DependencyAdvisory };
+
+/**
+ * The summary's counts at a commit. `direct` is absent where no lockfile records which packages are direct; the
+ * advisory fields are absent where the inspection did not look for advisories, and `vulnerable` counts only a check.
+ */
 export interface DependencyCounts {
   readonly total: number;
   readonly direct?: number;
   readonly inputs: number;
   readonly withFindings: number;
+  readonly vulnerable?: number;
+  readonly advisoryCheckedAt?: string;
+  readonly advisoryUnchecked?: number;
+  readonly advisoryStatus?: 'checked' | 'not-checked';
+  /** Why the advisories were not checked, where the inspection says. */
+  readonly advisoryReason?: string;
 }
 
 /** The counts the summary keeps for a commit; absent where the inspection has no lockfile or SBOM. */
@@ -31,6 +43,10 @@ export interface DependencyPackage {
   readonly hasIntegrity?: boolean;
   readonly installScripts?: boolean;
   readonly deprecated?: string;
+  /** Where the license was read when the lockfile does not name it. */
+  readonly licenseSource?: 'go-module-cache';
+  /** Positions in the inventory's advisories. */
+  readonly advisories?: readonly number[];
 }
 
 /** What a lockfile's format records; a flag a package leaves out means "no" where its fact is listed. */
@@ -50,9 +66,10 @@ export interface DependencyInput {
   };
 }
 
-/** An inspection's packages, decoded. */
+/** An inspection's packages, decoded, with the advisories its packages point to where they were checked. */
 export interface DependencyInventory {
   readonly inputs: readonly DependencyInput[];
+  readonly advisories?: readonly DependencyAdvisory[];
 }
 
 const assets = new Map<string, Promise<DependencyInventory | null>>();
@@ -73,13 +90,14 @@ function local(path: string): boolean {
  * package leaves out becomes "no" where its lockfile lists the fact, so it stays absent only where it is not recorded.
  */
 function decode(text: string): DependencyInventory | null {
-  let inputs: readonly DependencyInput[];
+  let asset: ReturnType<typeof decodeDependencyAsset>;
   try {
-    inputs = decodeDependencyAsset(text).inputs;
+    asset = decodeDependencyAsset(text);
   } catch {
     return null;
   }
-  return { inputs: inputs.map(input => {
+  const inputs: readonly DependencyInput[] = asset.inputs;
+  return { ...asset.advisories ? { advisories: asset.advisories } : {}, inputs: inputs.map(input => {
     const listed = (fact: DependencyFact) => input.facts.includes(fact);
     const defaults = { ...listed('direct') ? { direct: false } : {}, ...listed('integrity') ? { hasIntegrity: false } : {},
       ...listed('installScripts') ? { installScripts: false } : {} };

@@ -26,6 +26,7 @@ export interface Dependency {
   readonly deprecated?: string;
   readonly version?: string;
   readonly license?: string;
+  readonly licenseSource?: 'go-module-cache';
   readonly overlongLicense?: true;
   readonly groups: readonly string[];
   readonly line: number;
@@ -65,6 +66,7 @@ function isDependency(value: unknown): value is Dependency {
   const groups = Array.isArray(value.groups) && value.groups.every(group => typeof group === 'string' && group.length > 0);
   const declaration = optionalText(value.version) && optionalText(value.license) && (value.overlongLicense === undefined || value.overlongLicense === true);
   return groups && declaration && validRange(value.line, value.endLine)
+    && (value.licenseSource === undefined || value.licenseSource === 'go-module-cache')
     && optionalText(value.id) && optionalText(value.integrity) && optionalText(value.deprecated)
     && (value.installScripts === undefined || typeof value.installScripts === 'boolean')
     && (value.hasIntegrity === undefined || typeof value.hasIntegrity === 'boolean')

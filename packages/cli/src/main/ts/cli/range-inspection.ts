@@ -3,7 +3,9 @@ import { inspectWithOptions } from '../compose/inspect.js';
 import { detectMissingLanguages } from '../compose/language-discovery.js';
 import type { MissingLanguagePlugin } from '../compose/language-discovery.js';
 import type { Report } from '@repometry/core/internal/model/report.js';
+import type { AdvisoryLookup } from '@repometry/core/internal/model/dependency-advisory.js';
 import type { loadConfig } from './config.js';
+import type { AdvisoryRequest, AdvisoryResponse } from './range-advisories.js';
 
 export interface RangeInspection {
   readonly directory: string;
@@ -24,11 +26,14 @@ export interface RangeConfiguration {
 
 export type RangeMessage =
   | { readonly kind: 'start'; readonly commits: readonly string[]; readonly inspection: RangeInspection; readonly configuration: RangeConfiguration }
-  | { readonly kind: 'stop' };
+  | { readonly kind: 'stop' }
+  | AdvisoryResponse;
 
-export function rangeInspector(inspection: RangeInspection, config: Awaited<ReturnType<typeof loadConfig>>) {
+export type RangeReply = CommitOutcome | AdvisoryRequest;
+
+export function rangeInspector(inspection: RangeInspection, config: Awaited<ReturnType<typeof loadConfig>>, advisoryLookup?: AdvisoryLookup) {
   const { plugins, ...profile } = config;
-  const history = new HistoryCache(profile);
+  const history = new HistoryCache(profile, advisoryLookup);
   const { directory, output, exclude } = inspection;
   return async (revision: string): Promise<ObservedCommit> => {
     const inventory = detectMissingLanguages(plugins);

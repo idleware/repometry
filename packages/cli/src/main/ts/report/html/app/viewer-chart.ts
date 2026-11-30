@@ -6,11 +6,14 @@ import type { BarOptions } from './viewer-chart-bars.js';
 import { lineChart } from './viewer-chart-line.js';
 import type { ChartOptions } from './viewer-chart-line.js';
 import type { ChartPoint } from './viewer-chart-points.js';
+import { stackChart } from './viewer-chart-stack.js';
+import type { StackLayer, StackOptions } from './viewer-chart-stack.js';
 import { plotBottom, plotTop, svgNode } from './viewer-chart-svg.js';
 import type { Layout } from './viewer-chart-svg.js';
 import { interact } from './viewer-chart-tip.js';
 
 export type { ChartPoint } from './viewer-chart-points.js';
+export type { StackLayer } from './viewer-chart-stack.js';
 
 const observed = new WeakMap<Element, { width: number; draw: (width: number) => void }>();
 const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(entries => {
@@ -43,6 +46,20 @@ export function renderLineChart(container: HTMLElement, points: readonly ChartPo
 /** Diverging bars around zero, one per point; a point without a value gets a mark on the zero line. */
 export function renderBarChart(container: HTMLElement, points: readonly ChartPoint[], options: BarOptions): void {
   mount(container, width => draw(container, points, width, chartHeight(options.compact), (svg, layout) => barChart(svg, layout, points, options)));
+}
+
+/**
+ * Layers stacked as step areas, one value per layer and point; the points carry the totals, links and hover cards. The
+ * summary names what the chart shows before the keyboard help.
+ */
+export function renderStackChart(container: HTMLElement, points: readonly ChartPoint[], layers: readonly StackLayer[],
+  options: StackOptions & { readonly summary: string }): void {
+  mount(container, width => {
+    draw(container, points, width, chartHeight(options.compact), (svg, layout) => stackChart(svg, layout, points, layers, options));
+    const svg = container.querySelector('svg.tc');
+    svg?.setAttribute('role', 'group');
+    svg?.setAttribute('aria-label', `${options.summary}. ${svg.getAttribute('aria-label') ?? ''}`.trim());
+  });
 }
 
 function draw(container: HTMLElement, points: readonly ChartPoint[], width: number, height: number,

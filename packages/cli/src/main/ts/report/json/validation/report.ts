@@ -15,12 +15,14 @@ import type { CommitSummary } from '../wire/summary-model.js';
 import { reportSchema } from '@repometry/core/internal/model/report.js';
 import type { Report } from '@repometry/core/internal/model/report.js';
 import type { ReportReader as DomainReportReader, ReportWriter } from '@repometry/core/internal/ports/report.js';
+import type { AdvisoryRecord } from '@repometry/core/internal/model/dependency-advisory.js';
 
 export { reportSchema, validSubjectId } from '@repometry/core/internal/model/report.js';
 export type { Diagnostic, Report } from '@repometry/core/internal/model/report.js';
 
 export interface ReportReader extends DomainReportReader {
   subjects?(): Promise<readonly Subject[]>;
+  readAdvisory?(id: string): Promise<AdvisoryRecord | undefined>;
   listSummaries?(): Promise<readonly CommitSummary[]>;
 }
 

@@ -309,7 +309,11 @@
             "total": { "type": "integer", "minimum": 0 },
             "direct": { "type": "integer", "minimum": 0 },
             "inputs": { "type": "integer", "minimum": 0 },
-            "withFindings": { "type": "integer", "minimum": 0 }
+            "withFindings": { "type": "integer", "minimum": 0 },
+            "vulnerable": { "type": "integer", "minimum": 0 },
+            "advisoryCheckedAt": { "type": "string", "minLength": 1 },
+            "advisoryUnchecked": { "type": "integer", "minimum": 0 },
+            "advisoryStatus": { "enum": ["checked", "not-checked"] }
           }
         },
         "detail": {
@@ -360,6 +364,10 @@
                   "minimum": 0
                 },
                 "high": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "critical": {
                   "type": "integer",
                   "minimum": 0
                 },

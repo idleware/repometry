@@ -15,6 +15,8 @@ import { validateSummaryRow } from '../validation/summary-validation.js';
 import { checkDirectory, ensureDirectory, hasCode } from './directory.js';
 import { LocalObjectStore } from './object-store.js';
 import { replaceFile } from './replace-file.js';
+import { readLocalAdvisory, writeLocalAdvisory } from './advisory-files.js';
+import type { AdvisoryRecord } from '@repometry/core/internal/model/dependency-advisory.js';
 import { ObjectCache, rebuildReport, splitReport, storedReportSchema } from './report-tree.js';
 import type { ObjectSource } from './report-tree.js';
 
@@ -82,6 +84,14 @@ export class LocalReportStore implements ReportStore {
 
   read(subject: Subject): Promise<Report> {
     return this.readWith(subject, this.objects.source(this.cache));
+  }
+
+  readAdvisory(id: string): Promise<AdvisoryRecord | undefined> {
+    return readLocalAdvisory(this.directory, id);
+  }
+
+  writeAdvisory(record: AdvisoryRecord): Promise<void> {
+    return writeLocalAdvisory(this.directory, record);
   }
 
   async list(): Promise<readonly Report[]> {

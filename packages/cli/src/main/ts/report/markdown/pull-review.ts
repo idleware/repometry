@@ -1,6 +1,8 @@
 import type { FindingLocation } from '@repometry/core/internal/model/finding.js';
-import { annotationLimit } from '@repometry/core/internal/model/pull-review.js';
+import { annotationLimit, reviewCategories } from '@repometry/core/internal/model/pull-review.js';
 import type { IssueEffect, PullReview, ReviewedIssue, ReviewReason } from '@repometry/core/internal/model/pull-review.js';
+import { reviewFindingCategory } from '@repometry/core/internal/usecases/review-digest.js';
+import { debtEffect } from '@repometry/core/internal/usecases/review-effect.js';
 
 /** The first line of every review comment, which finds the comment to update. */
 export const reviewMarker = '<!-- repometry-review -->';
@@ -78,9 +80,10 @@ function headline({ verdict, issues, base, mergeBase, head, changedFiles }: Pull
   return `**${verdicts[verdict]}** · ${what} (\`${mergeBase.slice(0, 7)}\` → \`${head.slice(0, 7)}\`)`;
 }
 
-function facts({ coverage, debt, unmeasured, notes }: PullReview): string[] {
-  const lines = [coverageLine(coverage)];
-  if (debt.added || debt.removed) lines.push(`Debt: +${debt.added} min added, −${debt.removed} min removed`);
+function facts(review: PullReview): string[] {
+  const { coverage, debt, unmeasured, notes } = review;
+  const lines = review.digest === undefined ? [coverageLine(coverage)] : digestLines(review);
+  if (review.digest === undefined && (debt.added || debt.removed)) lines.push(`Debt: +${debt.added} min added, −${debt.removed} min removed`);
   lines.push(...few(unmeasured).map(reason => `Not measured: ${typeof reason === 'string' ? reason : reasonText(reason)}`));
   const unmapped = coverage.unmapped.map(({ path }) => code(path));
   if (unmapped.length) {
@@ -89,6 +92,59 @@ function facts({ coverage, debt, unmeasured, notes }: PullReview): string[] {
   }
   lines.push(...few(notes).map(reason => `Note: ${typeof reason === 'string' ? reason : reasonText(reason)}`));
   return lines;
+}
+
+function digestLines({ digest, issues, coverage }: PullReview): string[] {
+  const { categories, dependencies, licenseChanges } = digest!;
+  const maintainability = issues.filter(({ finding }) => reviewFindingCategory(finding.category) === 'maintainability');
+  const security = issues.filter(({ finding }) => reviewFindingCategory(finding.category) === 'security');
+  const legal = issues.filter(({ finding }) => finding.category === 'legal');
+  const licenseLines = licenseChanges?.slice(0, 3).map(({ name, before, after }) =>
+    `${code(clip(name, 80))} ${cell(clip(before, 100))} → ${cell(clip(after, 100))}`) ?? [];
+  if (licenseChanges && licenseChanges.length > licenseLines.length) licenseLines.push(`${licenseChanges.length - licenseLines.length} more`);
+
+  const facts = {
+    maintainability: maintainabilityLine(maintainability),
+    coverage: coverageDigest(coverage),
+    security: effectCounts(security, true) || 'ok · no new findings',
+    legal: [effectCounts(legal), ...licenseLines].filter(Boolean).join(' · ') || 'ok · no licence changes',
+    dependencies: dependencies === undefined || !Object.values(dependencies).some(count => count > 0) ? 'ok · no changes'
+      : Object.entries(dependencies).filter(([, count]) => count > 0).map(([effect, count]) => `${count} ${effect}`).join(', '),
+  };
+  return reviewCategories.flatMap(category => {
+    const state = categories[category];
+    if (state === undefined) return [];
+    const label = category[0]!.toUpperCase() + category.slice(1);
+    const summary = state === true || (category === 'coverage' && coverage.gate?.status === 'failed') ? facts[category]
+      : 'not measured: ' + clip(reasonText(state));
+    return [`${label}: ${summary}`];
+  });
+}
+
+function effectCounts(issues: readonly ReviewedIssue[], levels = false): string {
+  return groups.filter(({ effect }) => effect !== 'touched').flatMap(({ effect }) => {
+    const matches = issues.filter(issue => issue.effect === effect);
+    if (!matches.length) return [];
+    const present = levels ? [...new Set(matches.map(({ finding }) => finding.level))] : [];
+    return [`${matches.length} ${effect}${present.length ? ` (${present.join(', ')})` : ''}`];
+  }).join(' · ');
+}
+
+function maintainabilityLine(issues: readonly ReviewedIssue[]): string {
+  const changes = effectCounts(issues);
+  const { added, removed } = debtEffect(issues);
+  return changes || added || removed
+    ? [changes, added || removed ? `debt +${added} min, −${removed} min` : 'debt unchanged'].filter(Boolean).join(' · ')
+    : 'ok · no new or worsened issues, debt unchanged';
+}
+
+function coverageDigest({ imported, covered, total, percent, gate }: PullReview['coverage']): string {
+  if (!imported) return 'not imported';
+  if (percent === null) return 'ok · no measured lines changed';
+  const measured = `${percent.toFixed(2)}% of changed lines (${covered} of ${total})`;
+  if (gate === null) return measured;
+  return `${gate.status === 'failed' ? 'failed' : 'ok'} · ${measured}, minimum ${gate.minimumPercent}%`
+    + (gate.status === 'not-applicable' ? ` applies from ${gate.minimumLines} measured lines` : '');
 }
 
 /** The first reasons, and a count of the rest. */

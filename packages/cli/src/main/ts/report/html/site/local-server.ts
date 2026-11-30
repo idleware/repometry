@@ -7,7 +7,7 @@ import { localInspectionFile } from '../../json/wire/inspection-delta.js';
 import { commitSummary, orderSummaries, withCommitMetadata } from '../../json/projections/commit-summary.js';
 import type { CommitSummary } from '../../json/wire/summary-model.js';
 
-import { dependencyAssetFile, dependencyAssetRoute } from './dependency-assets.js';
+import { dependencyAssetRoute, loadDependencyAsset } from './dependency-assets.js';
 import { versionAssets } from './asset-versions.js';
 import { serveAssets } from './server.js';
 import { sourceResponse } from './source-route.js';
@@ -26,6 +26,7 @@ export async function serveSite(reader: ReportReader, port: number,
   versionAssets(files);
   // Resolve advertised inventory URLs through one report per digest. No inventory is loaded at startup.
   const dependencySources = new Map<string, string>();
+  const readAdvisory = reader.readAdvisory?.bind(reader);
   async function read(sha: string): Promise<Report | undefined> {
     if (!validSubjectId('commit', sha)) return undefined;
     if (!indexed) return commits.get(sha);
@@ -47,14 +48,14 @@ export async function serveSite(reader: ReportReader, port: number,
     if (dependencyAssetRoute.test(name)) {
       const sha = dependencySources.get(name);
       const inspection = sha === undefined ? undefined : await read(sha);
-      const asset = inspection && dependencyAssetFile(inspection);
+      const asset = inspection && await loadDependencyAsset(inspection, readAdvisory);
       return asset?.path === name ? asset.bytes : undefined;
     }
     const versioned = /^inspection\/([a-f0-9]+)-([a-f0-9]{64})\.json$/.exec(name);
     if (versioned) {
       const inspection = await read(versioned[1]!);
       if (!inspection || reportRevision(inspection) !== versioned[2]) return undefined;
-      const dependencies = dependencyAssetFile(inspection);
+      const dependencies = await loadDependencyAsset(inspection, readAdvisory);
       if (dependencies) dependencySources.set(dependencies.path, inspection.subject.id);
       return Buffer.from(localInspectionFile(inspectionAsset(inspection, options, dependencies?.path)));
     }

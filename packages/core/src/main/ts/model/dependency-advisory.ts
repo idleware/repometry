@@ -1,0 +1,138 @@
+import type { DataContract } from '../engine/plugin.js';
+import type { Dependency, DependencySource } from './dependency-inventory.js';
+import { packageUrl } from './package-url.js';
+import { isRecord } from './plugin-data.js';
+
+export const osvSource = 'osv.dev';
+const idPattern = /^[a-zA-Z0-9][a-zA-Z0-9._+-]{0,127}$/;
+
+export interface AdvisoryReference {
+  readonly id: string;
+  readonly modified: string;
+}
+
+export function advisoryId(value: unknown): value is string {
+  return typeof value === 'string' && idPattern.test(value);
+}
+
+export function advisoryDate(value: unknown): value is string {
+  return typeof value === 'string' && /^\d{4}-\d\d-\d\dT/.test(value) && Number.isFinite(Date.parse(value));
+}
+
+export type AdvisoryLevel = 'critical' | 'high' | 'medium' | 'low' | 'unknown';
+
+export interface Score {
+  readonly vector: string;
+  readonly score: number;
+}
+
+export interface AffectedPackage {
+  readonly purl: string;
+  readonly fixed: readonly string[];
+  readonly cvss?: Score;
+}
+
+export interface AdvisoryRecord {
+  readonly id: string;
+  readonly aliases: readonly string[];
+  readonly published?: string;
+  readonly modified: string;
+  readonly summary: string;
+  readonly level: AdvisoryLevel;
+  readonly cvss?: Score;
+  readonly affected: readonly AffectedPackage[];
+  readonly reference: string;
+  readonly withdrawn?: true;
+}
+
+export function advisoryLevel(score: number | undefined): AdvisoryLevel {
+  if (score === undefined) return 'medium';
+  if (score >= 9) return 'critical';
+  if (score >= 7) return 'high';
+  if (score >= 4) return 'medium';
+  return score > 0 ? 'low' : 'unknown';
+}
+
+export function safeUrl(value: unknown): string | undefined {
+  if (typeof value !== 'string') return undefined;
+  try {
+    const url = new URL(value);
+    return url.protocol === 'https:' && !url.username && !url.password ? url.href : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+export function advisoryLabel({ id, aliases }: AdvisoryRecord): string {
+  return aliases.find(alias => /^CVE-\d{4}-\d+$/i.test(alias)) ?? id;
+}
+
+function isScore(value: unknown): value is Score {
+  return isRecord(value) && typeof value.vector === 'string' && value.vector.length > 0
+    && typeof value.score === 'number' && Number.isFinite(value.score) && value.score >= 0 && value.score <= 10;
+}
+
+export function readAdvisoryRecord(id: string, bytes: string): AdvisoryRecord {
+  const value: unknown = JSON.parse(bytes);
+  if (!isRecord(value) || !advisoryId(id) || value.id !== id || !advisoryDate(value.modified)
+    || (value.published !== undefined && !advisoryDate(value.published)) || typeof value.summary !== 'string' || !value.summary
+    || !Array.isArray(value.aliases) || !value.aliases.every(advisoryId) || !safeUrl(value.reference)
+    || (value.cvss !== undefined && !isScore(value.cvss)) || value.level !== advisoryLevel(value.cvss?.score)
+    || (value.withdrawn !== undefined && value.withdrawn !== true)
+    || !Array.isArray(value.affected) || !value.affected.every(item => isRecord(item) && typeof item.purl === 'string'
+      && item.purl.startsWith('pkg:') && Array.isArray(item.fixed) && item.fixed.every(version => typeof version === 'string' && version)
+      && (item.cvss === undefined || isScore(item.cvss)))) {
+    throw new Error('Invalid stored advisory record');
+  }
+  return value as unknown as AdvisoryRecord;
+}
+
+export interface AdvisoryLink {
+  readonly source: number;
+  readonly package: string;
+  readonly ids: readonly string[];
+}
+
+export type AdvisoryResult =
+  | { readonly state: 'checked'; readonly source: typeof osvSource; readonly checkedAt: string; readonly unchecked: number;
+    readonly links: readonly AdvisoryLink[] }
+  | { readonly state: 'not-checked'; readonly source: typeof osvSource; readonly unchecked: number; readonly reason: string };
+
+export interface AdvisoryStore {
+  readAdvisory(id: string): Promise<AdvisoryRecord | undefined>;
+  writeAdvisory(advisory: AdvisoryRecord): Promise<void>;
+}
+
+export interface AdvisoryLookup {
+  query(purls: readonly string[], signal: AbortSignal): Promise<ReadonlyMap<string, readonly AdvisoryReference[]>>;
+  record(ref: AdvisoryReference, signal: AbortSignal, store?: AdvisoryStore): Promise<AdvisoryRecord>;
+}
+
+export const dependencyAdvisories: DataContract<AdvisoryResult> = {
+  id: 'repometry.dependency-advisories/v1',
+  accepts: isAdvisoryResult,
+};
+
+function isAdvisoryResult(value: unknown): value is AdvisoryResult {
+  if (!isRecord(value) || value.source !== osvSource || typeof value.unchecked !== 'number'
+    || !Number.isSafeInteger(value.unchecked) || value.unchecked < 0) return false;
+  if (value.state === 'not-checked') return typeof value.reason === 'string' && value.reason.length > 0;
+  return value.state === 'checked' && advisoryDate(value.checkedAt) && Array.isArray(value.links)
+    && value.links.every(link => isRecord(link) && typeof link.source === 'number' && Number.isSafeInteger(link.source)
+      && link.source >= 0 && typeof link.package === 'string' && link.package.length > 0
+      && Array.isArray(link.ids) && link.ids.length > 0 && link.ids.every(advisoryId));
+}
+
+export function reportAdvisories(products: unknown): AdvisoryResult | undefined {
+  if (!isRecord(products)) return undefined;
+  const records = products[dependencyAdvisories.id];
+  const data = Array.isArray(records) && isRecord(records[0]) ? records[0].value : undefined;
+  return dependencyAdvisories.accepts(data) ? data : undefined;
+}
+
+const registryTypes = new Map([['npm', 'npm'], ['cargo', 'cargo'], ['pypi', 'pypi'], ['rubygems', 'gem'], ['pub', 'pub']]);
+
+export function dependencyPackageUrl(source: DependencySource, row: Dependency): string | undefined {
+  const type = registryTypes.get(source.lockfile?.ecosystem ?? '');
+  return type === undefined ? undefined : packageUrl(type, row.name);
+}

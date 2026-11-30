@@ -76,10 +76,21 @@ export interface DependencyPackage extends Omit<Dependency, 'source' | 'direct' 
   readonly licenseKind: LicenseKind;
   readonly direct?: boolean;
   readonly source?: 'registry' | 'git' | 'url' | 'file' | 'workspace';
+  readonly advisories?: readonly number[];
+}
+
+export interface DependencyAdvisory {
+  readonly id: string;
+  readonly alias?: string;
+  readonly level: 'critical' | 'high' | 'medium' | 'low' | 'unknown';
+  readonly fixed: readonly string[];
+  readonly summary: string;
+  readonly url: string;
 }
 
 export interface DependencyAsset {
   readonly schema: typeof dependenciesSchema;
+  readonly advisories?: readonly DependencyAdvisory[];
   readonly inputs: readonly (Omit<DependencySource, 'packages'> & {
     readonly ecosystem: string;
     readonly facts: readonly DependencyFact[];

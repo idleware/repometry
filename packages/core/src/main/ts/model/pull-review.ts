@@ -1,4 +1,5 @@
 import type { Finding, FindingLocation } from './finding.js';
+import { category } from './inspection-category.js';
 
 export const pullReviewSchema = 'urn:repometry:schema:pull-review:2';
 /** GitHub shows at most this many annotations of each kind per step. */
@@ -27,6 +28,15 @@ export interface ReviewReason {
   readonly operation?: string;
 }
 
+export const reviewCategories = [category.maintainability, category.coverage, category.security, category.legal, 'dependencies'] as const;
+export type ReviewCategory = typeof reviewCategories[number];
+
+export interface ReviewDigest {
+  readonly categories: Readonly<Partial<Record<ReviewCategory, true | ReviewReason>>>;
+  readonly dependencies?: { readonly added: number; readonly removed: number; readonly updated: number };
+  readonly licenseChanges?: readonly { readonly name: string; readonly before: string; readonly after: string }[];
+}
+
 /** What a change did on the lines it changed: issues by effect, changed-line coverage, and the two gates. */
 export interface PullReview {
   readonly schema: typeof pullReviewSchema;
@@ -52,6 +62,7 @@ export interface PullReview {
       readonly status: 'passed' | 'failed' | 'not-applicable' } | null;
   };
   readonly issueGate: { readonly maximum: number; readonly count: number; readonly status: 'passed' | 'failed' };
+  readonly digest?: ReviewDigest;
   /** Measurements the check needs that the head lacks: the review can't vouch for the change. */
   readonly unmeasured: readonly ReviewReason[];
   readonly notes: readonly ReviewReason[];

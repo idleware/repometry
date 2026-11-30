@@ -1,7 +1,9 @@
 import { pluginScope } from './plugin-scope.js';
+import { AdvisorySession } from './built-ins.js';
 import { GitBlobHistory } from '../api/git/blob-history.js';
 import type { Outcome } from '@repometry/core/internal/engine/execute.js';
 import type { Plugin } from '@repometry/core/internal/engine/plugin.js';
+import type { AdvisoryLookup } from '@repometry/core/internal/model/dependency-advisory.js';
 import type { CodeStructure } from '@repometry/core/internal/model/code-structure.js';
 import { debtModel } from '@repometry/core/internal/model/quality-summary.js';
 import { digest, sourceDirectoriesExcluded } from '@repometry/core/internal/model/snapshot.js';
@@ -35,12 +37,12 @@ export class HistoryFiles {
   }
 }
 
-/** One range keeps at most two adjacent snapshots' results during inspection. */
+/** Reuses file results between adjacent inspections and advisory evidence throughout the run. */
 export class HistoryCache {
   readonly blobs = new GitBlobHistory();
   private previous?: { readonly profile: string; readonly files: HistoryFiles };
 
-  constructor(private readonly configuration?: unknown) {}
+  constructor(private readonly configuration?: unknown, readonly advisoryLookup: AdvisoryLookup = new AdvisorySession()) {}
 
   begin(snapshot: SourceSnapshot, profile: string): HistoryFiles | undefined {
     if (snapshot.subject.kind !== 'commit' || snapshot.blobIds === undefined) return undefined;

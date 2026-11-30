@@ -12,8 +12,8 @@ export const issueCategories: Readonly<Record<string, string>> = {
   structure: 'Structure', duplication: 'Duplication', lint: 'Lint', security: 'Security', legal: 'Legal',
   dependency: 'Dependencies', secret: 'Secrets', infrastructure: 'Infrastructure',
 };
-export const issueLevels = { high: 'High', medium: 'Medium', low: 'Low', unknown: 'Unknown' } as const;
-export const levelOrder = { high: 0, medium: 1, low: 2, unknown: 3 } as const;
+export const issueLevels = { critical: 'Critical', high: 'High', medium: 'Medium', low: 'Low', unknown: 'Unknown' } as const;
+export const levelOrder = { critical: -1, high: 0, medium: 1, low: 2, unknown: 3 } as const;
 
 /** The work a set of findings asks for, where any of them states it. */
 export function effortOf(findings: readonly Finding[]): number | undefined {

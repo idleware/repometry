@@ -205,6 +205,8 @@
   line-height: 1.38;
 }
 .fx-state:is([data-state="high"], [data-state="failed"]) { background: var(--bad-bg); color: var(--bad-ink); }
+/* Critical, above high: the same red, solid. */
+.fx-state[data-state="critical"] { background: var(--bad-ink); color: var(--surface); }
 .fx-state:is([data-state="medium"], [data-state="blocked"], [data-state="partial"]) { background: var(--warn-bg); color: var(--warn-ink); }
 .fx-issue-list { overflow: clip; border: 1px solid var(--rule); border-radius: var(--radius); background: var(--surface); }
 .fx-issue + .fx-issue { border-top: 1px solid var(--rule); }
@@ -337,8 +339,9 @@
 .fx-resizing { cursor: col-resize; user-select: none; }
 .fx-main { display: grid; gap: 1rem; min-width: 0; }
 /* The aside needs no frame: the splitter and the framed list beside it already set it apart. */
-/* The side column scrolls down only: what it holds wraps or ellipsizes, never pushes it sideways. */
-.fx-aside { position: sticky; top: 1rem; max-height: calc(100vh - 2rem); overflow: hidden auto; margin: 0; padding: .125rem .125rem 1rem 0; }
+/* The side column has no scrollbar of its own: it sticks where it fits (--stick, see stickToFit) and scrolls with the
+   page where it does not. What it holds wraps or ellipsizes, never pushes it sideways. */
+.fx-aside { position: sticky; top: var(--stick, 1rem); overflow-x: clip; margin: 0; padding: .125rem .125rem 1rem 0; }
 .fx-aside-heading { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; column-gap: .75rem; }
 .fx-view .fx-aside-heading h2 { font-size: 1rem; line-height: 1.35; overflow-wrap: anywhere; }
 .fx-aside-path { grid-column: 1; margin: .125rem 0 0; font-family: var(--mono); font-size: .75rem; color: var(--muted); overflow-wrap: anywhere; }
@@ -362,7 +365,7 @@
   /* Narrow, the details come first and the list follows. */
   .fx-split { grid-template-columns: minmax(0, 1fr); row-gap: 1.5rem; }
   .fx-split > .fx-splitter { display: none; }
-  .fx-aside { position: static; max-height: none; }
+  .fx-aside { position: static; }
   /* An open file leads; the totals of a folder or a selection follow the list. */
   .fx-aside.fx-file { order: -1; }
 }

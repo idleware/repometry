@@ -415,6 +415,7 @@
             "low",
             "medium",
             "high",
+            "critical",
             "unknown"
           ]
         },

@@ -1,8 +1,8 @@
 // The Dependencies table's columns: what each cell shows, how it sorts, and the tag a lockfile fact leaves on the name.
 import type { Finding } from '../../json/wire/domain-types.js';
 import { count, element } from './viewer-dom.js';
-import { columnSpecs, directness, ecosystemOf, recordsFact, worstFinding } from './viewer-dependency-rows.js';
-import type { ColumnSpec, DependencyInput, DependencyPackage, DependencyRow } from './viewer-dependency-rows.js';
+import { columnSpecs, directness, ecosystemOf, findingLevels, findingsSort, recordsFact } from './viewer-dependency-rows.js';
+import type { ColumnSpec, DependencyAdvisory, DependencyInput, DependencyPackage, DependencyRow } from './viewer-dependency-rows.js';
 import { issueLevels, levelOrder } from './viewer-issue-group.js';
 
 export const kindNames: Readonly<Record<DependencyPackage['licenseKind'], string>> = { osi: 'OSI-approved', other: 'Other license', unknown: 'Unknown' };
@@ -29,6 +29,32 @@ export function levelState(finding: Finding): HTMLElement {
   state.dataset.state = finding.level;
   state.title = finding.message;
   return state;
+}
+
+/** An advisory's level as the Issues page names a finding's, in the same chip. */
+export function advisoryState(advisory: Pick<DependencyAdvisory, 'level'>): HTMLElement {
+  const state = element('span', 'fx-state', issueLevels[advisory.level]);
+  state.dataset.state = advisory.level;
+  return state;
+}
+
+export function advisoryCount(amount: number): string {
+  return `${count(amount)} ${amount === 1 ? 'advisory' : 'advisories'}`;
+}
+
+/**
+ * The package's findings of both kinds in one cell: the most severe level as the Issues chip and how many there are; the
+ * side panel lists them by kind. Empty where it has none.
+ */
+export function findingsValue(row: DependencyRow): HTMLElement {
+  const levels = findingLevels(row);
+  const cell = element('span', 'deps-finding-cell');
+  if (!levels.length) return cell;
+  const parts = [...row.advisories.length ? [advisoryCount(row.advisories.length)] : [],
+    ...row.findings.length ? [`${count(row.findings.length)} legal ${row.findings.length === 1 ? 'finding' : 'findings'}`] : []];
+  cell.title = parts.join(', ');
+  cell.append(advisoryState({ level: levels[0]! }), element('span', 'deps-finding-count', count(levels.length)));
+  return cell;
 }
 
 /** A package's labels; a package without one leaves the cell empty, "no label" names only the filter's option. */
@@ -91,8 +117,7 @@ const cells: Readonly<Record<ColumnSpec['id'], Cells>> = {
   deprecated: { cell: ({ item, input }) => flag(input, 'deprecated', item.deprecated), sort: ({ item }) => item.deprecated ?? '',
     tag: ({ item }) => item.deprecated === undefined ? undefined : 'Deprecated' },
   line: { cell: ({ item }) => element('span', 'deps-version', count(item.line)), sort: ({ item }) => item.line, numeric: true },
-  legal: { cell: ({ findings }) => { const worst = worstFinding(findings); return worst ? levelState(worst) : element('span'); },
-    sort: ({ findings }) => { const worst = worstFinding(findings); return worst ? levelOrder[worst.level] : 9; } },
+  findings: { cell: findingsValue, sort: findingsSort },
 };
 
 /** The columns after the package, each with its cell, its sort and its tag. */

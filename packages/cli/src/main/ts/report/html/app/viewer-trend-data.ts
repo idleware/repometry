@@ -5,7 +5,7 @@ import type { PublicHistoryEntry } from '../../json/wire/public-history-model.js
 import { isMetric, labelOf, metricLabels, metricValue, pluginMetrics } from './viewer-metrics.js';
 import type { Metric } from './viewer-metrics.js';
 
-export type TrendView = Metric | 'debt-changes' | 'diff-coverage';
+export type TrendView = Metric | 'debt-changes' | 'diff-coverage' | 'license-kinds';
 export type Period = '30' | '100' | 'all';
 
 export interface TrendData {
@@ -20,10 +20,11 @@ export interface TrendData {
 }
 
 /** The views the viewer draws by hand rather than from one metric's values. */
-const ownViews: ReadonlySet<TrendView> = new Set(['debt-changes', 'diff-coverage']);
+const ownViews: ReadonlySet<TrendView> = new Set(['debt-changes', 'diff-coverage', 'license-kinds']);
 
 const ownLabels: Partial<Record<TrendView, string>> = {
   debt: 'Technical debt', 'debt-changes': 'Technical debt changes', 'diff-coverage': 'Changed-line coverage',
+  'license-kinds': 'License kinds',
 };
 
 export function viewLabel(view: TrendView): string {
@@ -40,9 +41,9 @@ const builtinGroups: readonly (readonly [string, readonly TrendView[]])[] = [
   // Branch and function coverage come from the registry, where the coverage report has them.
   ['Coverage', ['coverage', 'branch-coverage' as Metric, 'function-coverage' as Metric, 'diff-coverage']],
   ['Security', ['security']],
-  // Checked dependencies come from the registry; the license kinds split them.
-  ['Legal', ['legal', 'legal.checked-dependencies' as Metric, 'osi-licenses', 'other-licenses', 'unknown-licenses']],
-  ['Size', ['code-lines', 'files', 'functions', 'classes', 'comments']],
+  // Checked dependencies come from the registry; one chart splits them by license kind.
+  ['Legal', ['legal', 'legal.checked-dependencies' as Metric, 'license-kinds']],
+  ['Size', ['code-lines', 'commits', 'files', 'functions', 'classes', 'comments']],
 ];
 
 /** A view the registry names, not one the viewer draws by hand. */
@@ -66,8 +67,19 @@ export function groups(): (readonly [string, readonly TrendView[]])[] {
   return [...merged];
 }
 
+/** The series each license kind had before one chart drew them together; their old links open that chart. */
+const mergedViews: ReadonlyMap<TrendView, TrendView> = new Map<TrendView, TrendView>([
+  ['osi-licenses', 'license-kinds'], ['other-licenses', 'license-kinds'], ['unknown-licenses', 'license-kinds'],
+]);
+
+/** The view a link names, as the page lists it now. */
+export function currentView(view: TrendView): TrendView {
+  return mergedViews.get(view) ?? view;
+}
+
 export function isTrendView(value: string | null | undefined): value is TrendView {
-  if (value === 'debt-changes' || value === 'diff-coverage') return true;
+  if (value === 'debt-changes' || value === 'diff-coverage' || value === 'license-kinds') return true;
+  if (isMetric(value) && mergedViews.has(value)) return true;
   return isMetric(value) && groups().some(([, views]) => views.includes(value));
 }
 
@@ -86,8 +98,26 @@ export function trendValue(data: Pick<TrendData, 'quality' | 'context'>, report:
  */
 export function availableViews(data: TrendData): TrendView[] {
   const has = (metric: Metric) => data.reports.some(report => trendValue(data, report, metric) !== null);
-  const shown = (view: TrendView) => view === 'diff-coverage' ? data.reviews > 0 : has(view === 'debt-changes' ? 'effort' : view);
+  const shown = (view: TrendView) => {
+    if (view === 'diff-coverage') return data.reviews > 0;
+    if (view === 'license-kinds') return data.reports.some(report => licenseKindsAt(data, report) !== null);
+    return has(view === 'debt-changes' ? 'effort' : view);
+  };
   return groups().flatMap(([, views]) => views).filter(shown);
+}
+
+export type LicenseKind = 'osi' | 'other' | 'unknown';
+
+/** The license kinds bottom to top, each in the band of the Overview's Legal ring: green, amber, and grey. */
+export const licenseKinds: readonly { readonly kind: LicenseKind; readonly name: string; readonly band: string }[] = [
+  { kind: 'osi', name: 'OSI-approved', band: '0' },
+  { kind: 'other', name: 'Other', band: '2' },
+  { kind: 'unknown', name: 'Unknown', band: 'none' },
+];
+
+/** The checked dependencies of an inspection by license kind, or null where it read no licenses. */
+export function licenseKindsAt(data: Pick<TrendData, 'quality'>, report: PublicHistoryEntry): Readonly<Record<LicenseKind, number>> | null {
+  return data.quality[report.sha]?.legal?.licenseKinds ?? null;
 }
 
 /** The whole curve by default; only a very long history opens on its last hundred inspections. */

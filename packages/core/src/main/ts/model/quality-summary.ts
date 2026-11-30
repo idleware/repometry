@@ -82,7 +82,7 @@ function legalFindings(report: Report, licenseInputs: ReadonlySet<string | undef
   let deniedLicenses = 0;
   for (const finding of report.findings ?? []) {
     if (finding.category !== 'legal') continue;
-    counts[finding.level]++;
+    counts[finding.level === 'critical' ? 'high' : finding.level]++;
     if (finding.path !== undefined && licenseInputs.has(finding.path)) {
       if (finding.rule === 'unknown-license') unknownLicenses++;
       if (finding.rule === 'denied-license') deniedLicenses++;

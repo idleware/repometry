@@ -54,7 +54,39 @@ export function splitter(split: HTMLElement): HTMLElement {
   });
   handle.addEventListener('dblclick', () => { apply(null); save(null); });
   liftToTitle(split, ':scope > .fx-aside h2');
+  stickToFit(split);
   return handle;
+}
+
+/** The gap the side column keeps to the window's edges while it sticks. */
+const edge = 16;
+
+/**
+ * Keeps the side column in view without a scrollbar of its own: the page is the only thing that scrolls. A column
+ * that fits the window sticks under its top edge; a taller one scrolls along with the page and sticks once its bottom
+ * reaches the window's bottom, so every part of it can be read. Measured again when the column or the window resizes.
+ */
+export function stickToFit(split: HTMLElement): void {
+  let aside: HTMLElement | null = null;
+  const measure = () => {
+    if (!aside) return;
+    const top = Math.min(edge, innerHeight - aside.offsetHeight - edge);
+    aside.style.setProperty('--stick', `${Math.round(top)}px`);
+  };
+  const observer = new ResizeObserver(() => {
+    if (split.isConnected) measure();
+    else {
+      observer.disconnect();
+      removeEventListener('resize', measure);
+    }
+  });
+  requestAnimationFrame(() => {
+    aside = split.querySelector<HTMLElement>(':scope > .fx-aside');
+    if (!aside) return;
+    observer.observe(aside);
+    addEventListener('resize', measure);
+    measure();
+  });
 }
 
 /** The side panel sits at the right: the left arrow widens it. */

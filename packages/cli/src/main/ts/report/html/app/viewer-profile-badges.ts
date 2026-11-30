@@ -5,7 +5,7 @@ import type { PublicHistoryEntry } from '../../json/wire/public-history-model.js
 import type { QualitySummary } from '../../json/wire/domain-types.js';
 import { copyIcon, copyOnClick } from './viewer-copy.js';
 import { count, element } from './viewer-dom.js';
-import { coverageGrade, securityGrades, securityRisks } from './viewer-metrics.js';
+import { coverageGrade, findingGrade, securityGrades, securityRisks } from './viewer-metrics.js';
 
 type Grade = (typeof securityGrades)[number];
 type Name = 'repometry' | 'maintainability' | 'coverage' | 'security' | 'legal';
@@ -34,12 +34,6 @@ interface Area {
 let picked: Name = 'repometry';
 
 const findingSteps = securityGrades.map((grade, index) => [grade, securityRisks[index]!] as const);
-
-/** The grade by the worst finding, as the core grades security and legal: F critical, D high, C medium, B anything else, A none. */
-function findingGrade(counts: { readonly critical?: number; readonly high: number; readonly medium: number; readonly low: number;
-  readonly unknown: number }): Grade {
-  return counts.critical ? 'F' : counts.high ? 'D' : counts.medium ? 'C' : counts.low || counts.unknown ? 'B' : 'A';
-}
 
 /** The worst of the measured grades, as the repometry badge reads; null when none was measured. */
 function lowest(grades: readonly (Grade | null)[]): Grade | null {

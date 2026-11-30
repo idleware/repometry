@@ -8,6 +8,7 @@ import type { FindingIgnoreRule } from '@repometry/core/internal/model/ignore-ru
 import { projectReview } from '@repometry/core/internal/usecases/review.js';
 import { inspect } from '../../main/ts/compose/inspect.js';
 import { withLicenseChanges } from '../../main/ts/plugins/legal/review-license.js';
+import { pullReviewMarkdown } from '../../main/ts/report/markdown/pull-review.js';
 
 const lockfile = 'package-lock.json';
 
@@ -15,6 +16,7 @@ async function fixture(t: TestContext) {
   const directory = await mkdtemp(join(tmpdir(), 'repometry-review-license-'));
   t.after(() => rm(directory, { recursive: true, force: true }));
   return async (packages: Record<string, unknown>, ignore?: readonly FindingIgnoreRule[], path = lockfile) => {
+    if (path !== lockfile) await rm(join(directory, lockfile), { force: true });
     await writeFile(join(directory, path), JSON.stringify({ lockfileVersion: 3, packages }, null, 2));
     return inspect({ directory, output: join(directory, '.repometry'), source: { workingTree: true }, ignore });
   };
@@ -39,6 +41,8 @@ test('a permitted dependency license change appears only in review and names bot
     ['new', 'license-changed', 'low', 'dep', 'dep@2.0.0 changed its declared license from "MIT" to "ISC".'],
   ]);
   assert.equal(review.issueGate.count, 1);
+  assert.deepEqual(review.digest?.licenseChanges, [{ name: 'dep', before: 'MIT', after: 'ISC' }]);
+  assert.match(pullReviewMarkdown(review), /^- Legal: 1 new · <code>dep<\/code> MIT → ISC$/m);
   assert.equal(withLicenseChanges(base, head, { files: [] }), head);
 });
 
@@ -69,4 +73,7 @@ test('a renamed npm lockfile keeps dependency continuity and ambiguous copies ar
   const findings = withLicenseChanges(base, head, diff(renamed)).findings?.filter(item => item.rule === 'license-changed');
   assert.deepEqual(findings?.map(({ path, message }) => [path, message]),
     [[renamed, 'dep@1.0.0 changed its declared license from "MIT" to "ISC".']]);
+  const sources = { base: { line: () => undefined }, head: { line: () => undefined } };
+  const review = projectReview({}, { requestedBase: 'base', base, head, changes: diff(renamed), sources, settingsChanged: false, coverage: null });
+  assert.deepEqual(review.digest?.dependencies, { added: 0, removed: 0, updated: 0 });
 });

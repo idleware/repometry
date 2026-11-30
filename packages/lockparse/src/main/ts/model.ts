@@ -8,6 +8,7 @@ export interface LockPackage {
   readonly name: string;
   readonly version?: string;
   readonly source: PackageSource;
+  readonly publicRegistry?: true;
   readonly integrity?: string;
   readonly license?: string;
   readonly groups: readonly string[];
@@ -34,6 +35,8 @@ export interface LockInput {
   readonly path: string;
   readonly text: string;
   readonly manifests?: Readonly<Record<string, string>>;
+  /** Record cases where the lockfile proves a package uses the ecosystem's public registry. */
+  readonly detectPublicRegistry?: boolean;
 }
 
 export interface LockError {

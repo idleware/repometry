@@ -3,6 +3,7 @@ import type { InspectionDetails } from '../../json/wire/inspection-details-model
 import { renderSunburst } from './viewer-code-map.js';
 import type { SunburstOptions } from './viewer-code-map.js';
 import { dependencyRing } from './viewer-dependency-ring.js';
+import { codeByLanguage, languageRing } from './viewer-language-ring.js';
 import { flaggedPackages } from './viewer-dependency-rows.js';
 import { byId, count, notice, parentPath, quantity } from './viewer-dom.js';
 import { hotspotScore, scorePeak } from './viewer-file-figures.js';
@@ -116,6 +117,10 @@ export function renderOverviewHotspots(details: InspectionDetails, sha: string, 
     renderDependencyHotspots(details, sha);
     return;
   }
+  if (area === 'code-lines') {
+    renderDigestHotspots(details, sha);
+    return;
+  }
   const metric = hotspotOf(area);
   byId('overview-hotspots-title').textContent = titles[metric];
   overviewMap(details, sha, { metric });
@@ -135,8 +140,8 @@ export function renderOverviewHotspots(details: InspectionDetails, sha: string, 
   else notice(output, 'No files in this ranking.');
 }
 
-/** Each file's worst finding, in the steps of the security mark; until findings carry a critical level, high is the top. */
-const levelSteps = { low: 1, unknown: 1, medium: 2, high: 3 } as const;
+/** Each file's worst finding, in the steps of the security mark. */
+const levelSteps = { low: 1, unknown: 1, medium: 2, high: 3, critical: 4 } as const;
 
 function securityFindings(details: InspectionDetails): (Finding & { readonly path: string })[] {
   const sensitive = new Set<string>(securityCategories);
@@ -214,6 +219,26 @@ function renderLegalHotspots(details: InspectionDetails, sha: string, legal: Qua
  * read from the inspection's dependency file, and the list names the packages the policy flagged, each by its worst
  * level as the Dependencies page shows it.
  */
+/** The Digest's column: the code by language as a ring, and the largest files by code lines. */
+function renderDigestHotspots(details: InspectionDetails, sha: string): void {
+  byId('overview-hotspots-title').textContent = 'Largest files';
+  byId('overview-sunburst').replaceChildren(languageRing(details));
+  const largest = details.metrics.files.filter(entry => (entry.quality?.codeLines ?? 0) > 0)
+    .sort((left, right) => right.quality!.codeLines! - left.quality!.codeLines! || left.path.localeCompare(right.path)).slice(0, 5);
+  allLink(href({ page: 'metrics', sha }), largest.length > 0);
+  const output = byId('overview-hotspot-list');
+  if (!largest.length || !codeByLanguage(details.metrics.files).length) {
+    notice(output, 'No code lines in this inspection.');
+    return;
+  }
+  output.replaceChildren(hotspotList(largest.map(entry => {
+    const lines = document.createElement('span');
+    lines.className = 'chip';
+    lines.textContent = count(entry.quality!.codeLines!);
+    return hotspotRow(entry.path, href({ page: 'metrics', sha, file: entry.path, directory: parentPath(entry.path) }), lines);
+  })));
+}
+
 function renderDependencyHotspots(details: InspectionDetails, sha: string): void {
   const inputs = details.licenseInputs;
   byId('overview-hotspots-title').textContent = 'Packages with findings';

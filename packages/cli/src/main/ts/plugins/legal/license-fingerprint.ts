@@ -1,4 +1,11 @@
 import { createHash } from 'node:crypto';
+import catalog from '../../../resources/licenses/project-fingerprints.json' with { type: 'json' };
+
+const fingerprints: Readonly<Record<string, readonly string[]>> = catalog.fingerprints;
+
+export function identifyLicenseText(text: string): readonly string[] {
+  return fingerprints[licenseFingerprint(text)] ?? [];
+}
 
 const title = /^(?:#{1,6}\s+)?(?:the\s+)?(?:mit|isc|(?:zero[- ]clause bsd|bsd [023][- ]clause)) license(?:\s+\((?:mit|isc|bsd-[023]-clause)\))?(?:\s+#+)?$/i;
 const apacheAppendix = /^appendix: how to apply the apache license to your work\.$/i;

@@ -5,6 +5,7 @@ import type { LicenseEvidenceFile } from '@repometry/core/internal/model/license
 import type { LockFormat, LockGraph, LockPackage } from '@repometry/lockparse';
 import { readComposerLock } from './composer-lock.js';
 import type { Dependency, RawDependencySource } from './dependencies.js';
+import { goModuleLicenses, missingGoModuleLicense } from './go-module-license.js';
 import { readNpmLock } from './npm-lock.js';
 import { listsDependencies } from './unverified-lock.js';
 
@@ -39,10 +40,12 @@ function unverified(path: string, name: string, text: string): RawDependencySour
   return listsDependencies(name, text) ? [{ path, packages: [], unverified: true }] : [];
 }
 
-function parsedLockfile(path: string, { packages: locked, ...graph }: LockGraph, reader: LockFormat): RawDependencySource[] {
+async function parsedLockfile(path: string, { packages: locked, ...graph }: LockGraph, reader: LockFormat): Promise<RawDependencySource[]> {
   const roots = new Set(graph.roots);
-  const packages = locked.filter(row => !roots.has(row.id));
   const { format, losses, edges } = graph;
+  const dependencies = locked.filter(row => !roots.has(row.id));
+  const packages: readonly (LockPackage & Pick<Dependency, 'licenseSource'>)[] =
+    format === 'go' ? await goModuleLicenses(dependencies) : dependencies;
   if (format === 'cargo' && packages.length === 1 && packages[0]?.source === 'path'
     && !roots.size && !edges.length && losses.includes('roots')) return [];
   if (format === 'uv' && roots.size && !packages.length) return [];
@@ -57,11 +60,16 @@ function parsedLockfile(path: string, { packages: locked, ...graph }: LockGraph,
   const integrity = reader.integrity && (format !== 'composer' || packages.some(row => row.integrity !== undefined));
   const available = { direct: reader.direct, edges: reader.edges, integrity, license: reader.licenses,
     installScripts: false, deprecated: false };
-  const facts = dependencyFacts.filter(fact => available[fact] && !losses.some(loss => loss === (fact === 'license' ? 'licenses' : fact)));
+  const facts = dependencyFacts.filter(fact => fact === 'license' && format === 'go'
+    ? packages.some(row => row.license !== undefined)
+    : available[fact] && !losses.some(loss => loss === (fact === 'license' ? 'licenses' : fact)));
+  const unverified = format === 'go' ? packages.some(missingGoModuleLicense)
+    : losses.includes('licenses') && packages.length > 0 && packages.every(row => row.license === undefined);
   return [{ path, facts, packages: packages.map(row => ({ ...legacyDependency(row),
-    id: replaceId(row.id), direct: row.direct, source: row.source, ...(row.integrity === undefined ? {} : { integrity: row.integrity }) })),
+    id: replaceId(row.id), direct: row.direct, source: row.source, ...(row.integrity === undefined ? {} : { integrity: row.integrity }),
+    ...(row.licenseSource === undefined ? {} : { licenseSource: row.licenseSource }) })),
     lockfile: { ...graph, roots: graph.roots.map(replaceId), edges: edges.map(({ from, to }) => ({ from: replaceId(from), to: replaceId(to) })) },
-    ...(losses.includes('licenses') && packages.length > 0 && packages.every(row => row.license === undefined) ? { unverified: true } : {}) }];
+    ...(unverified ? { unverified: true } : {}) }];
 }
 
 function legacyDependency({ name, version, license, groups, line, endLine }: Pick<LockPackage, 'name' | 'version' | 'license' | 'groups' | 'line' | 'endLine'>): Dependency {

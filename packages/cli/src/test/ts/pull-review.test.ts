@@ -12,6 +12,7 @@ import type { DiffCoverageReport } from '@repometry/core/internal/usecases/diff-
 import { projectReview, reviewExitCode, reviewReason } from '@repometry/core/internal/usecases/review.js';
 import type { ReviewInputs } from '@repometry/core/internal/usecases/review.js';
 import { listPullReviews } from '../../main/ts/report/json/store/pull-review-store.js';
+import { pullReviewMarkdown } from '../../main/ts/report/markdown/pull-review.js';
 
 const baseId = 'a'.repeat(40);
 const headId = 'b'.repeat(40);
@@ -74,6 +75,7 @@ test('changed-line coverage below the minimum fails from 20 measured lines', () 
   const failed = projectReview({}, inputs([], [], { coverage: coverage(21, 30) }));
   assert.deepEqual(failed.coverage.gate, { minimumPercent: 80, minimumLines: 20, status: 'failed' });
   assert.equal(reviewExitCode(failed), 3);
+  assert.match(pullReviewMarkdown(failed), /^- Coverage: failed · 70.00% of changed lines \(21 of 30\), minimum 80%$/m);
   const small = projectReview({}, inputs([], [], { coverage: coverage(7, 10) }));
   assert.equal(small.coverage.gate?.status, 'not-applicable');
   assert.equal(reviewExitCode(small), 0);
@@ -190,4 +192,48 @@ test('the review states its reason in one line', () => {
 test('the review counts the changed files', () => {
   assert.equal(projectReview({}, inputs([], [])).changedFiles, 1);
   assert.equal(projectReview({}, inputs([], [], { changes: { files: [] } })).changedFiles, 0);
+});
+
+function configuredReport(id: string, findings: readonly Finding[], dependencies?: Readonly<Record<string, string>>): Report {
+  const base = report(id, findings);
+  const packages = Object.entries(dependencies ?? {}).map(([name, version]) =>
+    ({ name, version, license: 'MIT', groups: [], line: 1, endLine: 1 }));
+  return { ...base, appliedConfig: { plugins: [{ id: 'maintainability', kinds: ['analysis'] }, { id: 'secrets', kinds: ['security'] },
+    ...dependencies === undefined ? [] : [{ id: 'licenses', kinds: ['legal'] }]] },
+  pluginData: {
+    metrics: [], measured: [], rules: [{ plugin: 'maintainability', rules: [{ id: 'function-complexity', category: 'structure' }] }],
+    products: dependencies === undefined ? {} : { 'repometry.license-dependencies/v2': [{ operation: 'licenses/read',
+      value: [{ path: 'package-lock.json', groups: [], licenseKinds: { osi: packages.length, other: 0, unknown: 0 }, packages }] }] },
+  } };
+}
+
+test('review digest reports worsening and inventory changes without changing the issue gate', () => {
+  const base = configuredReport(baseId, [complexity(17)], { stable: '1.0.0', removing: '1.0.0', updating: '1.0.0' });
+  const head = configuredReport(headId, [complexity(19)], { stable: '1.0.0', adding: '1.0.0', updating: '2.0.0' });
+  const review = projectReview({}, inputs([], [], { base, head, coverage: coverage(0, 0) }));
+  assert.equal(reviewExitCode(review), 3);
+  assert.deepEqual(review.digest?.dependencies, { added: 1, removed: 1, updated: 1 });
+  assert.deepEqual(pullReviewMarkdown(review).split('\n').filter(line => line.startsWith('- ')), [
+    '- Maintainability: 1 worsened · debt +20 min, −0 min',
+    '- Coverage: ok · no measured lines changed',
+    '- Security: ok · no new findings',
+    '- Legal: ok · no licence changes',
+    '- Dependencies: 1 added, 1 removed, 1 updated',
+  ]);
+  const clean = projectReview({}, inputs([], [], { base: { ...base, findings: [] }, head: { ...head, findings: [] } }));
+  assert.equal(reviewExitCode(clean), 0);
+});
+
+test('review digest omits unconfigured categories and names failed measurements', () => {
+  const base = configuredReport(baseId, []);
+  const head = { ...configuredReport(headId, []),
+    diagnostics: [{ operation: 'secrets/scan', state: 'failed' as const, message: 'The scanner did not complete.' }] };
+  const review = projectReview({}, inputs([], [], { base, head, coverage: coverage(5, 7) }));
+  assert.deepEqual(pullReviewMarkdown(review).split('\n').filter(line => line.startsWith('- ')), [
+    '- Maintainability: ok · no new or worsened issues, debt unchanged',
+    '- Coverage: ok · 71.43% of changed lines (5 of 7), minimum 80% applies from 20 measured lines',
+    '- Security: not measured: secrets/scan: The scanner did not complete.',
+    '- Not measured: secrets/scan: The scanner did not complete.',
+  ]);
+  assert.equal(reviewExitCode(review), 2);
 });

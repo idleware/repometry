@@ -12,7 +12,7 @@ export type BuiltinMetric = 'coverage' | 'lines' | 'files' | 'functions' | 'comp
   | 'debt' | 'effort' | 'smells' | 'code-lines' | 'classes' | 'comments' | 'security' | 'legal'
   | 'coverable-lines' | 'covered-lines' | 'uncovered-lines' | 'security-high' | 'security-medium' | 'security-low'
   | 'osi-licenses' | 'other-licenses' | 'unknown-licenses'
-  | 'dependencies' | 'direct-dependencies' | 'lockfiles' | 'dependencies-with-findings';
+  | 'dependencies' | 'direct-dependencies' | 'lockfiles' | 'dependencies-with-findings' | 'commits';
 /** Another plugin's metric, by the key the registry gives it. */
 export type PluginMetric = string & { readonly plugin: unique symbol };
 export type Metric = BuiltinMetric | PluginMetric;
@@ -27,6 +27,7 @@ export const metricLabels: Record<BuiltinMetric, string> = {
   'security-high': 'High severity', 'security-medium': 'Medium severity', 'security-low': 'Low severity',
   'osi-licenses': 'OSI-approved licenses', 'other-licenses': 'Other licenses', 'unknown-licenses': 'Unknown licenses',
   dependencies: 'Dependencies', 'direct-dependencies': 'Direct', lockfiles: 'Lockfiles', 'dependencies-with-findings': 'With findings',
+  commits: 'Commits',
 };
 
 /**
@@ -45,9 +46,16 @@ export function coverageGrade(ratio: number): (typeof securityGrades)[number] {
   return coverageSteps.find(([lowest]) => ratio >= lowest)?.[1] ?? 'F';
 }
 
+/** The grade by the worst finding, as the core grades security and legal: F critical, D high, C medium, B anything else, A none. */
+export function findingGrade(counts: { readonly critical?: number; readonly high: number; readonly medium: number; readonly low: number;
+  readonly unknown: number }): (typeof securityGrades)[number] {
+  return counts.critical ? 'F' : counts.high ? 'D' : counts.medium ? 'C' : counts.low || counts.unknown ? 'B' : 'A';
+}
+
 export const metricDefinitions: Record<BuiltinMetric, string> = {
   coverage: 'Share of measured lines executed by tests, read from LCOV.',
   lines: 'All lines in inspected source files, including blanks and comments.',
+  commits: 'Commits in the history up to the inspected commit.',
   files: 'Files in the inspection scope that a plugin analysed.',
   functions: 'Functions and methods found in inspected source files.',
   complexity: 'Highest cyclomatic complexity of any single function.',
@@ -158,6 +166,8 @@ const readers: Readonly<Record<BuiltinMetric, Reader>> = {
   effort: (_, quality) => quality?.maintainability?.effortMinutes,
   smells: (_, quality) => quality?.maintainability?.smells,
   'code-lines': (_, quality) => quality?.codeLines,
+  // Recorded from this Repometry version on, and not in a shallow clone: older inspections read as unmeasured.
+  commits: report => (report as { readonly commitCount?: number }).commitCount,
   classes: (_, quality) => quality?.classes,
   comments: (_, quality) => quality?.comments,
   security: (_, __, context) => securityTotal(context),

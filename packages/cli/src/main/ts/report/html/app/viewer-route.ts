@@ -6,7 +6,7 @@ export const pages = ['overview', 'metrics', 'dependencies', 'hotspots', 'trends
 export type Page = typeof pages[number];
 export type FilePage = 'metrics' | 'hotspots' | 'issues' | 'diagnostics';
 /** The Overview's quality areas by their names in the URL, as the badges link to them. */
-export const areas = ['maintainability', 'coverage', 'security', 'legal', 'dependencies'] as const;
+export const areas = ['digest', 'maintainability', 'coverage', 'security', 'legal', 'dependencies'] as const;
 export type Area = typeof areas[number];
 
 /** Where the viewer is: a page at a commit, and what the page shows there. */
