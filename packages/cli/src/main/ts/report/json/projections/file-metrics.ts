@@ -9,6 +9,7 @@ import type { ChurnWindow } from '@repometry/core/internal/model/churn.js';
 import { comparePaths } from '@repometry/core/internal/model/snapshot.js';
 import { metricProjection } from './metric-values.js';
 
+import { inspectionHotspots } from '../wire/inspection-hotspots.js';
 import { fileMetricsSchema } from '../wire/file-metrics-model.js';
 import type { Complexity, DirectoryMetrics, FileMetricsReport, Maintainability, Metrics, Quality } from '../wire/file-metrics-model.js';
 
@@ -80,14 +81,6 @@ export function fileMetrics(report: Report, registry: LanguageLookup = { id: fil
   if (pluginMetrics) {
     for (const entry of directories.values()) applyDirectoryProjection(entry, pluginMetrics);
   }
-  const complexity = files.filter(entry => entry.complexity?.maximum != null)
-    .sort((left, right) => right.complexity!.maximum! - left.complexity!.maximum!
-      || right.complexity!.sum - left.complexity!.sum || byName(left, right));
-  const coverage = ranked(files, ({ lineCoverage }) => lineCoverage && lineCoverage.covered < lineCoverage.total
-    ? lineCoverage.total - lineCoverage.covered : undefined) ?? [];
-  const cognitive = ranked(files, entry => entry.quality?.cognitiveComplexity);
-  const duplication = ranked(files, entry => entry.quality?.duplication?.duplicatedLines);
-  const churn = ranked(files, entry => entry.quality?.churn);
   const churnWindow = readChurnWindow(report.appliedConfig);
 
   return { schema: fileMetricsSchema, subject: report.subject, generatedAt: report.generatedAt,
@@ -95,9 +88,7 @@ export function fileMetrics(report: Report, registry: LanguageLookup = { id: fil
     ...(pluginMetrics === undefined ? {} : { catalog: pluginMetrics.catalog }),
     ...(languages.length === 0 ? {} : { languages }),
     ...(churnWindow === undefined ? {} : { churnWindow }),
-    hotspots: { complexity: complexity.map(entry => entry.path), missedLines: coverage,
-      ...(cognitive === undefined ? {} : { cognitive }), ...(duplication === undefined ? {} : { duplication }),
-      ...(churn === undefined ? {} : { churn }) } };
+    hotspots: inspectionHotspots(files) };
 }
 
 const qualityFields = new Map<string, keyof Omit<Quality, 'duplication' | 'maintainability'>>([
@@ -231,16 +222,6 @@ function readChurnWindow(config: Report['appliedConfig']): FileMetricsReport['ch
 function addMaintainability(left: Maintainability, right: Maintainability): Maintainability {
   return { smells: left.smells + right.smells, effortMinutes: left.effortMinutes === null || right.effortMinutes === null
     ? null : left.effortMinutes + right.effortMinutes };
-}
-
-function ranked(files: readonly Metrics[], score: (entry: Metrics) => number | undefined): string[] | undefined {
-  const entries = files.flatMap(entry => {
-    const value = score(entry);
-    return value === undefined ? [] : [{ entry, value }];
-  });
-  if (entries.length === 0) return undefined;
-  return entries.filter(({ value }) => value > 0).sort((left, right) => right.value - left.value || byName(left.entry, right.entry))
-    .map(({ entry }) => entry.path);
 }
 
 function sumKnown(left: number | null, right: number | null): number | null {

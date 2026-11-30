@@ -606,6 +606,8 @@ body > main { flex: 1 0 auto; width: 100%; box-sizing: border-box; padding-botto
 .deps-ring-legend span { display: inline-flex; align-items: center; gap: .375rem; white-space: nowrap; }
 .deps-ring-legend .deps-ring-group { gap: .25rem; }
 .deps-ring-legend code { font-family: var(--mono); font-size: .8125rem; }
+/* The package total in the ring's hole. */
+.deps-ring-total { fill: var(--ink); font-size: 1.75rem; font-weight: 600; font-variant-numeric: tabular-nums; }
 
 /* The Dependencies table: every cell plain text, versions and paths in the code face. */
 .deps-quiet { font-size: .8125rem; color: var(--muted); }

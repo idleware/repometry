@@ -1,6 +1,8 @@
 import { lstat, readFile, realpath } from 'node:fs/promises';
 import { join, sep } from 'node:path';
 import { isRecord } from '@repometry/core/internal/engine/plugin.js';
+import { inspectionDecoder } from '../../json/wire/inspection-delta.js';
+import { inspectionPathRoute } from '../../json/wire/inspection-path-index.js';
 import { unpackJson } from '../../json/wire/compact-json.js';
 import { validateSummaryIndex } from '../../json/validation/summary-validation.js';
 import { dependencyAssetRoute } from './dependency-assets.js';
@@ -31,7 +33,7 @@ export async function serveExportedSite(directory: string, port: number, access?
   async function file(name: string): Promise<Buffer | undefined> {
     if (name !== 'summary.json' && name !== 'pulls.json' && !/^[A-Za-z0-9_-]+\.(?:html|css|js|svg)$/.test(name)
       && !/^details\/[a-f0-9]+-[a-f0-9]{64}\.json$/.test(name)
-      && !dependencyAssetRoute.test(name)) {
+      && !inspectionPathRoute.test(name) && !dependencyAssetRoute.test(name)) {
       return undefined;
     }
     const path = join(root, name);
@@ -44,16 +46,20 @@ export async function serveExportedSite(directory: string, port: number, access?
     }
   }
 
+  const decode = inspectionDecoder(async name => (await file(name))?.toString('utf8'));
   return serveAssets(port, async name => {
     if (!name.startsWith('sources/')) return file(name);
     return sourceResponse(name, local, async (revision, path) => {
       const detail = details.get(revision);
       if (!detail?.startsWith(`details/${revision}-`)) return false;
-      const bytes = await file(detail);
-      if (!bytes) return false;
-      const asset = unpackJson(JSON.parse(bytes.toString('utf8')) as unknown);
-      if (!isRecord(asset) || asset.schema !== 'urn:repometry:schema:viewer-inspection:1'
-        || asset.sha !== revision || !isRecord(asset.inspection)) return false;
+      const asset = await decode(detail).catch(async () => {
+        // Existing exports bring their original viewer and can still serve local sources.
+        const bytes = await file(detail);
+        if (!bytes) return undefined;
+        const legacy = unpackJson(JSON.parse(bytes.toString('utf8')) as unknown);
+        return isRecord(legacy) && legacy.schema === 'urn:repometry:schema:viewer-inspection:1' ? legacy : undefined;
+      });
+      if (!asset || asset.sha !== revision || !isRecord(asset.inspection)) return false;
       const { metrics, findings, diagnostics } = asset.inspection;
       return (isRecord(metrics) && listsPath(metrics.files, path)) || listsPath(findings, path) || listsPath(diagnostics, path);
     });

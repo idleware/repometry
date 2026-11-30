@@ -9,6 +9,7 @@ import { parse } from '@babel/parser';
 import { traverseFast } from '@babel/types';
 import { Ajv2020 } from 'ajv/dist/2020.js';
 import metricCatalog from '../../main/resources/report/json/metric-catalog-v1.schema.json' with { type: 'json' };
+import inspectionV2 from '../../main/resources/report/json/viewer-inspection-v2.schema.json' with { type: 'json' };
 import inspectionV1 from '../../main/resources/report/json/viewer-inspection-v1.schema.json' with { type: 'json' };
 import summaryV1 from '../../main/resources/report/json/repository-summary-v1.schema.json' with { type: 'json' };
 import compactV1 from '../../main/resources/report/json/compact-json-v1.schema.json' with { type: 'json' };
@@ -24,7 +25,7 @@ import type { Report } from '../../main/ts/report/json/validation/report.js';
 import { LocalReportStore } from '../../main/ts/report/json/store/local-store.js';
 import { unpackJson } from '../../main/ts/report/json/wire/compact-json.js';
 import type { RepositorySummary } from '../../main/ts/report/json/wire/summary-model.js';
-import type { InspectionAsset } from '../../main/ts/report/json/wire/inspection-details-model.js';
+import { inspectionDecoder } from '../../main/ts/report/json/wire/inspection-delta.js';
 import { defaultCli as cli } from './helpers/wasm-plugin.js';
 
 test('local profile ignores findings without dropping their evidence or modifying source metrics', async t => {
@@ -271,8 +272,10 @@ test('export writes the whole store without working trees and refuses to overwri
   const validInspection = schemas.compile(inspectionV1);
   assert.ok(validSummary(initialSummary), JSON.stringify(validSummary.errors));
   assert.ok(validCompact(JSON.parse(rawFirstDetail)), JSON.stringify(validCompact.errors));
-  assert.ok(validInspection(unpackJson(JSON.parse(rawFirstDetail))), JSON.stringify(validInspection.errors));
-  const detail = unpackJson(JSON.parse(rawFirstDetail)) as InspectionAsset;
+  const validWire = schemas.compile(inspectionV2);
+  assert.ok(validWire(unpackJson(JSON.parse(rawFirstDetail))), JSON.stringify(validWire.errors));
+  const detail = await inspectionDecoder(name => readFile(join(dir, 'private-viewer', name), 'utf8'))(firstPath);
+  assert.ok(validInspection(detail), JSON.stringify(validInspection.errors));
   assert.deepEqual(detail.context?.exclusions?.paths, ['private-path/**']);
   const { files, languages } = detail.inspection.metrics;
   const display = (path: string) => languages?.[files.find(file => file.path === path)!.language!];

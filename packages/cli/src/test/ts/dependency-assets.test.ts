@@ -16,8 +16,7 @@ import { dependencyDetails } from '../../main/ts/report/json/projections/depende
 import { commitSummary } from '../../main/ts/report/json/projections/commit-summary.js';
 import { LocalReportStore } from '../../main/ts/report/json/store/local-store.js';
 import { validateSummaryIndex } from '../../main/ts/report/json/validation/summary-validation.js';
-import type { InspectionAsset } from '../../main/ts/report/json/wire/inspection-details-model.js';
-import { unpackJson } from '../../main/ts/report/json/wire/compact-json.js';
+import { inspectionDecoder } from '../../main/ts/report/json/wire/inspection-delta.js';
 import { decodeDependencyAsset } from '../../main/ts/report/json/wire/dependency-table.js';
 
 async function fixture(t: TestContext, withComposer = true, withNpmMarks = true) {
@@ -52,7 +51,6 @@ async function fixture(t: TestContext, withComposer = true, withNpmMarks = true)
 }
 
 const counts = { total: 4, direct: 2, inputs: 2, withFindings: 1 };
-const decode = (text: string) => unpackJson(JSON.parse(text));
 
 test('an export references a compact dependency asset and reports only counts in its history', async t => {
   const { report, legacy, store, directory } = await fixture(t);
@@ -65,12 +63,13 @@ test('an export references a compact dependency asset and reports only counts in
   assert.deepEqual(row.dependencies, counts);
   assert.equal(older.dependencies, undefined);
   assert.ok(!files.get('summary.json')!.includes('demo/library'));
-  const details = decode(files.get(row.detail!)!.toString()) as InspectionAsset;
-  const olderDetails = decode(files.get(older.detail!)!.toString()) as InspectionAsset;
+  const decode = inspectionDecoder(async name => files.get(name)?.toString());
+  const details = await decode(row.detail!);
+  const olderDetails = await decode(older.detail!);
   assert.equal(olderDetails.inspection.dependencyAsset, undefined);
   const name = details.inspection.dependencyAsset!;
   const second = summary.commits.find(({ sha }) => sha === unchanged.subject.id)!;
-  assert.equal((decode(files.get(second.detail!)!.toString()) as InspectionAsset).inspection.dependencyAsset, name);
+  assert.equal((await decode(second.detail!)).inspection.dependencyAsset, name);
   assert.equal([...files.keys()].filter(key => key.startsWith('dependencies/')).length, 1);
   const bytes = files.get(name)!;
   assert.equal(name, `dependencies/${createHash('sha256').update(bytes).digest('hex')}.tsv`);
@@ -174,9 +173,13 @@ test('view serves the same asset and recovers counts from an older stored summar
   const row = summary.commits.find(row => row.sha === report.subject.id)!;
   const peer = summary.commits.find(row => row.sha === unchanged.subject.id)!;
   assert.deepEqual(row?.dependencies, counts);
-  const detail = decode(await (await fetch(address(row.detail!))).text()) as InspectionAsset;
+  const decode = inspectionDecoder(async name => {
+    const response = await fetch(address(name));
+    return response.ok ? response.text() : undefined;
+  });
+  const detail = await decode(row.detail!);
   const name = detail.inspection.dependencyAsset!;
-  const matching = decode(await (await fetch(address(peer.detail!))).text()) as InspectionAsset;
+  const matching = await decode(peer.detail!);
   assert.equal(matching.inspection.dependencyAsset, name);
   const response = await fetch(address(name));
   assert.equal(response.status, 200);

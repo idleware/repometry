@@ -34,8 +34,12 @@ export class GitReportReader implements ReportReader {
 
   async list(): Promise<readonly Report[]> {
     const reports: Report[] = [];
-    for (const id of await this.reportIds(await this.pinnedSnapshot())) reports.push(await this.read({ kind: 'commit', id }));
+    for (const subject of await this.subjects()) reports.push(await this.read(subject));
     return reports.sort(compareReports);
+  }
+
+  async subjects(): Promise<readonly Subject[]> {
+    return (await this.reportIds(await this.pinnedSnapshot())).map(id => ({ kind: 'commit', id }));
   }
 
   listSummaries(): Promise<readonly CommitSummary[]> {

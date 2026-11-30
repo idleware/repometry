@@ -6,11 +6,11 @@ import { canonicalMetricId, definitions } from '@repometry/core/internal/model/m
 import { licenseInputSummaries } from '@repometry/core/internal/model/license-evidence.js';
 import { lcovLines } from '@repometry/core/internal/model/line-coverage.js';
 import type { Report } from '../validation/report.js';
-import { comparePaths } from '@repometry/core/internal/model/snapshot.js';
 import { fileMetrics } from './file-metrics.js';
 import { inspectionContext } from './inspection-context.js';
 import { isLanguageDisplay } from '@repometry/core/internal/model/language.js';
 import type { LanguageLookup } from '@repometry/core/internal/model/language.js';
+import { orderInspectionFunctions } from '../wire/inspection-records.js';
 import type { ComplexFunction } from '../wire/public-history-model.js';
 import { componentFiles } from './components.js';
 import type { Component } from './components.js';
@@ -112,6 +112,5 @@ export function complexFunctions(report: Report): readonly ComplexFunction[] {
       functions.push({ name: row.name ?? '(anonymous)', path: row.path, line: row.line ?? null, complexity: row.value });
     }
   }
-  return functions.sort((left, right) => right.complexity - left.complexity
-    || comparePaths(left.path, right.path) || (left.line ?? 0) - (right.line ?? 0));
+  return functions.sort(orderInspectionFunctions);
 }

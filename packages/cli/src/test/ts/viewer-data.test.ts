@@ -14,7 +14,6 @@ test('reloading an unavailable detail never mixes it with an earlier summary', a
     ['./summary.json', Response.json(summary(oldPath))],
     [`./${oldPath}`, new Response('Not found', { status: 404 })],
     ['./summary.json', Response.json(summary(newPath))],
-    [`./${newPath}`, Response.json({ schema: 'urn:repometry:schema:viewer-inspection:1', sha, inspection: {} })],
   ] as const;
   let next = 0;
   t.mock.method(globalThis, 'fetch', async (path: string) => {

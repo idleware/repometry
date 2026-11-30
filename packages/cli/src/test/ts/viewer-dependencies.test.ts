@@ -5,7 +5,8 @@ import type { PublicHistoryEntry } from '../../main/ts/report/json/wire/public-h
 import { loadDependencies, loadedDependencies } from '../../main/ts/report/html/app/viewer-dependency-data.js';
 import type { DependencyInput, DependencyPackage } from '../../main/ts/report/html/app/viewer-dependency-data.js';
 import { columnSpecs, dependencyRows, dependencyTotals, directness, filterRows, findRow, flaggedPackages, groupKey, groupOptions,
-  groupsLabel, inGroups, sharedName } from '../../main/ts/report/html/app/viewer-dependency-rows.js';
+  groupsLabel, inGroups, sharedName, showOptions } from '../../main/ts/report/html/app/viewer-dependency-rows.js';
+import { labelSets } from '../../main/ts/report/html/app/viewer-dependency-ring.js';
 import { metricValue } from '../../main/ts/report/html/app/viewer-metrics.js';
 import { href, readRoute } from '../../main/ts/report/html/app/viewer-route.js';
 import { encodeDependencyAsset } from '../../main/ts/report/json/wire/dependency-table.js';
@@ -94,21 +95,23 @@ test('the view switch, the search and the groups combine; a link finds its packa
   assert.ok(sharedName(rows, shared) && !sharedName(rows, byName(rows, 'esbuild')));
 });
 
-test('a column no lockfile records stays offered, unavailable, with its reason; the lockfile sits under the name, its column off', () => {
-  const only = Object.fromEntries(columnSpecs([npm]).map(column => [column.id, column]));
-  assert.equal(only.direct!.unavailable, 'assets/package-lock.json does not record which packages are direct.');
-  assert.equal(only.scripts!.unavailable, undefined);
-  assert.equal(only.deprecated!.unavailable, undefined);
-  assert.ok(only.source!.unavailable && only.security!.unavailable);
+test('a column no lockfile records is not offered; the lockfile sits under the name, its column off', () => {
+  const ids = (inputs: DependencyInput[]) => columnSpecs(inputs).map(column => column.id);
+  assert.ok(!ids([npm]).includes('direct') && !ids([npm]).includes('source'));
+  assert.ok(ids([npm]).includes('scripts') && ids([npm]).includes('deprecated') && ids([npm]).includes('checksum'));
   const bare = { ...npm, path: 'yarn.lock', facts: [] };
-  assert.equal(Object.fromEntries(columnSpecs([bare, composer]).map(column => [column.id, column])).scripts!.unavailable,
-    'Neither yarn.lock nor composer.lock records install scripts.');
+  assert.ok(!ids([bare, composer]).includes('scripts'));
+  assert.ok(ids([npm, composer]).includes('direct') && !ids([npm, composer]).includes('security' as never));
+  const only = Object.fromEntries(columnSpecs([npm]).map(column => [column.id, column]));
   assert.equal(only.lockfile!.on, false);
-  const both = Object.fromEntries(columnSpecs([npm, composer]).map(column => [column.id, column]));
-  assert.equal(both.direct!.unavailable, undefined);
-  assert.equal(both.lockfile!.on, false);
   assert.deepEqual(columnSpecs([npm, composer]).filter(column => column.on).map(column => column.id),
     ['version', 'groups', 'direct', 'license', 'legal']);
+});
+
+test('the view switch offers Direct only where a lockfile records directness', () => {
+  const labels = (inputs: DependencyInput[]) => showOptions(inputs).map(([, label]) => label);
+  assert.deepEqual(labels([npm, composer]), ['All', 'Direct', 'With findings']);
+  assert.deepEqual(labels([npm]), ['All', 'With findings']);
 });
 
 test('the Dependencies route carries its package, lockfile and view, and ignores an unknown view', () => {
@@ -156,4 +159,11 @@ test('an inventory is fetched once per path, shared by commits, and a failed fet
   assert.equal(await loadDependencies('../outside.json'), null);
   assert.deepEqual(requested, ['./dependencies/one.json', './dependencies/two.txt', './dependencies/broken', './dependencies/broken',
     './dependencies/garbled.tsv']);
+});
+
+test('the Overview ring counts each package once by its label set, labels as written, so the sectors sum to the packages', () => {
+  const sets = labelSets({ inputs: [npm, composer] });
+  assert.equal(sets.reduce((sum, set) => sum + set.count, 0), npm.packages.length + composer.packages.length);
+  assert.deepEqual(sets.map(set => [set.name, set.count]),
+    [['packages', 3], ['dev', 1], ['dev + optional', 1], ['packages-dev', 1], ['no label', 2]]);
 });

@@ -20,6 +20,7 @@ export { reportSchema, validSubjectId } from '@repometry/core/internal/model/rep
 export type { Diagnostic, Report } from '@repometry/core/internal/model/report.js';
 
 export interface ReportReader extends DomainReportReader {
+  subjects?(): Promise<readonly Subject[]>;
   listSummaries?(): Promise<readonly CommitSummary[]>;
 }
 

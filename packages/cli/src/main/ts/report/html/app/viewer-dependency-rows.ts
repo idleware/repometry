@@ -94,6 +94,11 @@ export function recordsDirect(input: DependencyInput): boolean {
   return input.facts.includes('direct') || input.facts.includes('edges');
 }
 
+/** The view switch's segments: Direct only where some lockfile records directness, never offered to ignore the click. */
+export function showOptions(inputs: readonly DependencyInput[]): readonly (readonly [value: '' | Show, label: string])[] {
+  return [['', 'All'], ...inputs.some(recordsDirect) ? [['direct', 'Direct'] as const] : [], ['findings', 'With findings']];
+}
+
 /** The lockfile facts a package's row may carry, by the field that carries them. */
 export type LockFact = 'source' | 'hasIntegrity' | 'installScripts' | 'deprecated';
 
@@ -104,12 +109,6 @@ const factNames: Readonly<Record<Exclude<LockFact, 'source'>, DependencyFact>> =
 /** Whether the input's format records a fact; where a package comes from is recorded wherever a package names it. */
 export function recordsFact(input: DependencyInput, fact: LockFact): boolean {
   return fact === 'source' ? input.packages.some(item => item.source !== undefined) : input.facts.includes(factNames[fact]);
-}
-
-/** Why a column has nothing to show: the lockfiles, by name, that do not record its fact. */
-function notRecordedBy(inputs: readonly DependencyInput[], what: string): string {
-  if (inputs.length > 2) return `None of the ${inputs.length} lockfiles records ${what}.`;
-  return inputs.length === 2 ? `Neither ${inputs[0]!.path} nor ${inputs[1]!.path} records ${what}.` : `${inputs[0]!.path} does not record ${what}.`;
 }
 
 /** A group's key in the Groups filter: labels are the package manager's own, so each lockfile keeps its own. */
@@ -185,41 +184,38 @@ export function sharedName(rows: readonly DependencyRow[], row: DependencyRow): 
 }
 
 export type ColumnId = 'version' | 'groups' | 'lockfile' | 'ecosystem' | 'direct' | 'license' | 'kind' | 'source' | 'checksum'
-  | 'scripts' | 'deprecated' | 'line' | 'legal' | 'security';
+  | 'scripts' | 'deprecated' | 'line' | 'legal';
 
 export interface ColumnSpec {
   readonly id: ColumnId;
   readonly label: string;
   /** Shown until the reader changes it. */
   readonly on: boolean;
-  /** Why no input here can fill the column; it stays in the menu, switched off. */
-  readonly unavailable?: string;
 }
 
 /**
  * The table's columns after the package, as the Columns menu lists them: a few on by default. The lockfile stays off,
- * since the name's line already names it where there are several. A column no input records stays in the menu,
- * unavailable, with the reason.
+ * since the name's line already names it where there are several. A column no input records is not offered at all:
+ * a control that cannot work on this data is not shown.
  */
 export function columnSpecs(inputs: readonly DependencyInput[]): ColumnSpec[] {
-  const unless = (recorded: boolean, what: string) => recorded || !inputs.length ? {} : { unavailable: notRecordedBy(inputs, what) };
   const fact = (name: LockFact) => inputs.some(input => recordsFact(input, name));
-  return [
+  const columns: (ColumnSpec & { readonly recorded?: boolean })[] = [
     { id: 'version', label: 'Version', on: true },
     { id: 'groups', label: 'Groups', on: true },
     { id: 'lockfile', label: 'Lockfile', on: false },
     { id: 'ecosystem', label: 'Ecosystem', on: false },
-    { id: 'direct', label: 'Direct', on: true, ...unless(inputs.some(recordsDirect), 'which packages are direct') },
+    { id: 'direct', label: 'Direct', on: true, recorded: inputs.some(recordsDirect) },
     { id: 'license', label: 'License', on: true },
     { id: 'kind', label: 'License kind', on: false },
-    { id: 'source', label: 'Source', on: false, ...unless(fact('source'), 'where packages come from') },
-    { id: 'checksum', label: 'Checksum', on: false, ...unless(fact('hasIntegrity'), 'checksums') },
-    { id: 'scripts', label: 'Install scripts', on: false, ...unless(fact('installScripts'), 'install scripts') },
-    { id: 'deprecated', label: 'Deprecated', on: false, ...unless(fact('deprecated'), 'deprecation') },
+    { id: 'source', label: 'Source', on: false, recorded: fact('source') },
+    { id: 'checksum', label: 'Checksum', on: false, recorded: fact('hasIntegrity') },
+    { id: 'scripts', label: 'Install scripts', on: false, recorded: fact('installScripts') },
+    { id: 'deprecated', label: 'Deprecated', on: false, recorded: fact('deprecated') },
     { id: 'line', label: 'Lockfile line', on: false },
     { id: 'legal', label: 'Legal', on: true },
-    { id: 'security', label: 'Security', on: false, unavailable: 'Needs an imported advisory report.' },
   ];
+  return columns.filter(column => column.recorded !== false).map(({ recorded, ...column }) => column);
 }
 
 export interface DependencyTotals {

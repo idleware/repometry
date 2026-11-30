@@ -107,23 +107,14 @@ export function columnsDropdown(): { menu: HTMLDetailsElement; toggles: HTMLElem
   return { menu, toggles };
 }
 
-/**
- * A column's checkbox in the Columns menu. A column nothing here can fill stays listed, switched off and greyed, with
- * the reason under its name, so the menu says what the report could show.
- */
-export function columnToggle(name: string, checked: boolean, change: (checked: boolean) => void, unavailable?: string) {
+/** A column's checkbox in the Columns menu; a column nothing here can fill is left out of the menu by its caller. */
+export function columnToggle(name: string, checked: boolean, change: (checked: boolean) => void) {
   const label = element('label', 'fx-column-toggle', name);
   const toggle = element('input');
   toggle.type = 'checkbox';
-  toggle.checked = checked && !unavailable;
-  toggle.disabled = Boolean(unavailable);
+  toggle.checked = checked;
   toggle.addEventListener('change', () => change(toggle.checked));
   label.prepend(toggle);
-  if (unavailable) {
-    label.classList.add('fx-column-unavailable');
-    label.title = unavailable;
-    label.append(element('span', 'fx-column-reason', unavailable));
-  }
   return { label, toggle };
 }
 

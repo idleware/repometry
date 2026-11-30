@@ -142,9 +142,9 @@ function sourceFunctionList(functions: InspectionDetails['functions'], reveal: (
     const row = element('li');
     const anonymous = record.name === '(anonymous)' && Boolean(text) && record.line !== null;
     const snippet = anonymous ? lineSnippet(text!, record.line!) : null;
-    const button = element('button', 'fx-function-jump');
-    button.type = 'button';
-    button.disabled = record.line === null;
+    // A function without a line has nowhere to jump to, so it is listed as text, not as a button that ignores the click.
+    const button = record.line === null ? element('span', 'fx-function-jump fx-function-still') : element('button', 'fx-function-jump');
+    if (button instanceof HTMLButtonElement) button.type = 'button';
     const name = element(snippet ? 'code' : 'span', 'fx-function-name');
     if (snippet) name.append(...highlighter(record.path)(snippet));
     else name.textContent = record.name;

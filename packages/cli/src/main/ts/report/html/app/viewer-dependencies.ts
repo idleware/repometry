@@ -6,7 +6,7 @@ import { emptyDependencies, packagePanel, totalsPanel } from './viewer-dependenc
 import type { Links } from './viewer-dependency-aside.js';
 import { dependencyColumns } from './viewer-dependency-cells.js';
 import type { DependencyColumn } from './viewer-dependency-cells.js';
-import { dependencyRows, ecosystemOf, filterRows, findRow, groupOptions, groupsLabel, recordsDirect, sharedName,
+import { dependencyRows, ecosystemOf, filterRows, findRow, groupOptions, groupsLabel, recordsDirect, sharedName, showOptions,
   unlabelled } from './viewer-dependency-rows.js';
 import type { ColumnId, DependencyInventory, DependencyRow, Show } from './viewer-dependency-rows.js';
 import { collator, count, element, link, quantity, scrollableTable } from './viewer-dom.js';
@@ -97,11 +97,13 @@ function groupFilter(inventory: DependencyInventory, change: () => void) {
   return filter;
 }
 
-/** The note under the table: which lockfiles record neither directness nor what brings a package in. */
-function directNote(inventory: DependencyInventory): string {
-  const silent = inventory.inputs.filter(input => !recordsDirect(input)).map(input => input.path);
-  if (!silent.length) return '';
-  return `${spokenList(silent)} ${silent.length > 1 ? 'do' : 'does'} not record which packages are direct or what brings them in.`;
+/**
+ * The note under the table: the lockfiles this inspection has no dependency links for. It states the inspection, never
+ * the format, since an inspection made before the links were read looks the same as a lockfile without them.
+ */
+function linksNote(inventory: DependencyInventory): string {
+  const unlinked = inventory.inputs.filter(input => !input.facts.includes('edges')).map(input => input.path);
+  return unlinked.length ? `This inspection has no dependency links for ${spokenList(unlinked)}.` : '';
 }
 
 /** The Dependencies page for an inspection's inventory; links keep the page's commit. */
@@ -127,25 +129,21 @@ export function dependenciesView(details: InspectionDetails, inventory: Dependen
   const search = searchField('Filter packages', 'Filter by package, version or license');
   search.label.classList.add('fx-field-bare');
   search.input.value = state.query;
-  const modes = segmented('Show', [['', 'All'], ['direct', 'Direct'], ['findings', 'With findings']], state.show ?? '', value => {
+  // Without a lockfile that records directness there is no Direct segment; the note under the table says why.
+  const modes = segmented('Show', showOptions(inventory.inputs), state.show ?? '', value => {
     state.show = (value || undefined) as Show | undefined;
     restart();
   });
-  if (!directKnown) {
-    const direct = modes.querySelectorAll('button')[1]!;
-    direct.disabled = true;
-    direct.title = 'No lockfile here records which packages are direct.';
-  }
   const groups = groupFilter(inventory, () => restart());
   const columns = dependencyColumns(inventory.inputs);
-  const isShown = (column: DependencyColumn) => !column.unavailable && (settings.columns.get(column.id) ?? column.on);
+  const isShown = (column: DependencyColumn) => settings.columns.get(column.id) ?? column.on;
   const { menu, toggles } = columnsDropdown();
   for (const column of columns) {
     toggles.append(columnToggle(column.label, isShown(column), checked => {
       settings.columns.set(column.id, checked);
       if (!checked && settings.sort === columns.indexOf(column) + 1) settings.sort = 0;
       refresh();
-    }, column.unavailable).label);
+    }).label);
   }
   const tools = element('div', 'fx-tools fx-metrics-tools');
   tools.append(search.label, modes, groups.element, menu);
@@ -161,7 +159,7 @@ export function dependenciesView(details: InspectionDetails, inventory: Dependen
   const pages = navigationButtons('Package pages', () => { state.page--; refresh(); }, () => { state.page++; refresh(); });
   const pager = element('div', 'fx-pager');
   pager.append(result, pages.section);
-  const note = element('p', 'fx-note', directNote(inventory));
+  const note = element('p', 'fx-note', linksNote(inventory));
   note.hidden = !note.textContent;
   main.append(tools, tableWrap, pager, note);
   let aside = element('aside');

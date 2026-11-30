@@ -69,16 +69,18 @@ export function totalsPanel(rows: readonly DependencyRow[], inputs: readonly Dep
   return aside;
 }
 
-/** The chain from the project down to the package, or why there is none. */
-function chainSection(row: DependencyRow): HTMLElement {
+/**
+ * The chain from the project down to the package. Without dependency links in this inspection there is no section:
+ * the viewer cannot tell a lockfile that lacks them from an inspection made before they were read, so it blames neither.
+ */
+function chainSection(row: DependencyRow): HTMLElement[] {
+  if (!row.input.facts.includes('edges')) return [];
   const known = directness(row);
-  if (known.kind === 'direct') return section('Chain', element('p', 'fx-note', 'Required by the project itself.'));
-  if (known.kind !== 'via') {
-    return section('Chain', element('p', 'fx-note', `Not recorded: ${row.input.path} does not record what brings a package in.`));
-  }
+  if (known.kind === 'direct') return [section('Chain', element('p', 'fx-note', 'Required by the project itself.'))];
+  if (known.kind !== 'via') return [];
   const chain = element('ol', 'deps-chain');
   chain.append(element('li', '', 'Project'), ...row.chain!.map(name => element('li', '', name)));
-  return section('Chain', chain);
+  return [section('Chain', chain)];
 }
 
 function findingsSection(row: DependencyRow, links: Links): HTMLElement[] {
@@ -111,7 +113,7 @@ export function packagePanel(row: DependencyRow, links: Links, close: string): H
     fact('Checksum', checksumValue(item)),
     fact('Install scripts', flag('installScripts', item.installScripts)),
     ...item.deprecated === undefined ? [] : [fact('Deprecated', 'Yes', item.deprecated)],
-  ), chainSection(row), ...findingsSection(row, links));
+  ), ...chainSection(row), ...findingsSection(row, links));
   const source = element('p', 'fx-aside-links');
   source.append(link(links({ page: 'metrics', file: input.path, directory: parentPath(input.path), line: item.line }),
     `Open ${input.path} at line ${count(item.line)}`, 'fx-inline-link'));

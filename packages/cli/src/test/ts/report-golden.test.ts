@@ -40,7 +40,7 @@ test('the report formats and export projections match the fixed baseline', async
     const files = await site.siteFiles([report], { title: 'Fixture' });
     assert.equal(files.has('history.json') || files.has('quality-history.json'), false);
     for (const [name, bytes] of files) {
-      if (name.endsWith('.json') || name.endsWith('.svg')) {
+      if (name.endsWith('.json') || name.endsWith('.svg') || name.startsWith('details/paths-')) {
         actual[mode + '/' + name] = createHash('sha256').update(bytes).digest('hex');
       }
     }

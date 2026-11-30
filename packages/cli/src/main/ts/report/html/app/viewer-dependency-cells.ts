@@ -93,7 +93,6 @@ const cells: Readonly<Record<ColumnSpec['id'], Cells>> = {
   line: { cell: ({ item }) => element('span', 'deps-version', count(item.line)), sort: ({ item }) => item.line, numeric: true },
   legal: { cell: ({ findings }) => { const worst = worstFinding(findings); return worst ? levelState(worst) : element('span'); },
     sort: ({ findings }) => { const worst = worstFinding(findings); return worst ? levelOrder[worst.level] : 9; } },
-  security: { cell: () => element('span'), sort: () => '' },
 };
 
 /** The columns after the package, each with its cell, its sort and its tag. */

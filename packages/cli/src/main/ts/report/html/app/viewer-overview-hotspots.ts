@@ -210,14 +210,14 @@ function renderLegalHotspots(details: InspectionDetails, sha: string, legal: Qua
 }
 
 /**
- * Dependencies have no files to map either: the ring splits the packages by lockfile, and the list names the packages
- * the policy flagged, each by its worst level as the Dependencies page shows it. Both come from the inspection, so
- * the Overview never loads the package list.
+ * Dependencies have no files to map either: the ring splits the packages by the label sets their lockfiles gave them,
+ * read from the inspection's dependency file, and the list names the packages the policy flagged, each by its worst
+ * level as the Dependencies page shows it.
  */
 function renderDependencyHotspots(details: InspectionDetails, sha: string): void {
   const inputs = details.licenseInputs;
   byId('overview-hotspots-title').textContent = 'Packages with findings';
-  byId('overview-sunburst').replaceChildren(dependencyRing(inputs));
+  byId('overview-sunburst').replaceChildren(dependencyRing(inputs, details.dependencyAsset));
   allLink(href({ page: 'dependencies', sha, show: 'findings' }), Boolean(inputs?.length));
   if (!inputs?.length) {
     unranked();
