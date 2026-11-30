@@ -24,6 +24,23 @@
   },
   "additionalProperties": false,
   "$defs": {
+    "project": {
+      "type": "object",
+      "properties": {
+        "manifest": { "$ref": "urn:repometry:schema:report:2#/$defs/project/properties/manifest" },
+        "description": { "$ref": "urn:repometry:schema:report:2#/$defs/project/properties/description" },
+        "keywords": { "$ref": "urn:repometry:schema:report:2#/$defs/project/properties/keywords" },
+        "homepage": { "$ref": "urn:repometry:schema:report:2#/$defs/project/properties/homepage" },
+        "license": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9.+-]*$" },
+        "licenseFile": { "type": "string", "minLength": 1 }
+      },
+      "dependentRequired": { "description": ["manifest"], "keywords": ["manifest"], "homepage": ["manifest"] },
+      "anyOf": [
+        { "required": ["description"] }, { "required": ["keywords"] }, { "required": ["homepage"] },
+        { "required": ["license"] }, { "required": ["licenseFile"] }
+      ],
+      "additionalProperties": false
+    },
     "inspection": {
       "type": "object",
       "required": [
@@ -32,6 +49,7 @@
         "diagnostics"
       ],
       "properties": {
+        "project": { "$ref": "#/$defs/project" },
         "metrics": {
           "$ref": "urn:repometry:schema:file-metrics:1"
         },

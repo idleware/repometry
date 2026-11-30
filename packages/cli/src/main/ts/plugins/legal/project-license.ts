@@ -4,7 +4,7 @@ import type { DataContract } from '@repometry/core/internal/engine/plugin.js';
 import type { FindingResult as StoredFindingResult } from '@repometry/core/internal/model/finding.js';
 import { findingResult as storedFindings } from '@repometry/core/internal/model/finding.js';
 import { isRecord } from '@repometry/core/internal/model/plugin-data.js';
-import { checkedProjectLicense, isLicenseDocument, isLicenseEvidenceDocument, licenseFileReference, projectLicenseDeclaration, publicNpmRootWithoutLicense, referencedLicense } from '@repometry/core/internal/model/project-license.js';
+import { checkedProjectLicense, isLicenseDocument, isLicenseEvidenceDocument, licenseFileReference, projectLicenseDeclaration, projectLicenseResultId, publicNpmRootWithoutLicense, referencedLicense } from '@repometry/core/internal/model/project-license.js';
 import { evidenceDirectory } from '@repometry/core/internal/model/project-license-scope.js';
 import type { SourceFile } from '@repometry/core/internal/model/source.js';
 import { maxLicenseLength } from './dependencies.js';
@@ -16,13 +16,17 @@ export const projectLicenseCheck = 'project-license';
 type DocumentEvidence = { readonly path: string; readonly kind: 'unknown' }
   | { readonly path: string; readonly kind: 'identified'; readonly ids: readonly string[] };
 
-type ProjectLicenseEvidence = { readonly evidence: readonly DocumentEvidence[] };
+type ProjectLicenseEvidence = {
+  readonly evidence: readonly DocumentEvidence[];
+  readonly rootReferences?: readonly string[];
+};
 
 export const projectLicenseResultSchema = {
   type: 'object', required: ['findings', 'measurements', 'evidence'],
   properties: {
     findings: { type: 'array' },
     measurements: { type: 'array' },
+    rootReferences: { type: 'array', minItems: 1, uniqueItems: true, items: { type: 'string', minLength: 1 } },
     evidence: { type: 'array', items: { type: 'object', required: ['path', 'kind'],
       properties: {
         path: { type: 'string', minLength: 1 },
@@ -33,9 +37,11 @@ export const projectLicenseResultSchema = {
 } as const;
 
 export const projectLicenseResult: DataContract<StoredFindingResult & ProjectLicenseEvidence> = {
-  ...storedFindings, id: 'repometry.project-license-result/v1',
+  ...storedFindings, id: projectLicenseResultId,
   accepts(value): value is StoredFindingResult & ProjectLicenseEvidence {
     return storedFindings.accepts(value) && isRecord(value) && Array.isArray(value.evidence)
+      && (value.rootReferences === undefined || Array.isArray(value.rootReferences)
+        && value.rootReferences.every(path => typeof path === 'string' && path !== ''))
       && value.evidence.every(item => isRecord(item) && typeof item.path === 'string'
         && (item.kind === 'unknown' || item.kind === 'identified' && Array.isArray(item.ids)
           && item.ids.length > 0 && item.ids.every(id => typeof id === 'string' && id !== '')));
@@ -67,7 +73,12 @@ export function checkProjectLicense(files: readonly SourceFile[]): FindingResult
     const finding = checkDeclaration(path, declaration, evidence);
     if (finding) findings.push(finding);
   }
-  return { findings, measurements: [{ definition: checkedProjectLicense, target: 'file', path: first.path, value: 1 }], evidence: documents };
+  const rootReferences = [...new Set([...declarations].flatMap(([path, declaration]) => {
+    const file = path.includes('/') ? undefined : referencedLicense(path, declaration);
+    return file !== undefined && paths.has(file) ? [file] : [];
+  }))];
+  return { findings, measurements: [{ definition: checkedProjectLicense, target: 'file', path: first.path, value: 1 }],
+    evidence: documents, ...(rootReferences.length ? { rootReferences } : {}) };
 }
 
 function readLicenseDocuments(files: readonly SourceFile[], references: ReadonlySet<string | undefined>) {

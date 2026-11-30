@@ -6,6 +6,7 @@ import { comparePaths, isExcludedDirectory, utf8 } from '@repometry/core/interna
 import type { SourceSnapshot } from '@repometry/core/internal/model/snapshot.js';
 import { binaryProbeBytes, isClaimedText, maxClaimedFileBytes } from '@repometry/core/internal/model/source.js';
 import type { SupplementalFileSelection } from '@repometry/core/internal/model/source.js';
+import { rootManifestPriority } from '@repometry/core/internal/model/project-metadata.js';
 import { isGeneratedSource } from '@repometry/core/internal/profile/exclusions.js';
 import { gitExecutable } from './git-executable.js';
 import { GitBlobHistory, gitBlobBatchBytes } from './blob-history.js';
@@ -243,10 +244,12 @@ export async function readGitCommit(directory: string, revision: string,
   const requested = claimed.filter(({ path }) => !skipped.has(path));
   const supplementalEntries = supplemental
     ? tracked.filter(({ path, size }) => (size ?? 0) <= maxClaimedFileBytes && supplemental.matches(path)) : [];
+  const manifestEntries = tracked.filter(({ path, size }) =>
+    !skipped.has(path) && (size ?? 0) <= maxClaimedFileBytes && rootManifestPriority(path) !== undefined);
   // Vendor files excluded from source metrics can still supply headers for the notices inspection.
   const retained = [...tracked.filter(({ path }) => !skipped.has(path)), ...vendorBannerEntries];
   const blobs = await (history ?? new GitBlobHistory()).read(
-    blobRequests(retained, entries, [...requested, ...supplementalEntries], vendorBanners), ids => readBlobs(directory, ids));
+    blobRequests(retained, entries, [...requested, ...supplementalEntries, ...manifestEntries], vendorBanners), ids => readBlobs(directory, ids));
   const generated = new Set<string>();
   const files = entries.flatMap(({ path, oid }) => {
     const bytes = blobs.get(oid)?.bytes;
@@ -279,6 +282,10 @@ export async function readGitCommit(directory: string, revision: string,
     }
     supplementalFiles.sort((left, right) => comparePaths(left.path, right.path));
   }
+  const projectManifests = manifestEntries.flatMap(({ path, oid }) => {
+    const bytes = blobs.get(oid)?.bytes;
+    return bytes && !generated.has(path) && isClaimedText(bytes) ? [{ path, bytes: snapshotBytes(bytes, history) }] : [];
+  });
   const licensedHeaders = vendorBannerEntries.flatMap(({ path, oid }) => {
     const details = blobs.get(oid);
     return hasVendorLicenseBanner(details?.head ?? details?.bytes) ? [path] : [];
@@ -286,6 +293,7 @@ export async function readGitCommit(directory: string, revision: string,
   return { subject: { kind: 'commit', id }, files, blobIds, inventory,
     ...(notices ? { foreignCode: withLicensedHeaders(notices, licensedHeaders) } : {}), generatedExcluded: [...generated].sort(comparePaths),
     ...(supplementalFiles.length ? { supplementalFiles } : {}),
+    ...(projectManifests.length ? { projectManifests } : {}),
     ...(oversized.size ? { oversizedClaims: [...oversized].sort(comparePaths) } : {}) };
 }
 

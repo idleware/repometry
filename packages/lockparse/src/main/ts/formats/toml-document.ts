@@ -19,6 +19,11 @@ export function readTomlDocument(text: string): TomlDocument {
   return { root: document.root, spans: document.spans };
 }
 
+export function readTomlTable(text: string, name: string): ReadonlyMap<string, unknown> | undefined {
+  const value = readTomlDocument(text).root.get(name);
+  return value instanceof Map ? value : undefined;
+}
+
 class Document {
   readonly root: TomlObject = new Map();
   readonly spans = new WeakMap<TomlObject, Span>();

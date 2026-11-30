@@ -2,6 +2,8 @@
 import type { InspectionDetails } from '../../json/wire/inspection-details-model.js';
 import { columnsDropdown, columnToggle } from './viewer-columns.js';
 import { multiChoice, navigationButtons, searchField, segmented } from './viewer-controls.js';
+import { offersAdvisories } from './viewer-advisory-rows.js';
+import { advisoriesView, viewSwitch } from './viewer-dependency-advisories.js';
 import { emptyDependencies, packagePanel, totalsPanel } from './viewer-dependency-aside.js';
 import type { Links } from './viewer-dependency-aside.js';
 import { dependencyColumns } from './viewer-dependency-cells.js';
@@ -20,6 +22,8 @@ export interface DependencyRoute {
   readonly show?: Show | undefined;
   readonly package?: string | undefined;
   readonly lockfile?: string | undefined;
+  /** The Advisories view instead of the package list, where the page offers it. */
+  readonly view?: string | undefined;
 }
 
 /**
@@ -108,7 +112,7 @@ function linksNote(inventory: DependencyInventory): string {
 
 /**
  * The Dependencies page for an inspection's inventory; links keep the page's commit. The summary's counts at the commit
- * say whether its advisories were checked, which the totals' note reports.
+ * say whether its advisories were checked, which the totals' note reports and which offers the Advisories view.
  */
 export function dependenciesView(details: InspectionDetails, inventory: DependencyInventory, route: DependencyRoute, links: Links,
   counts?: DependencyCounts): HTMLElement {
@@ -118,6 +122,12 @@ export function dependenciesView(details: InspectionDetails, inventory: Dependen
     return view;
   }
   const rows = rowsOf(details, inventory);
+  // The Advisories view exists only where the advisories were checked and some package has one.
+  const advisories = offersAdvisories(counts, inventory);
+  if (advisories && route.view === 'advisories') {
+    view.append(advisoriesView(rows, inventory, route.query ?? '', links, counts));
+    return view;
+  }
   const directKnown = inventory.inputs.some(recordsDirect);
   const state = { query: route.query ?? '', show: route.show === 'direct' && !directKnown ? undefined : route.show, page: 0 };
   const selected = findRow(rows, route.package, route.lockfile);
@@ -139,7 +149,8 @@ export function dependenciesView(details: InspectionDetails, inventory: Dependen
     restart();
   });
   const groups = groupFilter(inventory, () => restart());
-  const columns = dependencyColumns(inventory.inputs);
+  const columns = dependencyColumns(inventory.inputs,
+    advisories ? row => links({ page: 'dependencies', view: 'advisories', query: row.item.name }) : undefined);
   const isShown = (column: DependencyColumn) => settings.columns.get(column.id) ?? column.on;
   const { menu, toggles } = columnsDropdown();
   for (const column of columns) {
@@ -150,7 +161,7 @@ export function dependenciesView(details: InspectionDetails, inventory: Dependen
     }).label);
   }
   const tools = element('div', 'fx-tools fx-metrics-tools');
-  tools.append(search.label, modes, groups.element, menu);
+  tools.append(...advisories ? [viewSwitch(false, links)] : [], search.label, modes, groups.element, menu);
 
   const table = sortableTable([{ label: 'Package' }, ...columns.map(column => ({ label: column.label, numeric: column.numeric ?? false, ascending: true }))],
     settings, () => {

@@ -233,7 +233,7 @@ test('export writes the whole store without working trees and refuses to overwri
   const scripts = [...app, ...wire].filter(name => name.endsWith('.js'));
   const assets = [...scripts, ...resources.filter(name => name.endsWith('.css') || name === 'index.html')];
   assert.deepEqual((await readdir(viewer)).sort(),
-    [...assets, 'coverage.svg', 'details', 'legal.svg', 'maintainability.svg', 'pulls.json', 'repometry.svg', 'security.svg', 'summary.json'].sort());
+    [...assets, 'coverage.svg', 'details', 'export-files.json', 'legal.svg', 'maintainability.svg', 'pulls.json', 'repometry.svg', 'security.svg', 'summary.json'].sort());
   const html = await readFile(join(viewer, 'index.html'), 'utf8');
   assert.ok(html.includes(`name="repometry-project" content="${basename(dir)}"`));
   assert.match(html, /name="repometry-view" content="private"/);
@@ -309,6 +309,58 @@ test('export writes the whole store without working trees and refuses to overwri
   const conflict = invoke(dir, ['report', 'html=existing']);
   assert.equal(conflict.status, 1);
   assert.equal(await readFile(join(dir, 'existing', 'index.html'), 'utf8'), 'keep me');
+});
+
+test('re-export removes only listed obsolete modules and upgrades legacy destinations', async t => {
+  const dir = await mkdtemp(join(tmpdir(), 'repometry-re-export-'));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const store = new LocalReportStore(join(dir, '.repometry'));
+  await store.save({ schema: reportSchema, subject: { kind: 'commit', id: 'a'.repeat(40) },
+    generatedAt: '2026-11-20T00:00:00.000Z', status: 'complete', appliedConfig: { profile: 'fixture' }, definitions: {},
+    scope: { files: 0, parsed: 0 }, measurements: [], diagnostics: [] });
+
+  const viewer = join(dir, 'viewer');
+  const manifestPath = join(viewer, 'export-files.json');
+  const readManifest = async () => JSON.parse(await readFile(manifestPath, 'utf8')) as { schema: string; files: string[] };
+  const obsoleteName = 'viewer-retired-export-test.js';
+  const obsolete = join(viewer, obsoleteName);
+  const exportViewer = () => invoke(dir, ['report', 'html=viewer']);
+  const first = exportViewer();
+  assert.equal(first.status, 0, first.stderr);
+  const manifest = await readManifest();
+  assert.equal(manifest.schema, 'urn:repometry:schema:viewer-export-files:1');
+  assert.ok(manifest.files.includes('export-files.json') && manifest.files.includes('summary.json'));
+  assert.ok(manifest.files.some(name => name.startsWith('details/')));
+  await writeFile(obsolete, 'old module');
+  const unlisted = exportViewer();
+  assert.equal(unlisted.status, 1, unlisted.stderr);
+  assert.equal(await readFile(obsolete, 'utf8'), 'old module');
+
+  const recorded = { ...manifest, files: [...manifest.files, obsoleteName] };
+  await writeFile(manifestPath, JSON.stringify(recorded));
+  const upgraded = exportViewer();
+  assert.equal(upgraded.status, 0, upgraded.stderr);
+  await assert.rejects(readFile(obsolete), { code: 'ENOENT' });
+  assert.deepEqual(await readManifest(), manifest);
+
+  await rm(manifestPath);
+  await writeFile(obsolete, 'legacy module');
+  const legacy = exportViewer();
+  assert.equal(legacy.status, 0, legacy.stderr);
+  await assert.rejects(readFile(obsolete), { code: 'ENOENT' });
+  assert.deepEqual(await readManifest(), manifest);
+
+  const outside = join(dir, 'outside.js');
+  await writeFile(outside, 'keep outside');
+  await writeFile(manifestPath, JSON.stringify({ ...manifest, files: [...manifest.files, '../outside.js'] }));
+  assert.match(exportViewer().stderr, /Invalid viewer export file list/);
+  assert.equal(await readFile(outside, 'utf8'), 'keep outside');
+
+  await rm(manifestPath);
+  await writeFile(obsolete, 'keep without valid summary');
+  await writeFile(join(viewer, 'summary.json'), '{}');
+  assert.equal(exportViewer().status, 1);
+  assert.equal(await readFile(obsolete, 'utf8'), 'keep without valid summary');
 });
 
 async function expectShippedModules(directory: string, html: string, scripts: readonly string[]): Promise<void> {

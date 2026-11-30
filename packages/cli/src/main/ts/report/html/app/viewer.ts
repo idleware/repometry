@@ -121,7 +121,7 @@ function start(data: ViewerData): void {
     void detail?.then(asset => {
       if (!asset || version !== revision) return;
       updateDetailsTabs(page, asset.inspection);
-      renderScannerContext(context[sha], sha);
+      renderScannerContext(context[sha], sha, { counts: dependencyCounts(bySha.get(sha)!), findings: asset.inspection.findings });
     });
   }
 
@@ -134,7 +134,7 @@ function start(data: ViewerData): void {
   }
 
   function showTrends(current: Route, report: PublicHistoryEntry, version: number): void {
-    const slot = renderTrendsPage(byId('trends-content'), trendData(), report, current.view, current.period);
+    const slot = renderTrendsPage(byId('trends-content'), trendData(), report, current.view === 'advisories' ? undefined : current.view, current.period);
     if (!slot) return;
     withPulls(slot, version, records => {
       if (records?.length) renderDiffCoverageTrend(slot, records);
@@ -240,7 +240,7 @@ function start(data: ViewerData): void {
     renderInspection(report);
     renderQuality(report, quality[report.sha]);
     if (page === 'overview') renderLead(reports, report, history, chartMetric, cached.get(report.sha));
-    renderScannerContext(context?.[current.sha], report.sha);
+    renderScannerContext(context?.[current.sha], report.sha, { counts: dependencyCounts(report), findings: cached.get(report.sha)?.findings });
     const detail = needsDetails(page) ? selectedDetails(report.sha) : undefined;
     refreshTabs(page, report.sha, version, detail);
     if (page === 'overview') renderTrend(trendData(), report, chartMetric, compact.matches);

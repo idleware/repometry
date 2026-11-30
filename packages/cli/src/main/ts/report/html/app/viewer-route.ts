@@ -8,6 +8,8 @@ export type FilePage = 'metrics' | 'hotspots' | 'issues' | 'diagnostics';
 /** The Overview's quality areas by their names in the URL, as the badges link to them. */
 export const areas = ['digest', 'maintainability', 'coverage', 'security', 'legal', 'dependencies'] as const;
 export type Area = typeof areas[number];
+/** The Dependencies page's views other than its package list. */
+export type DependencyView = 'advisories';
 
 /** Where the viewer is: a page at a commit, and what the page shows there. */
 export interface Route {
@@ -15,7 +17,8 @@ export interface Route {
   sha: string;
   directory?: string;
   file?: string;
-  view?: TrendView;
+  /** The Trends page's series, or the Dependencies page's view. */
+  view?: TrendView | DependencyView;
   period?: Period;
   /** Metrics query and grouping. */
   query?: string;
@@ -92,7 +95,7 @@ export function readRoute(hash: string, commits: ReadonlySet<string>, newest: st
     sha,
     directory: optional('dir'),
     file: optional('file'),
-    view: isTrendView(view) ? view : undefined,
+    view: rawPage === 'dependencies' ? view === 'advisories' ? view : undefined : isTrendView(view) ? view : undefined,
     period: isPeriod(period) ? period : undefined,
     query: optional('q'),
     group: optional('group'),

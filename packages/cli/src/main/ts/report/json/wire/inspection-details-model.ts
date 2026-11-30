@@ -6,8 +6,11 @@ import type { ComponentMetrics } from './component-model.js';
 import type { DependencySource, Dependency, DependencyFact } from '@repometry/core/internal/model/dependency-inventory.js';
 import type { LicenseKind, LicenseInputSummary } from '@repometry/core/internal/model/license-evidence.js';
 import type { LineCoverage } from '@repometry/core/internal/model/line-coverage.js';
+import type { RootProjectLicense } from '@repometry/core/internal/model/project-license-scope.js';
+import type { ProjectMetadata } from '@repometry/core/internal/model/project-metadata.js';
 
 export interface InspectionDetails {
+  readonly project?: Partial<ProjectMetadata> & RootProjectLicense;
   readonly metrics: FileMetricsReport;
   readonly functions: readonly ComplexFunction[];
   readonly diagnostics: Report['diagnostics'];
@@ -83,6 +86,8 @@ export interface DependencyAdvisory {
   readonly id: string;
   readonly alias?: string;
   readonly level: 'critical' | 'high' | 'medium' | 'low' | 'unknown';
+  /** CVSS base score from 0 to 10, one decimal; absent when the advisory gives no vector Repometry can score. */
+  readonly cvss?: number;
   readonly fixed: readonly string[];
   readonly summary: string;
   readonly url: string;

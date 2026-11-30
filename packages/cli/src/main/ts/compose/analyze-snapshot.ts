@@ -9,7 +9,7 @@ import { historyProfile } from './history-cache.js';
 import type { HistoryCache } from './history-cache.js';
 import type { LanguageRegistry } from './languages.js';
 import { pluginScope } from './plugin-scope.js';
-import { inspectionLicenseMetadata } from './built-ins.js';
+import { inspectionLicenseMetadata, readProjectManifest } from './built-ins.js';
 
 export { inspectionFileLimit, inspectionFileMatcher } from './phases.js';
 
@@ -30,5 +30,7 @@ export async function analyzeSnapshot(input: AnalysisInput, languages: LanguageR
   await inspectRepositories(sources, results, cache);
   await inspectAfterFiles(input, sources, parsed, results, cache);
 
-  return assembleAnalysisReport(input, sources, results);
+  const project = await readProjectManifest(input.snapshot.projectManifests ?? []);
+  const report = assembleAnalysisReport(input, sources, results);
+  return project === undefined ? report : { ...report, project };
 }

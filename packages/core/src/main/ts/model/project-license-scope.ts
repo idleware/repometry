@@ -1,5 +1,5 @@
 import { posix } from 'node:path';
-import { isLicenseDocument, isLicenseEvidenceDocument, isProjectLicenseInput, isReuseLicenseDocument, projectLicenseDeclaration, publicNpmRootWithoutLicense, referenceFromManifest } from './project-license.js';
+import { isLicenseDocument, isLicenseEvidenceDocument, isProjectLicenseInput, isReuseLicenseDocument, projectLicenseDeclaration, projectLicenseResultId, publicNpmRootWithoutLicense, referenceFromManifest, referencedLicense } from './project-license.js';
 import { isRecord } from './plugin-data.js';
 import { isClaimedText } from './source.js';
 import type { SourceFile } from './source.js';
@@ -9,6 +9,39 @@ const utf8 = new TextDecoder('utf-8', { fatal: true });
 export function evidenceDirectory(path: string): string {
   const directory = posix.dirname(path);
   return isReuseLicenseDocument(path) ? posix.dirname(directory) : directory;
+}
+
+export interface RootProjectLicense {
+  readonly license?: string;
+  readonly licenseFile?: string;
+}
+
+export function rootProjectLicense(products: unknown): RootProjectLicense | undefined {
+  if (!isRecord(products)) return undefined;
+  const rows = products[projectLicenseResultId];
+  if (!Array.isArray(rows)) return undefined;
+  const documents = rows.flatMap(row => {
+    if (!isRecord(row) || !isRecord(row.value) || !Array.isArray(row.value.evidence)) return [];
+    const references = Array.isArray(row.value.rootReferences) ? new Set(row.value.rootReferences.filter(path =>
+      typeof path === 'string' && referencedLicense('package.json', 'SEE LICENSE IN ' + path) === path)) : new Set();
+    return row.value.evidence.flatMap((item: unknown) => {
+      if (!isRecord(item) || typeof item.path !== 'string'
+        || (!references.has(item.path) && (evidenceDirectory(item.path) !== '.' || !isLicenseDocument(item.path)))
+        || (item.kind !== 'identified' && item.kind !== 'unknown')) return [];
+      const ids = item.kind === 'identified' && Array.isArray(item.ids)
+        ? item.ids.filter((id): id is string => typeof id === 'string' && /^[A-Za-z0-9][A-Za-z0-9.+-]*$/.test(id)) : [];
+      return [{ path: item.path, ids }];
+    });
+  });
+  if (!documents.length) return undefined;
+  const identified = documents.filter(({ ids }) => ids.length);
+  const ids = new Set(identified.flatMap(document => document.ids));
+  const license = ids.size === 1 ? ids.values().next().value : undefined;
+  const sources = identified.length ? identified : documents;
+  const direct = sources.find(({ path }) => !path.includes('/'));
+  const licenseFile = sources.length === 1 || license !== undefined ? (direct ?? sources[0])?.path : undefined;
+  if (!license && !licenseFile) return undefined;
+  return { ...(license === undefined ? {} : { license }), ...(licenseFile === undefined ? {} : { licenseFile }) };
 }
 
 export function projectLicenseReferences(input: readonly SourceFile[]): ReadonlySet<string> {

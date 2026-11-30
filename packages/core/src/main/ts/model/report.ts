@@ -2,6 +2,7 @@ import type { Measurement } from './measurement.js';
 import type { Finding } from './finding.js';
 import type { IgnoredFinding } from './ignore-rule.js';
 import type { PluginData } from './plugin-data.js';
+import type { ProjectMetadata } from './project-metadata.js';
 import type { Subject } from './source.js';
 
 export const reportSchema = 'urn:repometry:schema:report:2';
@@ -19,6 +20,7 @@ export interface Report {
   readonly subject: Subject;
   readonly generatedAt: string;
   readonly committedAt?: string;
+  readonly project?: ProjectMetadata;
   /** The inspected commit's message title and author, recorded at analysis so the store alone can describe it. */
   readonly commit?: { readonly subject: string; readonly author: { readonly name: string; readonly email: string } };
   readonly appliedConfig: Readonly<Record<string, unknown>>;

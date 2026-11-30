@@ -695,3 +695,17 @@ body > main { flex: 1 0 auto; width: 100%; box-sizing: border-box; padding-botto
 .deps-advisory-link:hover { text-decoration: underline; }
 .deps-advisory-summary { margin: .25rem 0 0; color: var(--ink); overflow-wrap: anywhere; }
 .deps-advisory-fixed { margin: .125rem 0 0; }
+
+/* The Advisories view: the advisory and its level first; the summary wraps and the chain is cut short, so the table fits
+   its column instead of scrolling sideways. Each affected package is a line, and its chain sits on the same line. */
+#dependencies .deps-advisory-table { width: 100%; }
+#dependencies .deps-advisory-table th[scope="row"] { padding-block: .4375rem; vertical-align: baseline; }
+.deps-advisory-line { display: block; max-width: 100%; line-height: 1.5rem; white-space: nowrap; }
+a.deps-advisory-package { color: var(--ink); text-decoration: none; }
+a.deps-advisory-package:hover { text-decoration: underline; }
+.deps-advisory-package .deps-version { color: var(--muted); }
+.deps-advisory-chain { max-width: 14rem; overflow: hidden; text-overflow: ellipsis; font-size: .8125rem; color: var(--secondary); }
+.deps-advisory-fixed-in { font-family: var(--mono); font-size: .8125rem; color: var(--secondary); }
+.deps-advisory-text { display: block; min-width: 12rem; font-size: .8125rem; overflow-wrap: anywhere; }
+a.deps-finding-cell { color: inherit; text-decoration: none; }
+a.deps-finding-cell:hover .deps-finding-count { color: var(--ink); text-decoration: underline; }

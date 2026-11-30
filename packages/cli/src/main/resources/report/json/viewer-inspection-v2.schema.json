@@ -12,7 +12,12 @@
       "type": "string",
       "pattern": "^(details/paths-[a-f0-9]{64}\\.txt$|urn:repometry:schema:viewer-inspection-paths:1\\n)"
     },
-    "set": { "type": "object" },
+    "set": {
+      "type": "object",
+      "properties": {
+        "inspection.project": { "$ref": "urn:repometry:schema:viewer-inspection:1#/$defs/project" }
+      }
+    },
     "chain": {
       "type": "array",
       "minItems": 1,

@@ -51,6 +51,7 @@ export interface SourceSnapshot {
   readonly subject: Subject;
   readonly files: readonly SourceFile[];
   readonly supplementalFiles?: readonly SourceFile[];
+  readonly projectManifests?: readonly SourceFile[];
   readonly foreignCode?: ForeignCodeInventory;
   /** Object IDs from the immutable Git tree, keyed by repository-relative path. */
   readonly blobIds?: ReadonlyMap<string, string>;

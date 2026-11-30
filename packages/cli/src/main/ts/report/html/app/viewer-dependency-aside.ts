@@ -4,6 +4,9 @@ import { count, element, externalLink, link, parentPath } from './viewer-dom.js'
 import { advisoryLabel, advisoryNote, dependencyTotals, directness, recordsDirect, recordsFact } from './viewer-dependency-rows.js';
 import type { DependencyCounts, DependencyInput, DependencyRow, LockFact } from './viewer-dependency-rows.js';
 import type { Route } from './viewer-route.js';
+import { advisoryTotals } from './viewer-advisory-rows.js';
+import type { AdvisoryRow } from './viewer-advisory-rows.js';
+import { issueLevels } from './viewer-issue-group.js';
 import { spokenList } from './viewer-table-cells.js';
 
 /** A link elsewhere in the report at the page's commit. */
@@ -72,6 +75,17 @@ export function totalsPanel(rows: readonly DependencyRow[], inputs: readonly Dep
     .filter(([name]) => inputs.some(input => recordsFact(input, name as LockFact)))
     .map(([name, label, total]) => fact(label, count(total), recordedIn(inputs, input => recordsFact(input, name))));
   if (lockFacts.length) aside.append(section('Recorded in lockfiles', facts(...lockFacts)));
+  return aside;
+}
+
+/** The Advisories view's totals over the advisories in view: by level, the packages they affect, and when they were checked. */
+export function advisoryTotalsPanel(list: readonly AdvisoryRow[], inputs: readonly DependencyInput[], counts?: DependencyCounts): HTMLElement {
+  const { aside } = panel('Advisory totals', inputs.length === 1 ? inputs[0]!.path : 'All lockfiles');
+  const totals = advisoryTotals(list);
+  aside.append(facts(fact('Advisories', count(totals.advisories)), fact('Affected packages', count(totals.packages))));
+  const checked = advisoryNote(counts);
+  if (checked) aside.append(element('p', 'fx-note deps-advisory-note', checked));
+  if (totals.levels.length) aside.append(section('Levels', facts(...totals.levels.map(([level, amount]) => fact(issueLevels[level], count(amount))))));
   return aside;
 }
 

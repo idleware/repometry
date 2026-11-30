@@ -43,3 +43,16 @@ test('the table rejects malformed framing, escapes and dangling references', () 
     assert.throws(() => decodeDependencyAsset(damaged), /Invalid dependency asset/);
   }
 });
+
+test('advisory rows keep the CVSS score with one decimal and leave it out when the advisory has none', () => {
+  const advisories = [
+    { id: 'GHSA-a', alias: 'CVE-2026-1', level: 'medium', cvss: 6.3, summary: 'Scored', url: 'https://example.test/a', fixed: ['2.0.0'] },
+    { id: 'GHSA-b', level: 'medium', summary: 'Unscored', url: 'https://example.test/b', fixed: [] },
+    { id: 'GHSA-c', level: 'critical', cvss: 10, summary: 'Top', url: 'https://example.test/c', fixed: ['1.0.1', '2.0.1'] },
+  ] as const;
+  const asset = { schema: dependenciesSchema, advisories, inputs: [] } as unknown as DependencyAsset;
+  assert.deepEqual(decodeDependencyAsset(encodeDependencyAsset(asset)).advisories, advisories);
+  const text = encodeDependencyAsset(asset);
+  assert.throws(() => decodeDependencyAsset(text.replace('\t6.3\t', '\t11.0\t')), /advisory row/);
+  assert.throws(() => decodeDependencyAsset(text.replace('\t6.3\t', '\t6.25\t')), /advisory row/);
+});

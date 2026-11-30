@@ -27,5 +27,6 @@ const lcov: Plugin = { ...bundledPlugin(coverage), kinds: ['coverage', 'import']
 export const builtInPlugins: readonly Plugin[] = [babelProvider, bundledPlugin(structure), maintainability, duplication, lcov, bundledPlugin(diffCoverage),
   secrets, jsSecurity, actionsSecurity, npmSupplyChain, dockerfile, licensePlugin, notices, githubSource, gitlabSource, localSource];
 export { inspectionLicenseMetadata } from './legal/licenses.js';
+export { readProjectManifest } from './legal/project-manifest.js';
 export { withLicenseChanges } from './legal/review-license.js';
 export { legacyLockMetadata, lockReportClaims, lockReportData } from './legal/lock-report-metadata.js';

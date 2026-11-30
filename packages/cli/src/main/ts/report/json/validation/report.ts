@@ -6,6 +6,7 @@ import { isMetricDescriptor } from '@repometry/core/internal/engine/manifest.js'
 import { isFinding } from '@repometry/core/internal/model/finding.js';
 import { canonicalMetricId } from '@repometry/core/internal/model/measurement.js';
 import { dependencyAdvisoryRecords, reportAdvisories, reportAdvisoryRecords } from '@repometry/core/internal/model/dependency-advisory.js';
+import { isProjectMetadata } from '@repometry/core/internal/model/project-metadata.js';
 import { lcovLines } from '@repometry/core/internal/model/line-coverage.js';
 import { digest } from '@repometry/core/internal/model/snapshot.js';
 import type { Subject } from '@repometry/core/internal/model/source.js';
@@ -61,6 +62,7 @@ export function readReport(value: unknown): Report {
     throw new Error('Unsupported or missing report schema');
   }
   if (!validate(value)) throw new Error(`Invalid report: ${ajv.errorsText(validate.errors)}`);
+  if (value.project !== undefined && !isProjectMetadata(value.project)) throw new Error('Invalid report: invalid project metadata');
   const definitionIds = Object.keys(value.definitions);
   if (new Set(definitionIds.map(canonicalMetricId)).size !== definitionIds.length) {
     throw new Error('Invalid report: the same measurement uses multiple IDs');

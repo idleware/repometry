@@ -53,10 +53,15 @@ export function comparePaths(left: string, right: string): number {
   return left < right ? -1 : left > right ? 1 : 0;
 }
 
-export function workingSnapshot(files: SourceFile[], supplementalFiles: SourceFile[] = []): SourceSnapshot {
+export function workingSnapshot(files: SourceFile[], supplementalFiles: SourceFile[] = [],
+  projectManifests: SourceFile[] = []): SourceSnapshot {
   const byPath = (left: SourceFile, right: SourceFile) => comparePaths(left.path, right.path);
   files.sort(byPath);
   supplementalFiles.sort(byPath);
-  const id = digest(JSON.stringify(files.map(file => [file.path, digest(file.bytes)])));
-  return { subject: { kind: 'working-tree', id }, files, ...(supplementalFiles.length ? { supplementalFiles } : {}) };
+  const sourcePaths = new Set(files.map(file => file.path));
+  const manifests = projectManifests.filter(file => !sourcePaths.has(file.path));
+  const inputs = manifests.length ? [...files, ...manifests].sort(byPath) : files;
+  const id = digest(JSON.stringify(inputs.map(file => [file.path, digest(file.bytes)])));
+  return { subject: { kind: 'working-tree', id }, files, ...(supplementalFiles.length ? { supplementalFiles } : {}),
+    ...(projectManifests.length ? { projectManifests } : {}) };
 }

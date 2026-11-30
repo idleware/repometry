@@ -1,9 +1,9 @@
 import type { Plugin } from '@repometry/core/internal/engine/plugin.js';
 import { pluginRegistration } from './registered-plugin.js';
-import { builtInConfigurations, builtInOptionChecks, builtInPlugins, inspectionLicenseMetadata, legacyLockMetadata, lockReportClaims, lockReportData, withLicenseChanges } from '../plugins/built-in.js';
+import { builtInConfigurations, builtInOptionChecks, builtInPlugins, inspectionLicenseMetadata, legacyLockMetadata, lockReportClaims, lockReportData, readProjectManifest, withLicenseChanges } from '../plugins/built-in.js';
 
 // The one edge from compose to plugins: everything else in compose reads the built-ins from here.
-export { builtInConfigurations, builtInOptionChecks, builtInPlugins, inspectionLicenseMetadata, legacyLockMetadata, lockReportClaims, lockReportData, withLicenseChanges };
+export { builtInConfigurations, builtInOptionChecks, builtInPlugins, inspectionLicenseMetadata, legacyLockMetadata, lockReportClaims, lockReportData, readProjectManifest, withLicenseChanges };
 
 const defaultIds = new Set(builtInPlugins.map(({ id }) => id));
 export const builtInPluginIds: ReadonlySet<string> = defaultIds;

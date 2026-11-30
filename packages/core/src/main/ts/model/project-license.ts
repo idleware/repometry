@@ -33,6 +33,7 @@ export function referenceFromManifest(file: SourceFile): string | undefined {
   return declaration === undefined ? undefined : referencedLicense(file.path, declaration);
 }
 
+export const projectLicenseResultId = 'repometry.project-license-result/v1';
 export const checkedProjectLicense = 'repometry.legal.project-license-checked/v1';
 export const projectLicenseFiles: DataContract<readonly SourceFile[]> = {
   id: 'repometry.project-license-files/v1',

@@ -3,6 +3,7 @@ import { javascriptType, typescriptType } from '@repometry/core/internal/model/f
 import { isRecord } from '@repometry/core/internal/model/plugin-data.js';
 import { legacySyntaxPlugin } from './inspection-context.js';
 import { canonicalMetricId, definitions } from '@repometry/core/internal/model/measurement.js';
+import { rootProjectLicense } from '@repometry/core/internal/model/project-license-scope.js';
 import { licenseInputSummaries } from '@repometry/core/internal/model/license-evidence.js';
 import { lcovLines } from '@repometry/core/internal/model/line-coverage.js';
 import type { Report } from '../validation/report.js';
@@ -37,6 +38,7 @@ export function inspectionDetails(report: Report, { components = [], languages }
   const metrics = display === undefined ? files : { ...files, languages: display };
   const lineCoverage = report.pluginData?.products[lcovLines.id]?.[0]?.value;
   const licenseInputs = licenseInputSummaries(report.pluginData?.products);
+  const projectLicense = rootProjectLicense(report.pluginData?.products);
   const profile = profileSettings(report.appliedConfig);
   const ruleCatalog = report.pluginData?.rules.flatMap(({ plugin, rules }) => rules.map(rule => ({
     source: plugin, kind: 'check' as const, rule: rule.id, category: rule.category,
@@ -46,6 +48,7 @@ export function inspectionDetails(report: Report, { components = [], languages }
   })));
   return { metrics, functions: complexFunctions(report), diagnostics: report.diagnostics, findings: report.findings,
     ...(licenseInputs === undefined ? {} : { licenseInputs }),
+    ...(report.project === undefined && projectLicense === undefined ? {} : { project: { ...report.project, ...projectLicense } }),
     components: components.length ? componentFiles(components, metrics) : undefined,
     ...(lcovLines.accepts(lineCoverage) ? { lineCoverage } : {}),
     ...(profile ? { profile: { ...profile, ...(ruleCatalog?.length ? { ruleCatalog } : {}) } } : {}) };

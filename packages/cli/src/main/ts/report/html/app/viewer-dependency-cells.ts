@@ -1,6 +1,6 @@
 // The Dependencies table's columns: what each cell shows, how it sorts, and the tag a lockfile fact leaves on the name.
 import type { Finding } from '../../json/wire/domain-types.js';
-import { count, element } from './viewer-dom.js';
+import { count, element, link } from './viewer-dom.js';
 import { columnSpecs, directness, ecosystemOf, findingLevels, findingsSort, recordsFact } from './viewer-dependency-rows.js';
 import type { ColumnSpec, DependencyAdvisory, DependencyInput, DependencyPackage, DependencyRow } from './viewer-dependency-rows.js';
 import { issueLevels, levelOrder } from './viewer-issue-group.js';
@@ -44,11 +44,13 @@ export function advisoryCount(amount: number): string {
 
 /**
  * The package's findings of both kinds in one cell: the most severe level as the Issues chip and how many there are; the
- * side panel lists them by kind. Empty where it has none.
+ * side panel lists them by kind. Empty where it has none. A package with advisories leads to them in the Advisories
+ * view, where the page offers it.
  */
-export function findingsValue(row: DependencyRow): HTMLElement {
+export function findingsValue(row: DependencyRow, advisoriesLink?: string): HTMLElement {
   const levels = findingLevels(row);
-  const cell = element('span', 'deps-finding-cell');
+  const cell = advisoriesLink !== undefined && row.advisories.length ? link(advisoriesLink, '', 'deps-finding-cell')
+    : element('span', 'deps-finding-cell');
   if (!levels.length) return cell;
   const parts = [...row.advisories.length ? [advisoryCount(row.advisories.length)] : [],
     ...row.findings.length ? [`${count(row.findings.length)} legal ${row.findings.length === 1 ? 'finding' : 'findings'}`] : []];
@@ -122,7 +124,11 @@ const cells: Readonly<Record<ColumnSpec['id'], Cells>> = {
   findings: { cell: findingsValue, sort: findingsSort },
 };
 
-/** The columns after the package, each with its cell, its sort and its tag. */
-export function dependencyColumns(inputs: readonly DependencyInput[]): DependencyColumn[] {
-  return columnSpecs(inputs).map(spec => ({ ...spec, ...cells[spec.id] }));
+/**
+ * The columns after the package, each with its cell, its sort and its tag; where the page offers its Advisories view,
+ * a package's findings lead to its advisories there.
+ */
+export function dependencyColumns(inputs: readonly DependencyInput[], advisoriesLink?: (row: DependencyRow) => string): DependencyColumn[] {
+  return columnSpecs(inputs).map(spec => ({ ...spec, ...cells[spec.id],
+    ...spec.id === 'findings' && advisoriesLink ? { cell: (row: DependencyRow) => findingsValue(row, advisoriesLink(row)) } : {} }));
 }

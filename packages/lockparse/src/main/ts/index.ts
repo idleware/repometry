@@ -18,6 +18,7 @@ import { uv, readUv } from './formats/uv.js';
 import type { FormatId, LockError, LockFormat, LockGraph, LockInput } from './model.js';
 
 export { composerEvidence } from './formats/composer.js';
+export { readTomlTable } from './formats/toml-document.js';
 export type { FormatId, LockError, LockFormat, LockGraph, LockInput, LockPackage, LockEdge } from './model.js';
 
 type Reader = (input: LockInput) => LockGraph;

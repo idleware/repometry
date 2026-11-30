@@ -137,6 +137,8 @@ The result then adds `repaired`, with the number of objects `restored` and `remo
 
 ## Exported inspection details
 
+A report's details can include the description, keywords and HTTPS homepage from the first root project manifest with usable metadata. Repometry checks `package.json`, `composer.json`, `pyproject.toml`, `Cargo.toml`, root `.gemspec` files and `pom.xml` in that order. It records the manifest filename with the metadata during analysis. The details can also include a root license file and the SPDX identifier found by the project-license check.
+
 A static report's summary points to a detail file for each inspected commit. Each file wraps a `urn:repometry:schema:viewer-inspection:2` object in [compact JSON](#reports-saved-before-080). Export the data files and viewer together. The common `details/paths-<digest>.txt` index contains the complete set of path positions for that export. The digests in detail and index filenames cover their exact bytes.
 
 The index starts with `urn:repometry:schema:viewer-inspection-paths:1`. The remaining UTF-8 lines are sorted by path, grouped by directory. A line prefixed with `./` names a directory. A line prefixed with a tab gives a filename under that directory. A file that is the only child uses its complete path on one line. A line's zero-based position after the header is its ID. Backslash escapes a backslash, tab, carriage return, LF or the leading dot of a path beginning with `./`. Backslash escapes for tab, carriage return and LF use `t`, `r` and `n`.

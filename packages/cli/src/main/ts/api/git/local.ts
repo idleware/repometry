@@ -5,6 +5,7 @@ import { comparePaths, isExcludedDirectory, workingSnapshot } from '@repometry/c
 import type { SourceFile, SourceSnapshot } from '@repometry/core/internal/model/snapshot.js';
 import type { SupplementalFileSelection } from '@repometry/core/internal/model/source.js';
 import { isClaimedText, maxClaimedFileBytes } from '@repometry/core/internal/model/source.js';
+import { rootManifestPriority } from '@repometry/core/internal/model/project-metadata.js';
 import { isGeneratedSource } from '@repometry/core/internal/profile/exclusions.js';
 
 export function containsPath(parent: string, path: string): boolean {
@@ -24,6 +25,7 @@ export async function readWorkingTree(directory: string, output: string, exclude
   const root = await realpath(directory);
   const files: SourceFile[] = [];
   const supplementalFiles: SourceFile[] = [];
+  const projectManifests: SourceFile[] = [];
   const generatedExcluded: string[] = [];
   const oversizedClaims: string[] = [];
   if (containsPath(output, root)) throw new Error('The output directory must be separate from the source root');
@@ -42,6 +44,7 @@ export async function readWorkingTree(directory: string, output: string, exclude
   async function read(path: string, absolute: string, size?: number): Promise<void> {
     inventory?.record(path);
     const extra = supplemental?.matches(path);
+    const project = rootManifestPriority(path) !== undefined;
     if (isSource(path)) {
       const bytes = await readFile(absolute);
       if (isGeneratedSource(bytes)) generatedExcluded.push(path);
@@ -49,11 +52,12 @@ export async function readWorkingTree(directory: string, output: string, exclude
         const file = { path, bytes };
         files.push(file);
         if (extra) recordSupplemental(file);
+        if (project && isClaimedText(bytes)) projectManifests.push(file);
       }
       return;
     }
     const claimed = claims?.(path);
-    if (!claimed && !extra) return;
+    if (!claimed && !extra && !project) return;
     const limit = claimed ? claimLimit(path) : maxClaimedFileBytes;
     const { bytes, oversized } = await readClaimedFile(absolute, size, limit, claimed === true);
     if (oversized) oversizedClaims.push(path);
@@ -61,6 +65,7 @@ export async function readWorkingTree(directory: string, output: string, exclude
     const file = { path, bytes };
     if (claimed && isClaimedText(bytes, limit)) files.push(file);
     if (extra) recordSupplemental(file);
+    if (project && isClaimedText(bytes)) projectManifests.push(file);
   }
 
   function recordSupplemental(file: SourceFile): void {
@@ -79,7 +84,8 @@ export async function readWorkingTree(directory: string, output: string, exclude
   if (gitPaths === undefined) {
     await visit(root, '');
   } else {
-    const candidate = (path: string) => isSource(path) || claims?.(path) || supplemental?.matches(path) || inventory?.candidate(path);
+    const candidate = (path: string) => isSource(path) || claims?.(path) || supplemental?.matches(path)
+      || inventory?.candidate(path) || rootManifestPriority(path) !== undefined;
     for (const path of gitPaths) {
       const absolute = join(root, path);
       if (excludes(path) || !containsPath(root, absolute) || containsPath(output, absolute)) continue;
@@ -103,7 +109,7 @@ export async function readWorkingTree(directory: string, output: string, exclude
       if (bytes && isClaimedText(bytes)) supplementalFiles.push({ path, bytes });
     }
   }
-  return { ...workingSnapshot(files, supplementalFiles), generatedExcluded: generatedExcluded.sort(comparePaths),
+  return { ...workingSnapshot(files, supplementalFiles, projectManifests), generatedExcluded: generatedExcluded.sort(comparePaths),
     ...(oversizedClaims.length ? { oversizedClaims: oversizedClaims.sort(comparePaths) } : {}) };
 }
 

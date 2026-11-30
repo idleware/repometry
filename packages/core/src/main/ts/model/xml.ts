@@ -15,7 +15,7 @@ type Token =
 
 const entities = new Map([['lt', '<'], ['gt', '>'], ['amp', '&'], ['quot', '"'], ['apos', "'"]]);
 
-export function readCoverageXml(input: string, invalid: (line: number, reason: string) => never, visitor: XmlVisitor): void {
+export function readXml(input: string, rootName: string, invalid: (line: number, reason: string) => never, visitor: XmlVisitor): void {
   const text = input.replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n');
   const parents: string[] = [];
   let root = false;
@@ -26,7 +26,7 @@ export function readCoverageXml(input: string, invalid: (line: number, reason: s
     const token = readToken(text, offset, fail);
     if (token.kind === 'open') {
       if (parents.length === 0) {
-        if (root || token.name !== 'coverage') invalid(line, 'expected a <coverage> root element');
+        if (root || token.name !== rootName) invalid(line, 'expected a <' + rootName + '> root element');
         root = true;
       }
       visitor.open(token.name, token.attributes, parents, line);
@@ -36,13 +36,13 @@ export function readCoverageXml(input: string, invalid: (line: number, reason: s
       if (parents.pop() !== token.name) invalid(line, 'unexpected </' + token.name + '>');
       visitor.close(token.name, parents);
     } else if (token.kind === 'text') {
-      if (!parents.length && token.value.trim()) fail('expected a <coverage> root element', offset + text.slice(offset).search(/\S/));
+      if (!parents.length && token.value.trim()) fail('expected a <' + rootName + '> root element', offset + text.slice(offset).search(/\S/));
       visitor.text(token.value, parents);
     }
     for (; offset < token.end; offset++) if (text.charCodeAt(offset) === 10) line++;
   }
   if (parents.length) invalid(line, 'unclosed <' + parents.at(-1) + '>');
-  if (!root) invalid(1, 'expected a <coverage> root element');
+  if (!root) invalid(1, 'expected a <' + rootName + '> root element');
 }
 
 function readToken(text: string, offset: number, fail: Failure): Token {

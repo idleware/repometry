@@ -1,6 +1,6 @@
 import { posix, win32 } from 'node:path';
 import { comparePaths } from '@repometry/core/internal/model/snapshot.js';
-import { readCoverageXml } from './coverage-xml.js';
+import { readXml } from '@repometry/core/internal/model/xml.js';
 import type { CoverageSource } from './go-cover.js';
 
 interface Branches { readonly covered: number; readonly total: number }
@@ -37,7 +37,7 @@ function parse(input: string, invalid: Invalid) {
   let current: Class | undefined;
   let method: Method | undefined;
   let sourceText: string[] | undefined;
-  readCoverageXml(input, invalid, {
+  readXml(input, 'coverage', invalid, {
     open(name, attributes, parents, line) {
       const path = parents.join('/');
       if (name === 'source' && path === sourcesPath) sourceText = [];

@@ -85,7 +85,7 @@ function encodeInput(input: Input): string[] {
 /** Canonical UTF-8 text. Commit identity lives in the inspection that points to these bytes. */
 export function encodeDependencyAsset(asset: DependencyAsset): string {
   const advisories = asset.advisories === undefined ? [] : section('advisories', asset.advisories.map(item =>
-    row(item.id, item.alias, item.level, item.summary, item.url, ...item.fixed)));
+    row(item.id, item.alias, item.level, item.cvss === undefined ? '' : item.cvss.toFixed(1), item.summary, item.url, ...item.fixed)));
   return [dependenciesSchema, ...advisories, row('inputs', asset.inputs.length), ...asset.inputs.flatMap(encodeInput), ''].join('\n');
 }
 
@@ -270,11 +270,13 @@ function decodeInput(reader: TableReader, advisoryCount: number): Input {
 export function decodeDependencyAsset(text: string): DependencyAsset {
   const reader = new TableReader(text);
   const advisories: DependencyAdvisory[] | undefined = reader.has('advisories') ? reader.rows('advisories', () => {
-    const [id, alias, level, summary, url, ...fixed] = reader.line();
-    if (!id || alias === undefined || !level || !summary || !url?.startsWith('https://') || fixed.some(version => !version)) {
+    const [id, alias, level, score, summary, url, ...fixed] = reader.line();
+    if (!id || alias === undefined || !level || score === undefined || (score && !/^(?:10|\d)\.\d$/.test(score) || Number(score) > 10)
+      || !summary || !url?.startsWith('https://') || fixed.some(version => !version)) {
       invalid('advisory row');
     }
-    return { id, ...(alias ? { alias } : {}), level: choice(level, advisoryLevels, 'advisory level'), summary, url, fixed };
+    return { id, ...(alias ? { alias } : {}), level: choice(level, advisoryLevels, 'advisory level'),
+      ...(score ? { cvss: Number(score) } : {}), summary, url, fixed };
   }) : undefined;
   const inputs = reader.rows('inputs', () => decodeInput(reader, advisories?.length ?? 0));
   reader.end();

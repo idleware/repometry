@@ -2,7 +2,6 @@ import { randomUUID } from 'node:crypto';
 import { lstat, mkdir, readFile, readdir, rename, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { inspectionAsset, inspectionDetails } from '../../json/projections/inspection-details.js';
-import { validateSummaryIndex } from '../../json/validation/summary-validation.js';
 import { commitSummary, orderSummaries, repositorySummary, withCommitMetadata } from '../../json/projections/commit-summary.js';
 import type { ReadCommitMetadata } from '../../json/projections/commit-summary.js';
 import type { CommitSummary, SourceLocator } from '../../json/wire/summary-model.js';
@@ -14,11 +13,12 @@ import { pullReviewsSchema } from '../../json/wire/pull-review-model.js';
 import type { PullReview } from '../../json/wire/pull-review-model.js';
 import type { InspectionOptions } from '../../json/projections/inspection-details.js';
 import { badges } from './badges.js';
-import { dependencyAssetRoute, loadDependencyAsset } from './dependency-assets.js';
-import { InspectionPathCollector, inspectionPathRoute } from '../../json/wire/inspection-path-index.js';
+import { loadDependencyAsset } from './dependency-assets.js';
+import { InspectionPathCollector } from '../../json/wire/inspection-path-index.js';
 import { writeInspectionFiles } from './inspection-assets.js';
 import type { WriteViewerAsset } from './inspection-assets.js';
 import { versionAssets } from './asset-versions.js';
+import { exportManifest, exportManifestName, readExportDestination } from './export-destination.js';
 
 const appDirectory = new URL('../app/', import.meta.url);
 const wireDirectory = new URL('../../json/wire/', import.meta.url);
@@ -146,25 +146,7 @@ export async function exportSite(reader: ReportReader, destination: string, opti
   const files = await viewerAssets(rows, options);
   await mkdir(destination, { recursive: true, mode: 0o755 });
   if (!(await lstat(destination)).isDirectory()) throw new Error('The viewer destination must be a directory');
-  const entries = await readdir(destination, { withFileTypes: true });
-  const assetDirectories = ['details', 'dependencies'];
-  const existing = entries.filter(entry => entry.isDirectory() && assetDirectories.includes(entry.name));
-  if (entries.some(entry => !(entry.isFile() && (files.has(entry.name) || entry.name === 'summary.json')) && !existing.includes(entry))) {
-    throw new Error('Use a dedicated viewer destination containing only Repometry export files');
-  }
-  for (const directory of existing) {
-    const contents = await readdir(join(destination, directory.name), { withFileTypes: true });
-    const validName = (name: string) => directory.name === 'details' ? /^(?:[a-f0-9]{40}|[a-f0-9]{64})-[a-f0-9]{64}\.json$/.test(name) || inspectionPathRoute.test(`details/${name}`)
-      : dependencyAssetRoute.test(`dependencies/${name}`);
-    if (contents.some(entry => !entry.isFile() || !validName(entry.name))) {
-      throw new Error(`The viewer ${directory.name} directory contains files outside the export`);
-    }
-  }
-  if (entries.length > 0) {
-    const existing: unknown = entries.some(entry => entry.name === 'summary.json')
-      ? JSON.parse(await readFile(join(destination, 'summary.json'), 'utf8')) : undefined;
-    if (!validateSummaryIndex(existing)) throw new Error('Choose an empty viewer directory or an existing Repometry export');
-  }
+  const previous = await readExportDestination(destination, files);
 
   const staging = join(destination, `.export-${randomUUID()}`);
   await mkdir(staging);
@@ -188,15 +170,28 @@ export async function exportSite(reader: ReportReader, destination: string, opti
       reader.readAdvisory?.bind(reader));
     files.set('summary.json', siteSummary(rows, options, row => details.get(row.sha)));
     for (const [name, bytes] of versionAssets(files)) await stage(name, bytes);
-    const afterDependencies = ['viewer.js', 'summary.json', 'index.html'];
+    const retired = [...previous.files].filter(name => !name.includes('/') && name !== exportManifestName && !staged.has(name));
+    // Keep content-addressed data available to tabs that opened an earlier summary.
+    const retained = [...previous.files].filter(name => name.includes('/'));
+    const current = [...retained, ...staged];
     const install = (name: string) => rename(join(staging, name), join(destination, name));
+    await writeFile(join(staging, exportManifestName), exportManifest(current), { mode: 0o644 });
+    if (previous.files.size && (retired.length || current.some(name => !previous.files.has(name)))) {
+      // A retry can recognise both sets of assets after an interrupted replacement.
+      const interim = join(staging, 'interim-export-files.json');
+      await writeFile(interim, exportManifest([...previous.files, ...current]), { mode: 0o644 });
+      await rename(interim, join(destination, exportManifestName));
+    }
+    const afterDependencies = ['viewer.js', 'summary.json', 'index.html'];
     for (const directory of requiredDirectories) {
-      if (!existing.some(entry => entry.name === directory)) await mkdir(join(destination, directory));
+      if (!previous.directories.has(directory)) await mkdir(join(destination, directory));
     }
     for (const name of staged) {
       if (!afterDependencies.includes(name)) await install(name);
     }
     for (const name of afterDependencies) await install(name);
+    for (const name of retired) await rm(join(destination, name), { force: true });
+    await install(exportManifestName);
   } finally {
     await rm(staging, { recursive: true, force: true });
   }

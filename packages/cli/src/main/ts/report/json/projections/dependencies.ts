@@ -42,8 +42,10 @@ export function dependencyDetails(report: Report, records?: ReadonlyMap<string, 
             const purl = dependencyPackageUrl(source, row);
             const affected = record.affected.find(row => row.purl === purl);
             const alias = advisoryLabel(record);
+            const score = (affected?.cvss ?? record.cvss)?.score;
             const entry: DependencyAdvisory = { id, ...(alias === id ? {} : { alias }),
               level: affected?.cvss === undefined ? record.level : advisoryLevel(affected.cvss.score),
+              ...(score === undefined ? {} : { cvss: Math.round(score * 10) / 10 }),
               fixed: affected?.fixed ?? [], summary: record.summary, url: record.reference };
             const key = JSON.stringify(entry);
             let position = positions.get(key);
