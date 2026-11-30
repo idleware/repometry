@@ -131,7 +131,7 @@ function digestFigures(details: InspectionDetails, sha: string): HTMLElement[] {
     const value: string | HTMLElement = file
       ? Object.assign(document.createElement('a'), { href: href({ page: 'metrics', sha, file, directory: parentPath(file) }), textContent: project.license })
       : project.license;
-    figures.push(plainFigure('License', value, file ?? ''));
+    figures.push(plainFigure('License', value, ''));
   }
   return figures;
 }

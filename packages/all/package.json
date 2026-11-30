@@ -1,7 +1,7 @@
 {
   "name": "@repometry/all",
   "version": "0.0.0",
-  "description": "Repometry CLI with all released language plugins",
+  "description": "Repometry CLI with every official plugin",
   "license": "MIT",
   "repository": {
     "type": "git",
@@ -58,6 +58,13 @@
     "@repometry/language-r": "0.0.0",
     "@repometry/language-zig": "0.0.0",
     "@repometry/language-ocaml": "0.0.0",
-    "@repometry/language-perl": "0.0.0"
+    "@repometry/language-perl": "0.0.0",
+    "@repometry/language-csharp": "0.0.0",
+    "@repometry/language-c": "0.0.0",
+    "@repometry/language-cpp": "0.0.0",
+    "@repometry/language-swift": "0.0.0",
+    "@repometry/language-bash": "0.0.0",
+    "@repometry/language-dart": "0.0.0",
+    "@repometry/advisories": "0.0.0"
   }
 }

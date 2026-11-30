@@ -16,6 +16,12 @@ import rManifest, { r } from '@repometry/language-r';
 import zigManifest, { zig } from '@repometry/language-zig';
 import ocamlManifest, { ocamlLanguage } from '@repometry/language-ocaml';
 import perlManifest, { perl } from '@repometry/language-perl';
+import csharpManifest, { csharp } from '@repometry/language-csharp';
+import cManifest, { c } from '@repometry/language-c';
+import cppManifest, { cpp } from '@repometry/language-cpp';
+import swiftManifest, { swift } from '@repometry/language-swift';
+import bashManifest, { bash } from '@repometry/language-bash';
+import dartManifest, { dart } from '@repometry/language-dart';
 
 const distribution: Distribution = {
   bundled: [
@@ -34,6 +40,12 @@ const distribution: Distribution = {
     bundleLanguage(zigManifest, zig.language, true),
     bundleLanguage(ocamlManifest, ocamlLanguage, true),
     bundleLanguage(perlManifest, perl.language, true),
+    bundleLanguage(csharpManifest, csharp.language, true),
+    bundleLanguage(cManifest, c.language, true),
+    bundleLanguage(cppManifest, cpp.language, true),
+    bundleLanguage(swiftManifest, swift.language, true),
+    bundleLanguage(bashManifest, bash.language, true),
+    bundleLanguage(dartManifest, dart.language, true),
   ],
   moduleUrl: import.meta.url,
   packageUrl: new URL('../../../package.json', import.meta.url).href,

@@ -118,9 +118,9 @@
     {
       "name": "advisories",
       "include": [
-        "packages/cli/src/main/ts/plugins/advisories/*"
+        "packages/advisories/*"
       ],
-      "description": "Built-in plugin, opt-in: advisories"
+      "description": "@repometry/advisories: optional OSV advisory checks"
     },
     {
       "name": "source",

@@ -18,7 +18,7 @@ npx repometry view --store git:origin/repometry
 ## Set up
 
 1. Copy [`repometry.yaml`](../.github/workflows/repometry.yaml) to `.github/workflows/` in your project, and change what is specific to Repometry's own build:
-   - Run a release instead of the build: replace `node packages/repometry/target/main/ts/cli/main.js` with `npx --yes repometry@0.11.0`, and remove the `npm ci` steps. Repometry needs Node.js 24 or later.
+   - Run a release instead of the build: replace `node packages/repometry/target/main/ts/cli/main.js` with `npx --yes repometry@0.16.11`, and remove the `npm ci` steps. Repometry needs Node.js 24 or later.
    - The `build` artifact holds Repometry's build and coverage. Download the artifact with your coverage instead, and change the `--import` paths to match. For Go coverage, Python coverage or a Cobertura XML file from any tool, see [Importing coverage](native-languages.md#importing-coverage).
    - The Git author comes from repository variables. Set `GIT_AUTHOR_NAME`, `GIT_AUTHOR_EMAIL`, `GIT_COMMITTER_NAME` and `GIT_COMMITTER_EMAIL` in your repository, or write the values in the file.
 2. In your CI workflow, upload the coverage from the job that runs your tests, and call the file after it, as below.
@@ -64,7 +64,7 @@ jobs:
 
 The report is then at `https://OWNER.github.io/REPO/`. Five badges are next to it: `maintainability.svg`, `coverage.svg`, `security.svg`, `legal.svg` and `repometry.svg`. The `repometry.svg` badge shows the lowest grade among the categories that were measured. A category without a measurement shows a gray dash and does not count.
 
-Link a category badge to its tab of the Overview with `#overview?area=` and the category name: `maintainability`, `coverage`, `security` or `legal`.
+Link a category badge to its tab of the Overview with `#overview?area=` and the category name: `maintainability`, `coverage`, `security` or `legal`. `digest` and `dependencies` open the other two tabs.
 
 ```md
 [![Coverage](https://OWNER.github.io/REPO/coverage.svg)](https://OWNER.github.io/REPO/#overview?area=coverage)
@@ -78,7 +78,7 @@ The file has three jobs. `review` runs on a pull request. `history` and then `pa
 
 `history` fetches the `repometry` branch, analyses the commits the catch-up finds, then the pushed commit with your coverage, and builds the report from the whole branch. It then pushes the new inspections to the branch and uploads the report, which `pages` deploys to GitHub Pages.
 
-The full history is for churn: how many first-parent commits touched each file in the 90 days up to the inspected commit. Nothing else in an inspection needs earlier commits.
+The full history is for churn: how many first-parent commits touched each file in the 90 days up to the inspected commit. Nothing else in an inspection needs earlier commits. `report` also counts each commit's history for the [Digest](cli.md#digest), and a shallow clone gives no count.
 
 `analyze` exits with 0 when the inspection is complete, 2 when it is partial, for example when a file can't be parsed, and 1 when it can't run; [Exit codes](cli.md#exit-codes) lists every command's codes. Go and Python files need no tool on the runner, because the built-in parser reads them. A file the parser rejects makes the inspection partial, and the report lists a diagnostic for it. The job saves a partial inspection, marked as partial, and its log says what is missing. Any other failure fails the run, and nothing is saved.
 
@@ -124,9 +124,17 @@ Branch rules that cover `repometry` must let the workflow push. The `github-page
 
 An issue keeps its identity through renames and moves within its file. A duplicate shows once, on the copy the change touched. Whole-file issues, such as file complexity, are new when the change crosses the limit and worsened when the file grows past it.
 
-The review summary gives each inspected category a status line. Dependencies compares the two inventories by lockfile, package name and version, and its added, removed and updated counts are informational. Changed-line coverage fails below 80% once at least 20 changed lines are measured. Churn and single-checkout scanner imports such as SARIF, ESLint and OSV are outside this comparison. Set `maxNewIssues`, `minCoverage` and `minLines` in `repometry.config.json` to change the limits. The command exits with 0 when the check passes, 3 when it fails, 2 when a measurement it needs is missing on the head, and 1 when it can't run ([Exit codes](cli.md#exit-codes)). The review job's result is the check.
+The review summary gives one status line to each inspected category, in this order: Maintainability, Coverage, Security, Legal and Dependencies. A category that neither side inspected has no line. A line says `not measured` with the reason when an input of that category failed on the changed files.
 
-The review is shown in three places: annotations on the pull request's diff, the run summary, and one comment on the pull request that is updated on every push. A pull request from a fork gets no comment. It's never stored, on the `repometry` branch or anywhere else.
+- Maintainability counts the new, worsened and improved issues, and the debt they add and remove.
+- Coverage gives the changed-line coverage and the minimum, or `not imported`.
+- Security counts the findings by group, with their levels.
+- Legal counts the findings and lists up to three dependencies whose license changed.
+- Dependencies compares the two inventories by lockfile, package name and version. Its added, removed and updated counts are informational.
+
+Changed-line coverage fails below 80% once at least 20 changed lines are measured. Churn, SBOM imports and single-checkout scanner imports such as SARIF, ESLint and OSV are outside this comparison. Set `maxNewIssues`, `minCoverage` and `minLines` in `repometry.config.json` to change the limits. The command exits with 0 when the check passes, 3 when it fails, 2 when a measurement it needs is missing on the head, and 1 when it can't run ([Exit codes](cli.md#exit-codes)). The review job's result is the check.
+
+The review is shown in three places: annotations on the pull request's diff, the run summary, and one comment on the pull request that is updated on every push. `review --ci github` writes the annotations and the run summary. `--markdown PATH` writes the comment text, which the workflow posts with `gh pr comment`. [Review](cli.md#review) lists the options. A pull request from a fork gets no comment. It's never stored, on the `repometry` branch or anywhere else.
 
 The review compares the pull request's own head, the commit its diff shows, with the merge base, so the test job checks out that head too, and the coverage describes the same lines. If you feed this job's coverage to your own coverage gate, so the tests run once, the gate measures that head, not its merge with the base branch, which a job on the default `pull_request` checkout would measure. Run the gate in a job of its own when that difference matters.
 

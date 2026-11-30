@@ -70,7 +70,7 @@ test('C# fingerprints a clean method in a damaged class', async () => {
   assert.ok(facts.clones?.candidates.every(candidate => candidate.line >= 3));
 });
 
-test('C# is opt-in and saved recovery diagnostics do not fail an inspection', async t => {
+test('C# is opt-in except in @repometry/all, and saved recovery diagnostics do not fail an inspection', async t => {
   const directory = await mkdtemp(join(tmpdir(), 'repometry-csharp-test-'));
   t.after(() => rm(directory, { force: true, recursive: true }));
   const store = join(directory, '.repometry');
@@ -85,12 +85,15 @@ test('C# is opt-in and saved recovery diagnostics do not fail an inspection', as
   const entry = findPackageJSON('@repometry/all', import.meta.url);
   assert.ok(entry);
   const all = fileURLToPath(new URL('target/main/ts/cli/main.js', pathToFileURL(entry)));
-  for (const binary of [defaultCli, all]) {
-    const result = run(binary, 'analyze', '--working-tree', '--no-config');
-    assert.equal(result.status, 0, result.stderr);
-    assert.deepEqual(JSON.parse(result.stdout).scope, { files: 1, parsed: 1 });
-    assert.match(result.stderr, /@repometry\/language-csharp/);
-  }
+  const slim = run(defaultCli, 'analyze', '--working-tree', '--no-config');
+  assert.equal(slim.status, 0, slim.stderr);
+  assert.deepEqual(JSON.parse(slim.stdout).scope, { files: 1, parsed: 1 });
+  assert.match(slim.stderr, /@repometry\/language-csharp/);
+  // @repometry/all carries every official plugin, so it parses C# with no config.
+  const everything = run(all, 'analyze', '--working-tree', '--no-config');
+  assert.equal(everything.status, 0, everything.stderr);
+  assert.deepEqual(JSON.parse(everything.stdout).scope, { files: 2, parsed: 2, recovered: 1 });
+  assert.doesNotMatch(everything.stderr, /@repometry\/language-csharp/);
   const inspected = run(defaultCli, 'analyze', '--working-tree', '--config', config);
   assert.equal(inspected.status, 0, inspected.stderr);
   const result = JSON.parse(inspected.stdout);

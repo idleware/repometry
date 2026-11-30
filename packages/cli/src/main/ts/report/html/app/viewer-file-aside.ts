@@ -58,9 +58,11 @@ export function directorySummary(entry: Directory, files: readonly Metrics[], se
     ...factIf(quality?.maintainability !== undefined, labelOf('effort'), effortText(quality?.maintainability?.effortMinutes), note(labelOf('effort'))),
     ...factIf(coverageRatio(entry) !== null, labelOf('coverage'), coverageText(entry)),
     // Other plugins' totals follow Repometry's own, where this inspection ran them and they roll up; the counts behind
-    // a ratio read through it.
-    ...measuredFileMetrics().filter(spec => spec.descriptor.aggregate !== 'none' && !spec.ratioPart)
-      .map(spec => fact(spec.short, format(spec, localValue(entry, spec)), note(spec.short))),
+    // a ratio read through it. A ratio with nothing to divide (no measured branches here) is left out, not dashed.
+    ...measuredFileMetrics().filter(spec => spec.descriptor.aggregate !== 'none' && !spec.ratioPart).flatMap(spec => {
+      const value = localValue(entry, spec);
+      return value === null ? [] : [fact(spec.short, format(spec, value), note(spec.short))];
+    }),
   );
   aside.append(heading, facts);
   return aside;

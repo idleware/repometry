@@ -1,6 +1,6 @@
 # Commands and configuration
 
-This page covers the options that every command shares, the configuration file, the `plugins` and `projects` commands, exit codes and the environment variables that the [README](../README.md#usage) leaves out. [Reading inspections](store.md#reading-inspections) describes `history` and `show`. [Write a plugin](plugins.md) describes how to write a plugin, and [Docker plugins](process-plugins.md) describes plugins that run in a container.
+This page covers the options that every command shares, the configuration file, the `report`, `view`, `review`, `plugins` and `projects` commands, exit codes, the environment variables that the [README](../README.md#usage) leaves out, and [upgrading from 0.10](#upgrading-from-010). [Reading inspections](store.md#reading-inspections) describes `history` and `show`. [Write a plugin](plugins.md) describes how to write a plugin, and [Docker plugins](process-plugins.md) describes plugins that run in a container.
 
 ## Packages
 
@@ -8,7 +8,7 @@ This page covers the options that every command shares, the configuration file, 
 | --- | --- | --- |
 | `@repometry/cli` | JavaScript, TypeScript | about 8 MB |
 | `repometry` | The above, Go, Python, Java, PHP | about 15 MB |
-| `@repometry/all` | The above, Ruby, Kotlin, HCL, Lua, Scala, Elixir, Rust, R, Zig, OCaml, Perl | about 33 MB |
+| `@repometry/all` | Every language: the above, Ruby, Kotlin, HCL, Lua, Scala, Elixir, Rust, R, Zig, OCaml, Perl, C#, C, C++, Swift, Bash, Dart. Also `@repometry/advisories`, off until listed in `plugins` | about 50 MB |
 
 Every package uses the `repometry` command. If several are installed together, the command uses the largest distribution. Run `repometry --version` to see the active distribution.
 
@@ -27,7 +27,9 @@ Then run `npx repometry analyze`. A plugin that is listed but not installed is a
 ## Analysis options
 
 - `analyze` with no revision analyses `HEAD`. Use `analyze REVISION` to analyse another commit, or `--working-tree` for the working directory.
+- `analyze BASE..HEAD` analyses the first-parent commits of a range, oldest first. `--skip-saved` keeps the commits that already have an inspection. `--concurrency N` limits the workers, and it works only with a range.
 - `--branch NAME` on `report` and `view`, or `branch` in `repometry.config.json`, only names the branch the report shows. It never selects a commit.
+- `--title NAME` on `report` and `view` sets the report title. The default is the name of the repository folder.
 - An option given on the command line replaces the same key in `repometry.config.json`; the config's value is not merged with it. This holds for `--import` and `imports`, `--exclude` and `exclude`, `--branch` and `branch`, `--source` and `source`, and for the formats typed after `report` and `reports`. `--no-config` skips the config file.
 - `analyze BASE..HEAD` rejects `--import`, because an import describes one checkout. It skips the config's `imports` and says so on stderr.
 - A path typed on the command line resolves against the folder the command runs in, or against `--repo DIR` (`-C DIR`) on a command that takes it. This covers `--import`, `--store`, `--config` and the path in `report FORMAT=PATH`. A path in `repometry.config.json` resolves against the repository root, wherever the command runs. This covers the paths in `imports` and `reports`. A plugin reference that starts with `./` or `../` resolves against the folder of the config file; see [Plugins](#plugins).
@@ -124,9 +126,21 @@ A string is the same as an object with only `use`. An entry accepts no other key
 
 Install `@repometry/advisories` as a dev dependency and add `{ "use": "@repometry/advisories" }` to the `plugins` array in `repometry.config.json` to check dependencies against [OSV](https://osv.dev/). The check runs only when the package is installed and listed. It runs during `analyze` and the inspections that supply `review`. Publishing or opening a report reads the stored results.
 
+```sh
+npm install --save-dev @repometry/advisories
+```
+
+```json
+{ "plugins": [{ "use": "@repometry/advisories" }] }
+```
+
+The plugin ID is `advisories`, and its category is `security`. It reports one check, `vulnerable-dependency`, on the lockfile line of each affected package. The finding's level follows the advisory's severity. These findings count toward the Security grade, and an [ignore rule](#ignore-rules) can select them by plugin or check.
+
 Repometry sends only versioned Package URLs for dependencies whose lockfiles prove a public registry origin. This covers npm, Cargo, uv, Bundler and Dart when their public origin is recorded. The request contains the package type, name and version. Local paths, repository names, private registries, Git dependencies, workspace packages, SBOM entries and packages without public origin evidence stay local. Their package rows count as unchecked.
 
-Each result reflects OSV's data on the recorded check date. Each range worker reuses its completed queries and advisory records across its commits. When no dependency has public registry evidence, Repometry records the reason and completes the analysis without querying OSV. A failed query reports `Advisories not checked` with the reason and leaves the analysis partial. A successful check records how many eligible packages matched advisories. A static report includes the matching package names, versions and findings, so publish it to the intended audience.
+Each result reflects OSV's data on the recorded check date. Each range worker reuses its completed queries and advisory records across its commits. When no dependency has public registry evidence, Repometry records the reason and completes the analysis without querying OSV. A failed query reports `Advisories not checked` with the reason and leaves the analysis partial. A check that takes more than 10 seconds fails with `OSV check timed out`. A successful check records how many eligible packages matched advisories. A static report includes the matching package names, versions and findings, so publish it to the intended audience.
+
+In the report, the Dependencies page has two views: Packages and Advisories. The Advisories view lists one row per advisory, named by its CVE alias when it has one and by its OSV ID otherwise. A row shows the level, the CVSS score, the affected packages, the versions that fix them, the chain that brought each package in, and a summary. The CVSS and chain columns appear only when some row has the data. Each advisory links to its advisory page, or to its OSV page when it names none. Each package links to its row in the Packages view.
 
 ### References
 
@@ -150,7 +164,7 @@ A plugin of the `language` category provides languages. Several plugins can prov
 
 An inspection saves each plugin's options with the inspection, so keep secrets out of `options`. A JavaScript plugin runs with the rights of the user who runs Repometry; [Write a plugin](plugins.md#trust) describes the trust this needs.
 
-`report` and `view` read the config for `components`, `source`, `reports` and `branch`. They do not load plugins.
+`report` reads the config for `components`, `source`, `reports` and `branch`. `view` reads it for `components` and `branch`. Neither loads plugins.
 
 ## License checks
 
@@ -259,6 +273,49 @@ A `coverage` rule removes the matching files from both coverage totals, the repo
 
 An unknown ID gives `Unknown source provider: <id>. Choose github, gitlab, local.`. A plugin that cannot find the repository gives `Cannot locate source files for <id>. Name the repository as <id>:OWNER/REPO.`.
 
+`view` ignores `source`. On a repository, it reads source files from the local Git repository.
+
+## Report and view
+
+`repometry report [FORMAT[=PATH]]...` writes reports from the saved inspections. Without a format, it writes the formats in `reports`, or `html` when the config has none.
+
+| Format | Default path | What it writes |
+| --- | --- | --- |
+| `html` | `.repometry/report/html` | A static report: `index.html`, the viewer files, `summary.json`, the data files and five badges. |
+| `json` | `.repometry/report/summary.json` | The summary of every saved commit, as one JSON file. |
+
+Each format needs its own path. The command prints the formats and paths it wrote.
+
+`report html=DIR` writes into a folder that is missing or empty, or over an earlier Repometry export. An export lists its own files in `export-files.json`. A new export replaces those files and removes the ones it no longer writes. It keeps the data files under `details/` and `dependencies/`, so a browser tab that loaded an earlier summary still works. `report` refuses a folder that holds any other file, with `Choose an empty viewer directory or an existing Repometry export` or `Use a dedicated viewer destination containing only Repometry export files`.
+
+`repometry view [TARGET]` serves the report on localhost until you stop it. `--port PORT` chooses the port. Without it, `view` takes a free port. `TARGET` is a folder, the current folder by default:
+
+- A folder that `report html` wrote. `view` serves that export as it is.
+- A repository. `view` builds the report from its `.repometry/` store, or from the store that `--store` names.
+- A store folder, which holds `commits/`.
+
+### Digest
+
+The first card of the Overview, the Digest, describes the repository. It carries the report title.
+
+- The repository link comes from `--source` or `source`. A report without a forge page, such as one from `view` or with `--source none`, has no link.
+- The description and keywords come from the root project manifest. [Exported inspection details](store.md#exported-inspection-details) lists the manifests that Repometry reads.
+- The license is the one that the `project-license` check identified in the root license file.
+- The commit count is the number of commits that the inspected commit reaches, itself included. `report` and `view` read it from Git when they build the report, so the store does not hold it. A shallow clone gives no count, and neither does a report built outside the repository.
+
+## Review
+
+`repometry review BASE [HEAD]` analyses the merge base of `BASE` and `HEAD`, and `HEAD`, in a temporary store. It saves nothing. `HEAD` defaults to the checked-out commit. [Pull requests](ci.md#pull-requests) describes the groups of issues and the result.
+
+| Option | Effect |
+| --- | --- |
+| `--import FORMAT=PATH` | Coverage of `HEAD`: `lcov`, `go-cover` or `cobertura`. Scanner reports and SBOMs are an error here, because they describe one checkout. From `imports` in the config, `review` skips them and says so on stderr. |
+| `--ci github` | Writes annotations on the changed lines and the Markdown result to the GitHub Actions run summary. It needs `GITHUB_STEP_SUMMARY`, and it reads the pull request number from the event. `--ci none` is the default. |
+| `--pull NUMBER` | Names the pull request in the result. |
+| `--markdown PATH` | Also writes the result as Markdown, the text of a pull request comment. |
+
+The config sets the limits. `maxNewIssues` defaults to 0. `minCoverage` defaults to 80, and it applies once at least `minLines`, default 20, changed lines are measured. `minCoverage` in the config needs a coverage import; without one, `review` stops with an error.
+
 ## The plugins command
 
 `repometry plugins` prints the effective plugins as JSON: the built-in plugins and the ones from the config. It reads each manifest and checks `requires`. It does not call a plugin's `create` function and does not run a container. For a `docker:` reference, and for a `.json` manifest whose image is a tag, it asks the Docker daemon for the image ID.
@@ -279,6 +336,9 @@ The output has the schema `urn:repometry:schema:plugin-list:2` and these keys:
 | `reporters` | The formats that `report` writes. |
 | `ci` | The CI providers that `review --ci` takes. |
 | `stores` | The store types. |
+| `missingLanguagePlugins` | The languages of files at `HEAD` that have a `@repometry/language-*` package but no configured parser. Each entry has `language`, the number of `files` and the `packages` that add it. Empty outside a Git repository. |
+
+`analyze` prints the same hint on stderr, such as `Ruby: 3 files have no configured parser. Install @repometry/language-ruby next to Repometry (npm install -D @repometry/language-ruby) and add it to plugins in repometry.config.json.`
 
 A plugin object has these keys. A key that has no value is absent.
 
@@ -483,6 +543,8 @@ Bad usage, such as an unknown option or a missing argument, exits with 1 on ever
 | --- | --- |
 | `REPOMETRY_CACHE_DIR` | Replaces the system cache folder that `repometry cache path` prints. |
 | `REPOMETRY_DEBUG` | With `1`, the errors for a folder that is not a Git repository and a revision that is not a commit add Git's own message. |
+| `GOMODCACHE`, `GOPATH` | Where the `licenses` plugin looks for the Go module cache. See [License checks](#license-checks). |
+| `GITHUB_STEP_SUMMARY`, `GITHUB_EVENT_PATH`, `GITHUB_WORKSPACE` | Read by `review --ci github`. GitHub Actions sets them. |
 
 ## Projects index
 
@@ -492,3 +554,30 @@ Bad usage, such as an unknown option or a missing argument, exits with 1 on ever
 repometry report html=sites/app --store .repometry
 repometry projects sites
 ```
+
+## Upgrading from 0.10
+
+Saved inspections stay readable. Change these commands and config keys:
+
+| 0.10 | Now |
+| --- | --- |
+| `analyze --report FORMAT[=PATH]`, or `reports` in the config written by `analyze` | `analyze` writes no report. Run `repometry report` after it. |
+| `analyze --worker URL`, the `worker` command | Removed. `analyze` runs locally. |
+| `analyze --ci PROVIDER` | Removed. `review --ci github` reports on GitHub. |
+| `analyze` on the tip of `branch` from the config, or of `--branch` | `analyze` analyses `HEAD`, or the `REVISION` you give. `branch` only names the branch in the report. |
+| `--exclude` added to `exclude` from the config | `--exclude` replaces the config's `exclude` for one run. |
+| `report --sources`, config key `sources` | `report --source`, config key `source`. |
+| `report --output PATH`, `-o PATH` | `report html=DIR` or `report json=FILE`. |
+| `--components FILE`, `.repometry/components.json` | The `components` key in `repometry.config.json`. A component's `pathGlobs` is now `include`. See [Components](#components). |
+| `--no-footer` on `report`, `view` and `projects` | Removed. |
+| `review --min-coverage`, `--min-lines`, `--max-new-issues` | The config keys `minCoverage`, `minLines` and `maxNewIssues`. |
+| `compare`, `diff-coverage` | Removed. `review` reports the issues and the changed-line coverage of a change. |
+| `prepare` | Removed. Analyse into a checkout of the storage branch with `analyze --store DIR`, as [Publish metrics from CI](ci.md) shows. |
+| `projects --output DIR` | `projects DIR`. |
+| `cache clear --sources` | `cache clear`. |
+| `--repo` and `--store` on every command | Only the commands that use them take them. See [Analysis options](#analysis-options). |
+| `ignore` rules with `tool` and `rule` | `plugin` and `check`. |
+| A plugin described inline in `plugins`, with `id`, `image` and `command` | A [Docker manifest](process-plugins.md#the-manifest-file) file, referenced as `{ "use": "./plugin.json" }`. Its fields use the new names, such as `include` for `claims` and `languages` for `providesLanguages`. |
+| `repometry plugins` output `urn:repometry:schema:plugin-list:1` | `urn:repometry:schema:plugin-list:2`, with `distribution` and `missingLanguagePlugins`. |
+
+A removed option gives `--<option> is not an option of <command>.`, and a removed command gives `Unknown command: <name>.`.

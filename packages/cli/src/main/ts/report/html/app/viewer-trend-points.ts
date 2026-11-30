@@ -139,10 +139,12 @@ export function debtChanges(data: TrendData, shown: readonly PublicHistoryEntry[
     const previous = previousOf(data, report);
     const before = previous ? trendValue(data, previous, 'effort') : null;
     const change = entry.boundary !== 'changed' && entry.value !== null && before !== null ? entry.value - before : null;
-    const total = entry.value === null ? 'No measurement' : `${formatMetric(entry.value, 'effort')} in total`;
-    const shownChange = change === null ? noChange(previous, entry.boundary) : signedDuration(change);
+    // An inspection that measured nothing says so itself; the reasons below are for a measured one without a change.
+    const shownChange = entry.value === null ? 'Not measured'
+      : change === null ? noChange(previous, entry.boundary) : signedDuration(change);
+    const total = entry.value === null ? [] : [`${formatMetric(entry.value, 'effort')} in total`];
     return { ...entry, value: change, flag: undefined,
       title: `${report.sha.slice(0, 7)}, ${entry.tip.heading}: ${shownChange}`,
-      tip: { ...entry.tip, value: shownChange, change: null, notes: [total, ...entry.tip.notes] } };
+      tip: { ...entry.tip, value: shownChange, change: null, notes: [...total, ...entry.tip.notes] } };
   });
 }

@@ -31,21 +31,29 @@ jobs:
           node-version: 26
       - run: npm ci --omit=dev --ignore-scripts
       # Issues the change adds or worsens on its changed lines, and their coverage: annotations, the run summary and one
-      # comment, updated on every push. A fork's token can't comment. Exit code 3 fails the check.
-      - env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
+      # comment, updated on every push. The review runs without the token; only the comment step below gets it.
+      - id: review
+        env:
           BASE_REF: ${{ github.base_ref }}
-          PULL_NUMBER: ${{ github.event.pull_request.number }}
-          FROM_FORK: ${{ github.event.pull_request.head.repo.full_name != github.repository }}
         run: |
           status=0
           node packages/repometry/target/main/ts/cli/main.js review "origin/$BASE_REF" --import lcov=target/coverage/lcov.info \
             --ci github --markdown "$RUNNER_TEMP/review.md" || status=$?
-          if [ -f "$RUNNER_TEMP/review.md" ] && [ "$FROM_FORK" = false ]; then
+          echo "status=$status" >> "$GITHUB_OUTPUT"
+      # A fork's token can't comment.
+      - if: ${{ !cancelled() && github.event.pull_request.head.repo.full_name == github.repository }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          PULL_NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          if [ -f "$RUNNER_TEMP/review.md" ]; then
             gh pr comment "$PULL_NUMBER" --edit-last --create-if-none --body-file "$RUNNER_TEMP/review.md"
           fi
-          exit "$status"
+      # Exit code 3 (a failed verdict) fails the check, after the comment is posted.
+      - env:
+          STATUS: ${{ steps.review.outputs.status }}
+        run: exit "${STATUS:-1}"
 
   history:
     if: github.event_name == 'push'
