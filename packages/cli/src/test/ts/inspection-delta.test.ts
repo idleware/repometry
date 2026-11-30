@@ -259,3 +259,74 @@ test('directory aggregates come from file rows and empty directories retain thei
   assert.equal(source.diagnosticCount, 1);
   assert.equal(actual.inspection.metrics.directories.some(dir => dir.path === 'vendor'), false);
 });
+
+test('a change updates and removes coverage fields independently of the rest of a path record', async () => {
+  const measured = inspectionAsset(fixture(1, ['src/keep.js', 'src/drop.js']));
+  const one = { ...measured, inspection: { ...measured.inspection, lineCoverage: {
+    'src/keep.js': { covered: [[1, 2]], uncovered: [[3, 3]], partial: [[2, 2]], hits: [[1, 1, 3], [2, 2, 2], [3, 3, 0]],
+      functionCalls: [[1, 3]], functionBodies: [[1, 3]] },
+    'src/drop.js': { covered: [[1, 1]], uncovered: [[4, 4]], hits: [[1, 1, 2]] },
+  } } } as const;
+  const two = { ...one, sha: '2'.repeat(40), inspection: { ...one.inspection, lineCoverage: {
+    'src/keep.js': { ...one.inspection.lineCoverage['src/keep.js'], hits: [[1, 1, 8], [2, 2, 2], [3, 3, 0]] },
+  } } } as const;
+  const { files, references } = await inspectionFiles([one, two]);
+  const read = (sha: string) => unpackJson(JSON.parse(files.get(references.get(sha)!)!.toString())) as {
+    set: Record<string, { c?: unknown }>; chain?: string[];
+  };
+  const pathIndex = new InspectionPaths(inspectionPathIndex([one, two]));
+  const keep = pathIndex.id('src/keep.js');
+  const drop = pathIndex.id('src/drop.js');
+  const frame = read(one.sha).set;
+  assert.deepEqual(frame[keep]?.c, {
+    partial: [[2, 2]], hits: [[1, 1, 3], [2, 2, 2], [3, 3, 0]], functionCalls: [[1, 3]], functionBodies: [[1, 3]],
+  });
+  assert.deepEqual(frame[drop]?.c, one.inspection.lineCoverage['src/drop.js']);
+  const change = read(two.sha);
+  assert.deepEqual(change.chain, [references.get(one.sha)]);
+  assert.deepEqual(Object.keys(change.set[keep] ?? {}), ['c']);
+  assert.deepEqual(change.set[drop], { c: null });
+  const decode = inspectionDecoder(async name => files.get(name)?.toString());
+  assert.deepEqual(await decode(references.get(one.sha)!), expanded(one));
+  assert.deepEqual(await decode(references.get(two.sha)!), expanded(two));
+});
+
+test('large exports share repeated strings once and keep the rewritten inspection chains readable', async t => {
+  const count = 36;
+  const message = 'Finding text repeated across full frames. '.repeat(1000);
+  const reports = Array.from({ length: count }, (_, index) => {
+    const report = fixture(index + 1, ['src/source.js'], [issue(message, 'src/source.js')]);
+    return { ...report, subject: { kind: 'commit', id: index.toString(16).padStart(40, '0') } } as const;
+  });
+  const dir = await mkdtemp(join(tmpdir(), 'repometry-shared-detail-'));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  await exportSite({ list: async () => reports, read: async subject => reports.find(report => report.subject.id === subject.id)! }, dir);
+  const files = await siteFiles(reports);
+  const tables = [...files.keys()].filter(name => /^details\/strings-/.test(name));
+  assert.equal(tables.length, 1);
+  const table = tables[0]!;
+  assert.deepEqual(await readFile(join(dir, table)), files.get(table));
+  const server = await serveExportedSite(dir, 0);
+  t.after(server.close);
+  const read = async (path: string) => {
+    const response = await fetch(new URL(path, server.url));
+    assert.equal(response.status, 200);
+    return response.text();
+  };
+  const summary = decodeViewerSummary(JSON.parse(await read('summary.json'))) as RepositorySummary;
+  const report = reports[0]!;
+  const newest = summary.commits[0]!.detail!;
+  const oldest = summary.commits.find(row => row.sha === report.subject.id)!.detail!;
+  const fetched: string[] = [];
+  const decode = inspectionDecoder(async path => {
+    fetched.push(path);
+    return read(path);
+  });
+  const detail = files.get(oldest)!.toString();
+  assert.ok(detail.includes(table));
+  assert.ok(!detail.includes(message));
+  assert.deepEqual(await decode(oldest), expanded(inspectionAsset(report)));
+  assert.deepEqual(await decode(newest), expanded(inspectionAsset(reports.at(-1)!)));
+  assert.equal(fetched.filter(path => path === table).length, 1);
+  assert.equal(new Set(fetched).size, fetched.length);
+});

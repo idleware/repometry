@@ -5,6 +5,8 @@ import type { ComponentMetrics } from './component-model.js';
 import type { DirectoryMetrics, FileMetricsReport, Metrics } from './file-metrics-model.js';
 import type { InspectionAsset, InspectionDetails } from './inspection-details-model.js';
 import type { ComplexFunction } from './public-history-model.js';
+import { compactInspectionCoverage, restoreInspectionCoverage } from './inspection-coverage.js';
+import type { WireLineCoverage } from './inspection-coverage.js';
 import { inspectionHotspots } from './inspection-hotspots.js';
 import { reconstructDirectories } from './directory-metrics.js';
 import type { MetricDescriptor } from './summary-model.js';
@@ -27,12 +29,16 @@ type PathRecord = {
   d?: DirectoryValues | DirectoryOverride;
   f?: FunctionRow[];
   x?: FileFinding[];
-  c?: FileLineCoverage;
+  c?: WireLineCoverage;
 };
 type FindingRun = [position: number, count: number];
 
 export function isInspectionRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+export function isInspectionPathKey(key: string): boolean {
+  return /^(?:-1|0|[1-9][0-9]*)$/.test(key);
 }
 
 export function orderInspectionFunctions(left: ComplexFunction, right: ComplexFunction): number {
@@ -66,7 +72,7 @@ export function inspectionRecords({ context, inspection }: InspectionAsset, path
     if (difference) at(paths.id(path, true)).d = difference;
   }
   for (const { path, name, line, complexity } of functions) (at(paths.id(path)).f ??= []).push([name, line, complexity]);
-  for (const [path, value] of Object.entries(lineCoverage ?? {})) at(paths.id(path)).c = value;
+  for (const [path, value] of Object.entries(lineCoverage ?? {})) at(paths.id(path)).c = compactInspectionCoverage(value);
   if (findings !== undefined) {
     const runs: FindingRun[] = [];
     for (const { path, related, ...row } of findings) {
@@ -91,7 +97,8 @@ function directoryDifference(row: DirectoryValues, derived: DirectoryMetrics | u
   return Object.keys(values).length || removed.length ? { values, ...(removed.length ? { removed } : {}) } : undefined;
 }
 
-export function restoreInspection(sha: string, records: InspectionRecords, paths: InspectionPaths, derive: boolean): InspectionAsset {
+export function restoreInspection(sha: string, records: InspectionRecords, paths: InspectionPaths, derive: boolean,
+  compactCoverage: boolean): InspectionAsset {
   const files: Metrics[] = [];
   const directories: DirectoryMetrics[] = [];
   const updates = new Map<string, DirectoryOverride>();
@@ -103,7 +110,7 @@ export function restoreInspection(sha: string, records: InspectionRecords, paths
   for (const [key, value] of Object.entries(records)) {
     if (key.startsWith('metrics.')) metricSections.push([key.slice('metrics.'.length), value]);
     else if (key.startsWith('inspection.')) inspectionSections.push([key.slice('inspection.'.length), value]);
-    else if (/^(?:-1|0|[1-9][0-9]*)$/.test(key)) {
+    else if (isInspectionPathKey(key)) {
       if (!isInspectionRecord(value)) throw new Error('Invalid inspection path record');
       const position = Number(key);
       const row = value as PathRecord;
@@ -118,7 +125,7 @@ export function restoreInspection(sha: string, records: InspectionRecords, paths
         for (const [name, line, complexity] of row.f) functions.push({ path, name, line, complexity });
       }
       if (row.x !== undefined) findings.set(position, row.x);
-      if (row.c !== undefined) coverage.push([paths.path(position), row.c]);
+      if (row.c !== undefined) coverage.push([paths.path(position), compactCoverage ? restoreInspectionCoverage(row.c) : row.c as FileLineCoverage]);
     }
   }
   files.sort((left, right) => compareInspectionPaths(left.path, right.path));

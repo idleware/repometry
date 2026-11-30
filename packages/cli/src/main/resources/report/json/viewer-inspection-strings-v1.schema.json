@@ -1,0 +1,12 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:repometry:schema:viewer-inspection-strings:1",
+  "title": "Shared strings for a static inspection export",
+  "type": "object",
+  "required": ["schema", "strings"],
+  "additionalProperties": false,
+  "properties": {
+    "schema": { "const": "urn:repometry:schema:viewer-inspection-strings:1" },
+    "strings": { "type": "array", "uniqueItems": true, "items": { "type": "string" } }
+  }
+}

@@ -4,6 +4,7 @@ import { isRecord } from '@repometry/core/internal/model/plugin-data.js';
 import { comparePaths } from '@repometry/core/internal/model/snapshot.js';
 import { validateSummaryIndex } from '../../json/validation/summary-validation.js';
 import { inspectionSectionsRoute } from '../../json/wire/inspection-sections.js';
+import { inspectionStringsRoute } from '../../json/wire/inspection-strings.js';
 import { decodeViewerSummary } from '../../json/wire/viewer-summary.js';
 import { inspectionPathRoute } from '../../json/wire/inspection-path-index.js';
 import { dependencyAssetRoute } from './dependency-assets.js';
@@ -16,7 +17,7 @@ const rootAssetName = /^[a-z0-9][a-z0-9.-]*\.(?:js|css|json|html|svg)$/;
 
 function dataAsset(path: string): boolean {
   return /^(?:details\/(?:[a-f0-9]{40}|[a-f0-9]{64})-[a-f0-9]{64}\.json)$/.test(path)
-    || inspectionSectionsRoute.test(path) || inspectionPathRoute.test(path) || dependencyAssetRoute.test(path);
+    || inspectionSectionsRoute.test(path) || inspectionStringsRoute.test(path) || inspectionPathRoute.test(path) || dependencyAssetRoute.test(path);
 }
 
 export function exportManifest(paths: Iterable<string>): Buffer {

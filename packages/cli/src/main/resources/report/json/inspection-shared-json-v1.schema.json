@@ -1,0 +1,15 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:repometry:schema:inspection-shared-json:1",
+  "title": "Compact inspection JSON with references to a shared string table",
+  "type": "object",
+  "required": ["schema", "sharedStrings", "strings", "shapes", "data"],
+  "additionalProperties": false,
+  "properties": {
+    "schema": { "const": "urn:repometry:schema:inspection-shared-json:1" },
+    "sharedStrings": { "type": "string", "pattern": "^details/strings-[a-f0-9]{64}\\.json$" },
+    "strings": { "type": "array", "items": { "oneOf": [ { "type": "string" }, { "type": "integer", "minimum": 0 } ] } },
+    "shapes": { "type": "array", "items": { "type": "array", "items": { "type": "string" }, "uniqueItems": true } },
+    "data": {}
+  }
+}

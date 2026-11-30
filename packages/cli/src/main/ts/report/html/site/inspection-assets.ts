@@ -1,5 +1,6 @@
 import { digest } from '@repometry/core/internal/model/snapshot.js';
-import { inspectionFile, maxInspectionLinks, recordChanges } from '../../json/wire/inspection-delta.js';
+import { recordChanges } from '../../json/wire/inspection-changes.js';
+import { inspectionFile, maxInspectionLinks } from '../../json/wire/inspection-delta.js';
 import { packJson } from '../../json/wire/compact-json.js';
 import { inspectionSectionsSchema, sharedInspectionSections, withSharedInspectionSections } from '../../json/wire/inspection-sections.js';
 import { InspectionPaths } from '../../json/wire/inspection-path-index.js';

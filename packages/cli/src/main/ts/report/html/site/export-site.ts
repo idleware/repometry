@@ -16,7 +16,8 @@ import { badges } from './badges.js';
 import { loadDependencyAsset } from './dependency-assets.js';
 import { InspectionPathCollector } from '../../json/wire/inspection-path-index.js';
 import { writeInspectionFiles } from './inspection-assets.js';
-import type { WriteViewerAsset } from './inspection-assets.js';
+import { shareInspectionStrings } from './inspection-string-table.js';
+import type { InspectionAssetStorage } from './inspection-string-table.js';
 import { encodeViewerSummary } from '../../json/wire/viewer-summary.js';
 import { versionAssets } from './asset-versions.js';
 import { exportManifest, exportManifestName, readExportDestination } from './export-destination.js';
@@ -76,8 +77,10 @@ export async function siteFiles(reports: readonly Report[], options: SiteOptions
   const byId = new Map(commits.map(report => [report.subject.id, report]));
   const { rows, pathIndex } = await collectSite(commits, options);
   const files = await viewerAssets(rows, options);
-  const details = await siteDetails(rows, pathIndex, options, async sha => byId.get(sha)!, (name, bytes) => {
-    files.set(name, bytes);
+  const details = await siteDetails(rows, pathIndex, options, async sha => byId.get(sha)!, {
+    write(name, bytes) { files.set(name, bytes); },
+    read: name => files.get(name)!,
+    remove(name) { files.delete(name); },
   }, readAdvisory);
   files.set('summary.json', siteSummary(rows, options, row => details.get(row.sha), 'html'));
   return versionAssets(files);
@@ -109,18 +112,23 @@ async function collectSite(reports: Iterable<Report> | AsyncIterable<Report>, op
   return { rows: orderSummaries(await withCommitMetadata(summaries, options.readCommitMetadata)), pathIndex: paths.text() };
 }
 
-function siteDetails(rows: readonly CommitSummary[], pathIndex: string, options: SiteOptions,
-  read: (sha: string) => Promise<Report>, write: WriteViewerAsset, readAdvisory?: ReportReader['readAdvisory']) {
+async function siteDetails(rows: readonly CommitSummary[], pathIndex: string, options: SiteOptions,
+  read: (sha: string) => Promise<Report>, storage: InspectionAssetStorage, readAdvisory?: ReportReader['readAdvisory']) {
   async function* inspections() {
     for (const row of rows) {
       const report = await read(row.sha);
       if (reportRevision(report) !== row.revision) throw new Error(`Inspection changed during export: ${row.sha}. Retry the export.`);
       const dependencies = await loadDependencyAsset(report, readAdvisory);
-      if (dependencies) await write(dependencies.path, dependencies.bytes);
+      if (dependencies) await storage.write(dependencies.path, dependencies.bytes);
       yield inspectionAsset(report, options, dependencies?.path);
     }
   }
-  return writeInspectionFiles(pathIndex, inspections(), write);
+  let detailBytes = 0;
+  const refs = await writeInspectionFiles(pathIndex, inspections(), async (name, bytes) => {
+    detailBytes += bytes.length;
+    await storage.write(name, bytes);
+  });
+  return shareInspectionStrings(refs, detailBytes, storage);
 }
 
 export function siteSummary(rows: readonly CommitSummary[], { components, pulls = [], sources, branch }: SiteOptions,
@@ -168,8 +176,14 @@ export async function exportSite(reader: ReportReader, destination: string, opti
       await writeFile(join(staging, name), bytes, { mode: 0o644 });
       staged.add(name);
     };
-    const details = await siteDetails(rows, pathIndex, options, id => reader.read({ kind: 'commit', id }), stage,
-      reader.readAdvisory?.bind(reader));
+    const details = await siteDetails(rows, pathIndex, options, id => reader.read({ kind: 'commit', id }), {
+      write: stage,
+      read: name => readFile(join(staging, name)),
+      async remove(name) {
+        await rm(join(staging, name));
+        staged.delete(name);
+      },
+    }, reader.readAdvisory?.bind(reader));
     files.set('summary.json', siteSummary(rows, options, row => details.get(row.sha), 'html'));
     for (const [name, bytes] of versionAssets(files)) await stage(name, bytes);
     const retired = [...previous.files].filter(name => !name.includes('/') && name !== exportManifestName && !staged.has(name));

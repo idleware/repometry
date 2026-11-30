@@ -1,0 +1,120 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:repometry:schema:viewer-inspection:4",
+  "title": "Repometry viewer inspection with field-level changes and compact coverage",
+  "type": "object",
+  "required": [
+    "schema",
+    "sha",
+    "index",
+    "set"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "schema": {
+      "const": "urn:repometry:schema:viewer-inspection:4"
+    },
+    "sha": {
+      "type": "string",
+      "pattern": "^([0-9a-f]{40}|[0-9a-f]{64})$"
+    },
+    "index": {
+      "type": "string",
+      "pattern": "^(details/paths-[a-f0-9]{64}\\.txt$|urn:repometry:schema:viewer-inspection-paths:1\\n)"
+    },
+    "set": {
+      "type": "object",
+      "properties": {
+        "sections": {
+          "type": "string",
+          "pattern": "^details/sections-[a-f0-9]{64}\\.json$"
+        },
+        "inspection.project": {
+          "$ref": "urn:repometry:schema:viewer-inspection:1#/$defs/project"
+        }
+      },
+      "patternProperties": {
+        "^(?:-1|0|[1-9][0-9]*)$": {
+          "$ref": "#/$defs/pathRecord"
+        }
+      }
+    },
+    "chain": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 16,
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "pattern": "^details/([0-9a-f]{40}|[0-9a-f]{64})-[0-9a-f]{64}\\.json$"
+      }
+    },
+    "drop": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "uniqueItems": true
+    }
+  },
+  "dependentRequired": {
+    "chain": [
+      "drop"
+    ],
+    "drop": [
+      "chain"
+    ]
+  },
+  "if": {
+    "required": [
+      "chain"
+    ]
+  },
+  "then": {
+    "properties": {
+      "index": {
+        "type": "string",
+        "pattern": "^details/"
+      }
+    }
+  },
+  "$defs": {
+    "pathRecord": {
+      "type": "object",
+      "minProperties": 1,
+      "additionalProperties": false,
+      "properties": {
+        "m": {
+          "type": [
+            "object",
+            "null"
+          ]
+        },
+        "d": {
+          "type": [
+            "object",
+            "null"
+          ]
+        },
+        "f": {
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "x": {
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "c": {
+          "type": [
+            "object",
+            "null"
+          ]
+        }
+      }
+    }
+  }
+}

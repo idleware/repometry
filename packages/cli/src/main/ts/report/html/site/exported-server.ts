@@ -3,6 +3,7 @@ import { join, sep } from 'node:path';
 import { isRecord } from '@repometry/core/internal/engine/plugin.js';
 import { inspectionDecoder } from '../../json/wire/inspection-delta.js';
 import { inspectionSectionsRoute } from '../../json/wire/inspection-sections.js';
+import { inspectionStringsRoute } from '../../json/wire/inspection-strings.js';
 import { decodeViewerSummary } from '../../json/wire/viewer-summary.js';
 import { inspectionPathRoute } from '../../json/wire/inspection-path-index.js';
 import { unpackJson } from '../../json/wire/compact-json.js';
@@ -35,7 +36,7 @@ export async function serveExportedSite(directory: string, port: number, access?
   async function file(name: string): Promise<Buffer | undefined> {
     if (name !== 'summary.json' && name !== 'pulls.json' && !/^[A-Za-z0-9_-]+\.(?:html|css|js|svg)$/.test(name)
       && !/^details\/[a-f0-9]+-[a-f0-9]{64}\.json$/.test(name)
-      && !inspectionSectionsRoute.test(name) && !inspectionPathRoute.test(name) && !dependencyAssetRoute.test(name)) {
+      && !inspectionSectionsRoute.test(name) && !inspectionStringsRoute.test(name) && !inspectionPathRoute.test(name) && !dependencyAssetRoute.test(name)) {
       return undefined;
     }
     const path = join(root, name);
