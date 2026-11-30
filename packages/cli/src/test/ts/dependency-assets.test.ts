@@ -25,9 +25,9 @@ async function fixture(t: TestContext, withComposer = true, withNpmMarks = true)
   t.after(() => rm(directory, { recursive: true, force: true }));
   const output = join(directory, '.repometry', 'data');
   await writeFile(join(directory, 'package-lock.json'), JSON.stringify({ lockfileVersion: 3, packages: {
-    '': {},
+    '': { devDependencies: { approved: '^1' } },
     'node_modules/approved': {
-      name: 'approved', version: '1.0.0', license: 'MIT', dev: true, optional: true,
+      name: 'approved', version: '1.0.0', license: 'MIT', dev: true, optional: true, dependencies: { denied: '^2' },
       resolved: 'https://registry.npmjs.org/approved/-/approved-1.0.0.tgz', integrity: 'sha512-fixture-digest',
       ...(withNpmMarks ? { hasInstallScript: true, deprecated: 'Move to a maintained version' } : {}),
     },
@@ -41,7 +41,8 @@ async function fixture(t: TestContext, withComposer = true, withNpmMarks = true)
     await writeFile(join(directory, 'composer.json'), JSON.stringify({ name: 'demo/project', require: { 'demo/library': '^1' } }));
     await writeFile(join(directory, 'composer.lock'), JSON.stringify({ packages: [
       { name: 'demo/library', version: '1.2.3', license: ['MIT'], source: { type: 'git', url: 'https://example.invalid/repo' },
-        dist: { type: 'zip', url: 'https://example.invalid/archive.zip' }, 'notification-url': 'https://packagist.org/downloads/' },
+        dist: { type: 'zip', url: 'https://example.invalid/archive.zip', shasum: '', reference: 'a'.repeat(40) },
+        'notification-url': 'https://packagist.org/downloads/' },
     ] }, null, 2));
   }
   const captured = await inspect({ directory, output, source: { workingTree: true } });
@@ -50,7 +51,7 @@ async function fixture(t: TestContext, withComposer = true, withNpmMarks = true)
   return { directory, report, legacy, store: new LocalReportStore(output) };
 }
 
-const counts = { total: 4, direct: 1, inputs: 2, withFindings: 1 };
+const counts = { total: 4, direct: 2, inputs: 2, withFindings: 1 };
 const decode = (text: string) => unpackJson(JSON.parse(text));
 
 test('an export references a compact dependency asset and reports only counts in its history', async t => {
@@ -80,15 +81,21 @@ test('an export references a compact dependency asset and reports only counts in
     asset.inputs.map(({ path, ecosystem }) => [path, ecosystem]));
   const npm = asset.inputs.find(input => input.path === 'package-lock.json')!;
   assert.equal(npm.ecosystem, 'npm');
-  assert.equal(npm.lockfile, undefined);
-  assert.deepEqual(npm.facts, ['integrity', 'installScripts', 'deprecated', 'license']);
+  assert.equal(npm.lockfile?.format, 'npm-3');
+  assert.deepEqual(npm.facts, ['direct', 'integrity', 'installScripts', 'deprecated', 'edges', 'license']);
+  assert.deepEqual(npm.lockfile?.edges, [
+    { from: npm.lockfile?.roots[0], to: npm.packages[0]?.id },
+    { from: npm.packages[0]?.id, to: npm.packages[1]?.id },
+  ]);
   const npmInput = details.inspection.licenseInputs?.find(input => input.path === npm.path);
-  assert.deepEqual(npmInput?.groups, [{ name: 'dev', count: 1 }, { name: 'optional', count: 2 }]);
-  assert.equal(npmInput?.unlabelled, 1);
+  assert.deepEqual(npmInput?.groups, [{ name: 'dev', count: 1 }, { name: 'optional', count: 2 }, { name: 'prod', count: 1 }]);
+  assert.equal(npmInput?.unlabelled, 0);
   assert.deepEqual(npm.packages[0], { name: 'approved', version: '1.0.0', license: 'MIT', licenseKind: 'osi',
-    groups: ['dev', 'optional'], line: 5, endLine: 15, source: 'registry', hasIntegrity: true, installScripts: true,
+    groups: ['dev', 'optional'], line: 9, endLine: 22, source: 'registry', hasIntegrity: true, installScripts: true, id: '1', direct: true,
     deprecated: 'Move to a maintained version' });
   assert.equal(npm.packages[1]?.source, 'git');
+  assert.equal(npm.packages[1]?.direct, false);
+  assert.deepEqual(npm.packages[2]?.groups, ['prod']);
   assert.equal(npm.packages[1]?.licenseKind, 'other');
   assert.equal(npm.packages[2]?.source, undefined);
   assert.equal(npm.packages[2]?.hasIntegrity, undefined);
@@ -96,7 +103,8 @@ test('an export references a compact dependency asset and reports only counts in
   const composer = asset.inputs.find(input => input.path === 'composer.lock')!;
   assert.equal(composer.ecosystem, 'Composer');
   assert.equal(composer.lockfile?.ecosystem, 'composer');
-  assert.deepEqual(composer.facts, ['direct', 'integrity', 'edges', 'license']);
+  assert.deepEqual(composer.facts, ['direct', 'edges', 'license']);
+  assert.equal(composer.packages[0]?.hasIntegrity, undefined);
   assert.equal(composer.packages[0]?.source, 'registry');
   assert.equal(composer.packages[0]?.license, 'MIT');
   assert.ok(!bytes.includes('https://example.invalid'));
@@ -113,6 +121,36 @@ test('an export references a compact dependency asset and reports only counts in
   await exportSite(store, destination);
   await exportSite(store, destination);
   assert.deepEqual(await readFile(join(destination, name)), bytes);
+});
+
+test('Composer records checksum availability only when a package carries a checksum', async t => {
+  const { report, directory } = await fixture(t);
+  const old = structuredClone(report);
+  const inventory = old.pluginData!.products[licenseDependencyInventory]![0]!.value as { path: string; facts?: string[] }[];
+  const oldComposer = inventory.find(row => row.path === 'composer.lock')!;
+  assert.ok(!oldComposer.facts?.includes('integrity'));
+  oldComposer.facts = [...oldComposer.facts ?? [], 'integrity'];
+  assert.ok(!dependencyDetails(old)?.inputs.find(input => input.path === 'composer.lock')?.facts.includes('integrity'));
+  delete oldComposer.facts;
+  assert.ok(!dependencyDetails(old)?.inputs.find(input => input.path === 'composer.lock')?.facts.includes('integrity'));
+
+  await writeFile(join(directory, 'composer.lock'), JSON.stringify({ packages: [
+    { name: 'demo/library', version: '1.2.3', license: ['MIT'], dist: { shasum: 'd'.repeat(40) } },
+    { name: 'demo/other', version: '1.0.0', license: ['MIT'], dist: { shasum: '', reference: 'a'.repeat(40) } },
+  ] }));
+  const output = join(directory, '.repometry', 'data');
+  const captured = await inspect({ directory, output, source: { workingTree: true } });
+  const composer = dependencyDetails(captured)?.inputs.find(input => input.path === 'composer.lock');
+  assert.ok(composer);
+  assert.ok(composer.facts.includes('integrity'));
+  assert.deepEqual(composer.packages.map(row => row.hasIntegrity), [true, undefined]);
+
+  await rm(join(directory, 'composer.json'));
+  const withoutManifest = await inspect({ directory, output, source: { workingTree: true } });
+  const stored = await new LocalReportStore(output).read(withoutManifest.subject);
+  const legacy = dependencyDetails(stored)?.inputs.find(input => input.path === 'composer.lock');
+  assert.deepEqual(legacy?.facts, ['integrity', 'license']);
+  assert.equal(legacy?.packages[0]?.hasIntegrity, true);
 });
 
 test('view serves the same asset and recovers counts from an older stored summary header', async t => {
@@ -176,7 +214,7 @@ test('shared repository products are stored once and older inline inventories st
   assert.deepEqual(JSON.parse((await store.objects.bytes(object))!.toString()), report.pluginData!.products[licenseDependencyInventory]);
   for (const captured of [report, second]) {
     assert.equal(JSON.stringify(await store.read(captured.subject)), JSON.stringify(captured));
-    assert.deepEqual(commitSummary(captured).dependencies, { total: 3, inputs: 1, withFindings: 1 });
+    assert.deepEqual(commitSummary(captured).dependencies, { total: 3, direct: 1, inputs: 1, withFindings: 1 });
   }
 
   const inline = reports[0];
@@ -190,7 +228,7 @@ test('shared repository products are stored once and older inline inventories st
   assert.equal(JSON.stringify(await store.read(report.subject)), JSON.stringify(report));
   const summaries = await store.listSummaries();
   assert.equal(summaries.length, 2);
-  for (const row of summaries) assert.deepEqual(row.dependencies, { total: 3, inputs: 1, withFindings: 1 });
+  for (const row of summaries) assert.deepEqual(row.dependencies, { total: 3, direct: 1, inputs: 1, withFindings: 1 });
 
   const indexPath = join(output, 'summary.json');
   const index = JSON.parse(await readFile(indexPath, 'utf8'));
@@ -201,5 +239,22 @@ test('shared repository products are stored once and older inline inventories st
   git('add', '-A');
   const reader = new GitReportReader(output, git('write-tree'));
   assert.equal(JSON.stringify(await reader.read(second.subject)), JSON.stringify(second));
-  for (const row of await reader.listSummaries()) assert.deepEqual(row.dependencies, { total: 3, inputs: 1, withFindings: 1 });
+  for (const row of await reader.listSummaries()) assert.deepEqual(row.dependencies, { total: 3, direct: 1, inputs: 1, withFindings: 1 });
+});
+
+test('older npm inventories keep directness unrecorded when their snapshot has no graph', async t => {
+  const { report } = await fixture(t, false);
+  const data = structuredClone(report);
+  const [source] = data.pluginData!.products[licenseDependencyInventory]![0]!.value as {
+    facts?: unknown; lockfile?: unknown; packages: { id?: string; direct?: boolean }[];
+  }[];
+  delete source!.facts;
+  delete source!.lockfile;
+  for (const row of source!.packages) {
+    delete row.id;
+    delete row.direct;
+  }
+  const npm = dependencyDetails(data)?.inputs[0];
+  assert.deepEqual(npm?.facts, ['integrity', 'installScripts', 'deprecated', 'license']);
+  assert.deepEqual(commitSummary(data).dependencies, { total: 3, inputs: 1, withFindings: 1 });
 });

@@ -14,8 +14,8 @@ export async function readLockfile({ path, companions }: LicenseEvidenceFile, te
   const name = path.slice(path.lastIndexOf('/') + 1);
   const kind = licenseLockKind(name);
   if (kind === 'npm') {
-    const packages = readNpmLock(text);
-    return [packages === undefined ? { path, packages: [], unverified: true } : { path, packages }];
+    const inventory = readNpmLock(text);
+    return [inventory === undefined ? { path, packages: [], unverified: true } : { path, ...inventory }];
   }
   if (kind === 'unverified') return unverified(path, name, text);
   if (kind === undefined) return [];
@@ -54,7 +54,8 @@ function parsedLockfile(path: string, { packages: locked, ...graph }: LockGraph,
   }
   const ids = new Map(locked.map(({ id }) => [id, storedIdentity(id)]));
   const replaceId = (id: string) => ids.get(id) ?? id;
-  const available = { direct: reader.direct, edges: reader.edges, integrity: reader.integrity, license: reader.licenses,
+  const integrity = reader.integrity && (format !== 'composer' || packages.some(row => row.integrity !== undefined));
+  const available = { direct: reader.direct, edges: reader.edges, integrity, license: reader.licenses,
     installScripts: false, deprecated: false };
   const facts = dependencyFacts.filter(fact => available[fact] && !losses.some(loss => loss === (fact === 'license' ? 'licenses' : fact)));
   return [{ path, facts, packages: packages.map(row => ({ ...legacyDependency(row),

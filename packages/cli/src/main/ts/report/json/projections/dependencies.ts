@@ -20,11 +20,16 @@ export function dependencyDetails(report: Report): DependencyAsset | undefined {
     return kind;
   };
   return { schema: dependenciesSchema,
-    inputs: sources.map(({ packages, ...input }) => ({ ...input,
-      ecosystem: licenseInputEcosystem(input.path, input.format, input.lockfile),
-      facts: input.facts ?? recordedFacts(input, packages),
-      packages: packages.map(row => present(row, classify(row.license))),
-    })) };
+    inputs: sources.map(({ packages, ...input }) => {
+      const ecosystem = licenseInputEcosystem(input.path, input.format, input.lockfile);
+      const facts = input.facts ?? recordedFacts(input, packages);
+      const recordsIntegrity = ecosystem !== 'Composer'
+        || packages.some(row => row.hasIntegrity === true || Boolean(row.integrity?.trim()));
+      return { ...input, ecosystem,
+        facts: recordsIntegrity ? facts : facts.filter(fact => fact !== 'integrity'),
+        packages: packages.map(row => present(row, classify(row.license))),
+      };
+    }) };
 }
 
 function recordedFacts({ lockfile, path, format, unverified }: Omit<DependencySource, 'packages'>,

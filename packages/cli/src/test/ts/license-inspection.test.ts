@@ -63,7 +63,7 @@ test('an inspection records exact npm checks, exceptions, grade and scope in its
   const inventory = saved.pluginData?.products['repometry.license-dependencies/v2']?.[0]?.value;
   assert.ok(JSON.stringify(inventory).includes('"name":"tool","version":"3.0.0","license":"UNLICENSED","groups":["dev"]'));
   const detail = inspectionAsset(saved).inspection;
-  assert.deepEqual(detail.licenseInputs, [{ path: input, checked: 6, unlabelled: 5, ecosystem: 'npm', groups: [{ name: 'dev', count: 1 }],
+  assert.deepEqual(detail.licenseInputs, [{ path: input, checked: 6, unlabelled: 0, ecosystem: 'npm', groups: [{ name: 'prod', count: 5 }, { name: 'dev', count: 1 }],
     licenseKinds: { osi: 2, other: 3, unknown: 1 } }]);
   assert.deepEqual(detail.findings?.find(row => row.anchor === 'tool' && row.category === 'legal')?.groups, ['dev']);
   assert.ok(saved.findings?.some(item => item.category === 'legal' && item.line && item.endLine && item.endLine > item.line));
@@ -138,7 +138,7 @@ test('unclassified and overlong declarations produce actionable medium findings 
   ]);
   const dependencyData = JSON.stringify(saved.pluginData?.products['repometry.license-dependencies/v2']);
   assert.ok(dependencyData.includes('"name":"at-limit","license":"' + atLimit + '"'));
-  assert.ok(dependencyData.includes('"name":"overlong","version":"1.0.0","groups":[]'));
+  assert.ok(dependencyData.includes('"name":"overlong","version":"1.0.0","groups":["prod"]'));
   assert.ok(dependencyData.includes('"overlongLicense":true'));
   assert.ok(!dependencyData.includes(overlong));
 });
@@ -199,7 +199,7 @@ test('Composer and lockfiles without license fields get measured and unverified 
   assert.deepEqual(inspectionAsset(report).inspection.licenseInputs?.find(row => row.path === 'composer.lock')?.groups,
     [{ name: 'packages', count: 2 }, { name: 'packages-dev', count: 1 }]);
   const composer = dependencyDetails(report)?.inputs.find(input => input.path === 'composer.lock');
-  assert.deepEqual(composer?.facts, ['integrity', 'license']);
+  assert.deepEqual(composer?.facts, ['license']);
   assert.deepEqual(composer?.packages.map(({ name, license, source }) => [name, license, source]), [
     ['vendor/choice', 'GPL-3.0-only OR MIT', undefined], ['vendor/internal', 'proprietary', 'registry'], ['vendor/dev', 'UNLICENSED', undefined],
   ]);

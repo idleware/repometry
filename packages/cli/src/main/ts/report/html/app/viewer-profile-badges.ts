@@ -120,10 +120,12 @@ function snippets(area: Area): HTMLElement[] {
 }
 
 /** The picked badge: what it grades by, why it reads a dash if it does, and its snippets. */
-function details(area: Area): HTMLElement[] {
+function details(area: Area, debt: string): HTMLElement[] {
   const parts: HTMLElement[] = [element('h3', '', area.label)];
   if (area.name === 'repometry') parts.push(element('p', 'fx-note', 'The lowest grade of the measured chapters.'));
   else parts.push(scale(area.steps, area.grade));
+  // The ratio the maintainability scale grades, said under that scale alone.
+  if (area.name === 'maintainability') parts.push(element('p', 'fx-note', debt));
   if (area.grade === null && area.name !== 'repometry') parts.push(element('p', 'fx-note', area.missing));
   return [...parts, ...snippets(area)];
 }
@@ -142,6 +144,7 @@ export function badges(latest: Latest, inspection: InspectionDetails | undefined
   const heading = element('div', 'fx-aside-heading');
   heading.append(element('h2', '', 'Badges'));
   const all = areas(latest);
+  const debt = debtNote(inspection?.profile?.debtModel);
   const strip = element('div', 'profile-badge-tabs');
   strip.setAttribute('role', 'tablist');
   strip.setAttribute('aria-label', 'Badges');
@@ -183,13 +186,12 @@ export function badges(latest: Latest, inspection: InspectionDetails | undefined
       row.tabIndex = selected ? 0 : -1;
     }
     body.setAttribute('aria-labelledby', `profile-badge-${name}`);
-    body.replaceChildren(...details(all.find(area => area.name === name)!));
+    body.replaceChildren(...details(all.find(area => area.name === name)!, debt));
   }
 
   pick(picked);
   panel.append(heading, strip, body);
-  // Footnotes close the sidebar: how the maintainability grade's ratio is made, and what badges show.
-  panel.append(element('p', 'fx-note profile-badge-note', debtNote(inspection?.profile?.debtModel)));
-  panel.append(element('p', 'fx-note profile-footnote', 'Badges show the latest inspection; their links work once the report is hosted.'));
+  // The footnote closes the sidebar: what every badge shows.
+  panel.append(element('p', 'fx-note profile-badge-note', 'Badges show the latest inspection; their links work once the report is hosted.'));
   return panel;
 }

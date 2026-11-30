@@ -3,30 +3,35 @@ import { locateJsonSpans, pointer } from '../json-spans.js';
 import { declaredLicense } from '@repometry/core/internal/model/license-evidence.js';
 
 import type { DependencySourceKind } from '@repometry/core/internal/model/dependency-inventory.js';
-import type { Dependency } from './dependencies.js';
+import type { RawDependencySource } from './dependencies.js';
+import { npmLockGraph, npmPackageName } from './npm-lock-graph.js';
 
 const categories = ['dev', 'optional', 'peer', 'devOptional', 'inBundle'] as const;
+const facts = ['direct', 'integrity', 'installScripts', 'deprecated', 'edges', 'license'] as const;
 
 /** Older and unknown versions lack the supported package metadata. */
-export function readNpmLock(text: string): Dependency[] | undefined {
+export function readNpmLock(text: string): Omit<RawDependencySource, 'path'> | undefined {
   const lock: unknown = JSON.parse(text);
   if (!isRecord(lock)) throw new Error('The npm lockfile must be a JSON object');
   if (lock.lockfileVersion !== 2 && lock.lockfileVersion !== 3) return undefined;
   if (!isRecord(lock.packages)) throw new Error('The npm lockfile must contain a packages object');
-  const dependencies = Object.entries(lock.packages).flatMap(([path, entry]) => {
-    const prefix = path.lastIndexOf('node_modules/');
-    if (prefix === -1 || !isRecord(entry) || entry.link === true) return [];
-    const name = (typeof entry.name === 'string' ? entry.name.trim() : '') || path.slice(prefix + 'node_modules/'.length);
-    if (!name) return [];
+  const entries = new Map(Object.entries(lock.packages).flatMap(([path, entry]) => isRecord(entry) ? [[path, entry] as const] : []));
+  const { ids, direct, lockfile } = npmLockGraph(entries, lock.lockfileVersion);
+  const dependencies = [...entries].flatMap(([path, entry]) => {
+    const installedName = npmPackageName(path);
+    const id = ids.get(path);
+    if (installedName === undefined || id === undefined) return [];
+    const name = (typeof entry.name === 'string' ? entry.name.trim() : '') || installedName;
     const version = typeof entry.version === 'string' ? entry.version : undefined;
     const license = declaredLicense(entry.license ?? entry.licenses);
+    const labels = categories.filter(category => entry[category] === true);
+    const groups = labels.every(label => label === 'inBundle') ? ['prod', ...labels] : labels;
     return [{ at: pointer(['packages', path]), name, ...(version === undefined ? {} : { version }),
-      ...(license === undefined ? {} : { license }), groups: categories.filter(category => entry[category] === true),
-      ...recordedSignals(entry) }];
+      ...(license === undefined ? {} : { license }), groups, ...recordedSignals(entry), id, direct: direct.has(id) }];
   });
-  if (!dependencies.length) return [];
   const spans = locateJsonSpans(text, new Set(dependencies.map(({ at }) => at)), 2);
-  return dependencies.map(({ at, ...dependency }) => ({ ...dependency, ...spans.get(at) ?? { line: 1, endLine: 1 } }));
+  const packages = dependencies.map(({ at, ...dependency }) => ({ ...dependency, ...spans.get(at) ?? { line: 1, endLine: 1 } }));
+  return { packages, facts, lockfile };
 }
 
 function recordedSignals(entry: Readonly<Record<string, unknown>>) {

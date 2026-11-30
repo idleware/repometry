@@ -606,7 +606,6 @@ code.fx-function-name { font-size: .75rem; color: var(--secondary); }
 .profile-snippet .fx-copy { position: absolute; top: .25rem; right: .25rem; }
 .profile-aside .fx-note { margin: 0; }
 .profile-aside > .profile-badge-note { margin-top: 1.25rem; padding-top: .75rem; border-top: 1px solid var(--rule); }
-.profile-aside > .profile-footnote { margin-top: .5rem; }
 
 /* Files no plugin read: a grey share at the end of the language bar, and one fold at the end of the Metrics list. */
 .fx-view :is(.fx-language-unread, .fx-language-lockfile) .fx-language-name { font-weight: 500; color: var(--secondary); }

@@ -24,6 +24,7 @@ export function lockReportData(data: PluginData | undefined): PluginData | undef
   if (data?.contracts?.[licenseDependencyInventory] === undefined) return data;
   const sources = dependencyInventory(data.products);
   if (sources?.some(row => row.facts !== undefined || row.packages.some(packageRow => packageRow.source !== undefined
-    || packageRow.hasIntegrity !== undefined || packageRow.installScripts !== undefined || packageRow.deprecated !== undefined))) return data;
+    || packageRow.integrity !== undefined || packageRow.hasIntegrity !== undefined
+    || packageRow.installScripts !== undefined || packageRow.deprecated !== undefined))) return data;
   return { ...data, contracts: { ...data.contracts, [licenseDependencyInventory]: legacyDependencySourcesSchema } };
 }
