@@ -1,5 +1,5 @@
 import type { InspectionDetails } from '../../json/wire/inspection-details-model.js';
-import { choice, choices, navigationButtons, searchField } from './viewer-controls.js';
+import { choice, choices, pager, searchField } from './viewer-controls.js';
 import { contains, element, link, quantity } from './viewer-dom.js';
 import { fileHref } from './viewer-file-figures.js';
 import type { Navigation } from './viewer-inspection.js';
@@ -41,26 +41,21 @@ export function diagnosticsView(details: InspectionDetails, navigation: Navigati
   const state = choice('State', choices('All states', scoped.map(row => row.state), diagnosticStates), '');
   const tools = element('div', 'fx-tools');
   tools.append(search.label, operation.label, state.label);
-  const result = element('p', 'fx-note fx-results');
-  result.setAttribute('aria-live', 'polite');
   const events = element('ul', 'fx-event-list');
-  const nav = navigationButtons('Diagnostic pages', () => { page--; render(); }, () => { page++; render(); });
-  view.append(tools, result, events, nav.section);
+  const nav = pager('Diagnostic pages', render);
+  view.append(tools, nav.result, events, nav.section);
   const files = new Set(metrics.files.map(entry => entry.path));
-  let page = 0;
   const picked = (select: HTMLSelectElement, value: string) => !select.value || select.value === value;
 
   function render(): void {
     const query = search.input.value.trim().toLowerCase();
     const matches = scoped.filter(row => picked(state.select, row.state) && picked(operation.select, row.operation)
       && contains(query, [row.operation, row.path, row.message]));
-    result.textContent = matches.length ? quantity(matches.length, 'diagnostic') : 'No diagnostics match these filters.';
-    events.replaceChildren(...matches.slice(page * pageSize, (page + 1) * pageSize).map(row => diagnosticItem(row, navigation, files)));
-    nav.section.hidden = matches.length <= pageSize;
-    nav.update(page, Math.ceil(matches.length / pageSize));
+    nav.result.textContent = matches.length ? quantity(matches.length, 'diagnostic') : 'No diagnostics match these filters.';
+    events.replaceChildren(...nav.slice(matches, pageSize).map(row => diagnosticItem(row, navigation, files)));
   }
 
-  const reset = () => { page = 0; render(); };
+  const reset = () => { nav.page = 0; render(); };
   search.input.addEventListener('input', reset);
   operation.select.addEventListener('change', reset);
   state.select.addEventListener('change', reset);

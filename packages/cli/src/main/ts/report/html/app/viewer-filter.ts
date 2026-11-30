@@ -156,8 +156,8 @@ const operatorSigns: Readonly<Record<Operator, string>> = { '>': '>', '>=': '≥
 const yesNoWords = { yes: 'Yes', no: 'No' } as const;
 
 function measureLabel(clause: ClauseOf<'measure'>): { key: string; value: string } {
-  const { label, percent, minutes } = measureOf(clause.measure) ?? { label: clause.measure };
-  const bound = percent ? `${Math.round(clause.value * 1000) / 10}%` : minutes ? `${clause.value} min` : String(clause.value);
+  const { label, minutes } = measureOf(clause.measure) ?? { label: clause.measure };
+  const bound = minutes ? `${clause.value} min` : boundText(clause);
   return { key: label, value: `${operatorSigns[clause.operator]} ${bound}` };
 }
 

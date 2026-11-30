@@ -169,6 +169,12 @@ test('legal findings lead to the legal issues, and the license kinds are counted
   assert.deepEqual(shown.map(figure => figure.label), ['Legal findings', 'OSI-approved licenses', 'Other licenses', 'Unknown licenses']);
   assert.deepEqual(shown.map(figure => figure.value), ['2', '6', '2', '1']);
   assert.equal(shown[0]!.link, `#issues?sha=${sha}&category=legal`);
+  // The project's own license leads the row where the inspection named one, linked to its file.
+  renderLead([selected], selected, history({ [sha]: quality({ legal: { grade: 'A', checked: 1, inputs: 1, low: 0, medium: 0, high: 0, unknown: 0 } }) }),
+    'legal', details({ project: { license: 'MIT', licenseFile: 'LICENSE' } }));
+  const licensed = figures();
+  assert.deepEqual([licensed[0]!.label, licensed[0]!.value, licensed[0]!.link], ['Project license', 'MIT', `#metrics?sha=${sha}&file=LICENSE`]);
+  assert.equal(licensed[1]!.label, 'Legal findings');
 });
 
 test('dependencies read a direct count the lockfile did not record as not recorded, and lead to the flagged packages', () => {
@@ -187,15 +193,14 @@ const digestFiles = [
   file('package-lock.json', { quality: { codeLines: 5000 } }),
 ];
 
-test('the Digest adds the main language with its share, and the project license linked to its file', () => {
-  const selected = entry(sha, { commitCount: 321 });
+test('the Digest counts the history\'s commits and contributors, and adds the project license linked to its file', () => {
+  const selected = entry(sha, { commitCount: 321, contributorCount: 2 });
   renderLead([selected], selected, history({ [sha]: quality({ codeLines: 400 }) }), 'code-lines', details({
     files: digestFiles, project: { description: 'A tool', keywords: ['metrics'], license: 'MIT', licenseFile: 'LICENSE' },
   }));
   const shown = figures();
-  assert.deepEqual(shown.map(figure => figure.label), ['Code lines', 'Commits', 'Main language', 'License']);
-  assert.deepEqual(shown.map(figure => figure.value), ['400', '321', 'TypeScript', 'MIT']);
-  assert.equal(shown[2]!.delta, '75% of code lines, 1 more');
+  assert.deepEqual(shown.map(figure => figure.label), ['Code lines', 'Commits', 'Contributors', 'License']);
+  assert.deepEqual(shown.map(figure => figure.value), ['400', '321', '2', 'MIT']);
   assert.equal(shown[3]!.link, `#metrics?sha=${sha}&file=LICENSE`);
   assert.equal(shown[3]!.delta, '');
   // The manifest's words head the Digest.
@@ -203,15 +208,14 @@ test('the Digest adds the main language with its share, and the project license 
   assert.equal(document.getElementById('digest-about')!.textContent, 'A tool');
 });
 
-test('the Digest leaves out commits no inspection recorded, and figures the inspection has no data for', () => {
+test('the Digest leaves out the history counts no inspection recorded, and a license the inspection does not name', () => {
   const selected = entry(sha);
   renderLead([selected, entry(before)], selected, history({ [sha]: quality({ codeLines: 300 }) }), 'code-lines',
     details({ files: [digestFiles[0]!], project: { license: 'Apache-2.0' } }));
   const shown = figures();
-  assert.deepEqual(shown.map(figure => figure.label), ['Code lines', 'Main language', 'License']);
-  assert.equal(shown[1]!.delta, '100% of code lines');
-  assert.equal(shown[2]!.value, 'Apache-2.0');
-  assert.equal(shown[2]!.link, null);
+  assert.deepEqual(shown.map(figure => figure.label), ['Code lines', 'License']);
+  assert.equal(shown[1]!.value, 'Apache-2.0');
+  assert.equal(shown[1]!.link, null);
   assert.equal(document.getElementById('digest-head')!.hidden, true);
   renderLead([selected], selected, history({ [sha]: quality({ codeLines: 300 }) }), 'code-lines', details());
   assert.deepEqual(figures().map(figure => figure.label), ['Code lines']);
@@ -219,8 +223,8 @@ test('the Digest leaves out commits no inspection recorded, and figures the insp
   assert.deepEqual(figures().map(figure => figure.label), ['Code lines']);
 });
 
-test('commits show on the Digest once any inspection in the history recorded them', () => {
+test('commits and contributors show on the Digest once any inspection in the history recorded them', () => {
   const selected = entry(sha);
-  renderLead([selected, entry(before, { commitCount: 20 })], selected, history({ [sha]: quality({ codeLines: 300 }) }), 'code-lines');
-  assert.deepEqual(figures().map(figure => [figure.label, figure.value]), [['Code lines', '300'], ['Commits', '—']]);
+  renderLead([selected, entry(before, { commitCount: 20, contributorCount: 3 })], selected, history({ [sha]: quality({ codeLines: 300 }) }), 'code-lines');
+  assert.deepEqual(figures().map(figure => [figure.label, figure.value]), [['Code lines', '300'], ['Commits', '—'], ['Contributors', '—']]);
 });

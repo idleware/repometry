@@ -1,13 +1,15 @@
 // The Trends page's sidebar: the series in their groups, each with its value at the selected commit, and the period.
 import type { PublicHistoryEntry } from '../../json/wire/public-history-model.js';
-import { element } from './viewer-dom.js';
+import { element, link } from './viewer-dom.js';
 import { coverageGrade, findingGrade, formatMetric, gradeScope } from './viewer-metrics.js';
 import { groups, trendValue, viewLabel, viewMetric } from './viewer-trend-data.js';
 import type { Period, TrendData, TrendView } from './viewer-trend-data.js';
 
-function gradeLabel(text: string, grade: string): HTMLElement {
+/** A reading in its grade's colour; a grade alone reads as itself. Nothing where there is no reading. */
+function gradeLabel(text: string | null | undefined, grade?: string): HTMLElement | null {
+  if (!text) return null;
   const label = element('span', 'trend-reading trend-reading-grade', text);
-  label.dataset.grade = grade;
+  label.dataset.grade = grade ?? text;
   return label;
 }
 
@@ -17,35 +19,28 @@ function gradeLabel(text: string, grade: string): HTMLElement {
  * repeat a row.
  */
 const groupReadings: Readonly<Record<string, (data: TrendData, selected: PublicHistoryEntry) => HTMLElement | null>> = {
-  Maintainability: (data, selected) => {
-    const grade = data.quality[selected.sha]?.maintainability?.grade;
-    return grade ? gradeLabel(grade, grade) : null;
-  },
+  Maintainability: (data, selected) => gradeLabel(data.quality[selected.sha]?.maintainability?.grade),
   Coverage: (data, selected) => {
     const ratio = trendValue(data, selected, 'coverage');
     return ratio === null ? null : gradeLabel(formatMetric(ratio, 'coverage'), coverageGrade(ratio));
   },
   Security: (data, selected) => {
     const counts = data.context?.[selected.sha]?.security;
-    return counts ? gradeLabel(findingGrade(counts), findingGrade(counts)) : null;
+    return counts ? gradeLabel(findingGrade(counts)) : null;
   },
-  Legal: (data, selected) => {
-    const grade = data.quality[selected.sha]?.legal?.grade;
-    return grade ? gradeLabel(grade, grade) : null;
-  },
+  Legal: (data, selected) => gradeLabel(data.quality[selected.sha]?.legal?.grade),
 };
 
 /** A series in the list, with its value at the selected commit, in the tabs' counter. */
 function seriesLink(data: TrendData, selected: PublicHistoryEntry, view: TrendView, current: boolean, period: Period): HTMLLIElement {
   const item = element('li');
-  const link = element('a', '', viewLabel(view));
-  link.href = data.link(selected.sha, view, period);
+  const anchor = link(data.link(selected.sha, view, period), viewLabel(view));
   // The group's own label carries the signal (the grade, the coverage); a row reads like a summary table.
   const metric = viewMetric(view);
   const reading = metric === null ? null : trendValue(data, selected, metric);
-  if (metric !== null && reading !== null) link.append(element('span', 'trend-value', formatMetric(reading, metric)));
-  if (current) link.setAttribute('aria-current', 'page');
-  item.append(link);
+  if (metric !== null && reading !== null) anchor.append(element('span', 'trend-value', formatMetric(reading, metric)));
+  if (current) anchor.setAttribute('aria-current', 'page');
+  item.append(anchor);
   return item;
 }
 

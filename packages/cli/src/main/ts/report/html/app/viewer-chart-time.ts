@@ -132,14 +132,10 @@ const advances: Record<TickUnit, (cursor: Date) => void> = {
   year: cursor => cursor.setFullYear(cursor.getFullYear() + 1),
 };
 
-function weekOf(date: Date): number {
-  return Math.floor(date.getTime() / (7 * day));
-}
-
 /** Weeks start on Mondays, every other one for two-week steps; days step from the first of the month, never to the 31st. */
 function alignedDay(cursor: Date, count: number): boolean {
   if (count !== 7 && count !== 14) return (cursor.getDate() - 1) % count === 0 && cursor.getDate() < 31;
-  return cursor.getDay() === 1 && (count === 7 || weekOf(cursor) % 2 === 0);
+  return cursor.getDay() === 1 && (count === 7 || Math.floor(cursor.getTime() / (7 * day)) % 2 === 0);
 }
 
 const alignments: Record<TickUnit, (cursor: Date, count: number) => boolean> = {

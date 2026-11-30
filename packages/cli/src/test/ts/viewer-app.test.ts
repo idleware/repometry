@@ -266,7 +266,6 @@ test('the report walks through its pages at the newest commit and an older one',
     await go('#pulls');
     assert.deepEqual(shown(), ['pulls']);
     assert.equal(document.getElementById('commit-control')?.hidden, true);
-    assert.equal(document.getElementById('inspection-meta')?.hidden, true);
     assert.equal(document.querySelector('#pulls h2')?.textContent, 'Pull requests #12');
     assert.equal(requested.filter(path => path === './pulls.json').length, 1, 'the reviews load once');
   });

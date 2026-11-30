@@ -3,21 +3,15 @@ import type { Finding, QualitySummary } from '../../json/wire/domain-types.js';
 import type { PublicHistoryEntry } from '../../json/wire/public-history-model.js';
 import { dependencyCounts } from './viewer-dependency-data.js';
 import type { DependencyCounts } from './viewer-dependency-data.js';
-import { byId, count, percent, quantity } from './viewer-dom.js';
+import { byId, count, element, link, percent, quantity, svgElement } from './viewer-dom.js';
 import { codeSmellCategories, securityCategories } from './viewer-files.js';
 import { coverageGrade, legalFindings, securityGrades, securityRisks } from './viewer-metrics.js';
 import { href } from './viewer-route.js';
 
 /** A detail that counts something leads to exactly what it counts, where the report has a page for it. */
-export function detailText(id: string, text: string, link?: string): void {
-  if (link === undefined) {
-    byId(id).textContent = text;
-    return;
-  }
-  const anchor = document.createElement('a');
-  anchor.href = link;
-  anchor.textContent = text;
-  byId(id).replaceChildren(anchor);
+export function detailText(id: string, text: string, target?: string): void {
+  if (target === undefined) byId(id).textContent = text;
+  else byId(id).replaceChildren(link(target, text));
 }
 
 /** Where each Overview figure leads: the findings it counts, the files it ranks, the function it names. */
@@ -59,11 +53,10 @@ export function uncoveredLink(sha: string): string {
 
 /** A progress ring for measured coverage. */
 function ring(ratio: number): SVGSVGElement {
-  const namespace = 'http://www.w3.org/2000/svg';
-  const svg = document.createElementNS(namespace, 'svg');
+  const svg = svgElement('svg');
   svg.setAttribute('viewBox', '0 0 40 40');
-  const track = document.createElementNS(namespace, 'circle');
-  const arc = document.createElementNS(namespace, 'circle');
+  const track = svgElement('circle');
+  const arc = svgElement('circle');
   for (const circle of [track, arc]) {
     circle.setAttribute('cx', '20');
     circle.setAttribute('cy', '20');
@@ -182,20 +175,19 @@ export function repositoryHome(web: string | undefined): string | undefined {
  */
 export function renderRepository(sources: { readonly provider: string; readonly web?: string } | undefined): void {
   const home = repositoryHome(sources?.web);
-  const link = byId('digest-link') as HTMLAnchorElement;
-  link.hidden = home === undefined;
+  const anchor = byId('digest-link') as HTMLAnchorElement;
+  anchor.hidden = home === undefined;
   if (home === undefined) return;
-  link.href = home;
-  link.rel = 'noopener';
-  link.title = new URL(home).host + new URL(home).pathname;
-  link.setAttribute('aria-label', `Open ${link.title}`);
+  anchor.href = home;
+  anchor.rel = 'noopener';
+  anchor.title = new URL(home).host + new URL(home).pathname;
+  anchor.setAttribute('aria-label', `Open ${anchor.title}`);
   if (sources!.provider !== 'github') return;
-  const namespace = 'http://www.w3.org/2000/svg';
-  const svg = document.createElementNS(namespace, 'svg');
+  const svg = svgElement('svg');
   svg.setAttribute('viewBox', '0 0 16 16');
   svg.setAttribute('focusable', 'false');
   svg.classList.add('mark-forge');
-  const path = document.createElementNS(namespace, 'path');
+  const path = svgElement('path');
   path.setAttribute('d', octocat);
   svg.append(path);
   byId('digest-mark').replaceChildren(svg);
@@ -211,6 +203,6 @@ export function renderDigestHead(shown: boolean, project: { readonly description
   about.textContent = project?.description ?? '';
   about.hidden = !project?.description;
   const list = byId('digest-keywords');
-  list.replaceChildren(...keywords.map(word => Object.assign(document.createElement('li'), { textContent: word })));
+  list.replaceChildren(...keywords.map(word => element('li', '', word)));
   list.hidden = !keywords.length;
 }

@@ -2,18 +2,7 @@
 import type { QualitySummary } from '../../json/wire/domain-types.js';
 import { count, element, percent, svgElement } from './viewer-dom.js';
 import { fullCircle, innerRadius, outerRadius, sectorPath, startAngle } from './viewer-map-shape.js';
-
-type LicenseKind = 'osi' | 'other' | 'unknown';
-
-/**
- * Each kind takes a step of the map's grade palette: OSI-approved is the green of a clean grade, other licenses the
- * amber of one worth a look, and unknown the map's grey for no data.
- */
-const kinds: readonly (readonly [LicenseKind, string, string])[] = [
-  ['osi', 'OSI-approved', '0'],
-  ['other', 'Other', '2'],
-  ['unknown', 'Unknown', 'none'],
-];
+import { licenseKinds } from './viewer-trend-data.js';
 
 /** A ring's wedge in a band of the panel's palette, named on hover. */
 export function wedge(outline: string, band: string, title?: string): SVGGElement {
@@ -40,27 +29,31 @@ export function ringCanvas(): SVGSVGElement {
   return svg;
 }
 
-/** One ring the size of the code map's, a wedge per license kind; without license data, the map's grey ring. */
-function ring(counts: Readonly<Record<LicenseKind, number>> | undefined): SVGSVGElement {
-  const svg = ringCanvas();
-  const sum = counts ? counts.osi + counts.other + counts.unknown : 0;
-  if (!counts || sum === 0) {
-    svg.append(wedge(sectorPath(innerRadius, outerRadius, startAngle, startAngle + fullCircle), 'none'));
-    return svg;
-  }
+/** A part of a ring: how much it counts, its band, its name on hover, and a colour of its own where it has one. */
+export interface RingPart {
+  readonly amount: number;
+  readonly band: string;
+  readonly title: string;
+  readonly fill?: string;
+}
+
+/** The parts in turn round a ring the size of the code map's, each as wide as its share; without any, the map's grey ring. */
+export function ringWedges(parts: readonly RingPart[]): SVGGElement[] {
+  const total = parts.reduce((sum, part) => sum + part.amount, 0);
+  if (!total) return [wedge(sectorPath(innerRadius, outerRadius, startAngle, startAngle + fullCircle), 'none')];
   let start = startAngle;
-  for (const [kind, name, band] of kinds) {
-    if (counts[kind] === 0) continue;
-    const end = start + counts[kind] / sum * fullCircle;
-    svg.append(wedge(sectorPath(innerRadius, outerRadius, start, end), band, `${name} · ${count(counts[kind])} · ${percent(counts[kind] / sum)}`));
+  return parts.map(({ amount, band, title, fill }) => {
+    const end = start + amount / total * fullCircle;
+    const piece = wedge(sectorPath(innerRadius, outerRadius, start, end), band, title);
+    if (fill) piece.querySelector('path')!.style.fill = fill;
     start = end;
-  }
-  return svg;
+    return piece;
+  });
 }
 
 /**
  * The checked dependencies by license kind, framed like the compact code map so the column keeps its shape from tab
- * to tab: the switch's row, the ring, and the legend where the map's readout stands.
+ * to tab: the switch's row, a wedge per license kind, and the legend where the map's readout stands.
  */
 export function licenseRing(legal: QualitySummary['legal']): HTMLElement {
   const panel = element('section', 'fx-sunburst fx-sunburst-compact license-map');
@@ -68,11 +61,14 @@ export function licenseRing(legal: QualitySummary['legal']): HTMLElement {
   const counts = legal?.licenseKinds;
   const sum = counts ? counts.osi + counts.other + counts.unknown : 0;
   panel.setAttribute('aria-label', counts
-    ? `Dependencies by license: ${kinds.map(([kind, name]) => `${name} ${count(counts[kind])}`).join(', ')}.`
+    ? `Dependencies by license: ${licenseKinds.map(({ kind, name }) => `${name} ${count(counts[kind])}`).join(', ')}.`
     : 'No license data for this commit.');
+  const svg = ringCanvas();
+  svg.append(...ringWedges(counts ? licenseKinds.filter(({ kind }) => counts[kind] > 0).map(({ kind, name, band }) =>
+    ({ amount: counts[kind], band, title: `${name} · ${count(counts[kind])} · ${percent(counts[kind] / sum)}` })) : []));
   const legend = element('dl', 'fx-map-summary license-legend');
   if (counts) {
-    for (const [kind, name, band] of kinds) {
+    for (const { kind, name, band } of licenseKinds) {
       const row = element('div');
       row.dataset.kind = kind;
       if (sum > 0) row.title = percent(counts[kind] / sum);
@@ -84,6 +80,6 @@ export function licenseRing(legal: QualitySummary['legal']): HTMLElement {
       legend.append(row);
     }
   }
-  panel.append(element('div', 'fx-map-heading'), ring(counts), legend);
+  panel.append(element('div', 'fx-map-heading'), svg, legend);
   return panel;
 }

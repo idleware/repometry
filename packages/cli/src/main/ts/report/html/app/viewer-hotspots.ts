@@ -1,7 +1,7 @@
 import type { FileMetricsReport } from '../../json/wire/file-metrics-model.js';
 import type { InspectionDetails } from '../../json/wire/inspection-details-model.js';
 import { renderSunburst } from './viewer-code-map.js';
-import { choice, navigationButtons } from './viewer-controls.js';
+import { choice, pager } from './viewer-controls.js';
 import { basename, collator, count, element, inside, link, parentPath } from './viewer-dom.js';
 import { fileHref, hotspotScore, scorePeak } from './viewer-file-figures.js';
 import type { BuiltinHotspot, HotspotMetric, Metrics, Navigation, Preferences } from './viewer-inspection.js';
@@ -27,9 +27,8 @@ const hotspotChoices = [
  * end to rank by. The window is part of what churn means, so it is in the metric's name rather than in a sentence.
  */
 function rankChoices(days: number | undefined): (readonly [HotspotMetric, string])[] {
-  const churn = days ? `Changes in ${count(days)} days` : undefined;
   return [
-    ...hotspotChoices.map(([value, name]) => [value, value === 'churn' ? churn ?? name : name] as const),
+    ...hotspotChoices.map(([value, name]) => [value, value === 'churn' && days ? `Changes in ${count(days)} days` : name] as const),
     ...pluginMetrics().filter(spec => spec.hotspot && measured(spec.descriptor)).map(spec => [spec.key as PluginMetric, spec.label] as const),
   ];
 }
@@ -90,16 +89,13 @@ function rankFiles(entries: readonly Metrics[], metric: HotspotMetric, navigatio
     return panel;
   }
   const list = element('ol', 'fx-ranking');
-  const pages = navigationButtons('Ranking pages', () => { page--; render(); }, () => { page++; render(); });
-  pages.section.hidden = entries.length <= maxRanked;
+  const pages = pager('Ranking pages', render);
   // The longest bar is the highest value, whichever end of the scale the list starts from.
   const peak = scorePeak(entries.map(entry => hotspotScore(entry, metric)));
-  let page = 0;
   function render(): void {
-    const offset = page * maxRanked;
-    list.start = offset + 1;
-    list.replaceChildren(...entries.slice(offset, offset + maxRanked).map(entry => rankRow(entry, metric, navigation, peak, limits)));
-    pages.update(page, Math.ceil(entries.length / maxRanked));
+    const ranked = pages.slice(entries, maxRanked);
+    list.start = pages.page * maxRanked + 1;
+    list.replaceChildren(...ranked.map(entry => rankRow(entry, metric, navigation, peak, limits)));
   }
   panel.append(list, pages.section);
   render();

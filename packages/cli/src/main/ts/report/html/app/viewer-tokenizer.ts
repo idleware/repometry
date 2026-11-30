@@ -187,26 +187,12 @@ const starts: readonly ((cursor: Cursor) => boolean)[] = [
   },
 ];
 
-/** Collects a line's runs, joining plain text into one run between coloured ones. */
-function runs() {
-  const result: Run[] = [];
-  let plain = '';
-  return {
-    push(kind: TokenKind, value: string): void {
-      if (!value) return;
-      if (!kind) {
-        plain += value;
-        return;
-      }
-      if (plain) result.push(['', plain]);
-      plain = '';
-      result.push([kind, value]);
-    },
-    done(): Run[] {
-      if (plain) result.push(['', plain]);
-      return result;
-    },
-  };
+/** Adds a run to a line's runs, joining plain text into one run between coloured ones. */
+function pushRun(result: Run[], kind: TokenKind, value: string): void {
+  if (!value) return;
+  const last = result.at(-1);
+  if (!kind && last?.[0] === '') last[1] += value;
+  else result.push([kind, value]);
 }
 
 /**
@@ -230,9 +216,9 @@ function scanLine(cursor: Cursor): void {
 function scanLines(grammar: Grammar, scan: (cursor: Cursor) => void): (line: string) => Run[] {
   const state: ScanState = { open: undefined, commentDepth: 0, regexAllowed: true };
   return line => {
-    const collected = runs();
-    scan({ line, grammar, at: 0, state, push: collected.push });
-    return collected.done();
+    const result: Run[] = [];
+    scan({ line, grammar, at: 0, state, push: (kind, value) => pushRun(result, kind, value) });
+    return result;
   };
 }
 

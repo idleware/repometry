@@ -4,10 +4,10 @@ import { renderSunburst } from './viewer-code-map.js';
 import type { SunburstOptions } from './viewer-code-map.js';
 import { dependencyRing } from './viewer-dependency-ring.js';
 import { codeByLanguage, languageRing } from './viewer-language-ring.js';
+import { levelState } from './viewer-dependency-cells.js';
 import { flaggedPackages } from './viewer-dependency-rows.js';
-import { byId, count, notice, parentPath, quantity } from './viewer-dom.js';
+import { basename, byId, count, element, link, notice, parentPath, quantity } from './viewer-dom.js';
 import { hotspotScore, scorePeak } from './viewer-file-figures.js';
-import { issueLevels } from './viewer-issue-group.js';
 import { licenseRing } from './viewer-license-ring.js';
 import { securityCategories } from './viewer-files.js';
 import type { BuiltinHotspot, Metrics } from './viewer-inspection.js';
@@ -60,34 +60,39 @@ function overviewMap(details: InspectionDetails, sha: string, options: Pick<Sunb
 
 /** A ranked file: its name over its folder, linked, with its score in a chip. A file in the root has no folder to name. */
 function hotspotRow(path: string, target: string, chip: HTMLElement): HTMLLIElement {
-  return rankedRow(path.slice(path.lastIndexOf('/') + 1), parentPath(path), target, chip);
+  return rankedRow(basename(path), parentPath(path), target, chip);
 }
 
 /** A ranked row: a name over the place it sits in, linked, with its score in a chip. */
 function rankedRow(title: string, directory: string, target: string, chip: HTMLElement): HTMLLIElement {
-  const link = document.createElement('a');
-  link.href = target;
-  const label = document.createElement('span');
-  label.className = 'hotspot-name';
-  const name = document.createElement('strong');
-  name.textContent = title;
-  label.append(name);
-  if (directory) {
-    const parent = document.createElement('small');
-    parent.textContent = directory;
-    label.append(parent);
-  }
-  link.append(label, chip);
-  const row = document.createElement('li');
-  row.append(link);
+  const label = element('span', 'hotspot-name');
+  label.append(element('strong', '', title));
+  if (directory) label.append(element('small', '', directory));
+  const anchor = link(target, '');
+  anchor.append(label, chip);
+  const row = element('li');
+  row.append(anchor);
   return row;
 }
 
-function hotspotList(rows: readonly HTMLLIElement[]): HTMLOListElement {
-  const list = document.createElement('ol');
-  list.className = 'overview-hotspot-list';
+/** The ranked rows, or a quiet line saying there is nothing to rank. */
+function ranking(rows: readonly HTMLLIElement[], empty: string): void {
+  const output = byId('overview-hotspot-list');
+  if (!rows.length) {
+    notice(output, empty);
+    return;
+  }
+  const list = element('ol', 'overview-hotspot-list');
   list.append(...rows);
-  return list;
+  output.replaceChildren(list);
+}
+
+/** A level as a chip in the steps of the security mark, as the map colours them. */
+function levelChip(level: number, title: string): HTMLElement {
+  const chip = element('span', 'chip chip-level', securityGrades[level]);
+  chip.dataset.level = String(level);
+  chip.title = title;
+  return chip;
 }
 
 function rankedFiles(details: InspectionDetails, metric: RankedHotspot): { path: string; value: number | null; entry: Metrics | undefined }[] {
@@ -105,39 +110,27 @@ export function renderOverviewHotspots(details: InspectionDetails, sha: string, 
   aside.removeAttribute('aria-busy');
   aside.classList.remove('overview-stale');
   listHeading(true);
-  if (area === 'legal') {
-    renderLegalHotspots(details, sha, legal);
-    return;
-  }
-  if (area === 'security') {
-    renderSecurityHotspots(details, sha, scanned);
-    return;
-  }
-  if (area === 'dependencies') {
-    renderDependencyHotspots(details, sha);
-    return;
-  }
-  if (area === 'code-lines') {
-    renderDigestHotspots(details, sha);
-    return;
-  }
-  const metric = hotspotOf(area);
+  if (area === 'legal') renderLegalHotspots(details, sha, legal);
+  else if (area === 'security') renderSecurityHotspots(details, sha, scanned);
+  else if (area === 'dependencies') renderDependencyHotspots(details, sha);
+  else if (area === 'code-lines') renderDigestHotspots(details, sha);
+  else renderFileHotspots(details, sha, hotspotOf(area));
+}
+
+/** The files a measure ranks, on the map coloured by that measure. */
+function renderFileHotspots(details: InspectionDetails, sha: string, metric: RankedHotspot): void {
   byId('overview-hotspots-title').textContent = titles[metric];
   overviewMap(details, sha, { metric });
   allLink(href({ page: 'hotspots', sha }), true);
   const top = rankedFiles(details, metric);
   const peak = scorePeak(top.map(item => item.value));
   const rows = top.map(({ path, value, entry }) => {
-    const score = document.createElement('span');
-    score.className = 'chip';
-    score.textContent = count(value);
+    const score = element('span', 'chip', count(value));
     if (value !== null && entry) score.dataset.band = String(band(entry, metric, value, peak, bandLimits(details, metric)));
     return hotspotRow(path, href({ page: 'metrics', sha, file: path, directory: parentPath(path) }), score);
   });
-  const output = byId('overview-hotspot-list');
-  if (rows.length) output.replaceChildren(hotspotList(rows));
-  else if (metric === 'missedLines' && !details.metrics.files.some(file => file.lineCoverage)) unranked();
-  else notice(output, 'No files in this ranking.');
+  if (!rows.length && metric === 'missedLines' && !details.metrics.files.some(file => file.lineCoverage)) unranked();
+  else ranking(rows, 'No files in this ranking.');
 }
 
 /** Each file's worst finding, in the steps of the security mark. */
@@ -169,19 +162,8 @@ function renderSecurityHotspots(details: InspectionDetails, sha: string, scanned
   }
   // The worst level first, then the most findings; the chip names the level, as the map colours it.
   const top = [...levels].sort((a, b) => b[1] - a[1] || counts.get(b[0])! - counts.get(a[0])! || a[0].localeCompare(b[0])).slice(0, 5);
-  const output = byId('overview-hotspot-list');
-  if (!top.length) {
-    notice(output, 'No security findings.');
-    return;
-  }
-  output.replaceChildren(hotspotList(top.map(([path, level]) => {
-    const score = document.createElement('span');
-    score.className = 'chip chip-level';
-    score.dataset.level = String(level);
-    score.textContent = securityGrades[level]!;
-    score.title = `${securityRisks[level]} · ${quantity(counts.get(path)!, 'finding')}`;
-    return hotspotRow(path, href({ page: 'issues', sha, query: path }), score);
-  })));
+  ranking(top.map(([path, level]) => hotspotRow(path, href({ page: 'issues', sha, query: path }),
+    levelChip(level, `${securityRisks[level]} · ${quantity(counts.get(path)!, 'finding')}`))), 'No security findings.');
 }
 
 /**
@@ -198,27 +180,12 @@ function renderLegalHotspots(details: InspectionDetails, sha: string, legal: Qua
   }
   const flagged = (details.findings ?? []).filter(finding => finding.category === 'legal' && finding.anchor && finding.anchor !== '(file)');
   const top = [...flagged].sort((a, b) => levelSteps[b.level] - levelSteps[a.level] || a.anchor!.localeCompare(b.anchor!)).slice(0, 5);
-  const output = byId('overview-hotspot-list');
-  if (!top.length) {
-    notice(output, 'No flagged dependencies.');
-    return;
-  }
-  output.replaceChildren(hotspotList(top.map(finding => {
-    const level = levelSteps[finding.level];
-    const score = document.createElement('span');
-    score.className = 'chip chip-level';
-    score.dataset.level = String(level);
-    score.textContent = securityGrades[level]!;
-    score.title = finding.message;
-    return rankedRow(finding.anchor!, finding.path ?? '', href({ page: 'issues', sha, category: 'legal', query: finding.anchor! }), score);
-  })));
+  ranking(top.map(finding => {
+    const target = href({ page: 'issues', sha, category: 'legal', query: finding.anchor! });
+    return rankedRow(finding.anchor!, finding.path ?? '', target, levelChip(levelSteps[finding.level], finding.message));
+  }), 'No flagged dependencies.');
 }
 
-/**
- * Dependencies have no files to map either: the ring splits the packages by the label sets their lockfiles gave them,
- * read from the inspection's dependency file, and the list names the packages the policy flagged, each by its worst
- * level as the Dependencies page shows it.
- */
 /** The Digest's column: the code by language as a ring, and the largest files by code lines. */
 function renderDigestHotspots(details: InspectionDetails, sha: string): void {
   byId('overview-hotspots-title').textContent = 'Largest files';
@@ -226,19 +193,18 @@ function renderDigestHotspots(details: InspectionDetails, sha: string): void {
   const largest = details.metrics.files.filter(entry => (entry.quality?.codeLines ?? 0) > 0)
     .sort((left, right) => right.quality!.codeLines! - left.quality!.codeLines! || left.path.localeCompare(right.path)).slice(0, 5);
   allLink(href({ page: 'metrics', sha }), largest.length > 0);
-  const output = byId('overview-hotspot-list');
-  if (!largest.length || !codeByLanguage(details.metrics.files).length) {
-    notice(output, 'No code lines in this inspection.');
-    return;
-  }
-  output.replaceChildren(hotspotList(largest.map(entry => {
-    const lines = document.createElement('span');
-    lines.className = 'chip';
-    lines.textContent = count(entry.quality!.codeLines!);
-    return hotspotRow(entry.path, href({ page: 'metrics', sha, file: entry.path, directory: parentPath(entry.path) }), lines);
-  })));
+  const rows = largest.length && codeByLanguage(details.metrics.files).length ? largest.map(({ path, quality }) => {
+    const target = href({ page: 'metrics', sha, file: path, directory: parentPath(path) });
+    return hotspotRow(path, target, element('span', 'chip', count(quality!.codeLines!)));
+  }) : [];
+  ranking(rows, 'No code lines in this inspection.');
 }
 
+/**
+ * Dependencies have no files to map either: the ring splits the packages by the label sets their lockfiles gave them,
+ * read from the inspection's dependency file, and the list names the packages the policy flagged, each by its worst
+ * level as the Dependencies page shows it.
+ */
 function renderDependencyHotspots(details: InspectionDetails, sha: string): void {
   const inputs = details.licenseInputs;
   byId('overview-hotspots-title').textContent = 'Packages with findings';
@@ -249,19 +215,10 @@ function renderDependencyHotspots(details: InspectionDetails, sha: string): void
     return;
   }
   const top = flaggedPackages(details.findings, new Set(inputs.map(input => input.path))).slice(0, 5);
-  const output = byId('overview-hotspot-list');
-  if (!top.length) {
-    notice(output, 'No packages with findings.');
-    return;
-  }
-  output.replaceChildren(hotspotList(top.map(({ name, path, worst }) => {
-    const state = document.createElement('span');
-    state.className = 'fx-state';
-    state.dataset.state = worst.level;
-    state.textContent = issueLevels[worst.level];
-    state.title = worst.message;
-    return rankedRow(name, path, href({ page: 'dependencies', sha, package: name, ...inputs.length > 1 ? { lockfile: path } : {} }), state);
-  })));
+  ranking(top.map(({ name, path, worst }) => {
+    const target = href({ page: 'dependencies', sha, package: name, ...inputs.length > 1 ? { lockfile: path } : {} });
+    return rankedRow(name, path, target, levelState(worst));
+  }), 'No packages with findings.');
 }
 
 /**
@@ -280,10 +237,9 @@ export function overviewStub(sha: string): void {
     return;
   }
   chart.replaceChildren(mapStub());
-  const list = document.createElement('ol');
-  list.className = 'overview-hotspot-list overview-hotspot-stub';
+  const list = element('ol', 'overview-hotspot-list overview-hotspot-stub');
   for (let row = 0; row < 5; row++) {
-    const item = document.createElement('li');
+    const item = element('li');
     item.innerHTML = '<span><span class="stub-line"></span><span class="stub-line stub-line-short"></span></span><span class="stub-chip"></span>';
     list.append(item);
   }

@@ -1,7 +1,7 @@
 // The Dependencies page: the inspection's packages as a table with a search, a view switch, groups and columns, as on Metrics.
 import type { InspectionDetails } from '../../json/wire/inspection-details-model.js';
 import { columnsDropdown, columnToggle } from './viewer-columns.js';
-import { multiChoice, navigationButtons, searchField, segmented } from './viewer-controls.js';
+import { multiChoice, pager, searchField, segmented } from './viewer-controls.js';
 import { offersAdvisories } from './viewer-advisory-rows.js';
 import { advisoriesView, viewSwitch } from './viewer-dependency-advisories.js';
 import { emptyDependencies, packagePanel, totalsPanel } from './viewer-dependency-aside.js';
@@ -11,9 +11,9 @@ import type { DependencyColumn } from './viewer-dependency-cells.js';
 import { dependencyRows, ecosystemOf, filterRows, findRow, groupOptions, groupsLabel, recordsDirect, sharedName, showOptions,
   unlabelled } from './viewer-dependency-rows.js';
 import type { ColumnId, DependencyCounts, DependencyInventory, DependencyRow, Show } from './viewer-dependency-rows.js';
-import { collator, count, element, link, quantity, scrollableTable } from './viewer-dom.js';
+import { collator, compareValues, count, element, link, quantity, scrollableTable } from './viewer-dom.js';
 import { pageSize } from './viewer-inspection.js';
-import { splitter } from './viewer-layout.js';
+import { splitView } from './viewer-layout.js';
 import { markSort, sortableTable, spokenList } from './viewer-table-cells.js';
 
 /** What the page shows at a commit: the URL's search, view and package. */
@@ -129,15 +129,13 @@ export function dependenciesView(details: InspectionDetails, inventory: Dependen
     return view;
   }
   const directKnown = inventory.inputs.some(recordsDirect);
-  const state = { query: route.query ?? '', show: route.show === 'direct' && !directKnown ? undefined : route.show, page: 0 };
+  const state = { query: route.query ?? '', show: route.show === 'direct' && !directKnown ? undefined : route.show };
   const selected = findRow(rows, route.package, route.lockfile);
   const pageLink = (options: { package?: string; lockfile?: string } = {}) =>
     links({ page: 'dependencies', query: state.query.trim(), show: state.show, ...options });
   const rowLink = (row: DependencyRow) => pageLink({ package: row.item.name, ...sharedName(rows, row) ? { lockfile: row.input.path } : {} });
 
-  const split = element('div', 'fx-split');
-  const main = element('div', 'fx-main');
-  split.append(main, splitter(split));
+  const { split, main, showAside } = splitView();
   view.append(split);
 
   const search = searchField('Filter packages', 'Filter by package, version or license');
@@ -165,29 +163,19 @@ export function dependenciesView(details: InspectionDetails, inventory: Dependen
 
   const table = sortableTable([{ label: 'Package' }, ...columns.map(column => ({ label: column.label, numeric: column.numeric ?? false, ascending: true }))],
     settings, () => {
-      state.page = 0;
+      pages.page = 0;
       refresh();
     });
   const tableWrap = scrollableTable(table.table, 'Dependencies');
-  const result = element('p', 'fx-note fx-results');
-  result.setAttribute('aria-live', 'polite');
-  const pages = navigationButtons('Package pages', () => { state.page--; refresh(); }, () => { state.page++; refresh(); });
-  const pager = element('div', 'fx-pager');
-  pager.append(result, pages.section);
+  const pages = pager('Package pages', refresh);
   const note = element('p', 'fx-note', linksNote(inventory));
   note.hidden = !note.textContent;
-  main.append(tools, tableWrap, pager, note);
-  let aside = element('aside');
-  split.append(aside);
-
-  /** The URL follows the search and the view, without a new history entry per keystroke. */
-  function remember(): void {
-    history.replaceState(history.state, '', pageLink(selected ? { package: route.package!, ...route.lockfile ? { lockfile: route.lockfile } : {} } : {}));
-  }
+  main.append(tools, tableWrap, pages.footer(), note);
 
   function restart(): void {
-    state.page = 0;
-    remember();
+    pages.page = 0;
+    // The URL follows the search and the view, without a new history entry per keystroke.
+    history.replaceState(history.state, '', pageLink(selected ? { package: route.package!, ...route.lockfile ? { lockfile: route.lockfile } : {} } : {}));
     refresh();
   }
 
@@ -195,12 +183,7 @@ export function dependenciesView(details: InspectionDetails, inventory: Dependen
     const column = columns[settings.sort - 1];
     if (!column) return settings.ascending ? list : list.reverse();
     const direction = settings.ascending ? 1 : -1;
-    return list.sort((a, b) => {
-      const left = column.sort(a);
-      const right = column.sort(b);
-      const order = typeof left === 'number' && typeof right === 'number' ? left - right : collator.compare(String(left), String(right));
-      return order * direction || collator.compare(a.item.name, b.item.name);
-    });
+    return list.sort((a, b) => compareValues(column.sort(a), column.sort(b)) * direction || collator.compare(a.item.name, b.item.name));
   }
 
   function listed(): DependencyRow[] {
@@ -211,21 +194,15 @@ export function dependenciesView(details: InspectionDetails, inventory: Dependen
     const list = listed();
     const shown = columns.filter(isShown);
     markSort(table.headers, index => index === 0 || isShown(columns[index - 1]!), settings);
-    const pagesTotal = Math.ceil(list.length / pageSize);
-    state.page = Math.min(state.page, Math.max(0, pagesTotal - 1));
-    const first = state.page * pageSize;
-    const visible = list.slice(first, first + pageSize);
+    const visible = pages.slice(list, pageSize);
+    const first = pages.page * pageSize;
     table.body.replaceChildren(...visible.map(row => tableRow(row, columns, shown, rowLink(row), row === selected, inventory.inputs.length > 1)));
     const filtering = list.length !== rows.length;
-    result.textContent = !list.length ? 'No packages match these filters.'
+    pages.result.textContent = !list.length ? 'No packages match these filters.'
       : list.length > pageSize ? `${count(first + 1)}–${count(first + visible.length)} of ${quantity(list.length, 'package')}`
         : filtering ? `${quantity(list.length, 'package')} of ${count(rows.length)}` : quantity(list.length, 'package');
     tableWrap.hidden = list.length === 0;
-    pages.section.hidden = list.length <= pageSize;
-    pages.update(state.page, pagesTotal);
-    const next = selected ? packagePanel(selected, links, pageLink()) : totalsPanel(list, inventory.inputs, links, counts);
-    aside.replaceWith(next);
-    aside = next;
+    showAside(selected ? packagePanel(selected, links, pageLink()) : totalsPanel(list, inventory.inputs, links, counts));
   }
 
   search.input.addEventListener('input', () => {
@@ -235,7 +212,7 @@ export function dependenciesView(details: InspectionDetails, inventory: Dependen
   // A chosen package opens on the page of the list that holds it.
   if (selected) {
     const index = listed().indexOf(selected);
-    if (index > 0) state.page = Math.floor(index / pageSize);
+    if (index > 0) pages.page = Math.floor(index / pageSize);
   }
   refresh();
   return view;

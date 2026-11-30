@@ -1,9 +1,8 @@
 // The Digest tab's figure beside the chart: the code as one ring split by language, in the code map's frame.
 import type { InspectionDetails } from '../../json/wire/inspection-details-model.js';
-import { element, percent } from './viewer-dom.js';
+import { element, percent, swatch } from './viewer-dom.js';
 import { isLockfile, languageColor, languageOf, useLanguages } from './viewer-languages.js';
-import { ringCanvas, wedge } from './viewer-license-ring.js';
-import { fullCircle, innerRadius, outerRadius, sectorPath, startAngle } from './viewer-map-shape.js';
+import { ringCanvas, ringWedges } from './viewer-license-ring.js';
 
 type FileEntry = InspectionDetails['metrics']['files'][number];
 
@@ -37,23 +36,16 @@ export function languageRing(details: InspectionDetails): HTMLElement {
   const svg = ringCanvas();
   const legend = element('div', 'fx-map-summary deps-ring-legend');
   panel.append(element('div', 'fx-map-heading'), svg, legend);
+  svg.append(...ringWedges(shares.map(([name, lines]) =>
+    ({ amount: lines, band: '', fill: languageColor(name), title: `${name} · ${share(lines / total)}` }))));
   if (!total) {
-    svg.append(wedge(sectorPath(innerRadius, outerRadius, startAngle, startAngle + fullCircle), 'none'));
     panel.setAttribute('aria-label', 'No code lines in this inspection.');
     return panel;
   }
-  let start = startAngle;
   const line = element('div');
   for (const [name, lines] of shares) {
-    const end = start + lines / total * fullCircle;
-    const piece = wedge(sectorPath(innerRadius, outerRadius, start, end), '', `${name} · ${share(lines / total)}`);
-    piece.querySelector('path')!.style.fill = languageColor(name);
-    svg.append(piece);
-    start = end;
     const item = element('span');
-    const swatch = element('span', 'license-swatch');
-    swatch.style.background = languageColor(name);
-    item.append(swatch, name, element('span', 'deps-quiet', share(lines / total)));
+    item.append(swatch('license-swatch', languageColor(name)), name, element('span', 'deps-quiet', share(lines / total)));
     line.append(item);
   }
   legend.append(line);

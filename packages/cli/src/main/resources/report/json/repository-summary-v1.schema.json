@@ -291,6 +291,10 @@
           "type": "integer",
           "minimum": 1
         },
+        "contributorCount": {
+          "type": "integer",
+          "minimum": 1
+        },
         "quality": {
           "$ref": "#/$defs/quality"
         },

@@ -16,38 +16,32 @@ export type BuiltinHotspot = keyof FileMetricsReport['hotspots'];
 /** What the code map and the ranking measure: one of Repometry's rankings, or another plugin's metric by its key. */
 export type HotspotMetric = BuiltinHotspot | PluginMetric;
 
-export interface Navigation {
+/** What the URL says these pages show: a folder or a file, and the page's own query, filters and layers. */
+export interface LinkOptions {
+  readonly directory?: string;
+  readonly file?: string;
+  /** The Metrics query and grouping. */
+  readonly query?: string;
+  readonly group?: string;
+  /** A source line to bring into view. */
+  readonly line?: number;
+  /** The Issues filters: finding categories, comma-separated, and a severity. */
+  readonly category?: string;
+  readonly level?: string;
+  /** What Hotspots ranks by. */
+  readonly rank?: string;
+  /** What an open file's lines show: its findings (the default) or its coverage. */
+  readonly layer?: string;
+}
+
+export interface Navigation extends LinkOptions {
   readonly directory: string;
   readonly file: string;
-  /** The Metrics query and grouping from the URL. */
-  readonly query?: string | undefined;
-  readonly group?: string | undefined;
-  /** A source line to bring into view. */
-  readonly line?: number | undefined;
-  /** The Issues filters from the URL: finding categories, comma-separated, and a severity. */
-  readonly category?: string | undefined;
-  readonly level?: string | undefined;
-  /** What Hotspots ranks by. */
-  readonly rank?: string | undefined;
-  /** What an open file's lines show: its findings (the default) or its coverage. */
-  readonly layer?: string | undefined;
   /** Source text of a file at this commit; absent where the view cannot load source. */
   readonly source?: ((path: string) => Promise<string | null>) | undefined;
   /** The file's page on its forge, when the export names one. */
   readonly sourcePage?: ((path: string, line?: number) => { readonly href: string; readonly provider: string } | null) | undefined;
   href(view: View, options?: LinkOptions): string;
-}
-
-export interface LinkOptions {
-  readonly directory?: string;
-  readonly file?: string;
-  readonly query?: string;
-  readonly group?: string;
-  readonly line?: number;
-  readonly category?: string;
-  readonly level?: string;
-  readonly rank?: string;
-  readonly layer?: string;
 }
 
 /** What a reader chose on these pages, kept while the viewer stays open. */
@@ -72,7 +66,7 @@ export function useDetails(details: InspectionDetails): void {
   extendCatalog(catalog);
   useLanguages(details.metrics);
   local = { catalog, index: catalogIndex(catalog) };
-  usePluginMeasures(pluginMetrics().filter(spec => spec.descriptor.scope === 'file' && measured(spec.descriptor)).map(spec => [spec.key, {
+  usePluginMeasures(measuredFileMetrics().map(spec => [spec.key, {
     label: spec.label, percent: spec.descriptor.unit === 'ratio', minutes: spec.descriptor.unit === 'minutes',
     read: (entry: Metrics) => localValue(entry, spec),
   }] as const));

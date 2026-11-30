@@ -35,8 +35,8 @@ export class ViewerSummaryChanged extends Error {
 
 export async function loadViewerData(mode: string | undefined): Promise<ViewerData> {
   const summary = await readSummary();
-  const counts = Object.fromEntries(summary.commits.map(commit => [commit.sha, commit.counts]));
   const details = new Map(summary.commits.map(commit => [commit.sha, commit.detail]));
+  const sources = sourceLocator(summary.sources);
   const decode = inspectionDecoder(async path => {
     const response = await fetch(`./${path}`);
     return response.ok ? response.text() : undefined;
@@ -52,13 +52,10 @@ export async function loadViewerData(mode: string | undefined): Promise<ViewerDa
     context: Object.fromEntries(summary.commits.map(commit => [commit.sha, {
       exclusions: null, boundary: commit.profileBoundary ?? null, security: commit.counts?.security,
     }])),
-    counts,
+    counts: Object.fromEntries(summary.commits.map(commit => [commit.sha, commit.counts])),
     pullReviewCount: summary.pullReviewCount ?? 0,
     ...(Array.isArray(summary.metrics) ? { metrics: summary.metrics } : {}),
-    ...(() => {
-      const sources = sourceLocator(summary.sources);
-      return sources ? { sources } : {};
-    })(),
+    ...(sources ? { sources } : {}),
     ...(typeof summary.source?.branch === 'string' && summary.source.branch.trim() ? { branch: summary.source.branch.trim() } : {}),
     async loadDetails(sha) {
       const path = details.get(sha);

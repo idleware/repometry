@@ -1,7 +1,7 @@
 import type { InspectionDetails } from '../../json/wire/inspection-details-model.js';
 import { columnMenu, tableColumns } from './viewer-columns.js';
 import type { MetricColumn } from './viewer-columns.js';
-import { navigationButtons, pressSegment, segmented } from './viewer-controls.js';
+import { pager, pressSegment, segmented } from './viewer-controls.js';
 import { count, element, inside, scrollableTable } from './viewer-dom.js';
 import { directorySummary, fileDetails } from './viewer-file-aside.js';
 import { formatQuery, matches, parseQuery } from './viewer-filter.js';
@@ -9,7 +9,7 @@ import type { Clause, FileFacts } from './viewer-filter.js';
 import type { Metrics, Navigation, Preferences } from './viewer-inspection.js';
 import { pageSize } from './viewer-inspection.js';
 import { renderLanguages } from './viewer-language-bar.js';
-import { breadcrumbs, splitter } from './viewer-layout.js';
+import { breadcrumbs, splitView } from './viewer-layout.js';
 import { findingIndex } from './viewer-locations.js';
 import { labelOf } from './viewer-metrics.js';
 import { queryField } from './viewer-query-field.js';
@@ -42,8 +42,8 @@ export function metricsView(details: InspectionDetails, navigation: Navigation, 
   const scopeFiles = metrics.files.filter(entry => inside(entry.path, directory));
   const components = details.components ?? [];
   const facts: FileFacts = { components: componentIndex(components), findings: findingIndex(details.findings ?? []) };
-  const state: { clauses: readonly Clause[]; text: string; group: Group; page: number } = {
-    clauses: parseQuery(navigation.query ?? ''), text: '', page: 0,
+  const state: { clauses: readonly Clause[]; text: string; group: Group } = {
+    clauses: parseQuery(navigation.query ?? ''), text: '',
     group: isGroup(navigation.group) ? navigation.group : settings.mode === 'tree' ? 'folders' : 'files',
   };
   // Every link out of the view carries the query and the grouping, so a file opened from a selection keeps it.
@@ -51,15 +51,17 @@ export function metricsView(details: InspectionDetails, navigation: Navigation, 
     navigation.href('metrics', { ...options, query: formatQuery(state.clauses), group: state.group });
   const trail = element('div');
   view.append(trail);
-  const split = element('div', 'fx-split');
-  const main = element('div', 'fx-main');
-  split.append(main, splitter(split));
+  const { split, main, showAside } = splitView();
   view.append(split);
 
-  const restart = () => {
-    state.page = 0;
-    remember();
+  const pages = pager('File pages', refresh);
+  const resort = () => {
+    pages.page = 0;
     refresh();
+  };
+  const restart = () => {
+    remember();
+    resort();
   };
   const field = queryField(state.clauses, {
     suggestions: typed => suggest(typed, scopeFiles, facts, state.clauses),
@@ -74,28 +76,17 @@ export function metricsView(details: InspectionDetails, navigation: Navigation, 
     settings.mode = state.group === 'folders' ? 'tree' : 'list';
     restart();
   });
-  const resort = () => {
-    state.page = 0;
-    refresh();
-  };
   const { menu, isVisible } = columnMenu(columns, settings, { totals: aggregate(directory, scopeFiles), files: scopeFiles }, resort);
   const tools = element('div', 'fx-tools fx-metrics-tools');
   tools.append(field.element, grouping, menu);
   const languages = element('div', 'fx-languages');
   const hint = element('p', 'fx-hint');
   hint.hidden = true;
-  const result = element('p', 'fx-note fx-results');
-  result.setAttribute('aria-live', 'polite');
   const table = sortableTable(columns, settings, resort);
-  const pages = navigationButtons('File pages', () => { state.page--; refresh(); }, () => { state.page++; refresh(); });
-  // The count of what the list holds stands with the page buttons, under the table it counts.
-  const pager = element('div', 'fx-pager');
-  pager.append(result, pages.section);
+  const footer = pages.footer();
   const tableWrap = scrollableTable(table.table, 'File and directory metrics');
   const note = element('p', 'fx-note');
-  main.append(tools, languages, hint, tableWrap, pager, note);
-  let aside = element('aside');
-  split.append(aside);
+  main.append(tools, languages, hint, tableWrap, footer, note);
 
   /** The URL follows the query, without a new history entry per keystroke. */
   function remember(): void {
@@ -133,13 +124,10 @@ export function metricsView(details: InspectionDetails, navigation: Navigation, 
     refresh();
   }
 
-  /** Only the side panel is swapped: moving the list column would take focus out of the query field. */
-  function showAside(files: readonly Metrics[], filtering: boolean): void {
-    const next = selectedFile
+  function sidePanel(files: readonly Metrics[], filtering: boolean): HTMLElement {
+    return selectedFile
       ? fileDetails(details, selectedFile, { ...navigation, href: (target, options) => target === 'metrics' ? linkTo(options) : navigation.href(target, options) })
       : directorySummary(aggregate(directory, files), files, filtering ? `${count(files.length)} of ${count(scopeFiles.length)} files selected` : undefined);
-    aside.replaceWith(next);
-    aside = next;
   }
 
   function refresh(): void {
@@ -153,21 +141,19 @@ export function metricsView(details: InspectionDetails, navigation: Navigation, 
     table.headers[0]!.querySelector('button')!.textContent = state.group === 'components' ? 'Component' : 'Path';
     const keep = state.clauses.some(clause => clause.kind === 'analysed' || clause.kind === 'lockfile');
     const { display, folded } = foldUnread(rows, unreadFolders(scopeFiles), keep, settings.unanalysed);
-    const first = state.page * pageSize;
-    const visible = display.slice(first, first + pageSize);
+    const visible = pages.slice(display, pageSize);
     const visibleColumns = columns.slice(1).filter((_, index) => isVisible(index + 1));
     const context = { group: state.group, columns: visibleColumns, linkTo, selected: selectedFile?.path };
     table.body.replaceChildren(...visible.map(row => row.kind === 'unread'
       ? unreadRow(folded, visibleColumns.length + 1, settings.unanalysed, toggleFold) : metricsRow(row, context, opener(row))));
-    result.textContent = listSummary(state.group, { rows: rows.length, display: display.length, files: files.length, scope: scopeFiles.length,
-      range: entryRange(display, first, visible.length) }, filtering, !hint.hidden);
+    pages.result.textContent = listSummary(state.group, {
+      rows: rows.length, display: display.length, files: files.length, scope: scopeFiles.length,
+      range: entryRange(display, pages.page * pageSize, visible.length) }, filtering, !hint.hidden);
     tableWrap.hidden = rows.length === 0;
-    pager.hidden = !result.textContent;
-    pages.section.hidden = display.length <= pageSize;
-    pages.update(state.page, Math.ceil(display.length / pageSize));
+    footer.hidden = !pages.result.textContent;
     note.hidden = rows.length === 0;
     note.textContent = tableNote(visibleColumns);
-    showAside(files, filtering);
+    showAside(sidePanel(files, filtering));
   }
 
   refresh();

@@ -58,6 +58,21 @@ export function splitter(split: HTMLElement): HTMLElement {
   return handle;
 }
 
+/**
+ * A list beside its side panel, with the handle between. Only the panel is swapped on each render: moving the list
+ * column would take focus out of its fields.
+ */
+export function splitView(): { split: HTMLElement; main: HTMLElement; showAside: (next: HTMLElement) => void } {
+  const split = element('div', 'fx-split');
+  const main = element('div', 'fx-main');
+  let aside = element('aside');
+  split.append(main, splitter(split), aside);
+  return { split, main, showAside: next => {
+    aside.replaceWith(next);
+    aside = next;
+  } };
+}
+
 /** The gap the side column keeps to the window's edges while it sticks. */
 const edge = 16;
 

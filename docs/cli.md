@@ -296,12 +296,12 @@ Each format needs its own path. The command prints the formats and paths it wrot
 
 ### Digest
 
-The first card of the Overview, the Digest, describes the repository. It carries the report title.
+The first card of the Overview, Repo, describes the repository. The report title is in the header above it.
 
 - The repository link comes from `--source` or `source`. A report without a forge page, such as one from `view` or with `--source none`, has no link.
 - The description and keywords come from the root project manifest. [Exported inspection details](store.md#exported-inspection-details) lists the manifests that Repometry reads.
 - The license is the one that the `project-license` check identified in the root license file.
-- The commit count is the number of commits that the inspected commit reaches, itself included. `report` and `view` read it from Git when they build the report, so the store does not hold it. A shallow clone gives no count, and neither does a report built outside the repository.
+- The commit count is the number of commits that the inspected commit reaches, itself included. The contributor count is the number of their authors, by name and email after `.mailmap`; the report holds only the number. `report` and `view` read both from Git when they build the report, so the store does not hold them. A shallow clone gives no counts, and neither does a report built outside the repository.
 
 ## Review
 

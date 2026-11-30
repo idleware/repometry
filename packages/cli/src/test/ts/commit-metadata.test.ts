@@ -23,7 +23,7 @@ async function directory(t: TestContext): Promise<string> {
   return root;
 }
 
-/** A main line of three commits with a side branch merged into the third. */
+/** A main line of three commits with a side branch, by another author, merged into the third. */
 async function history(t: TestContext): Promise<{ root: string; shas: string[] }> {
   const root = await directory(t);
   git(root, ['init', '-q', '-b', 'main']);
@@ -31,7 +31,7 @@ async function history(t: TestContext): Promise<{ root: string; shas: string[] }
   git(root, ['commit', '-q', '--allow-empty', '-m', 'one']);
   shas.push(git(root, ['rev-parse', 'HEAD']));
   git(root, ['checkout', '-q', '-b', 'side']);
-  git(root, ['commit', '-q', '--allow-empty', '-m', 'side']);
+  git(root, ['commit', '-q', '--allow-empty', '-m', 'side', '--author', 'Other <other@example.com>']);
   git(root, ['checkout', '-q', 'main']);
   git(root, ['commit', '-q', '--allow-empty', '-m', 'two']);
   shas.push(git(root, ['rev-parse', 'HEAD']));
@@ -46,6 +46,12 @@ test('commit metadata counts the commits each inspected commit reaches, merged b
   assert.deepEqual(shas.map(sha => metadata.get(sha)?.commitCount), [1, 2, 4]);
 });
 
+test('commit metadata counts the authors each inspected commit reaches, merged branches included', async t => {
+  const { root, shas } = await history(t);
+  const metadata = await commitMetadataReader(root)(shas);
+  assert.deepEqual(shas.map(sha => metadata.get(sha)?.contributorCount), [1, 1, 2]);
+});
+
 test('commit metadata gives no commit count in a shallow clone, where Git would undercount', async t => {
   const { root, shas } = await history(t);
   const shallow = join(await directory(t), 'clone');
@@ -53,4 +59,5 @@ test('commit metadata gives no commit count in a shallow clone, where Git would 
   const metadata = await commitMetadataReader(shallow)([shas[2]!]);
   assert.equal(metadata.get(shas[2]!)?.subject, 'three');
   assert.equal(metadata.get(shas[2]!)?.commitCount, undefined);
+  assert.equal(metadata.get(shas[2]!)?.contributorCount, undefined);
 });

@@ -1,6 +1,7 @@
 // The Pull requests page: a saved review's coverage, its changed files and the issues it introduced.
 import type { PullReview } from '../../json/wire/pull-review-model.js';
-import { node, reviewFiles, reviewIssues } from './viewer-pull-sections.js';
+import { element } from './viewer-dom.js';
+import { reviewFiles, reviewIssues } from './viewer-pull-sections.js';
 import { formatPercent, lineCount } from './viewer-pull-trend.js';
 
 const points = new Intl.NumberFormat(undefined, { signDisplay: 'exceptZero', maximumFractionDigits: 1 });
@@ -19,27 +20,27 @@ const coverageReasons = {
 };
 
 export function renderPulls(container: HTMLElement, records: readonly PullReview[]): void {
-  const heading = node('h2', 'Pull requests');
+  const heading = element('h2', '', 'Pull requests');
   // The page title stands outside the card, as on every other page; the review picker shares its row.
-  const toolbar = node('div', '', 'section-heading pull-heading');
+  const toolbar = element('div', 'section-heading pull-heading');
   toolbar.append(heading);
-  const selection = node('section', '', 'panel');
+  const selection = element('section', 'panel');
   container.replaceChildren(toolbar, selection);
   if (records.length === 0) {
-    selection.append(node('p', 'No saved PR reviews. Run Repometry on a pull request with its base revision and PR number.', 'detail empty'));
+    selection.append(element('p', 'detail empty', 'No saved PR reviews. Run Repometry on a pull request with its base revision and PR number.'));
     return;
   }
-  const view = node('div');
+  const view = element('div');
   selection.append(view);
   const display = (review: PullReview) => view.replaceChildren(reviewSummary(review), reviewFiles(review), reviewIssues(review));
   display(records[0]!);
   if (records.length === 1) {
     const number = records[0]!.number;
-    if (number !== null) heading.append(node('span', ` #${number}`, 'pull-number'));
+    if (number !== null) heading.append(element('span', 'pull-number', ` #${number}`));
     return;
   }
-  const label = node('label', 'Saved review', 'pull-picker');
-  const select = node('select');
+  const label = element('label', 'pull-picker', 'Saved review');
+  const select = element('select');
   for (const [index, review] of records.entries()) {
     select.append(new Option(`#${review.number} · ${review.head.slice(0, 7)}`, String(index)));
   }
@@ -71,26 +72,26 @@ function newIssues({ added, gate, qualityCount }: PullReview['findings']): [stri
 }
 
 function reviewSummary({ base, head, coverage, diff, findings }: PullReview): HTMLElement {
-  const header = node('div', '', 'pull-revisions');
-  header.append(node('p', 'Base ', 'detail'), node('code', base.slice(0, 7)),
-    node('span', '→', 'detail'), node('p', 'Head ', 'detail'), node('code', head.slice(0, 7)));
-  const summary = node('div', '', 'pull-summary');
+  const header = element('div', 'pull-revisions');
+  header.append(element('p', 'detail', 'Base '), element('code', '', base.slice(0, 7)),
+    element('span', 'detail', '→'), element('p', 'detail', 'Head '), element('code', '', head.slice(0, 7)));
+  const summary = element('div', 'pull-summary');
   summary.append(summaryMetric('Total coverage', ...totalCoverage(coverage), coverage.gate?.status),
     summaryMetric('Changed-line coverage', formatPercent(diff.percent), changedCoverage(diff), diff.gate?.status),
     summaryMetric('New issues', ...newIssues(findings), findings.gate?.status));
-  const result = node('div', '', 'pull-summary-block');
+  const result = element('div', 'pull-summary-block');
   result.append(header, summary);
   const measured = coverage.base || coverage.head || coverage.gate;
-  if (coverage.reason && measured) result.append(node('p', coverageReasons[coverage.reason], 'detail'));
+  if (coverage.reason && measured) result.append(element('p', 'detail', coverageReasons[coverage.reason]));
   return result;
 }
 
 function summaryMetric(label: string, value: string, detail: string, gate: string | undefined): HTMLElement {
-  const figure = node('div', '', 'pull-fact');
-  figure.append(node('span', label, 'detail'), node('strong', value, 'pull-value'));
-  if (detail) figure.append(node('p', detail, 'detail'));
+  const figure = element('div', 'pull-fact');
+  figure.append(element('span', 'detail', label), element('strong', 'pull-value', value));
+  if (detail) figure.append(element('p', 'detail', detail));
   if (gate) {
-    const badge = node('span', gateWords[gate] ?? gate, 'status pull-gate');
+    const badge = element('span', 'status pull-gate', gateWords[gate] ?? gate);
     badge.dataset.status = gateStates[gate] ?? gate;
     figure.append(badge);
   }

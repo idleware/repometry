@@ -1,7 +1,7 @@
 // The Dependencies page's Advisories view: one row per known advisory, joined to the packages it affects.
 import { advisoryLabel, directness } from './viewer-dependency-rows.js';
 import type { DependencyAdvisory, DependencyCounts, DependencyInventory, DependencyRow } from './viewer-dependency-rows.js';
-import { collator, contains } from './viewer-dom.js';
+import { collator, compareValues, contains } from './viewer-dom.js';
 import { levelOrder } from './viewer-issue-group.js';
 
 export interface AdvisoryRow {
@@ -105,12 +105,7 @@ const sortKeys: Readonly<Record<AdvisoryColumnId, (row: AdvisoryRow) => string |
 export function sortAdvisories(list: readonly AdvisoryRow[], column: AdvisoryColumnId, ascending: boolean): AdvisoryRow[] {
   const key = sortKeys[column];
   const direction = ascending ? 1 : -1;
-  return [...list].sort((a, b) => {
-    const left = key(a);
-    const right = key(b);
-    const order = typeof left === 'number' && typeof right === 'number' ? left - right : collator.compare(String(left), String(right));
-    return order * direction || advisoryOrder(a, b);
-  });
+  return [...list].sort((a, b) => compareValues(key(a), key(b)) * direction || advisoryOrder(a, b));
 }
 
 export interface AdvisoryTotals {

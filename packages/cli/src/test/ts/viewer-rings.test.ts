@@ -59,13 +59,13 @@ test('the dependency ring loads the inventory and splits the packages by label s
   await tick();
   assert.deepEqual(requested, ['./dependencies/ring-one.json']);
   assert.deepEqual(titles(panel), ['prod · 3 packages', 'dev · 2 packages', 'dev + optional · 1 package', 'no label · 1 package']);
-  assert.deepEqual([...panel.querySelectorAll('svg path')].map(path => path.getAttribute('data-band')), ['4', '3', '2', 'none']);
+  assert.deepEqual([...panel.querySelectorAll('svg path')].map(path => path.getAttribute('data-band')), ['0', '1', '2', 'none']);
   assert.equal(panel.querySelector('.deps-ring-total')!.textContent, '7');
   assert.deepEqual(legend(panel), ['prod3', 'dev2', 'dev + optional1', 'no label1']);
   // Labels read as the lockfile wrote them; "no label" is no label.
   assert.deepEqual([...panel.querySelectorAll('.deps-ring-legend code')].map(code => code.textContent), ['prod', 'dev', 'dev + optional']);
   assert.equal(panel.getAttribute('aria-label'), '7 packages by label: prod 3, dev 2, dev + optional 1, no label 1.');
-  assert.equal(panel.dataset.palette, 'neutral');
+  assert.equal(panel.dataset.palette, 'category');
 });
 
 test('an inventory already loaded draws the ring at once, without fetching it again', async t => {

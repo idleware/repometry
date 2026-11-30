@@ -77,7 +77,10 @@ function keyItem(series: Metric, kind: 'main' | 'second', on: boolean, alone: bo
   return item;
 }
 
-/** The key's entry for the dashed lines at profile changes: a dashed swatch, struck through while they are off. */
+/**
+ * The key's entry for the dashed lines at profile changes: a dashed swatch, struck through while they are off. The key
+ * is drawn anew on a click, and the new switch takes the focus.
+ */
 export function profileSwitch(on: boolean, redraw: () => void): HTMLButtonElement {
   const item = document.createElement('button');
   item.type = 'button';
@@ -88,7 +91,9 @@ export function profileSwitch(on: boolean, redraw: () => void): HTMLButtonElemen
   item.setAttribute('aria-pressed', String(on));
   item.addEventListener('click', () => {
     store(() => localStorage, profileKey, on ? 'off' : 'on');
+    const key = item.parentElement;
     redraw();
+    key?.querySelector<HTMLButtonElement>('.trend-key-profile')?.focus();
   });
   return item;
 }
@@ -141,12 +146,7 @@ export function renderSeries(view: SeriesView, options: SeriesOptions): boolean 
         draw();
         key.querySelector<HTMLButtonElement>(`.trend-key-${kind}`)?.focus();
       })) : [];
-    if (changes) {
-      items.push(profileSwitch(lines, () => {
-        draw();
-        key.querySelector<HTMLButtonElement>('.trend-key-profile')?.focus();
-      }));
-    }
+    if (changes) items.push(profileSwitch(lines, draw));
     key.replaceChildren(...items);
   }
   if (hasData) draw();

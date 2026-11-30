@@ -1,5 +1,6 @@
 // What the query field offers for the typed text: the facets of this codebase first, then conditions, then the path.
 import type { FileMetricsReport } from '../../json/wire/file-metrics-model.js';
+import { quantity, tallied } from './viewer-dom.js';
 import { clauseLabel, parseWord, pluginMeasureList, sameClause } from './viewer-filter.js';
 import type { Clause, FileFacts } from './viewer-filter.js';
 import { isIgnored, isLockfile, languageColor, languageOf, lockfilesLabel } from './viewer-languages.js';
@@ -27,10 +28,6 @@ const presets: readonly { readonly text: string; readonly label: string }[] = [
 /** The kinds of clause that read as a condition when typed out whole. */
 const conditionKinds: ReadonlySet<Clause['kind']> = new Set(['measure', 'has', 'analysed', 'lockfile']);
 
-function quantity(total: number): string {
-  return `${total.toLocaleString()} ${total === 1 ? 'file' : 'files'}`;
-}
-
 /** The typed text, lowercased, and what the field already holds. */
 interface Typing {
   readonly query: string;
@@ -42,26 +39,13 @@ function offered(typing: Typing, name: string, key: string): boolean {
   return !typing.query || name.toLowerCase().includes(typing.query) || key.startsWith(typing.query);
 }
 
-function tallied(names: Iterable<string>): Map<string, number> {
-  const counts = new Map<string, number>();
-  for (const name of names) counts.set(name, (counts.get(name) ?? 0) + 1);
-  return counts;
-}
-
-function languageSuggestions(files: readonly FileEntry[], typing: Typing): Suggestion[] {
-  const counts = [...tallied(files.map(file => languageOf(file)))].sort((a, b) => b[1] - a[1]);
-  return counts.flatMap(([language, total]) => {
-    const clause: Clause = { kind: 'lang', value: language };
-    if (typing.taken(clause) || !offered(typing, language, 'lang')) return [];
-    return [{ group: 'Languages', label: language, detail: quantity(total), clause, color: languageColor(language) }];
-  });
-}
-
-function componentSuggestions(facts: FileFacts, typing: Typing): Suggestion[] {
-  return [...tallied([...facts.components.values()].flat())].flatMap(([name, total]) => {
-    const clause: Clause = { kind: 'component', value: name };
-    if (typing.taken(clause) || !offered(typing, name, 'component')) return [];
-    return [{ group: 'Components', label: name, detail: quantity(total), clause }];
+/** A facet's values with the files each holds; a language wears its colour. */
+function facetSuggestions(kind: 'lang' | 'component', group: string, counts: Iterable<[string, number]>, typing: Typing): Suggestion[] {
+  return [...counts].flatMap(([value, total]) => {
+    const clause: Clause = { kind, value };
+    if (typing.taken(clause) || !offered(typing, value, kind)) return [];
+    const suggestion: Suggestion = { group, label: value, detail: quantity(total, 'file'), clause };
+    return [kind === 'lang' ? { ...suggestion, color: languageColor(value) } : suggestion];
   });
 }
 
@@ -77,7 +61,7 @@ function categorySuggestions(files: readonly FileEntry[], typing: Typing): Sugge
       words: ['lockfiles', 'lockfile:yes'] },
   ];
   return categories.flatMap(({ label, clause, total, words }) =>
-    total && !typing.taken(clause) && named(words) ? [{ group: 'Conditions', label, detail: quantity(total), clause }] : []);
+    total && !typing.taken(clause) && named(words) ? [{ group: 'Conditions', label, detail: quantity(total, 'file'), clause }] : []);
 }
 
 /** Other plugins' metrics are offered once the typed text names them; the presets stay Repometry's own. */
@@ -112,6 +96,8 @@ export function suggest(text: string, files: readonly FileEntry[], facts: FileFa
   // A path is offered for any text that reads as no other kind of chip.
   const path: Suggestion[] = typing.query && (!typed || typed.kind === 'path')
     ? [{ group: 'Path', label: `Path contains “${trimmed}”`, clause: { kind: 'path', value: trimmed } }] : [];
-  return [...languageSuggestions(files, typing), ...componentSuggestions(facts, typing), ...categorySuggestions(files, typing),
-    ...typedSuggestions(typed, typing), ...path];
+  const languages = [...tallied(files.map(file => languageOf(file)))].sort((a, b) => b[1] - a[1]);
+  return [...facetSuggestions('lang', 'Languages', languages, typing),
+    ...facetSuggestions('component', 'Components', tallied([...facts.components.values()].flat()), typing),
+    ...categorySuggestions(files, typing), ...typedSuggestions(typed, typing), ...path];
 }

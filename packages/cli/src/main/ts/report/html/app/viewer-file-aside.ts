@@ -1,5 +1,5 @@
 import type { InspectionDetails } from '../../json/wire/inspection-details-model.js';
-import { basename, count, element, fact, link, parentPath, quantity } from './viewer-dom.js';
+import { basename, count, element, fact, facts, link, parentPath, quantity } from './viewer-dom.js';
 import { coverageContext, coverageRatio, coverageText, duplicationContext, duplicationText, effortText } from './viewer-file-figures.js';
 import { isLockfile, lockfilesLabel } from './viewer-languages.js';
 import { tableColumns } from './viewer-columns.js';
@@ -17,12 +17,20 @@ function factIf(shown: boolean, label: string, value: string, context?: string):
   return shown ? [fact(label, value, context)] : [];
 }
 
-function panel(label: string, title: string, className = 'fx-aside'): { panel: HTMLElement; heading: HTMLElement } {
+/** A side column under its title, named for assistive technology; the heading takes what stands beside the title. */
+export function asidePanel(label: string, title: string, className = 'fx-aside'): { aside: HTMLElement; heading: HTMLElement } {
   const aside = element('aside', className);
   aside.setAttribute('aria-label', label);
   const heading = element('div', 'fx-aside-heading');
   heading.append(element('h2', '', title));
-  return { panel: aside, heading };
+  aside.append(heading);
+  return { aside, heading };
+}
+
+export function asideSection(title: string, ...content: HTMLElement[]): HTMLElement {
+  const section = element('section', 'fx-aside-section');
+  section.append(element('h3', '', title), ...content);
+  return section;
 }
 
 /**
@@ -30,11 +38,10 @@ function panel(label: string, title: string, className = 'fx-aside'): { panel: H
  * total some of the files a plugin read do not carry says in how many it was measured.
  */
 export function directorySummary(entry: Directory, files: readonly Metrics[], selection?: string): HTMLElement {
-  const { panel: aside, heading } = panel(selection ? 'Selection totals' : 'Folder totals',
+  const { aside, heading } = asidePanel(selection ? 'Selection totals' : 'Folder totals',
     selection ? 'Selection' : basename(entry.path) || 'All files');
   // The breadcrumbs above name the folder; only a selection needs its words here.
   if (selection) heading.append(element('p', 'fx-aside-path fx-aside-selection', selection));
-  const facts = element('dl', 'fx-kv');
   const quality = entry.quality;
   const analysed = files.filter(file => file.analysed !== false).length;
   const lockfiles = files.filter(file => isLockfile(file.path)).length;
@@ -42,7 +49,7 @@ export function directorySummary(entry: Directory, files: readonly Metrics[], se
   // A total is partial as its table column is: the column says which files carry the measure.
   const presence = new Map(tableColumns().map(column => [column.label, column.present]));
   const note = (label: string) => presence.get(label) && partialNote(files, presence.get(label)!);
-  facts.append(
+  aside.append(facts(
     // Every tracked file counts here; Trends counts the analysed ones, so both say which they are.
     fact('Tracked files', count(entry.files)),
     ...factIf(partial, labelOf('files'), count(analysed)),
@@ -63,8 +70,7 @@ export function directorySummary(entry: Directory, files: readonly Metrics[], se
       const value = localValue(entry, spec);
       return value === null ? [] : [fact(spec.short, format(spec, value), note(spec.short))];
     }),
-  );
-  aside.append(heading, facts);
+  ));
   return aside;
 }
 
@@ -76,14 +82,13 @@ export interface SourceHooks {
 }
 
 function fileFacts(details: InspectionDetails, entry: Metrics): HTMLElement {
-  const facts = element('dl', 'fx-kv');
   const quality = entry.quality;
   const window = details.metrics.churnWindow;
   const kinds = coverageKinds().flatMap(spec => {
     const value = measured(spec.descriptor) ? localValue(entry, spec) : null;
     return value === null ? [] : [fact(spec.short, format(spec, value))];
   });
-  facts.append(
+  return facts(
     ...factIf(quality?.codeLines !== undefined, labelOf('code-lines'), count(quality?.codeLines)),
     fact(labelOf('lines'), count(entry.lines)),
     ...factIf(entry.bytes !== undefined, 'Size', size(entry.bytes)),
@@ -98,7 +103,6 @@ function fileFacts(details: InspectionDetails, entry: Metrics): HTMLElement {
     ...factIf(Boolean(quality?.maintainability), labelOf('effort'), effortText(quality?.maintainability?.effortMinutes)),
     ...factIf(quality?.churn !== undefined, 'Git changes', count(quality?.churn), window ? `${count(window.lookbackDays)}-day window` : undefined),
   );
-  return facts;
 }
 
 /** Links to the file's findings and diagnostics, where it has some. */
@@ -115,8 +119,7 @@ function functionSection(details: InspectionDetails, path: string, hooks: Source
   const functions = details.functions.filter(record => record.path === path).sort((a, b) => b.complexity - a.complexity);
   if (!functions.length) return [];
   const list = (records: typeof functions) => hooks.reveal ? sourceFunctionList(records, hooks.reveal, hooks.text) : functionList(records);
-  const section = element('section', 'fx-aside-section');
-  section.append(element('h3', '', 'Functions by complexity'), list(functions.slice(0, 10)));
+  const section = asideSection('Functions by complexity', list(functions.slice(0, 10)));
   if (functions.length > 10) {
     const rest = element('details', 'fx-functions');
     rest.append(element('summary', '', `${functions.length - 10} more`), list(functions.slice(10)));
@@ -128,12 +131,12 @@ function functionSection(details: InspectionDetails, path: string, hooks: Source
 /** An open file's figures, the links to what it was charged with, and its functions. */
 export function fileDetails(details: InspectionDetails, entry: Metrics, navigation: Navigation, hooks: SourceHooks = {}): HTMLElement {
   // The breadcrumbs above name the folder, so the title is the file alone.
-  const { panel: aside, heading } = panel('File details', basename(entry.path), 'fx-aside fx-file');
+  const { aside, heading } = asidePanel('File details', basename(entry.path), 'fx-aside fx-file');
   const close = link(navigation.href('metrics', { directory: parentPath(entry.path) }), '', 'fx-close');
   close.setAttribute('aria-label', 'Close file details');
   close.title = 'Close file details';
   heading.append(close);
-  aside.append(heading, fileFacts(details, entry), ...fileLinks(details, entry, navigation), ...functionSection(details, entry.path, hooks));
+  aside.append(fileFacts(details, entry), ...fileLinks(details, entry, navigation), ...functionSection(details, entry.path, hooks));
   return aside;
 }
 
@@ -142,14 +145,12 @@ function sourceFunctionList(functions: InspectionDetails['functions'], reveal: (
   const list = element('ol', 'fx-function-list fx-function-jumps');
   list.append(...functions.map(record => {
     const row = element('li');
-    const anonymous = record.name === '(anonymous)' && Boolean(text) && record.line !== null;
-    const snippet = anonymous ? lineSnippet(text!, record.line!) : null;
+    const snippet = record.name === '(anonymous)' && text && record.line !== null ? lineSnippet(text, record.line) : null;
     // A function without a line has nowhere to jump to, so it is listed as text, not as a button that ignores the click.
     const button = record.line === null ? element('span', 'fx-function-jump fx-function-still') : element('button', 'fx-function-jump');
     if (button instanceof HTMLButtonElement) button.type = 'button';
-    const name = element(snippet ? 'code' : 'span', 'fx-function-name');
+    const name = element(snippet ? 'code' : 'span', 'fx-function-name', snippet ? '' : record.name);
     if (snippet) name.append(...highlighter(record.path)(snippet));
-    else name.textContent = record.name;
     button.append(name);
     if (record.line !== null) button.append(element('span', 'fx-function-line', `${record.line}`));
     button.addEventListener('click', () => { if (record.line !== null) reveal(record.line); });

@@ -29,10 +29,10 @@ const fileRow = (entry: Metrics): Row => ({ entry, kind: 'file' });
 /** Components, each totalled over the chosen files it holds, and a last row for the chosen files none holds. */
 export function componentRows(components: NonNullable<InspectionDetails['components']>, files: readonly Metrics[], filtering: boolean): Row[] {
   const chosen = new Map(files.map(entry => [entry.path, entry]));
-  const rows = components.map(({ component, paths }): Row => ({
-    entry: aggregate(component.name, paths.flatMap(path => chosen.get(path) ?? [])), kind: 'component',
-    files: paths.flatMap(path => chosen.get(path) ?? []) }))
-    .filter(row => !filtering || (row.entry as Directory).files > 0);
+  const rows = components.map(({ component, paths }): Row => {
+    const held = paths.flatMap(path => chosen.get(path) ?? []);
+    return { entry: aggregate(component.name, held), kind: 'component', files: held };
+  }).filter(row => !filtering || (row.entry as Directory).files > 0);
   const assigned = new Set(components.flatMap(({ paths }) => paths));
   const rest = files.filter(entry => !assigned.has(entry.path));
   if (rest.length) rows.push({ entry: aggregate(notInComponent, rest), kind: 'component', files: rest });
@@ -57,7 +57,9 @@ export function filteredFolderRows(files: readonly Metrics[], directory: string)
     if (slash < 0) here.push(entry);
     else {
       const folder = prefix + rest.slice(0, slash);
-      below.set(folder, [...below.get(folder) ?? [], entry]);
+      const entries = below.get(folder);
+      if (entries) entries.push(entry);
+      else below.set(folder, [entry]);
     }
   }
   return [...[...below].map(([path, entries]) => ({ ...folderRow(aggregate(path, entries)), files: entries })), ...here.map(fileRow)];

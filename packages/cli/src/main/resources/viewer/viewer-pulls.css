@@ -1,5 +1,4 @@
 .pull-picker { min-width: 12rem; }
-.pull-picker { grid-auto-flow: column; align-items: center; gap: .5rem; }
 .pull-revisions { display: flex; flex-wrap: wrap; align-items: baseline; gap: .35rem .6rem; margin-bottom: .9rem; }
 .pull-revisions time { margin-left: auto; }
 .pull-summary { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .85rem 1.25rem; }
@@ -7,7 +6,6 @@
 .pull-fact { min-width: 0; border-top: 1px solid var(--rule); padding-top: .6rem; }
 .pull-value { display: block; font-size: clamp(1.375rem, 2vw, 1.75rem); font-weight: 500; line-height: 1.15; letter-spacing: -.02em; margin: .125rem 0; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
 .pull-gate { display: inline-block; margin-top: .4rem; font-size: .8125rem; }
-.pull-gate[data-status="failed"] { background: var(--bad-bg); color: var(--bad-ink); }
 .pull-section { margin-top: 1.25rem; min-width: 0; }
 .pull-section h3 { margin-bottom: .4rem; }
 .pull-exclusions { margin-bottom: .65rem; overflow-wrap: anywhere; }

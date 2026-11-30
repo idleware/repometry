@@ -1,4 +1,5 @@
 /** The chart's SVG building blocks and the plot's layout, shared by its axes, marks and hover card. */
+import { svgElement } from './viewer-dom.js';
 
 export interface Layout {
   readonly width: number;
@@ -19,10 +20,8 @@ export const plotRight = 18;
 /** Keeps the first and last marks off the plot edges. */
 export const inset = 12;
 
-const svgNamespace = 'http://www.w3.org/2000/svg';
-
 export function svgNode<K extends keyof SVGElementTagNameMap>(tag: K, className?: string): SVGElementTagNameMap[K] {
-  const node = document.createElementNS(svgNamespace, tag);
+  const node = svgElement(tag);
   if (className) node.setAttribute('class', className);
   return node;
 }

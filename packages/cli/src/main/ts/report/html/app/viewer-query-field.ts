@@ -1,4 +1,4 @@
-import { element } from './viewer-dom.js';
+import { element, swatch } from './viewer-dom.js';
 import { clauseLabel, clauseText, parseWord, sameClause } from './viewer-filter.js';
 import type { Clause } from './viewer-filter.js';
 import { languageColor } from './viewer-languages.js';
@@ -17,17 +17,11 @@ interface FieldOptions {
   readonly change: (clauses: readonly Clause[], text: string) => void;
 }
 
-function dot(color: string): HTMLElement {
-  const node = element('span', 'qf-dot');
-  node.style.background = color;
-  return node;
-}
-
 /** A chip: what it selects, in words, and a button that takes it away. */
 function chip(clause: Clause, remove: () => void): HTMLElement {
   const node = element('span', `qf-chip qf-chip-${clause.kind}`);
   const { key, value } = clauseLabel(clause);
-  if (clause.kind === 'lang') node.append(dot(languageColor(clause.value)));
+  if (clause.kind === 'lang') node.append(swatch('qf-dot', languageColor(clause.value)));
   node.append(element('span', 'qf-chip-key', key), element('span', 'qf-chip-value', value));
   const button = element('button', 'qf-remove');
   button.type = 'button';
@@ -41,17 +35,11 @@ function option(suggestion: Suggestion, id: string): HTMLLIElement {
   const item = element('li', 'qf-option');
   item.id = id;
   item.setAttribute('role', 'option');
-  if (suggestion.color) item.append(dot(suggestion.color));
+  if (suggestion.color) item.append(swatch('qf-dot', suggestion.color));
   item.append(element('span', 'qf-option-label', suggestion.label));
   if (suggestion.detail) item.append(element('span', 'qf-option-detail', suggestion.detail));
   item.addEventListener('mousedown', event => event.preventDefault());
   return item;
-}
-
-function groupHeading(group: string): HTMLLIElement {
-  const heading = element('li', 'qf-group', group);
-  heading.setAttribute('role', 'presentation');
-  return heading;
 }
 
 function combobox(listId: string): HTMLInputElement {
@@ -115,7 +103,10 @@ export function queryField(clauses: readonly Clause[], options: FieldOptions): Q
         active = index;
         highlight();
       });
-      return suggestion.group === shown[index - 1]?.group ? [item] : [groupHeading(suggestion.group), item];
+      if (suggestion.group === shown[index - 1]?.group) return [item];
+      const heading = element('li', 'qf-group', suggestion.group);
+      heading.setAttribute('role', 'presentation');
+      return [heading, item];
     }));
     highlight();
   }

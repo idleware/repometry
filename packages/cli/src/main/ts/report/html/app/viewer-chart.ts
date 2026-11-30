@@ -11,6 +11,7 @@ import type { KindOptions, KindSeries } from './viewer-chart-kinds.js';
 import { plotBottom, plotTop, svgNode } from './viewer-chart-svg.js';
 import type { Layout } from './viewer-chart-svg.js';
 import { interact } from './viewer-chart-tip.js';
+import { element } from './viewer-dom.js';
 
 export type { ChartPoint } from './viewer-chart-points.js';
 export type { KindSeries } from './viewer-chart-kinds.js';
@@ -67,8 +68,7 @@ function draw(container: HTMLElement, points: readonly ChartPoint[], width: numb
   svg.setAttribute('height', String(height));
   svg.setAttribute('viewBox', `0 0 ${width} ${height}`);
   body(svg, layout);
-  const tip = document.createElement('div');
-  tip.className = 'tc-tip';
+  const tip = element('div', 'tc-tip');
   tip.hidden = true;
   tip.setAttribute('aria-hidden', 'true');
   container.classList.add('chart-interactive');

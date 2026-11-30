@@ -1,5 +1,5 @@
 import type { ColumnSettings, MetricColumn } from './viewer-columns.js';
-import { basename, count, element, link, parentPath } from './viewer-dom.js';
+import { basename, count, element, link, parentPath, quantity } from './viewer-dom.js';
 import { duplicationContext } from './viewer-file-figures.js';
 import { isLockfile, languageColor, languageOf } from './viewer-languages.js';
 import type { Directory, Metrics } from './viewer-inspection.js';
@@ -82,10 +82,6 @@ export function metricsRow(row: Row, context: RowContext, open?: () => void): HT
   return result;
 }
 
-function counted(total: number, one: string, many: string): string {
-  return total ? `${count(total)} ${total === 1 ? one : many}` : '';
-}
-
 /** Names a list as people say it: "a, b and c". */
 export function spokenList(parts: readonly string[]): string {
   return [parts.slice(0, -1).join(', '), parts.at(-1)].filter(Boolean).join(' and ');
@@ -96,8 +92,8 @@ export function unreadRow(entries: readonly Row[], span: number, expanded: boole
   const lockfiles = entries.filter(row => row.kind === 'file' && isLockfile(row.entry.path)).length;
   const files = entries.filter(row => row.kind === 'file').length - lockfiles;
   const folders = entries.length - files - lockfiles;
-  const parts = [counted(lockfiles, 'lockfile', 'lockfiles'), counted(files, 'file', 'files'), counted(folders, 'folder', 'folders')]
-    .filter(Boolean);
+  const parts = ([[lockfiles, 'lockfile'], [files, 'file'], [folders, 'folder']] as const)
+    .flatMap(([total, noun]) => total ? [quantity(total, noun)] : []);
   const row = element('tr', 'fx-unread');
   const holder = element('td');
   holder.colSpan = span;

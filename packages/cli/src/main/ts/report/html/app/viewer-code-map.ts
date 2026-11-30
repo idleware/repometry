@@ -1,6 +1,6 @@
 import type { InspectionDetails } from '../../json/wire/inspection-details-model.js';
 import { collator, count, element, inside, parentPath, svgElement } from './viewer-dom.js';
-import { coverageText, duplicationText, hotspotScore } from './viewer-file-figures.js';
+import { coverageText, duplicationText, fileHref, hotspotScore } from './viewer-file-figures.js';
 import type { HotspotMetric, Metrics } from './viewer-inspection.js';
 import { band, bandLimits, levelLegend, meaningOf, palette, relativePeaks, scoreLabel, spreadLevels, sunburstLegend } from './viewer-map-scale.js';
 import { fullCircle, mapShape, readout, shapeSwitch, startAngle } from './viewer-map-shape.js';
@@ -97,13 +97,6 @@ function readingContext(metric: HotspotMetric, entry: Metrics): string {
   return metric === 'duplication' ? ` · ${duplicationText(entry)} duplicated` : '';
 }
 
-function mapHeading(options: SunburstOptions, shape: MapShape): HTMLElement {
-  const heading = element('div', 'fx-map-heading');
-  if (options.reshape) heading.append(shapeSwitch(shape, options.reshape));
-  if (options.controls) heading.append(options.controls);
-  return heading;
-}
-
 /**
  * The map's panel. The view kind heads the map, at the left; what it is coloured by sits at the right. A title would
  * only repeat what the switch and the map already say, so the panel is named for screen readers alone. The compact map
@@ -113,7 +106,9 @@ function mapPanel(options: SunburstOptions, shape: MapShape, compact: boolean): 
   const panel = element('section', compact ? 'fx-sunburst fx-sunburst-compact' : 'panel fx-sunburst');
   panel.dataset.shape = shape;
   if (!compact) panel.setAttribute('aria-label', 'Code map');
-  const heading = mapHeading(options, shape);
+  const heading = element('div', 'fx-map-heading');
+  if (options.reshape) heading.append(shapeSwitch(shape, options.reshape));
+  if (options.controls) heading.append(options.controls);
   if (heading.childElementCount) panel.append(heading);
   return panel;
 }
@@ -149,8 +144,7 @@ function mapDraw(tree: Tree, depth: number, wedges: Wedges): MapDraw {
       const path = branch.entry.path;
       const tile = svgElement('a');
       tile.classList.add('fx-wedge');
-      tile.setAttribute('href', branch.folder ? wedges.href('hotspots', { directory: path })
-        : wedges.href('metrics', { directory: parentPath(path), file: path }));
+      tile.setAttribute('href', branch.folder ? wedges.href('hotspots', { directory: path }) : fileHref(wedges, path));
       tile.setAttribute('aria-label', `${path} · ${count(branch.area)} ${wedges.units} · ${wedges.reading(branch)}`);
       tile.dataset.path = path;
       const area = svgElement('path');

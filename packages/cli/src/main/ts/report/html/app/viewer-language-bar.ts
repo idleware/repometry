@@ -1,4 +1,4 @@
-import { element, percent } from './viewer-dom.js';
+import { element, percent, swatch } from './viewer-dom.js';
 import { sameClause } from './viewer-filter.js';
 import type { Clause } from './viewer-filter.js';
 import { ignoredLabel, languageColor, languageShares, lockfilesLabel } from './viewer-languages.js';
@@ -47,9 +47,7 @@ function chip(language: string, share: string, color: string, pressed: boolean):
   const toggle = element('button', category ? `fx-language ${category.className}` : 'fx-language');
   toggle.type = 'button';
   toggle.setAttribute('aria-pressed', String(pressed));
-  const dot = element('span', 'fx-language-dot');
-  dot.style.background = color;
-  toggle.append(dot, element('span', 'fx-language-name', language), element('span', 'fx-language-share', share));
+  toggle.append(swatch('fx-language-dot', color), element('span', 'fx-language-name', language), element('span', 'fx-language-share', share));
   return toggle;
 }
 

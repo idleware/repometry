@@ -2,24 +2,18 @@ import { flagIcon } from './viewer-chart-points.js';
 import type { ChartPoint } from './viewer-chart-points.js';
 import { setAttributes, svgNode } from './viewer-chart-svg.js';
 import type { Layout } from './viewer-chart-svg.js';
+import { element, link } from './viewer-dom.js';
 
 const flagNotes = { best: 'Best of the shown inspections', worst: 'Worst of the shown inspections' } as const;
 /** The card scrolls, so a cluster lists its commits whole up to a bound a hand can still scroll through. */
 const listed = 50;
 
-function span(className: string, content: string): HTMLSpanElement {
-  const node = document.createElement('span');
-  node.className = className;
-  node.textContent = content;
-  return node;
-}
-
 /** The value, and its change where it says something: in a cluster an unchanged value goes without saying. */
 function valueLine(point: ChartPoint, brief: boolean): HTMLSpanElement {
-  const value = span('tc-tip-value', point.tip.value);
+  const value = element('span', 'tc-tip-value', point.tip.value);
   const change = point.tip.change;
   if (!change || (brief && change.direction === 'same')) return value;
-  const node = span('tc-tip-change', change.text);
+  const node = element('span', 'tc-tip-change', change.text);
   node.dataset.direction = change.direction;
   value.append(' ', node);
   return value;
@@ -27,23 +21,16 @@ function valueLine(point: ChartPoint, brief: boolean): HTMLSpanElement {
 
 /** Each card opens its commit: in a cluster the card is how one of several commits at a point is picked. */
 function card(point: ChartPoint, brief: boolean): HTMLElement {
-  const entry = document.createElement(point.href ? 'a' : 'div');
-  entry.className = 'tc-tip-entry';
-  if (entry instanceof HTMLAnchorElement) entry.href = point.href;
-  const heading = document.createElement('strong');
-  heading.textContent = point.tip.heading;
-  const commit = document.createElement('code');
-  commit.textContent = point.tip.commit;
-  entry.append(heading, commit);
-  if (point.tip.subject) entry.append(span('tc-tip-subject', point.tip.subject));
+  const entry = point.href ? link(point.href, '', 'tc-tip-entry') : element('div', 'tc-tip-entry');
+  entry.append(element('strong', '', point.tip.heading), element('code', '', point.tip.commit));
+  if (point.tip.subject) entry.append(element('span', 'tc-tip-subject', point.tip.subject));
   entry.append(valueLine(point, brief));
   if (point.flag) {
-    const flag = document.createElement('span');
-    flag.className = 'tc-tip-flag';
+    const flag = element('span', 'tc-tip-flag');
     flag.append(flagIcon(point.flag), flagNotes[point.flag]);
     entry.append(flag);
   }
-  entry.append(...point.tip.notes.map(note => span('tc-tip-note', note)));
+  entry.append(...point.tip.notes.map(note => element('span', 'tc-tip-note', note)));
   return entry;
 }
 
@@ -51,7 +38,7 @@ function card(point: ChartPoint, brief: boolean): HTMLElement {
 function fillTip(tip: HTMLDivElement, points: readonly ChartPoint[], layout: Layout, x: number): void {
   const cluster = points.flatMap((_, other) => Math.abs(layout.xs[other]! - x) < 4 ? [other] : []).reverse();
   tip.replaceChildren(...cluster.slice(0, listed).map(member => card(points[member]!, cluster.length > 1)));
-  if (cluster.length > listed) tip.append(span('tc-tip-note', `${cluster.length - listed} more commits at this point`));
+  if (cluster.length > listed) tip.append(element('span', 'tc-tip-note', `${cluster.length - listed} more commits at this point`));
   tip.scrollTop = 0;
   // Only a card of several commits takes the pointer; a single card stays out of the way of scanning along the chart.
   tip.classList.toggle('tc-tip-held', cluster.length > 1);

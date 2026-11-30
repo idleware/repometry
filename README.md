@@ -21,9 +21,7 @@ Git can serve as a project’s single source of truth for code, tests, docs, and
 
 ## Requirements
 
-Node.js >=24
-
-Repometry analyses JavaScript, TypeScript, Go, Python, Java and PHP with no extra tools. Ruby, Kotlin, HCL (Terraform), Lua, Scala, Elixir, Rust, R, Zig, OCaml, Perl, C#, C, C++, Swift, Bash and Dart come with `@repometry/all` or as plugins. See [Languages](docs/native-languages.md). Generating coverage uses your project's own test tools.
+Node.js >=24. Coverage comes from your project's own test tools.
 
 ## Install
 
@@ -41,23 +39,21 @@ npm install --global repometry
 | --- | --- | --- |
 | `@repometry/cli` | JavaScript, TypeScript | about 8 MB |
 | `repometry` | The above, Go, Python, Java, PHP | about 15 MB |
-| `@repometry/all` | Every language: the above, Ruby, Kotlin, HCL, Lua, Scala, Elixir, Rust, R, Zig, OCaml, Perl, C#, C, C++, Swift, Bash, Dart. Also `@repometry/advisories`, off until listed in `plugins` | about 50 MB |
+| `@repometry/all` | The above, Ruby, Kotlin, HCL, Lua, Scala, Elixir, Rust, R, Zig, OCaml, Perl, C#, C, C++, Swift, Bash, Dart, and `@repometry/advisories`, off until listed in `plugins` | about 50 MB |
 
-Every package uses the `repometry` command. If several are installed together, the command uses the largest distribution.
-
-To add a language to `@repometry/cli`, install its `@repometry/language-*` package with your package manager and list it in `plugins`. Repometry never installs a plugin. See [Packages](docs/cli.md#packages).
+Every package uses the `repometry` command; with several installed, the largest one runs. A single language can also be added as a plugin: see [Languages](docs/native-languages.md) and [Packages](docs/cli.md#packages).
 
 ## Usage
 
-Run these commands in your repository. Without an install, start each with `npx`.
+Run these commands in your repository.
 
 | Command | What it does |
 | --- | --- |
 | `repometry analyze` | Analyze HEAD and save its inspection under `.repometry/`. |
-| `repometry analyze HEAD~50..HEAD --skip-saved` | Build history for the last 50 commits, oldest first, skipping saved inspections. A long range uses every core; `--concurrency N` sets a limit. |
+| `repometry analyze HEAD~50..HEAD --skip-saved` | Build history for the last 50 commits, skipping saved inspections. |
 | `repometry analyze --import lcov=coverage/lcov.info --import sarif=results.sarif` | Import coverage and scanner results. Repeat `--import` for each file. [Commands and configuration](docs/cli.md#analysis-options) lists the formats, such as `cobertura` for `coverage.xml`. |
 | `repometry view` | Open the report locally on a free port. Use `--port 3030` to choose a port. |
-| `repometry report html` | Export a static report to `.repometry/report/html`. Use `repometry report html=DIR` for another folder. The folder must be empty or hold an earlier export. See [Report and view](docs/cli.md#report-and-view). |
+| `repometry report html` | Export a static report to `.repometry/report/html`. Use `repometry report html=DIR` for another folder. See [Report and view](docs/cli.md#report-and-view). |
 | `repometry review origin/main --import lcov=coverage/lcov.info` | Report the issues a change adds or worsens on the lines it changes, and their coverage. See [Review](docs/cli.md#review). |
 | `repometry store check --repair --from git:origin/repometry` | Check saved inspections. `--repair` restores missing data from a copy. |
 | `repometry history` | List saved inspections. `show REVISION` prints one report. See [Reading inspections](docs/store.md#reading-inspections). |

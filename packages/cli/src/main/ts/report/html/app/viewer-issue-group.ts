@@ -1,6 +1,7 @@
 import type { Finding } from '../../json/wire/domain-types.js';
 import { copyIcon, copyOnClick } from './viewer-copy.js';
-import { element, externalLink, link, parentPath, quantity } from './viewer-dom.js';
+import { element, externalLink, link, quantity } from './viewer-dom.js';
+import { fileHref } from './viewer-file-figures.js';
 import type { Navigation } from './viewer-inspection.js';
 import { allLocations, formatLocation } from './viewer-locations.js';
 import type { Location } from './viewer-locations.js';
@@ -89,10 +90,9 @@ interface GroupContext {
 }
 
 /** A place as a link into its file where the inspection has the file, else as plain code. */
-function placeLink(location: Location, context: GroupContext, label: string, className: string, plainClass: string): HTMLElement {
-  if (!context.files.has(location.path)) return element('code', plainClass, label);
-  return link(context.navigation.href('metrics', { directory: parentPath(location.path), file: location.path,
-    ...(location.line ? { line: location.line } : {}) }), label, className);
+function placeLink(location: Location, context: GroupContext, label: string, className: string): HTMLElement {
+  if (!context.files.has(location.path)) return element('code', className, label);
+  return link(fileHref(context.navigation, location.path, location.line), label, className);
 }
 
 /** Where the excerpt cannot load, the forge's page is one link away; without one, no gap is left. */
@@ -116,7 +116,7 @@ function excerpt(finding: Finding, place: Location & { readonly line: number }, 
       return;
     }
     slot.append(renderExcerpt(text, { path: place.path, line: place.line, endLine: place.endLine,
-      more: line => context.navigation.href('metrics', { directory: parentPath(place.path), file: place.path, line }) }));
+      more: line => fileHref(context.navigation, place.path, line) }));
     // A tool that could not name the function said "(anonymous)"; its first line says which one it is.
     const snippet = lineSnippet(text, place.line, 48);
     if (!snippet || !finding.message.startsWith('(anonymous)')) return;
@@ -133,7 +133,7 @@ function otherPlaces(places: readonly Location[], context: GroupContext): HTMLEl
   paths.append(...places.map(location => {
     const item = element('li');
     const label = formatLocation(location);
-    item.append(context.files.has(location.path) ? placeLink(location, context, `Also ${label}`, 'fx-inline-link', 'fx-path')
+    item.append(context.files.has(location.path) ? placeLink(location, context, `Also ${label}`, 'fx-inline-link')
       : element('code', 'fx-path', label));
     return item;
   }));
@@ -148,7 +148,7 @@ function occurrence(finding: Finding, context: GroupContext): HTMLLIElement {
   // A license finding is about a dependency, not a place: its name leads, and the lockfile line is where it was read.
   const component = finding.category === 'legal' && finding.anchor && finding.anchor !== '(file)' ? finding.anchor : undefined;
   if (component) head.append(element('code', 'fx-component', component));
-  if (primary) head.append(placeLink(primary, context, formatLocation(primary), 'fx-location', 'fx-location'));
+  if (primary) head.append(placeLink(primary, context, formatLocation(primary), 'fx-location'));
   if (finding.effortMinutes !== undefined) head.append(element('span', 'fx-occurrence-effort', duration(finding.effortMinutes)));
   const message = element('p', 'fx-occurrence-message', finding.message);
   row.append(head, message);

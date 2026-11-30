@@ -1,6 +1,6 @@
 // The commit picker: a search field over the inspected commits, since a history of thousands cannot be a select.
 import type { PublicHistoryEntry } from '../../json/wire/public-history-model.js';
-import { authorLabel, commitIndex, dayTime, hit, marked, searchCommits, when } from './viewer-commits.js';
+import { authorLabel, commitIndex, dayTime, hit, marked, searchCommits, typedWords, when } from './viewer-commits.js';
 import type { CommitMatch } from './viewer-commits.js';
 import { element } from './viewer-dom.js';
 
@@ -13,10 +13,6 @@ export interface CommitPicker {
 function commitTitle(entry: PublicHistoryEntry): string {
   const time = when(entry);
   return entry.subject ?? (time === null ? '' : dayTime.format(new Date(time)));
-}
-
-function typedWords(text: string): string[] {
-  return text.trim().toLowerCase().split(/\s+/).filter(Boolean);
 }
 
 /** The line under the list: how many commits match, or how many the branch has. */

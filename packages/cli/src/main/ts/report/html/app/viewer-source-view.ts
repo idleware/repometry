@@ -53,15 +53,13 @@ function complexityBadge(start: SourceFunction): HTMLElement {
 function coverageCell(own: LineReading | undefined, bridged: LineState | undefined): HTMLElement[] {
   const state = own?.state ?? bridged;
   if (!state) return [];
-  if (!own) {
-    const silent = element('span', `src-cov src-cov-mark-${state}`);
-    silent.setAttribute('aria-hidden', 'true');
-    return [silent];
+  const cell = element('span', `src-cov src-cov-mark-${state}`, own?.count === undefined || state === 'uncovered' ? '' : hitLabel(own.count));
+  if (!own) cell.setAttribute('aria-hidden', 'true');
+  else {
+    cell.setAttribute('role', 'img');
+    cell.setAttribute('aria-label', own.text);
+    cell.title = own.text;
   }
-  const cell = element('span', `src-cov src-cov-mark-${state}`, own.count === undefined || state === 'uncovered' ? '' : hitLabel(own.count));
-  cell.setAttribute('role', 'img');
-  cell.setAttribute('aria-label', own.text);
-  cell.title = own.text;
   return [cell];
 }
 
@@ -74,9 +72,8 @@ function noteBox(note: SourceNote): HTMLElement {
 /** The source as numbered lines; returns a function that brings a line into view and marks it. */
 export function renderSource(container: HTMLElement, text: string, options: SourceOptions): (line: number) => void {
   const lines = sourceLines(text);
-  // Tokenized up front, in order, since a comment's state carries from line to line.
+  // Tokenized in order, since a comment's state carries from line to line.
   const tokenize = sourceTokenizer(options.path);
-  const tokens = lines.map(line => tokenize(line));
   const states = new Map([...options.coverage ?? []].map(([line, reading]) => [line, reading.state]));
   const bridged = bridgeStates(states);
   const starts = new Map(options.functions.map(entry => [entry.line, entry]));
@@ -87,7 +84,6 @@ export function renderSource(container: HTMLElement, text: string, options: Sour
   code.setAttribute('role', 'region');
   code.setAttribute('aria-label', `Source of ${options.path}`);
   const rows: HTMLElement[] = [];
-  const fragment = document.createDocumentFragment();
 
   function reveal(line: number, scroll = true): void {
     for (const row of code.querySelectorAll('.src-target')) row.classList.remove('src-target');
@@ -118,14 +114,13 @@ export function renderSource(container: HTMLElement, text: string, options: Sour
     return row;
   }
 
-  for (const [index, runs] of tokens.entries()) {
-    const row = lineRow(index + 1, runs);
+  for (const [index, line] of lines.entries()) {
+    const row = lineRow(index + 1, tokenize(line));
     rows.push(row);
-    fragment.append(row, ...(notes.get(index + 1) ?? []).map(noteBox));
+    code.append(row, ...(notes.get(index + 1) ?? []).map(noteBox));
   }
   rows[0]?.classList.add('src-first');
   rows.at(-1)?.classList.add('src-last');
-  code.append(fragment);
   container.replaceChildren(code);
   if (options.line) requestAnimationFrame(() => reveal(options.line!));
   return reveal;

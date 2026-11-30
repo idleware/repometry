@@ -3,7 +3,7 @@
 import type { Finding } from '../../json/wire/domain-types.js';
 import { chosenLabel } from './viewer-controls.js';
 import type { DependencyAdvisory, DependencyCounts, DependencyFact, DependencyInput, DependencyInventory, DependencyPackage } from './viewer-dependency-data.js';
-import { collator, contains, quantity } from './viewer-dom.js';
+import { collator, contains, quantity, tallied } from './viewer-dom.js';
 import { levelOrder } from './viewer-issue-group.js';
 
 export type { DependencyAdvisory, DependencyCounts, DependencyInput, DependencyInventory, DependencyPackage };
@@ -163,12 +163,9 @@ export interface GroupOption {
 
 /** Each input's labels with how many packages carry them, packages without a label first, then the most common. */
 export function groupOptions(inputs: readonly DependencyInput[]): GroupOption[] {
-  return inputs.flatMap(input => {
-    const counts = new Map<string, number>();
-    for (const item of input.packages) for (const label of labelsOf(item)) counts.set(label, (counts.get(label) ?? 0) + 1);
-    return [...counts].sort((a, b) => Number(b[0] === '') - Number(a[0] === '') || b[1] - a[1] || collator.compare(a[0], b[0]))
-      .map(([label, count]) => ({ key: groupKey(input.path, label), input, label, count }));
-  });
+  return inputs.flatMap(input => [...tallied(input.packages.flatMap(labelsOf))]
+    .sort((a, b) => Number(b[0] === '') - Number(a[0] === '') || b[1] - a[1] || collator.compare(a[0], b[0]))
+    .map(([label, count]) => ({ key: groupKey(input.path, label), input, label, count })));
 }
 
 /**

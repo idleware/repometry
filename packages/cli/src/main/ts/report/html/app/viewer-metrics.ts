@@ -4,15 +4,17 @@ import type { QualitySummary } from '../../json/wire/domain-types.js';
 import type { PublicHistoryEntry } from '../../json/wire/public-history-model.js';
 import type { MetricDescriptor } from '../../json/wire/summary-model.js';
 import { dependencyCounts } from './viewer-dependency-data.js';
+import { count } from './viewer-dom.js';
 import * as metricFormat from './viewer-metric-format.js';
 import * as registry from './viewer-metric-registry.js';
-import type { MetricSpec, Valued } from './viewer-metric-registry.js';
+import type { Direction, MetricSpec, Valued } from './viewer-metric-registry.js';
 
 export type BuiltinMetric = 'coverage' | 'lines' | 'files' | 'functions' | 'complexity' | 'cognitive' | 'duplication'
   | 'debt' | 'effort' | 'smells' | 'code-lines' | 'classes' | 'comments' | 'security' | 'legal'
   | 'coverable-lines' | 'covered-lines' | 'uncovered-lines' | 'security-high' | 'security-medium' | 'security-low'
   | 'osi-licenses' | 'other-licenses' | 'unknown-licenses'
-  | 'dependencies' | 'direct-dependencies' | 'lockfiles' | 'dependencies-with-findings' | 'commits';
+  | 'dependencies' | 'direct-dependencies' | 'lockfiles' | 'dependencies-with-findings' | 'commits'
+  | 'contributors';
 /** Another plugin's metric, by the key the registry gives it. */
 export type PluginMetric = string & { readonly plugin: unique symbol };
 export type Metric = BuiltinMetric | PluginMetric;
@@ -27,7 +29,7 @@ export const metricLabels: Record<BuiltinMetric, string> = {
   'security-high': 'High severity', 'security-medium': 'Medium severity', 'security-low': 'Low severity',
   'osi-licenses': 'OSI-approved licenses', 'other-licenses': 'Other licenses', 'unknown-licenses': 'Unknown licenses',
   dependencies: 'Dependencies', 'direct-dependencies': 'Direct', lockfiles: 'Lockfiles', 'dependencies-with-findings': 'With findings',
-  commits: 'Commits',
+  commits: 'Commits', contributors: 'Contributors',
 };
 
 /**
@@ -56,6 +58,7 @@ export const metricDefinitions: Record<BuiltinMetric, string> = {
   coverage: 'Share of measured lines executed by tests, read from LCOV.',
   lines: 'All lines in inspected source files, including blanks and comments.',
   commits: 'Commits in the history up to the inspected commit.',
+  contributors: 'Authors of those commits, by name and email after .mailmap.',
   files: 'Files in the inspection scope that a plugin analysed.',
   functions: 'Functions and methods found in inspected source files.',
   complexity: 'Highest cyclomatic complexity of any single function.',
@@ -87,10 +90,6 @@ export const metricDefinitions: Record<BuiltinMetric, string> = {
 /** Metrics where a lower value is better. Coverage is better higher; the rest are neutral. */
 const lowerIsBetter: ReadonlySet<Metric> = new Set<Metric>(['complexity', 'cognitive', 'duplication', 'debt', 'effort', 'smells', 'security', 'legal',
   'uncovered-lines', 'unknown-licenses', 'security-high', 'security-medium', 'security-low']);
-
-const integers = new Intl.NumberFormat();
-const percent = new Intl.NumberFormat(undefined, { style: 'percent', maximumFractionDigits: 1 });
-const decimal = new Intl.NumberFormat(undefined, { maximumFractionDigits: 1 });
 
 /**
  * The metrics other plugins declare, from the summary's catalog. Repometry's own metrics keep their typed fields and
@@ -167,7 +166,8 @@ const readers: Readonly<Record<BuiltinMetric, Reader>> = {
   smells: (_, quality) => quality?.maintainability?.smells,
   'code-lines': (_, quality) => quality?.codeLines,
   // Recorded from this Repometry version on, and not in a shallow clone: older inspections read as unmeasured.
-  commits: report => (report as { readonly commitCount?: number }).commitCount,
+  commits: report => report.commitCount,
+  contributors: report => report.contributorCount,
   classes: (_, quality) => quality?.classes,
   comments: (_, quality) => quality?.comments,
   security: (_, __, context) => securityTotal(context),
@@ -206,43 +206,31 @@ export function isPercent(metric: Metric): boolean {
   return metric === 'coverage' || metric === 'duplication' || metric === 'debt';
 }
 
-export function formatMetric(value: number, metric: Metric): string {
+/**
+ * How a metric reads: another plugin's by its descriptor, Repometry's own as a descriptor would declare it, so both
+ * format and compare alike.
+ */
+function reading(metric: Metric): metricFormat.Reading {
   const spec = pluginSpec(metric);
-  if (spec) return metricFormat.format(spec, value);
-  if (isPercent(metric)) return percent.format(value);
-  return metric === 'effort' ? duration(value) : count(value);
+  if (spec) return spec;
+  return { descriptor: { unit: isPercent(metric) ? 'ratio' : metric === 'effort' ? 'minutes' : 'count', better: betterOf(metric) } };
+}
+
+export function formatMetric(value: number, metric: Metric): string {
+  return metricFormat.format(reading(metric), value);
 }
 
 export const size = metricFormat.size;
 
-export function count(value: number | null): string {
-  return value === null ? '—' : integers.format(value);
-}
-
 /** Remediation time in hours and minutes: 45 min, 2 h, 3 h 20 min. */
 export const duration = metricFormat.duration;
 
-export type Direction = 'better' | 'worse' | 'same' | 'neutral';
+export type { Direction };
 
-/** Signed change between two values of one metric, in percentage points for ratios. */
+/**
+ * Signed change between two values of one metric, in percentage points for ratios. Whether it is good news follows
+ * which way is better: down for what is better lower, up for coverage; other metrics are neutral.
+ */
 export function difference(value: number, before: number, metric: Metric): { text: string; direction: Direction } {
-  const spec = pluginSpec(metric);
-  if (spec) return metricFormat.difference(spec, value, before);
-  const percentPoints = isPercent(metric);
-  const raw = percentPoints ? (value - before) * 100 : value - before;
-  const rounded = percentPoints ? Math.round(raw * 10) / 10 : Math.round(raw);
-  if (rounded === 0) return { text: 'No change', direction: 'same' };
-  return { text: `${rounded > 0 ? '+' : '−'}${magnitudeText(metric, Math.abs(rounded), percentPoints)}`, direction: changeDirection(metric, rounded) };
-}
-
-function magnitudeText(metric: Metric, magnitude: number, percentPoints: boolean): string {
-  if (percentPoints) return `${decimal.format(magnitude)} pp`;
-  return metric === 'effort' ? duration(magnitude) : count(magnitude);
-}
-
-/** Whether a change is good news: down for what is better lower, up for coverage; other metrics are neutral. */
-function changeDirection(metric: Metric, change: number): Direction {
-  if (lowerIsBetter.has(metric)) return change < 0 ? 'better' : 'worse';
-  if (metric !== 'coverage') return 'neutral';
-  return change > 0 ? 'better' : 'worse';
+  return metricFormat.difference(reading(metric), value, before);
 }

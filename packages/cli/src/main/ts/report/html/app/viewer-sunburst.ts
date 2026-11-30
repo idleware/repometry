@@ -28,16 +28,13 @@ export function drawRings(map: MapDraw, children: readonly Branch[], first: numb
 export function centerLabel(total: number, units: string): SVGGElement {
   const center = svgElement('g');
   center.setAttribute('aria-hidden', 'true');
-  const value = svgElement('text');
-  value.setAttribute('x', String(chartCenter));
-  value.setAttribute('y', String(chartCenter + 1));
-  value.classList.add('fx-sunburst-value');
-  value.textContent = count(total);
-  const label = svgElement('text');
-  label.setAttribute('x', String(chartCenter));
-  label.setAttribute('y', String(chartCenter + 21));
-  label.classList.add('fx-sunburst-unit');
-  label.textContent = units;
-  center.append(value, label);
+  for (const [className, text, below] of [['fx-sunburst-value', count(total), 1], ['fx-sunburst-unit', units, 21]] as const) {
+    const label = svgElement('text');
+    label.setAttribute('x', String(chartCenter));
+    label.setAttribute('y', String(chartCenter + below));
+    label.classList.add(className);
+    label.textContent = text;
+    center.append(label);
+  }
   return center;
 }

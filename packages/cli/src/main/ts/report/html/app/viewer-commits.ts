@@ -8,7 +8,6 @@ export const dayTime = new Intl.DateTimeFormat(undefined, { day: 'numeric', mont
 
 export interface CommitMatch {
   readonly entry: PublicHistoryEntry;
-  readonly index: number;
 }
 
 interface Indexed {
@@ -35,18 +34,23 @@ export function commitIndex(entries: readonly PublicHistoryEntry[]): readonly In
  * matches from its start only, so "a1" does not match every commit that merely contains it.
  */
 export function searchCommits(index: readonly Indexed[], query: string, limit = shown): { matches: CommitMatch[]; total: number } {
-  const words = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  const words = typedWords(query);
   const exact: CommitMatch[] = [];
   const rest: CommitMatch[] = [];
   let total = 0;
-  for (const [position, item] of index.entries()) {
+  for (const item of index) {
     if (!words.every(word => item.sha.startsWith(word) || item.text.includes(word))) continue;
     total += 1;
     const strong = words.length > 0 && words.some(word => item.tags.includes(word) || (word.length >= 4 && item.sha.startsWith(word)));
     const bucket = strong ? exact : rest;
-    if (exact.length + rest.length < limit || strong) bucket.push({ entry: item.entry, index: position });
+    if (exact.length + rest.length < limit || strong) bucket.push({ entry: item.entry });
   }
   return { matches: [...exact, ...rest].slice(0, limit), total };
+}
+
+/** The words of a query, as the search matches and marks them. */
+export function typedWords(text: string): string[] {
+  return text.trim().toLowerCase().split(/\s+/).filter(Boolean);
 }
 
 /**

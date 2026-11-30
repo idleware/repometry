@@ -1,9 +1,8 @@
 // The Dependencies table's columns: what each cell shows, how it sorts, and the tag a lockfile fact leaves on the name.
-import type { Finding } from '../../json/wire/domain-types.js';
-import { count, element, link } from './viewer-dom.js';
+import { count, element, link, quantity } from './viewer-dom.js';
 import { columnSpecs, directness, ecosystemOf, findingLevels, findingsSort, recordsFact } from './viewer-dependency-rows.js';
 import type { ColumnSpec, DependencyAdvisory, DependencyInput, DependencyPackage, DependencyRow } from './viewer-dependency-rows.js';
-import { issueLevels, levelOrder } from './viewer-issue-group.js';
+import { issueLevels } from './viewer-issue-group.js';
 
 export const kindNames: Readonly<Record<DependencyPackage['licenseKind'], string>> = { osi: 'OSI-approved', other: 'Other license', unknown: 'Unknown' };
 export const sourceNames: Readonly<Record<NonNullable<DependencyPackage['source']>, string>> = {
@@ -23,23 +22,12 @@ export function licenseValue(item: DependencyPackage, input: DependencyInput): H
   return item.license ? element('span', 'deps-license', item.license) : quiet('Not declared');
 }
 
-/** A finding's level as the Issues page names it. */
-export function levelState(finding: Finding): HTMLElement {
-  const state = element('span', 'fx-state', issueLevels[finding.level]);
-  state.dataset.state = finding.level;
-  state.title = finding.message;
+/** A finding's or an advisory's level as the Issues page names it, in the same chip; a finding's message shows on hover. */
+export function levelState(item: { readonly level: DependencyAdvisory['level']; readonly message?: string }): HTMLElement {
+  const state = element('span', 'fx-state', issueLevels[item.level]);
+  state.dataset.state = item.level;
+  if (item.message !== undefined) state.title = item.message;
   return state;
-}
-
-/** An advisory's level as the Issues page names a finding's, in the same chip. */
-export function advisoryState(advisory: Pick<DependencyAdvisory, 'level'>): HTMLElement {
-  const state = element('span', 'fx-state', issueLevels[advisory.level]);
-  state.dataset.state = advisory.level;
-  return state;
-}
-
-export function advisoryCount(amount: number): string {
-  return `${count(amount)} ${amount === 1 ? 'advisory' : 'advisories'}`;
 }
 
 /**
@@ -52,10 +40,11 @@ export function findingsValue(row: DependencyRow, advisoriesLink?: string): HTML
   const cell = advisoriesLink !== undefined && row.advisories.length ? link(advisoriesLink, '', 'deps-finding-cell')
     : element('span', 'deps-finding-cell');
   if (!levels.length) return cell;
-  const parts = [...row.advisories.length ? [advisoryCount(row.advisories.length)] : [],
-    ...row.findings.length ? [`${count(row.findings.length)} legal ${row.findings.length === 1 ? 'finding' : 'findings'}`] : []];
+  const advisories = row.advisories.length;
+  const parts = [...advisories ? [`${count(advisories)} ${advisories === 1 ? 'advisory' : 'advisories'}`] : [],
+    ...row.findings.length ? [quantity(row.findings.length, 'legal finding')] : []];
   cell.title = parts.join(', ');
-  cell.append(advisoryState({ level: levels[0]! }), element('span', 'deps-finding-count', count(levels.length)));
+  cell.append(levelState({ level: levels[0]! }), element('span', 'deps-finding-count', count(levels.length)));
   return cell;
 }
 

@@ -98,7 +98,10 @@ function shareOf(entry: Weighed): string {
 export function languageShares(files: readonly Weighed[]): { readonly measure: ShareMeasure; readonly shares: readonly (readonly [string, number])[] } {
   const measure = shareMeasure(files);
   const totals = new Map<string, number>();
-  for (const entry of files) totals.set(shareOf(entry), (totals.get(shareOf(entry)) ?? 0) + (weights[measure](entry) ?? 0));
+  for (const entry of files) {
+    const name = shareOf(entry);
+    totals.set(name, (totals.get(name) ?? 0) + (weights[measure](entry) ?? 0));
+  }
   const categories = [lockfilesLabel, ignoredLabel];
   const shares = [...totals].filter(([name, weight]) => weight > 0 && !categories.includes(name)).sort((a, b) => b[1] - a[1]);
   for (const name of categories) {

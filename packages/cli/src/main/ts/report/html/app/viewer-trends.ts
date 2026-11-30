@@ -52,10 +52,7 @@ function drawDebtChanges({ data, selected, shown, frame, link }: Page): HTMLElem
     note.textContent = text;
     note.hidden = text === '';
     key.hidden = !changes;
-    key.replaceChildren(...changes ? [profileSwitch(lines, () => {
-      draw();
-      key.querySelector<HTMLButtonElement>('.trend-key-profile')?.focus();
-    })] : []);
+    key.replaceChildren(...changes ? [profileSwitch(lines, draw)] : []);
   }
   draw();
   return note;

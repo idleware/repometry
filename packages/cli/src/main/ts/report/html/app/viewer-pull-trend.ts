@@ -1,18 +1,16 @@
 // Changed-line coverage by pull request, as the Trends page shows it: a bar per saved review, newest first.
 import type { PullReview } from '../../json/wire/pull-review-model.js';
-import { element } from './viewer-dom.js';
+import { count, element, percent } from './viewer-dom.js';
 
-const whole = new Intl.NumberFormat();
-const percentage = new Intl.NumberFormat(undefined, { style: 'percent', maximumFractionDigits: 1 });
 const date = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' });
 
 /** A review's coverage as a percentage, from the 0–100 the review records. */
 export function formatPercent(value: number | null): string {
-  return value === null ? 'Unavailable' : percentage.format(value / 100);
+  return value === null ? 'Unavailable' : percent(value / 100);
 }
 
 export function lineCount(value: number): string {
-  return whole.format(value);
+  return count(value);
 }
 
 /** Why a review has no changed-line coverage to show. */
@@ -33,7 +31,7 @@ function trendResult(diff: PullReview['diff']): HTMLElement {
     value.append(element('span', 'detail', unmeasured[status] ?? 'Coverage unavailable'));
     return value;
   }
-  const result = `${whole.format(covered)} / ${whole.format(total)} lines`;
+  const result = `${count(covered)} / ${count(total)} lines`;
   value.append(element('strong', '', formatPercent(percent)), element('span', 'detail', status === 'partial' ? `Partial · ${result}` : result));
   return value;
 }

@@ -60,7 +60,6 @@ const reserved = new Set(['lang', 'language', 'component', 'path', 'in', 'has', 
   'coverable-lines', 'covered-lines', 'uncovered-lines', 'security-high', 'security-medium', 'security-low',
   'osi-licenses', 'other-licenses', 'unknown-licenses',
   ...Object.values(builtinKeys)]);
-/** Curated groups first, in this order; groups named by plugins follow in catalog order. */
 /** The metrics the viewer draws from their typed fields; a Repometry metric it has no code for goes by its descriptor. */
 export function isBuiltin(descriptor: MetricDescriptor): boolean {
   return handDrawn.has(descriptor.id);
@@ -151,14 +150,10 @@ export function commitValue(index: ReadonlyMap<string, number>, commit: Valued, 
  * this inspection did not run. Within a measured metric a missing value is zero: zeros are left out of the data.
  */
 export function entryValue(index: ReadonlyMap<string, number>, entry: Valued, spec: MetricSpec): number | null {
-  if (entry.analysed === false) return null;
   const at = index.get(measuredId(spec));
-  if (at === undefined) return null;
-  const ratio = spec.descriptor.ratio;
-  if (!ratio) return entry.values?.[at] ?? 0;
-  const of = index.get(ratio.of);
-  const total = entry.values?.[at] ?? 0;
-  return total > 0 && of !== undefined ? (entry.values?.[of] ?? 0) / total : null;
+  if (entry.analysed === false || at === undefined) return null;
+  // A ratio reads as at a commit: none where its denominator is zero or missing.
+  return spec.descriptor.ratio ? commitValue(index, entry, spec) : entry.values?.[at] ?? 0;
 }
 
 /** The values of a group of files the viewer gathers itself (a filtered folder, a component), by each metric's roll-up. */

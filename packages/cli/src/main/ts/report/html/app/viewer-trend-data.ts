@@ -43,7 +43,7 @@ const builtinGroups: readonly (readonly [string, readonly TrendView[]])[] = [
   ['Security', ['security']],
   // Checked dependencies come from the registry; one chart splits them by license kind.
   ['Legal', ['legal', 'license-kinds']],
-  ['Size', ['code-lines', 'commits', 'files', 'functions', 'comments']],
+  ['Size', ['code-lines', 'commits', 'contributors', 'files', 'functions', 'comments']],
 ];
 
 /** A view the registry names, not one the viewer draws by hand. */
@@ -108,7 +108,11 @@ export function availableViews(data: TrendData): TrendView[] {
 
 export type LicenseKind = 'osi' | 'other' | 'unknown';
 
-/** The license kinds bottom to top, each in the band of the Overview's Legal ring: green, amber, and grey. */
+/**
+ * The license kinds bottom to top, as the Overview's Legal ring and the Trends chart draw them. Each takes a step of the
+ * map's grade palette: OSI-approved is the green of a clean grade, other licenses the amber of one worth a look, and
+ * unknown the map's grey for no data.
+ */
 export const licenseKinds: readonly { readonly kind: LicenseKind; readonly name: string; readonly band: string }[] = [
   { kind: 'osi', name: 'OSI-approved', band: '0' },
   { kind: 'other', name: 'Other', band: '2' },

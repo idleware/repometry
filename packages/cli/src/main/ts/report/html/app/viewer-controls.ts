@@ -152,15 +152,34 @@ export function navigationButtons(label: string, previous: () => void, next: () 
   pageLabel.setAttribute('aria-live', 'polite');
   section.append(back, pageLabel, forward);
   return { section, update: (page: number, pages: number) => {
+    // One page needs no buttons.
+    section.hidden = pages <= 1;
     back.disabled = page === 0;
     forward.disabled = page + 1 >= pages;
     pageLabel.textContent = `${count(page + 1)} of ${count(pages)}`;
   } };
 }
 
-/** A paged list's state: its buttons, and the page they move, rendered again on each move. */
+/** A paged list's state: its buttons, the page they move, rendered again on each move, and the line that counts the list. */
 export function pager(label: string, render: () => void) {
   const state = { page: 0 };
   const buttons = navigationButtons(label, () => { state.page--; render(); }, () => { state.page++; render(); });
-  return Object.assign(state, buttons);
+  const result = element('p', 'fx-note fx-results');
+  result.setAttribute('aria-live', 'polite');
+  return Object.assign(state, buttons, {
+    result,
+    /** The rows of the page in view, which stays within the list as it shrinks; the buttons follow. */
+    slice<T>(rows: readonly T[], size: number): T[] {
+      const pages = Math.ceil(rows.length / size);
+      state.page = Math.min(state.page, Math.max(0, pages - 1));
+      buttons.update(state.page, pages);
+      return rows.slice(state.page * size, (state.page + 1) * size);
+    },
+    /** The count stands with the page buttons, under the table it counts. */
+    footer(): HTMLElement {
+      const bar = element('div', 'fx-pager');
+      bar.append(result, buttons.section);
+      return bar;
+    },
+  });
 }

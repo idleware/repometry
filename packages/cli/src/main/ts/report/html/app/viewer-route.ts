@@ -1,10 +1,10 @@
 import { isPeriod, isTrendView } from './viewer-trend-data.js';
 import type { Period, TrendView } from './viewer-trend-data.js';
 import type { Show } from './viewer-dependency-rows.js';
+import type { LinkOptions, View } from './viewer-inspection.js';
 
 export const pages = ['overview', 'metrics', 'dependencies', 'hotspots', 'trends', 'issues', 'diagnostics', 'settings', 'pulls'] as const;
 export type Page = typeof pages[number];
-export type FilePage = 'metrics' | 'hotspots' | 'issues' | 'diagnostics';
 /** The Overview's quality areas by their names in the URL, as the badges link to them. */
 export const areas = ['digest', 'maintainability', 'coverage', 'security', 'legal', 'dependencies'] as const;
 export type Area = typeof areas[number];
@@ -12,26 +12,12 @@ export type Area = typeof areas[number];
 export type DependencyView = 'advisories';
 
 /** Where the viewer is: a page at a commit, and what the page shows there. */
-export interface Route {
+export interface Route extends LinkOptions {
   page: Page;
   sha: string;
-  directory?: string;
-  file?: string;
   /** The Trends page's series, or the Dependencies page's view. */
   view?: TrendView | DependencyView;
   period?: Period;
-  /** Metrics query and grouping. */
-  query?: string;
-  group?: string;
-  /** A source line in an open file. */
-  line?: number;
-  /** Issues filters: finding categories, comma-separated, and a severity. */
-  category?: string;
-  level?: string;
-  /** What Hotspots ranks by. */
-  rank?: string;
-  /** What an open file's lines show: findings, or coverage. */
-  layer?: string;
   /** The Overview's quality area. */
   area?: Area;
   /** The Dependencies page's package, its lockfile where the name is in several, and the view: direct or flagged only. */
@@ -64,7 +50,7 @@ export function areaHash(hash: string, area: Area): string {
   return `#overview?${params.toString().replaceAll('%2C', ',')}`;
 }
 
-export function isFilePage(page: Page): page is FilePage {
+export function isFilePage(page: Page): page is View {
   return page === 'metrics' || page === 'hotspots' || page === 'issues' || page === 'diagnostics';
 }
 

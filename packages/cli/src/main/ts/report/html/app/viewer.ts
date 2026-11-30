@@ -66,17 +66,16 @@ function start(data: ViewerData): void {
       if (error instanceof ViewerSummaryChanged && route().sha === sha) location.reload();
       return null;
     }).then(asset => {
-      if (!asset) pending.delete(sha);
-      else remember(sha, asset);
+      if (!asset) {
+        pending.delete(sha);
+        return null;
+      }
+      cached.set(sha, asset.inspection);
+      if (asset.context) context[sha] = { ...asset.context, boundary: context[sha]?.boundary ?? asset.context.boundary };
       return asset;
     });
     pending.set(sha, request);
     return request;
-  }
-
-  function remember(sha: string, asset: InspectionAsset): void {
-    cached.set(sha, asset.inspection);
-    if (asset.context) context[sha] = { ...asset.context, boundary: context[sha]?.boundary ?? asset.context.boundary };
   }
 
   const commit = createCommitPicker(byId('commit-control'), reports, sha => {
@@ -95,15 +94,8 @@ function start(data: ViewerData): void {
     if (details) renderOverviewHotspots(details, sha, chartMetric, context[sha]?.security !== undefined, quality[sha]?.legal);
   });
   markVerdict(chartMetric);
-  byId('inspection-meta').hidden = false;
   commit.hidden = false;
   for (const item of document.querySelectorAll<HTMLElement>('[data-loaded]')) item.hidden = false;
-
-  function loadPulls(): Promise<readonly PullReview[] | null> {
-    pulls ??= readOptional<PullReviews>('./pulls.json').then(bundle =>
-      bundle?.schema === 'urn:repometry:schema:pull-reviews:1' ? bundle.reviews : null);
-    return pulls;
-  }
 
   function trendData(): TrendData {
     return {
@@ -114,9 +106,8 @@ function start(data: ViewerData): void {
 
   function refreshTabs(page: Page, sha: string, version: number, detail: Promise<InspectionAsset | null> | undefined): void {
     const row = counts[sha];
-    const cachedDetail = cached.get(sha);
     if (row) updateTabs(page, row.findingCount, row.diagnosticCount);
-    else if (cachedDetail) updateDetailsTabs(page, cachedDetail);
+    else if (cached.has(sha)) updateDetailsTabs(page, cached.get(sha)!);
     showTab('pulls', pullReviewCount > 0 || page === 'pulls');
     void detail?.then(asset => {
       if (!asset || version !== revision) return;
@@ -128,7 +119,9 @@ function start(data: ViewerData): void {
   /** Pull request reviews load once, on the first page that needs them. */
   function withPulls(target: HTMLElement, version: number, show: (records: readonly PullReview[] | null) => void): void {
     notice(target, 'Loading saved pull request reviews…');
-    void loadPulls().then(records => {
+    pulls ??= readOptional<PullReviews>('./pulls.json').then(bundle =>
+      bundle?.schema === 'urn:repometry:schema:pull-reviews:1' ? bundle.reviews : null);
+    void pulls.then(records => {
       if (version === revision) show(records);
     });
   }

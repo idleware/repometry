@@ -1,15 +1,16 @@
 // The Dependencies page's Advisories view: the known advisories as a table, each with the packages it affects, and their totals.
 import { advisoryColumns, advisoryRows, chainText, filterAdvisories, packageVersion, sortAdvisories } from './viewer-advisory-rows.js';
 import type { AdvisoryColumnId, AdvisoryColumnSpec, AdvisoryRow } from './viewer-advisory-rows.js';
-import { navigationButtons, searchField, segmented } from './viewer-controls.js';
+import { pager, searchField, segmented } from './viewer-controls.js';
 import { advisoryTotalsPanel } from './viewer-dependency-aside.js';
 import type { Links } from './viewer-dependency-aside.js';
-import { advisoryState } from './viewer-dependency-cells.js';
+import { levelState } from './viewer-dependency-cells.js';
 import { sharedName } from './viewer-dependency-rows.js';
 import type { DependencyCounts, DependencyInventory, DependencyRow } from './viewer-dependency-rows.js';
-import { count, element, externalLink, link, scrollableTable } from './viewer-dom.js';
+import { element, externalLink, link, scrollableTable } from './viewer-dom.js';
 import { pageSize } from './viewer-inspection.js';
-import { splitter } from './viewer-layout.js';
+import { tableSummary } from './viewer-profile-table.js';
+import { splitView } from './viewer-layout.js';
 import { markSort, sortableTable } from './viewer-table-cells.js';
 
 /** The reader's sort while the viewer stays open, by column, so it survives a commit whose table lacks a column. */
@@ -40,7 +41,7 @@ function cell(column: AdvisoryColumnSpec, row: AdvisoryRow, packageLink: (item: 
     return head;
   }
   const result = element('td', column.numeric ? 'numeric' : '');
-  if (column.id === 'level') result.append(advisoryState(advisory));
+  if (column.id === 'level') result.append(levelState(advisory));
   else if (column.id === 'cvss') result.textContent = advisory.cvss === undefined ? '' : advisory.cvss.toFixed(1);
   else if (column.id === 'package') {
     result.append(...lines(row, item => {
@@ -69,13 +70,11 @@ export function advisoriesView(rows: readonly DependencyRow[], inventory: Depend
   counts?: DependencyCounts): HTMLElement {
   const all = advisoryRows(inventory, rows);
   const columns = advisoryColumns(all);
-  const state = { query, page: 0 };
+  const state = { query };
   const packageLink = (item: DependencyRow) =>
     links({ page: 'dependencies', package: item.item.name, ...sharedName(rows, item) ? { lockfile: item.input.path } : {} });
 
-  const split = element('div', 'fx-split');
-  const main = element('div', 'fx-main');
-  split.append(main, splitter(split));
+  const { split, main, showAside } = splitView();
 
   const search = searchField('Filter advisories', 'Filter by advisory, package or summary');
   search.label.classList.add('fx-field-bare');
@@ -90,47 +89,33 @@ export function advisoriesView(rows: readonly DependencyRow[], inventory: Depend
     sorting, () => {
       settings.sort = columns[sorting.sort]!.id;
       settings.ascending = sorting.ascending;
-      state.page = 0;
+      pages.page = 0;
       refresh();
     });
   table.table.classList.add('deps-advisory-table');
   const tableWrap = scrollableTable(table.table, 'Advisories');
-  const result = element('p', 'fx-note fx-results');
-  result.setAttribute('aria-live', 'polite');
-  const pages = navigationButtons('Advisory pages', () => { state.page--; refresh(); }, () => { state.page++; refresh(); });
-  const pager = element('div', 'fx-pager');
-  pager.append(result, pages.section);
-  main.append(tools, tableWrap, pager);
-  let aside = element('aside');
-  split.append(aside);
+  const pages = pager('Advisory pages', refresh);
+  main.append(tools, tableWrap, pages.footer());
 
   function refresh(): void {
     const list = sortAdvisories(filterAdvisories(all, state.query), columns[sorting.sort]!.id, sorting.ascending);
     markSort(table.headers, () => true, sorting);
-    const pagesTotal = Math.ceil(list.length / pageSize);
-    state.page = Math.min(state.page, Math.max(0, pagesTotal - 1));
-    const first = state.page * pageSize;
-    const visible = list.slice(first, first + pageSize);
+    const visible = pages.slice(list, pageSize);
+    const first = pages.page * pageSize;
     table.body.replaceChildren(...visible.map(row => {
       const line = element('tr');
       line.append(...columns.map(column => cell(column, row, packageLink)));
       return line;
     }));
-    result.textContent = !list.length ? 'No advisories match this filter.'
-      : list.length > pageSize ? `${count(first + 1)}–${count(first + visible.length)} of ${count(list.length)} advisories`
-        : list.length !== all.length ? `${count(list.length)} of ${count(all.length)} advisories`
-          : list.length === 1 ? '1 advisory' : `${count(list.length)} advisories`;
+    pages.result.textContent = list.length ? tableSummary(['advisory', 'advisories'], list.length, all.length, first, visible.length)
+      : 'No advisories match this filter.';
     tableWrap.hidden = list.length === 0;
-    pages.section.hidden = list.length <= pageSize;
-    pages.update(state.page, pagesTotal);
-    const next = advisoryTotalsPanel(list, inventory.inputs, counts);
-    aside.replaceWith(next);
-    aside = next;
+    showAside(advisoryTotalsPanel(list, inventory.inputs, counts));
   }
 
   search.input.addEventListener('input', () => {
     state.query = search.input.value;
-    state.page = 0;
+    pages.page = 0;
     // The URL follows the search, without a new history entry per keystroke.
     history.replaceState(history.state, '', links({ page: 'dependencies', view: 'advisories', query: state.query.trim() }));
     refresh();

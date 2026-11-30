@@ -5,6 +5,7 @@ import type { PublicHistoryEntry } from '../../json/wire/public-history-model.js
 import type { QualitySummary } from '../../json/wire/domain-types.js';
 import { copyIcon, copyOnClick } from './viewer-copy.js';
 import { count, element } from './viewer-dom.js';
+import { asidePanel } from './viewer-file-aside.js';
 import { coverageGrade, findingGrade, securityGrades, securityRisks } from './viewer-metrics.js';
 
 type Grade = (typeof securityGrades)[number];
@@ -84,12 +85,7 @@ function copyButton(label: string, text: HTMLElement): HTMLButtonElement {
   copyOnClick(button, () => text.textContent ?? '', {
     copied: () => undefined,
     reset: () => undefined,
-    refused: () => {
-      const range = document.createRange();
-      range.selectNodeContents(text);
-      getSelection()?.removeAllRanges();
-      getSelection()?.addRange(range);
-    },
+    refused: () => getSelection()?.selectAllChildren(text),
   });
   return button;
 }
@@ -133,10 +129,7 @@ function debtNote(model: NonNullable<InspectionDetails['profile']>['debtModel'] 
 
 /** Every badge at once, as a README shows them; the badges pick the view below: the picked one's scale and the snippets that embed it. */
 export function badges(latest: Latest, inspection: InspectionDetails | undefined): HTMLElement {
-  const panel = element('aside', 'fx-aside profile-aside');
-  panel.setAttribute('aria-label', 'Badges');
-  const heading = element('div', 'fx-aside-heading');
-  heading.append(element('h2', '', 'Badges'));
+  const { aside: panel } = asidePanel('Badges', 'Badges', 'fx-aside profile-aside');
   const all = areas(latest);
   const debt = debtNote(inspection?.profile?.debtModel);
   const strip = element('div', 'profile-badge-tabs');
@@ -184,7 +177,7 @@ export function badges(latest: Latest, inspection: InspectionDetails | undefined
   }
 
   pick(picked);
-  panel.append(heading, strip, body);
+  panel.append(strip, body);
   // The footnote closes the sidebar: what every badge shows.
   panel.append(element('p', 'fx-note profile-badge-note', 'Badges show the latest inspection; their links work once the report is hosted.'));
   return panel;

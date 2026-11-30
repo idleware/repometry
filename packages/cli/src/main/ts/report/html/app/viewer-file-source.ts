@@ -1,7 +1,7 @@
 import type { InspectionDetails } from '../../json/wire/inspection-details-model.js';
 import { segmented } from './viewer-controls.js';
 import { copyPathButton } from './viewer-copy.js';
-import { basename, count, element, externalLink, parentPath, store, stored } from './viewer-dom.js';
+import { basename, count, element, externalLink, parentPath, store, stored, swatch } from './viewer-dom.js';
 import { fileDetails } from './viewer-file-aside.js';
 import { languageColor, languageOf } from './viewer-languages.js';
 import type { Metrics, Navigation } from './viewer-inspection.js';
@@ -41,10 +41,8 @@ function sourceName(path: string): HTMLElement {
 
 function sourceMeta(file: Metrics): HTMLElement {
   const language = languageOf(file);
-  const dot = element('span', 'fx-language-dot');
-  dot.style.background = languageColor(language);
   const meta = element('span', 'fx-source-meta');
-  meta.append(dot, `${language} · ${count(file.lines)} lines`);
+  meta.append(swatch('fx-language-dot', languageColor(language)), `${language} · ${count(file.lines)} lines`);
   return meta;
 }
 

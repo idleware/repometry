@@ -74,7 +74,6 @@ export function updateDetailsTabs(page: Page, details: InspectionDetails): void 
 export function showPage(current: Route): void {
   const previousPage = pages.find(page => !byId(page).hidden);
   const focusWasInPage = previousPage !== undefined && byId(previousPage).contains(document.activeElement);
-  byId('inspection-meta').hidden = current.page === 'pulls';
   for (const page of pages) byId(page).hidden = page !== current.page;
   if (previousPage && previousPage !== current.page) {
     window.scrollTo({ top: 0 });
@@ -127,6 +126,4 @@ export function showTitle(): void {
   if (!title) return;
   document.title = `${title} · Repometry`;
   byId('project-name').textContent = title;
-  // The Digest card is the repository itself: it carries the project's name.
-  byId('digest-title').textContent = title;
 }

@@ -6,11 +6,30 @@ const percentFormat = new Intl.NumberFormat(undefined, { style: 'percent', maxim
 /** Paths compare as people read them: numbers by value, so file10 follows file9. */
 export const collator = new Intl.Collator(undefined, { numeric: true });
 
+/** How many times each value occurs, in the order each first occurs. */
+export function tallied(values: Iterable<string>): Map<string, number> {
+  const counts = new Map<string, number>();
+  for (const value of values) counts.set(value, (counts.get(value) ?? 0) + 1);
+  return counts;
+}
+
+/** Orders two values of a column: numbers by value, anything else as people read it. */
+export function compareValues(left: string | number, right: string | number, by: Intl.Collator = collator): number {
+  return typeof left === 'number' && typeof right === 'number' ? left - right : by.compare(String(left), String(right));
+}
+
 export function element<K extends keyof HTMLElementTagNameMap>(tag: K, className?: string, text?: string): HTMLElementTagNameMap[K] {
   const node = document.createElement(tag);
   if (className) node.className = className;
   if (text) node.textContent = text;
   return node;
+}
+
+/** A dot of colour, as a language shows its own. */
+export function swatch(className: string, color: string): HTMLElement {
+  const dot = element('span', className);
+  dot.style.background = color;
+  return dot;
 }
 
 export function svgElement<K extends keyof SVGElementTagNameMap>(tag: K): SVGElementTagNameMap[K] {
@@ -31,12 +50,24 @@ export function externalLink(href: string, label: string, className?: string): H
   return result;
 }
 
-/** One row of a description list, with a quieter line of context under the value. */
-export function fact(label: string, value: string, context?: string): HTMLElement {
+/**
+ * One row of a description list, with quieter lines of context under the value. A value may be an element, as a quiet
+ * "Not recorded" is.
+ */
+export function fact(label: string, value: string | Node, ...context: (string | undefined)[]): HTMLElement {
   const pair = element('div');
-  pair.append(element('dt', '', label), element('dd', '', value));
-  if (context) pair.append(element('dd', 'fx-note', context));
+  const shown = element('dd');
+  shown.append(value);
+  pair.append(element('dt', '', label), shown);
+  for (const line of context) if (line) pair.append(element('dd', 'fx-note', line));
   return pair;
+}
+
+/** Facts as one description list. */
+export function facts(...rows: HTMLElement[]): HTMLElement {
+  const list = element('dl', 'fx-kv');
+  list.append(...rows);
+  return list;
 }
 
 /** A table that scrolls on its own, named so the region can be found and scrolled from the keyboard. */
@@ -103,9 +134,7 @@ export function byId(id: string): HTMLElement {
 
 /** A quiet status line in place of a container's content: loading, empty, or failed. */
 export function notice(container: HTMLElement, text: string): void {
-  const paragraph = document.createElement('p');
-  paragraph.className = 'detail empty';
+  const paragraph = element('p', 'detail empty', text);
   paragraph.setAttribute('role', 'status');
-  paragraph.textContent = text;
   container.replaceChildren(paragraph);
 }

@@ -111,14 +111,12 @@ test('showing a page reveals only its section and points every tab and the brand
   showPage({ page: 'metrics', sha });
   assert.equal(byId('metrics').hidden, false);
   assert.equal(byId('overview').hidden, true);
-  assert.equal(byId('inspection-meta').hidden, false);
   const metrics = document.querySelector<HTMLAnchorElement>('#navigation a[data-page="metrics"]')!;
   assert.equal(metrics.getAttribute('aria-current'), 'page');
   assert.equal(metrics.getAttribute('href'), `#metrics?sha=${sha}`);
   assert.equal(document.querySelectorAll('#navigation a[aria-current]').length, 1);
   assert.equal(document.querySelector('.brand')!.getAttribute('href'), `#overview?sha=${sha}`);
   showPage({ page: 'pulls', sha });
-  assert.equal(byId('inspection-meta').hidden, true);
   assert.equal(metrics.hasAttribute('aria-current'), false);
 });
 
@@ -194,7 +192,7 @@ test('an optional file is read as JSON, and a missing or broken one reads as not
   assert.deepEqual(asked, ['present.json', 'missing.json', 'broken.json', 'offline.json']);
 });
 
-test('the project name from the export titles the tab, the header and the Digest card', () => {
+test('the project name from the export titles the tab and the header; the Digest card stays Repo', () => {
   const before = document.title;
   showTitle();
   assert.equal(document.title, before);
@@ -203,5 +201,5 @@ test('the project name from the export titles the tab, the header and the Digest
   showTitle();
   assert.equal(document.title, 'idleware/repometry · Repometry');
   assert.equal(byId('project-name').textContent, 'idleware/repometry');
-  assert.equal(byId('digest-title').textContent, 'idleware/repometry');
+  assert.equal(byId('digest-title').textContent, 'Repo');
 });

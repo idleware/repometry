@@ -1,5 +1,6 @@
 // A file's line coverage as the source view shows it: each line's state, how often tests ran it, and the words for both.
 import type { InspectionDetails } from '../../json/wire/inspection-details-model.js';
+import { quantity } from './viewer-dom.js';
 
 /** Line ranges of one file's coverage: 1-based, inclusive and merged. Partial lines ran with some branches missed. */
 export type FileLineCoverage = NonNullable<InspectionDetails['lineCoverage']>[string];
@@ -47,7 +48,6 @@ export function lineHits(coverage: FileLineCoverage): Map<number, number> {
 
 // Two figures are enough for a glance; the tooltip has the whole count.
 const compactCount = new Intl.NumberFormat('en', { notation: 'compact', maximumSignificantDigits: 2 });
-const fullCount = new Intl.NumberFormat();
 
 /** A count short enough for the gutter: 3×, 980×, 1.2K×, 45K×, 270K×, 3.4M×. */
 export function hitLabel(count: number): string {
@@ -61,7 +61,7 @@ const lineStateNames: Readonly<Record<LineState, string>> = {
 /** What a measured line says to a pointer and a screen reader: its state, and how often it ran where that is known. */
 export function lineCoverageText(state: LineState, count?: number): string {
   if (count === undefined || state === 'uncovered') return lineStateNames[state];
-  return `${lineStateNames[state]}. Ran ${fullCount.format(count)} ${count === 1 ? 'time' : 'times'}`;
+  return `${lineStateNames[state]}. Ran ${quantity(count, 'time')}`;
 }
 
 /** What the gutter shows on a measured line: its state, the count it writes, and the words for both. */
@@ -70,10 +70,6 @@ export interface LineReading {
   /** How often the line ran, or how often the functions it starts were called; none where no run is counted. */
   readonly count?: number;
   readonly text: string;
-}
-
-function times(count: number): string {
-  return `${fullCount.format(count)} ${count === 1 ? 'time' : 'times'}`;
 }
 
 /**
@@ -85,8 +81,8 @@ export function callReading(calls: readonly number[]): LineReading {
   const total = calls.reduce((sum, count) => sum + count, 0);
   const idle = calls.filter(count => count === 0).length;
   if (total === 0) return { state: 'uncovered', text: calls.length === 1 ? 'Not called' : `Not called: none of the ${calls.length} functions here ran` };
-  if (idle === 0) return { state: 'covered', count: total, text: `Called ${times(total)}` };
-  return { state: 'partial', count: total, text: `Partly called: ${idle} of the ${calls.length} functions here never ran. Called ${times(total)}` };
+  if (idle === 0) return { state: 'covered', count: total, text: `Called ${quantity(total, 'time')}` };
+  return { state: 'partial', count: total, text: `Partly called: ${idle} of the ${calls.length} functions here never ran. Called ${quantity(total, 'time')}` };
 }
 
 /** The calls of the functions that start on each line. */

@@ -1,40 +1,39 @@
 // How a registry metric reads: its values formatted by unit, its changes, its sort order and its colour bands.
+import { count, percent } from './viewer-dom.js';
 import type { Direction, MetricSpec } from './viewer-metric-registry.js';
 
-const integers = new Intl.NumberFormat();
-const percent = new Intl.NumberFormat(undefined, { style: 'percent', maximumFractionDigits: 1 });
 const decimal = new Intl.NumberFormat(undefined, { maximumFractionDigits: 1 });
 
 type Unit = MetricSpec['descriptor']['unit'];
+/** What formatting and comparing read of a metric: its unit, and which way is better. */
+export interface Reading {
+  readonly descriptor: Pick<MetricSpec['descriptor'], 'unit' | 'better'>;
+}
 
 /** Remediation time in hours and minutes: 45 min, 2 h, 3 h 20 min. */
 export function duration(minutes: number): string {
   const rounded = Math.round(minutes);
-  if (rounded < 60) return `${integers.format(rounded)} min`;
+  if (rounded < 60) return `${count(rounded)} min`;
   const hours = Math.floor(rounded / 60);
   const rest = rounded % 60;
-  return rest ? `${integers.format(hours)} h ${integers.format(rest)} min` : `${integers.format(hours)} h`;
+  return rest ? `${count(hours)} h ${count(rest)} min` : `${count(hours)} h`;
 }
 
 const writers: Readonly<Record<Unit, (value: number) => string>> = {
-  ratio: value => percent.format(value),
+  ratio: percent,
   minutes: duration,
-  count: value => integers.format(value),
+  count,
 };
 
-export function format(spec: MetricSpec, value: number | null): string {
+export function format(spec: Reading, value: number | null): string {
   return value === null ? '—' : writers[spec.descriptor.unit](value);
 }
 
 /** How large a change is: percentage points for a ratio, time for minutes, a count otherwise. */
-const magnitudes: Readonly<Record<Unit, (size: number) => string>> = {
-  ratio: size => `${decimal.format(size)} pp`,
-  minutes: duration,
-  count: size => integers.format(size),
-};
+const magnitudes: Readonly<Record<Unit, (size: number) => string>> = { ...writers, ratio: size => `${decimal.format(size)} pp` };
 
 /** The signed change between two values: percentage points for a ratio, coloured only where the metric has a better. */
-export function difference(spec: MetricSpec, value: number, before: number): { text: string; direction: Direction } {
+export function difference(spec: Reading, value: number, before: number): { text: string; direction: Direction } {
   const { unit, better } = spec.descriptor;
   const raw = unit === 'ratio' ? (value - before) * 100 : value - before;
   const rounded = unit === 'ratio' ? Math.round(raw * 10) / 10 : Math.round(raw);
@@ -81,11 +80,7 @@ export function bandOf(spec: MetricSpec, value: number, highest: number): number
   return higher ? 4 - step : step;
 }
 
-const labels: Readonly<Record<Unit, (value: number) => string>> = {
-  ratio: value => `${+(value * 100).toFixed(1)}%`,
-  minutes: duration,
-  count: value => integers.format(value),
-};
+const labels: Readonly<Record<Unit, (value: number) => string>> = { ...writers, ratio: value => `${+(value * 100).toFixed(1)}%` };
 
 /** Counts step by whole numbers: ≤5, 6–10 … 51+. */
 function countRanges(limits: readonly [number, number, number, number], show: (value: number) => string): string[] {

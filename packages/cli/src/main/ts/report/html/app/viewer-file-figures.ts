@@ -1,4 +1,4 @@
-import { collator, count, parentPath, percent } from './viewer-dom.js';
+import { collator, compareValues, count, parentPath, percent } from './viewer-dom.js';
 import type { HotspotMetric, Metrics, Navigation } from './viewer-inspection.js';
 import { localValue } from './viewer-inspection.js';
 import { duration, pluginSpec } from './viewer-metrics.js';
@@ -69,10 +69,11 @@ export function compareEntries(a: Metrics, b: Metrics, measurement: (row: Metric
   const left = measurement(a);
   const right = measurement(b);
   if (left === null || right === null) return Number(left === null) - Number(right === null) || collator.compare(a.path, b.path);
-  const difference = typeof left === 'number' && typeof right === 'number' ? left - right : collator.compare(String(left), String(right));
+  const difference = compareValues(left, right);
   return (ascending ? difference : -difference) || collator.compare(a.path, b.path);
 }
 
-export function fileHref(navigation: Pick<Navigation, 'href'>, file: string): string {
-  return navigation.href('metrics', { directory: parentPath(file), file });
+/** The Metrics page with the file open, at a line where one is given. */
+export function fileHref(navigation: Pick<Navigation, 'href'>, file: string, line?: number): string {
+  return navigation.href('metrics', { directory: parentPath(file), file, ...line ? { line } : {} });
 }

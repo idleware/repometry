@@ -1,12 +1,13 @@
 import type { Finding } from '../../json/wire/domain-types.js';
 import type { InspectionDetails } from '../../json/wire/inspection-details-model.js';
-import { choices, multiChoice, navigationButtons, searchField, segmented } from './viewer-controls.js';
-import { basename, collator, contains, count, element, fact, link, quantity } from './viewer-dom.js';
+import { choices, multiChoice, pager, searchField, segmented } from './viewer-controls.js';
+import { basename, collator, contains, count, element, fact, facts, link, quantity, tallied } from './viewer-dom.js';
+import { asidePanel, asideSection } from './viewer-file-aside.js';
 import type { Navigation } from './viewer-inspection.js';
 import { pageSize } from './viewer-inspection.js';
 import { effortOf, issueCategories, issueGroup, issueLevels, levelOrder } from './viewer-issue-group.js';
-import { splitter } from './viewer-layout.js';
-import { atPath, locationPaths } from './viewer-locations.js';
+import { splitView } from './viewer-layout.js';
+import { atPath, findingIndex } from './viewer-locations.js';
 import { duration, labelOf } from './viewer-metrics.js';
 
 const severities = ['critical', 'high', 'medium', 'low', 'unknown'] as const;
@@ -39,34 +40,23 @@ function byRule(findings: readonly Finding[]): Finding[][] {
 }
 
 function summaryFacts(findings: readonly Finding[], rules: number): HTMLElement {
-  const facts = element('dl', 'fx-kv');
-  facts.append(fact('Findings', count(findings.length)), fact('Rules', count(rules)));
   const effort = effortOf(findings);
-  if (effort !== undefined) facts.append(fact(labelOf('effort'), duration(effort)));
   // One severity would only repeat the total.
   const levels = severities.map(value => [value, findings.filter(item => item.level === value).length] as const).filter(([, total]) => total > 0);
-  if (levels.length > 1) facts.append(...levels.map(([value, total]) => fact(issueLevels[value], count(total))));
-  return facts;
-}
-
-function asideSection(title: string, content: HTMLElement): HTMLElement {
-  const section = element('section', 'fx-aside-section');
-  section.append(element('h3', '', title), content);
-  return section;
+  return facts(fact('Findings', count(findings.length)), fact('Rules', count(rules)),
+    ...effort === undefined ? [] : [fact(labelOf('effort'), duration(effort))],
+    ...levels.length > 1 ? levels.map(([value, total]) => fact(issueLevels[value], count(total))) : []);
 }
 
 function categorySection(findings: readonly Finding[]): HTMLElement[] {
-  const categories = new Map<string, number>();
-  for (const item of findings) categories.set(item.category, (categories.get(item.category) ?? 0) + 1);
+  const categories = tallied(findings.map(item => item.category));
   if (categories.size < 2) return [];
-  const rows = element('dl', 'fx-kv');
-  rows.append(...[...categories].sort((a, b) => b[1] - a[1]).map(([name, total]) => fact(issueCategories[name] ?? name, count(total))));
-  return [asideSection('By category', rows)];
+  return [asideSection('By category', facts(...[...categories].sort((a, b) => b[1] - a[1])
+    .map(([name, total]) => fact(issueCategories[name] ?? name, count(total)))))];
 }
 
 function placesSection(findings: readonly Finding[], navigation: Navigation, files: ReadonlySet<string>): HTMLElement[] {
-  const places = new Map<string, number>();
-  for (const item of findings) for (const location of locationPaths(item)) places.set(location, (places.get(location) ?? 0) + 1);
+  const places = findingIndex(findings);
   if (!places.size) return [];
   const top = element('ol', 'fx-function-list fx-top-files');
   for (const [file, total] of [...places].sort((a, b) => b[1] - a[1] || collator.compare(a[0], b[0])).slice(0, 5)) {
@@ -81,12 +71,9 @@ function placesSection(findings: readonly Finding[], navigation: Navigation, fil
 
 /** Totals for the findings the filters select: how many, how much work, of what kind, and where they gather. */
 function issueSummary(findings: readonly Finding[], rules: number, navigation: Navigation, files: ReadonlySet<string>): HTMLElement {
-  const panel = element('aside', 'fx-aside');
-  panel.setAttribute('aria-label', 'Findings summary');
-  const heading = element('div', 'fx-aside-heading');
-  heading.append(element('h2', '', 'Findings'));
-  panel.append(heading, summaryFacts(findings, rules), ...categorySection(findings), ...placesSection(findings, navigation, files));
-  return panel;
+  const { aside } = asidePanel('Findings summary', 'Findings');
+  aside.append(summaryFacts(findings, rules), ...categorySection(findings), ...placesSection(findings, navigation, files));
+  return aside;
 }
 
 /** A file's findings name the file, with the way back to all of them. */
@@ -132,18 +119,12 @@ export function issuesView(details: InspectionDetails, navigation: Navigation): 
   toolbar.append(search.label);
   if (present.length > 1) toolbar.append(severity);
   toolbar.append(category.element, tools.element);
-  const status = element('p', 'fx-note fx-results');
-  status.setAttribute('aria-live', 'polite');
   const list = element('div', 'fx-issue-list');
-  const nav = navigationButtons('Finding pages', () => { page--; render(); }, () => { page++; render(); });
-  const split = element('div', 'fx-split');
-  const main = element('div', 'fx-main');
-  main.append(toolbar, status, list, nav.section);
-  let aside = element('aside');
-  split.append(main, splitter(split), aside);
+  const nav = pager('Finding pages', render);
+  const { split, main, showAside } = splitView();
+  main.append(toolbar, nav.result, list, nav.section);
   view.append(split);
   const files = new Set(metrics.files.map(entry => entry.path));
-  let page = 0;
 
   const passes = (item: Finding, query: string) => allowed(tools.values, item.tool) && allowed(category.values, item.category)
     && (!level || item.level === level) && contains(query, searchable(item));
@@ -152,20 +133,17 @@ export function issuesView(details: InspectionDetails, navigation: Navigation): 
     const query = search.input.value.trim().toLowerCase();
     const chosen = scoped.filter(item => passes(item, query));
     const sorted = byRule(chosen);
-    list.replaceChildren(...sorted.slice(page * pageSize, (page + 1) * pageSize).map(group => issueGroup(group, navigation, files)));
+    list.replaceChildren(...nav.slice(sorted, pageSize).map(group => issueGroup(group, navigation, files)));
     // The sidebar carries the counts; on screen this line speaks only when nothing matches, and it tells a screen
     // reader what the filters left.
-    status.textContent = chosen.length === 0 ? 'No findings match these filters.' : `${quantity(chosen.length, 'finding')} in ${quantity(sorted.length, 'rule')}`;
-    status.classList.toggle('visually-hidden', chosen.length > 0);
-    nav.section.hidden = sorted.length <= pageSize;
-    nav.update(page, Math.ceil(sorted.length / pageSize));
-    const next = issueSummary(chosen, sorted.length, navigation, files);
-    aside.replaceWith(next);
-    aside = next;
+    nav.result.textContent = chosen.length === 0 ? 'No findings match these filters.'
+      : `${quantity(chosen.length, 'finding')} in ${quantity(sorted.length, 'rule')}`;
+    nav.result.classList.toggle('visually-hidden', chosen.length > 0);
+    showAside(issueSummary(chosen, sorted.length, navigation, files));
   }
 
   function reset(): void {
-    page = 0;
+    nav.page = 0;
     remember();
     render();
   }

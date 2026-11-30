@@ -20,22 +20,29 @@ export function commitMetadataReader(repository: string): ReadCommitMetadata {
     for (const [sha, tags] of await tagsByCommit(repository)) {
       if (requested.has(sha)) result.set(sha, { ...result.get(sha), tags });
     }
-    for (const [sha, commitCount] of await commitCounts(repository, [...result.keys()])) {
-      result.set(sha, { ...result.get(sha), commitCount });
+    for (const [sha, counts] of await historyCounts(repository, [...result.keys()])) {
+      result.set(sha, { ...result.get(sha), ...counts });
     }
     return result;
   };
 }
 
-/** How many commits each commit reaches, itself included. A shallow clone would undercount, so it gives none. */
-async function commitCounts(repository: string, commits: readonly string[]): Promise<Map<string, number>> {
-  const counts = new Map<string, number>();
+type HistoryCounts = Required<Pick<CommitMetadata, 'commitCount' | 'contributorCount'>>;
+
+/**
+ * How many commits each commit reaches, itself included, and how many authors wrote them, by name and email after
+ * `.mailmap`. Only the counts leave Git. A shallow clone would undercount, so it gives none.
+ */
+async function historyCounts(repository: string, commits: readonly string[]): Promise<Map<string, HistoryCounts>> {
+  const counts = new Map<string, HistoryCounts>();
   if ((await gitText(repository, ['rev-parse', '--is-shallow-repository'])).trim() !== 'false') return counts;
   const queue = [...commits];
   await Promise.all(Array.from({ length: Math.min(8, queue.length) }, async () => {
     for (let sha = queue.pop(); sha !== undefined; sha = queue.pop()) {
-      const count = Number((await gitText(repository, ['rev-list', '--count', sha, '--'])).trim());
-      if (Number.isSafeInteger(count) && count > 0) counts.set(sha, count);
+      // One line per author: the author's commits, a tab, the name and email.
+      const authors = (await gitText(repository, ['shortlog', '-s', '-e', sha, '--'])).split('\n').filter(line => line.trim());
+      const commitCount = authors.reduce((sum, line) => sum + Number.parseInt(line, 10), 0);
+      if (Number.isSafeInteger(commitCount) && commitCount > 0) counts.set(sha, { commitCount, contributorCount: authors.length });
     }
   }));
   return counts;
