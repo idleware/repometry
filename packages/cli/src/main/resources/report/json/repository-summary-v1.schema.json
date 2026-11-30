@@ -287,6 +287,10 @@
             "type": "string"
           }
         },
+        "commitCount": {
+          "type": "integer",
+          "minimum": 1
+        },
         "quality": {
           "$ref": "#/$defs/quality"
         },

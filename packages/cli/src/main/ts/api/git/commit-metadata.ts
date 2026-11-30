@@ -20,8 +20,25 @@ export function commitMetadataReader(repository: string): ReadCommitMetadata {
     for (const [sha, tags] of await tagsByCommit(repository)) {
       if (requested.has(sha)) result.set(sha, { ...result.get(sha), tags });
     }
+    for (const [sha, commitCount] of await commitCounts(repository, [...result.keys()])) {
+      result.set(sha, { ...result.get(sha), commitCount });
+    }
     return result;
   };
+}
+
+/** How many commits each commit reaches, itself included. A shallow clone would undercount, so it gives none. */
+async function commitCounts(repository: string, commits: readonly string[]): Promise<Map<string, number>> {
+  const counts = new Map<string, number>();
+  if ((await gitText(repository, ['rev-parse', '--is-shallow-repository'])).trim() !== 'false') return counts;
+  const queue = [...commits];
+  await Promise.all(Array.from({ length: Math.min(8, queue.length) }, async () => {
+    for (let sha = queue.pop(); sha !== undefined; sha = queue.pop()) {
+      const count = Number((await gitText(repository, ['rev-list', '--count', sha, '--'])).trim());
+      if (Number.isSafeInteger(count) && count > 0) counts.set(sha, count);
+    }
+  }));
+  return counts;
 }
 
 async function tagsByCommit(repository: string): Promise<Map<string, string[]>> {

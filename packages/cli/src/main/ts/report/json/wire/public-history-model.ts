@@ -11,6 +11,8 @@ export interface PublicHistoryEntry {
   readonly author?: { readonly name: string; readonly email?: string };
   /** Names of the tags pointing at the commit. */
   readonly tags?: readonly string[];
+  /** Commits reachable from the inspected commit, itself included; read from Git when the report is built. */
+  readonly commitCount?: number;
   readonly status: Report['status'];
   readonly files: number;
   readonly parsed: number;

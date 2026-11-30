@@ -48,7 +48,7 @@ export function orderSummaries(rows: readonly CommitSummary[]): CommitSummary[] 
   return [...rows].sort(compareHistoryEntries);
 }
 
-export type CommitMetadata = Pick<PublicHistoryEntry, 'subject' | 'author' | 'tags' | 'committedAt'>;
+export type CommitMetadata = Pick<PublicHistoryEntry, 'subject' | 'author' | 'tags' | 'committedAt' | 'commitCount'>;
 export type ReadCommitMetadata = (revisions: readonly string[]) => Promise<ReadonlyMap<string, CommitMetadata>>;
 
 /** Values recorded at analysis win; Git fills in missing metadata and adds current tag names. */
@@ -61,7 +61,8 @@ export async function withCommitMetadata(rows: readonly CommitSummary[], read?: 
     const { committedAt: gitTime, ...gitFields } = found;
     const { sha, generatedAt, committedAt = gitTime, ...rest } = row;
     return { ...gitFields, sha, generatedAt, ...(committedAt === undefined ? {} : { committedAt }), ...rest,
-      ...(gitFields.tags === undefined ? {} : { tags: gitFields.tags }) };
+      ...(gitFields.tags === undefined ? {} : { tags: gitFields.tags }),
+      ...(gitFields.commitCount === undefined ? {} : { commitCount: gitFields.commitCount }) };
   });
 }
 

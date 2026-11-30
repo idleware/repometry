@@ -1,0 +1,56 @@
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
+import { test } from 'node:test';
+import type { TestContext } from 'node:test';
+import { commitMetadataReader } from '../../main/ts/api/git/commit-metadata.js';
+
+const identity = { GIT_AUTHOR_NAME: 'Test', GIT_AUTHOR_EMAIL: 'test@example.com',
+  GIT_COMMITTER_NAME: 'Test', GIT_COMMITTER_EMAIL: 'test@example.com' };
+
+function git(root: string, args: readonly string[]): string {
+  const result = spawnSync('git', ['-C', root, ...args], { encoding: 'utf8', env: { ...process.env, ...identity } });
+  assert.equal(result.status, 0, result.stderr);
+  return result.stdout.trim();
+}
+
+async function directory(t: TestContext): Promise<string> {
+  const root = await mkdtemp(join(tmpdir(), 'repometry-commit-metadata-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  return root;
+}
+
+/** A main line of three commits with a side branch merged into the third. */
+async function history(t: TestContext): Promise<{ root: string; shas: string[] }> {
+  const root = await directory(t);
+  git(root, ['init', '-q', '-b', 'main']);
+  const shas = [];
+  git(root, ['commit', '-q', '--allow-empty', '-m', 'one']);
+  shas.push(git(root, ['rev-parse', 'HEAD']));
+  git(root, ['checkout', '-q', '-b', 'side']);
+  git(root, ['commit', '-q', '--allow-empty', '-m', 'side']);
+  git(root, ['checkout', '-q', 'main']);
+  git(root, ['commit', '-q', '--allow-empty', '-m', 'two']);
+  shas.push(git(root, ['rev-parse', 'HEAD']));
+  git(root, ['merge', '-q', '--no-ff', '-m', 'three', 'side']);
+  shas.push(git(root, ['rev-parse', 'HEAD']));
+  return { root, shas };
+}
+
+test('commit metadata counts the commits each inspected commit reaches, merged branches included', async t => {
+  const { root, shas } = await history(t);
+  const metadata = await commitMetadataReader(root)(shas);
+  assert.deepEqual(shas.map(sha => metadata.get(sha)?.commitCount), [1, 2, 4]);
+});
+
+test('commit metadata gives no commit count in a shallow clone, where Git would undercount', async t => {
+  const { root, shas } = await history(t);
+  const shallow = join(await directory(t), 'clone');
+  git(root, ['clone', '-q', '--depth', '1', pathToFileURL(root).href, shallow]);
+  const metadata = await commitMetadataReader(shallow)([shas[2]!]);
+  assert.equal(metadata.get(shas[2]!)?.subject, 'three');
+  assert.equal(metadata.get(shas[2]!)?.commitCount, undefined);
+});
