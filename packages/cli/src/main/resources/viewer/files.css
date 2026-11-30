@@ -110,8 +110,8 @@
   --band-3: var(--neutral-3);
   --band-4: var(--neutral-4);
 }
-/* Security levels take the grade steps of the security mark: none is green, critical red. */
-:is(.fx-sunburst, .fx-scale)[data-palette="grade"] {
+/* Security levels and coverage take the grade steps of their marks: none or well covered is green, the worst red. */
+:is(.fx-sunburst, .fx-scale, .fx-rank)[data-palette="grade"] {
   --band-0: var(--grade-a);
   --band-1: var(--grade-b);
   --band-2: var(--grade-c);

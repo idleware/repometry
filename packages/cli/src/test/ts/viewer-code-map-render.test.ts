@@ -130,8 +130,9 @@ test('the duplication and coverage maps band each place by its share, with legen
   assert.deepEqual(legend(duplication), ['0%', '<3%', '3–10%', '10–25%', '25%+']);
   assert.deepEqual(['src/core/deep/a.ts', 'src/core/b.ts', 'src/c.ts'].map(path => band(duplication, path)), ['3', '0', '2']);
   const coverage = draw(inspection(), { metric: 'missedLines' });
-  assert.deepEqual(legend(coverage), ['<5%', '5–15%', '15–30%', '30–50%', '50%+']);
-  assert.deepEqual(['src/core/deep/a.ts', 'src/core/b.ts', 'src/c.ts'].map(path => band(coverage, path)), ['3', '1', '0']);
+  // Coverage steps as its grades do: 90% covered is still an A, 50% an F.
+  assert.deepEqual(legend(coverage), ['<10%', '10–20%', '20–30%', '30–40%', '40%+']);
+  assert.deepEqual(['src/core/deep/a.ts', 'src/core/b.ts', 'src/c.ts'].map(path => band(coverage, path)), ['4', '0', '0']);
   assert.equal(coverage.querySelector('svg')?.getAttribute('aria-label')?.endsWith('Colour shows the share of uncovered lines.'), true);
 });
 

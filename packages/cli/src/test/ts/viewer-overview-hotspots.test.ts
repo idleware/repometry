@@ -121,6 +121,9 @@ test('coverage ranks the files by uncovered lines', () => {
   renderOverviewHotspots(details({ files: measured, hotspots: { missedLines: ['src/a.ts', 'src/b.ts'] } }), sha, 'coverage', true);
   assert.equal(heading().textContent, 'Coverage hotspots');
   assert.deepEqual(rows().map(row => [row.name, row.chip]), [['a.ts', '40'], ['b.ts', '5']]);
+  // Coverage takes the grade steps, as its mark does: 20% covered is an F, 90% still an A.
+  const chips = [...byId('overview-hotspot-list').querySelectorAll<HTMLElement>('.chip')];
+  assert.deepEqual(chips.map(chip => [chip.classList.contains('chip-level'), chip.dataset.level, chip.dataset.band]), [[true, '4', undefined], [true, '0', undefined]]);
 });
 
 test('coverage without a report leaves the grey map alone, with no heading and no list', () => {

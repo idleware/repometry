@@ -12,8 +12,11 @@ const bandMeaning: Record<BuiltinHotspot, string> = {
   duplication: 'Colour shows the share of duplicated code lines.',
   churn: 'Colour shows Git changes relative to the busiest file, or folder at the same depth.',
 };
-/** The band limits used when the profile sets none. */
-const defaultLimits = { complexity: [5, 10, 20, 50], missedLines: [.05, .15, .3, .5], duplication: [.03, .1, .25] } as const;
+/**
+ * The band limits used when the profile sets none. Coverage steps by the coverage grades (A from 90% covered, F under
+ * 60%), so a file is coloured by the grade the coverage mark and badge would give it.
+ */
+const defaultLimits = { complexity: [5, 10, 20, 50], missedLines: [.1, .2, .3, .4], duplication: [.03, .1, .25] } as const;
 type ScaledMetric = keyof typeof defaultLimits;
 const scaled = (metric: HotspotMetric): metric is ScaledMetric => metric in defaultLimits;
 
@@ -45,7 +48,7 @@ export function bandLimits(details: Pick<InspectionDetails, 'bands'>, metric: Ho
   return given?.length === defaultLimits[metric].length && ascending(given) ? given : defaultLimits[metric];
 }
 
-/** The legend's words for the bands, written from the limits: 1–5, 6–10 … 51+, or <5%, 5–15% … 50%+. */
+/** The legend's words for the bands, written from the limits: 1–5, 6–10 … 51+, or <10%, 10–20% … 40%+. */
 function bandLabels(metric: ScaledMetric, limits: readonly number[]): string[] {
   const percent = (value: number) => `${+(value * 100).toFixed(1)}%`;
   if (metric === 'complexity') {
@@ -153,10 +156,14 @@ export function sunburstLegend(metric: HotspotMetric, limits: readonly number[] 
   return legend;
 }
 
-/** The map's colours: grade steps for security, grey for nothing measured, heat where higher is worse, else neutral. */
+/**
+ * The map's colours: grade steps for security, and for coverage, green where it is good as the coverage mark is; grey
+ * for nothing measured; heat where higher is worse; else neutral.
+ */
 export function palette(metric: HotspotMetric, levels: boolean, grey: boolean): string {
   if (levels) return 'grade';
   if (grey) return 'none';
+  if (metric === 'missedLines') return 'grade';
   const plugin = pluginSpec(metric);
   return (plugin ? bandScale(plugin) === 'heat' : metric !== 'churn') ? 'heat' : 'neutral';
 }

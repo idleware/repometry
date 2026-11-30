@@ -130,6 +130,8 @@ test('measured files with nothing to rank say so', () => {
   const page = render(details({ hotspots: { complexity: [], missedLines: [] } }));
   choose(page, 'missedLines');
   assert.equal(rank(page).querySelector('h2')?.textContent, 'Uncovered lines by file');
+  // Coverage speaks the grade steps of its mark: well covered is green, not the heat scale's first yellow.
+  assert.equal(rank(page).dataset.palette, 'grade');
   assert.equal(rank(page).querySelector('.fx-note')?.textContent, 'No files with uncovered lines above zero.');
   assert.equal(rank(page).querySelector('ol'), null);
 });

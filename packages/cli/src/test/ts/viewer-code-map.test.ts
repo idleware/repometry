@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { band, relativePeaks, spreadLevels } from '../../main/ts/report/html/app/viewer-map-scale.js';
+import { band, palette, relativePeaks, spreadLevels } from '../../main/ts/report/html/app/viewer-map-scale.js';
 import { entryRange } from '../../main/ts/report/html/app/viewer-table-rows.js';
 import { unreadFolders } from '../../main/ts/report/html/app/viewer-totals.js';
 
@@ -51,4 +51,12 @@ test('a page counts its entries, not the fold of ignored files, so the last page
   assert.deepEqual(entryRange(display, 0, 50), [1, 50]);
   // Folded away, the last page is the fold alone after the read files.
   assert.equal(entryRange([...rows(150), { kind: 'unread' }], 150, 1), null);
+});
+
+test('the map colours coverage in the grade steps of its mark, security levels too; no data is grey; the rest heat or neutral', () => {
+  assert.equal(palette('missedLines', false, false), 'grade');
+  assert.equal(palette('missedLines', false, true), 'none');
+  assert.equal(palette('complexity', true, false), 'grade');
+  assert.equal(palette('complexity', false, false), 'heat');
+  assert.equal(palette('churn', false, false), 'neutral');
 });

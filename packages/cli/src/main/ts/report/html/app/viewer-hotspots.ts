@@ -79,7 +79,7 @@ function rankFiles(entries: readonly Metrics[], metric: HotspotMetric, navigatio
   const panel = element('section', 'fx-rank');
   // The bars speak the map's colours: the same bands, the same palette.
   const plugin = pluginSpec(metric);
-  panel.dataset.palette = plugin ? bandScale(plugin) : metric === 'churn' ? 'neutral' : 'heat';
+  panel.dataset.palette = plugin ? bandScale(plugin) : metric === 'churn' ? 'neutral' : metric === 'missedLines' ? 'grade' : 'heat';
   const heading = rankTitle(metric);
   panel.append(element('h2', '', `${heading} by file`));
   if (!entries.length) {

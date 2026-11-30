@@ -128,7 +128,12 @@ function renderFileHotspots(details: InspectionDetails, sha: string, metric: Ran
   const peak = scorePeak(top.map(item => item.value));
   const rows = top.map(({ path, value, entry }) => {
     const score = element('span', 'chip', count(value));
-    if (value !== null && entry) score.dataset.band = String(band(entry, metric, value, peak, bandLimits(details, metric)));
+    const step = value !== null && entry ? String(band(entry, metric, value, peak, bandLimits(details, metric))) : undefined;
+    // Coverage takes the grade steps, as its map and mark do; the other measures the heat steps.
+    if (step !== undefined && metric === 'missedLines') {
+      score.classList.add('chip-level');
+      score.dataset.level = step;
+    } else if (step !== undefined) score.dataset.band = step;
     return hotspotRow(path, href({ page: 'metrics', sha, file: path, directory: parentPath(path) }), score);
   });
   if (!rows.length && metric === 'missedLines' && !details.metrics.files.some(file => file.lineCoverage)) unranked();
