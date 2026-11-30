@@ -71,7 +71,7 @@ Upgrading from 0.10? See [Upgrading from 0.10](docs/cli.md#upgrading-from-010).
 
 Repometry reads the dependencies from lockfiles: each package and version, whether the project uses it directly or another package brings it in, and the groups the package manager records, such as `dev`.
 
-- **Licenses.** Each package's license is checked against a policy, with exceptions per package. Licenses come from npm, Composer and R `renv` lockfiles, from the local Go module cache, or from an imported CycloneDX or SPDX SBOM. See [License checks](docs/cli.md#license-checks).
+- **Licenses.** Each package's license is checked against a policy, with exceptions per package. Licenses come from npm, Composer and R `renv` lockfiles, from local package stores, or from an imported CycloneDX or SPDX SBOM. See [License checks](docs/cli.md#license-checks).
 - **Known vulnerabilities.** The optional `@repometry/advisories` package checks each version against [OSV](https://osv.dev/). Only the names and versions of public registry packages leave the machine. See [Dependency advisories](docs/cli.md#dependency-advisories).
 
 ## License

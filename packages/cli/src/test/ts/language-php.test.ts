@@ -1,26 +1,29 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { codeStructure } from '@repometry/core';
-import type { CodeStructure } from '@repometry/core';
-import { recoveredSyntax } from '@repometry/core/internal/model/code-structure.js';
-import type { RecoveryDetails } from '@repometry/core/internal/model/code-structure.js';
 import manifest, { php } from '@repometry/language-php';
+import type { Case } from './helpers/language.js';
+import { cases, parser } from './helpers/language.js';
 
-async function parse(source: string): Promise<CodeStructure & { readonly [recoveredSyntax]?: RecoveryDetails }> {
-  const payload = { path: 'fixture.php', bytes: Buffer.from(source) };
-  const result = await manifest.create().operations[0]!.execute({
-    read: <T>(port: string) => {
-      assert.equal(port, 'file');
-      return payload as T;
-    },
-    emitDiagnostic: assert.fail,
-  });
-  assert.ok(codeStructure.accepts(result));
-  return result;
+const parse = parser(manifest, 'fixture.php');
+
+const branch = (alternative: string) => `<?php
+function branch($first, $second) {
+    if ($first) {
+        return 1;
+    } ${alternative}
 }
+`;
+const alternatives = [
+  ['counts an elseif branch', 'elseif ($second) { return 2; } else { return 3; }', 3, 1, 3],
+  ['counts else if like elseif', 'else if ($second) { return 2; } else { return 3; }', 3, 1, 3],
+  ['keeps an if inside an else block nested', 'else {\n        if ($second) { return 2; } else { return 3; }\n    }', 5, 2, 6],
+] as const;
 
-test('PHP measures class-like declarations, functions and closures in a mixed template', async () => {
-  const source = `<section>
+test('PHP leaves display syntax to the default', () => assert.equal(php.language.syntax, undefined));
+
+cases('PHP', parse, [{
+  name: 'measures class-like declarations, functions and closures in a mixed template',
+  source: `<section>
 <?php
 // First comment.
 /*
@@ -42,53 +45,44 @@ function café($a) { return $a; } $a = /* π */ fn ($a) => $a;
 $worker = new class { public function render() {} };
 ?>
 </section>
-`;
-  const result = await parse(source);
-  assert.equal(php.language.syntax, undefined);
-  assert.equal(result.lines, 22);
-  assert.equal(result.classes, 5);
-  assert.equal(result.functions, 8);
-  assert.equal(result.commentLines, 5);
-  assert.deepEqual(result.codeLines, [1, 2, 7, 8, 9, 10, 11, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22]);
-  assert.equal(result.cognitiveComplexity, 1);
-  assert.deepEqual(result.cyclomaticFunctions?.map(({ name, line, column, value }) => [name, line, column, value]), [
-    ['Defaults.reset', 8, 18, 1], ['Worker.run', 11, 5, 1],
-    ['Worker.run.increment', 13, 9, 1], [undefined, 14, 14, 1], [undefined, 15, 14, 2],
-    ['café', 19, 1, 1], [undefined, 19, 49, 1], ['render', 20, 23, 1],
-  ]);
-  assert.deepEqual(result.cognitiveFunctions?.filter(row => row.value > 0), [{ line: 15, column: 14, value: 1 }]);
-  const facts = (rule: string) => result.observations?.filter(row => row.check === rule)
-    .map(({ anchor, line, endLine, value }) => [anchor, line, endLine, value]);
-  assert.deepEqual(facts('function-parameters'), [
-    ['Defaults.reset', 8, 8, 0], ['Worker.run.increment', 13, 13, 1],
-    ['Worker.run.(anonymous)', 14, 14, 1], ['Worker.run.(anonymous)', 15, 15, 1], ['Worker.run', 11, 17, 2],
-    ['café', 19, 19, 1], ['(anonymous)', 19, 19, 1], ['render', 20, 20, 0],
-  ]);
-  assert.deepEqual(facts('return-statements'), [
-    ['Defaults.reset', 8, 8, 0], ['Worker.run.increment', 13, 13, 1],
-    ['Worker.run.(anonymous)', 14, 14, 1], ['Worker.run.(anonymous)', 15, 15, 0], ['Worker.run', 11, 17, 1],
-    ['café', 19, 19, 1], ['(anonymous)', 19, 19, 0], ['render', 20, 20, 0],
-  ]);
-});
-
-test('PHP measures concrete methods and skips signatures in classes, interfaces and traits', async () => {
-  const result = await parse(`<?php
+`,
+  expect: {
+    lines: 22, classes: 5, functions: 8, commentLines: 5,
+    codeLines: [1, 2, 7, 8, 9, 10, 11, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22], cognitiveComplexity: 1,
+    'cyclomaticFunctions:name,line,column,value': [
+      ['Defaults.reset', 8, 18, 1], ['Worker.run', 11, 5, 1],
+      ['Worker.run.increment', 13, 9, 1], [undefined, 14, 14, 1], [undefined, 15, 14, 2],
+      ['café', 19, 1, 1], [undefined, 19, 49, 1], ['render', 20, 23, 1],
+    ],
+    'function-parameters': [
+      ['Defaults.reset', 8, 8, 0], ['Worker.run.increment', 13, 13, 1],
+      ['Worker.run.(anonymous)', 14, 14, 1], ['Worker.run.(anonymous)', 15, 15, 1], ['Worker.run', 11, 17, 2],
+      ['café', 19, 19, 1], ['(anonymous)', 19, 19, 1], ['render', 20, 20, 0],
+    ],
+    'return-statements': [
+      ['Defaults.reset', 8, 8, 0], ['Worker.run.increment', 13, 13, 1],
+      ['Worker.run.(anonymous)', 14, 14, 1], ['Worker.run.(anonymous)', 15, 15, 0], ['Worker.run', 11, 17, 1],
+      ['café', 19, 19, 1], ['(anonymous)', 19, 19, 0], ['render', 20, 20, 0],
+    ],
+  },
+  then: facts => assert.deepEqual(facts.cognitiveFunctions?.filter(row => row.value > 0), [{ line: 15, column: 14, value: 1 }]),
+}, {
+  name: 'measures concrete methods and skips signatures in classes, interfaces and traits',
+  source: `<?php
 interface Reader { public function read(int $count): string; }
 abstract class Source {
     abstract protected function reset(bool $force): void;
     public function close(): void {}
 }
 trait Buffered { abstract protected function flush(): void; }
-`);
-  assert.equal(result.classes, 3);
-  assert.equal(result.functions, 1);
-  assert.deepEqual(result.cyclomaticFunctions, [{ name: 'Source.close', line: 5, column: 5, value: 1 }]);
-  const parameters = result.observations?.filter(item => item.check === 'function-parameters');
-  assert.deepEqual(parameters?.map(({ anchor, value }) => [anchor, value]), [['Source.close', 0]]);
-});
-
-test('PHP counts loop decisions, sibling elseif branches and runs of boolean operators', async () => {
-  const result = await parse(`<?php
+`,
+  expect: {
+    classes: 3, functions: 1, cyclomaticFunctions: [{ name: 'Source.close', line: 5, column: 5, value: 1 }],
+    'function-parameters:anchor,value': [['Source.close', 0]],
+  },
+}, {
+  name: 'counts loop decisions, sibling elseif branches and runs of boolean operators',
+  source: `<?php
 function flow($a, $b, $c, $d, $items) {
     if ($a && ($b || $c) && $d) {
         for (;;) {
@@ -100,40 +94,26 @@ function flow($a, $b, $c, $d, $items) {
         while ($c) { do { break 2; } while ($d); }
     }
 }
-`);
-  assert.deepEqual(result.cyclomaticFunctions, [{ name: 'flow', line: 2, column: 1, value: 13 }]);
-  assert.deepEqual(result.cognitiveFunctions, [{ name: 'flow', line: 2, column: 1, value: 21 }]);
-  assert.deepEqual(result.observations?.filter(row => row.check === 'boolean-logic').map(({ anchor, line, value }) =>
-    [anchor, line, value]), [['flow', 3, 3], ['flow', 7, 2]]);
-  assert.deepEqual(result.observations?.find(row => row.check === 'nested-control-flow'), {
-    check: 'nested-control-flow', anchor: 'flow', line: 5, endLine: 5, label: 'flow · Control-flow depth', value: 3,
-  });
-});
-
-test('PHP counts elseif and else if equally and keeps an if inside an else block nested', async () => {
-  const source = (alternative: string) => `<?php
-function branch($first, $second) {
-    if ($first) {
-        return 1;
-    } ${alternative}
-}
-`;
-  const outcomes = [
-    ['elseif ($second) { return 2; } else { return 3; }', 3, 1, 3],
-    ['else if ($second) { return 2; } else { return 3; }', 3, 1, 3],
-    ['else {\n        if ($second) { return 2; } else { return 3; }\n    }', 5, 2, 6],
-  ] as const;
-  for (const [alternative, cognitive, depth, deepestLine] of outcomes) {
-    const result = await parse(source(alternative));
-    assert.deepEqual(result.cyclomaticFunctions, [{ name: 'branch', line: 2, column: 1, value: 3 }], alternative);
-    assert.deepEqual(result.cognitiveFunctions, [{ name: 'branch', line: 2, column: 1, value: cognitive }], alternative);
-    const deepest = result.observations?.find(row => row.check === 'nested-control-flow');
-    assert.deepEqual([deepest?.value, deepest?.line], [depth, deepestLine], alternative);
-  }
-});
-
-test('PHP counts nondefault switch and match arms, ternaries, catch and null-aware expressions', async () => {
-  const result = await parse(`<?php
+`,
+  expect: {
+    cyclomaticFunctions: [{ name: 'flow', line: 2, column: 1, value: 13 }],
+    cognitiveFunctions: [{ name: 'flow', line: 2, column: 1, value: 21 }],
+    'boolean-logic:anchor,line,value': [['flow', 3, 3], ['flow', 7, 2]],
+    'nested-control-flow:*': [{
+      check: 'nested-control-flow', anchor: 'flow', line: 5, endLine: 5, label: 'flow · Control-flow depth', value: 3,
+    }],
+  },
+},
+...alternatives.map(([name, alternative, cognitive, depth, deepestLine]): Case => ({
+  name, source: branch(alternative),
+  expect: {
+    cyclomaticFunctions: [{ name: 'branch', line: 2, column: 1, value: 3 }],
+    cognitiveFunctions: [{ name: 'branch', line: 2, column: 1, value: cognitive }],
+    'nested-control-flow:value,line': [[depth, deepestLine]],
+  },
+})), {
+  name: 'counts nondefault switch and match arms, ternaries, catch and null-aware expressions',
+  source: `<?php
 function dispatch($value) {
     switch ($value) {
         case 1:
@@ -155,17 +135,18 @@ function dispatch($value) {
         $result ??= $value?->method() ?? $value?->property;
     }
 }
-`);
-  assert.deepEqual(result.cyclomaticFunctions, [{ name: 'dispatch', line: 2, column: 1, value: 12 }]);
-  assert.deepEqual(result.cognitiveFunctions, [{ name: 'dispatch', line: 2, column: 1, value: 8 }]);
-  assert.deepEqual(result.observations?.find(row => row.check === 'nested-control-flow'), {
-    check: 'nested-control-flow', anchor: 'dispatch', line: 14, endLine: 14, label: 'dispatch · Control-flow depth', value: 2,
-  });
-  assert.equal(result.observations?.find(row => row.check === 'return-statements')?.value, 3);
-});
-
-test('PHP accepts colon-delimited control flow across embedded markup', async () => {
-  const result = await parse(`<?php if ($ready): ?>
+`,
+  expect: {
+    cyclomaticFunctions: [{ name: 'dispatch', line: 2, column: 1, value: 12 }],
+    cognitiveFunctions: [{ name: 'dispatch', line: 2, column: 1, value: 8 }],
+    'nested-control-flow:*': [{
+      check: 'nested-control-flow', anchor: 'dispatch', line: 14, endLine: 14, label: 'dispatch · Control-flow depth', value: 2,
+    }],
+    'return-statements:value': [3],
+  },
+}, {
+  name: 'accepts colon-delimited control flow across embedded markup',
+  source: `<?php if ($ready): ?>
     <p>Ready</p>
 <?php elseif ($loading): ?>
     <?= "Loading" ?>
@@ -173,13 +154,21 @@ test('PHP accepts colon-delimited control flow across embedded markup', async ()
     <?php # Waiting. ?>
     <p>Waiting</p>
 <?php endif ?>
-`);
-  assert.equal(result.functions, 0);
-  assert.equal(result.cognitiveComplexity, 3);
-  assert.equal(result.commentLines, 0);
-  assert.deepEqual(result.codeLines, [1, 2, 3, 4, 5, 6, 7, 8]);
-  assert.equal(result.observations?.find(row => row.check === 'nested-control-flow')?.value, 1);
-});
+`,
+  expect: { functions: 0, cognitiveComplexity: 3, commentLines: 0, codeLines: [1, 2, 3, 4, 5, 6, 7, 8], 'nested-control-flow:value': [1] },
+}, {
+  name: 'recovery keeps intact neighboring methods and their enclosing name',
+  source: `<?php
+class Worker {
+    public function broken() { return 1 }
+    public function good($flag) { return $flag ? 1 : 2; }
+}
+`,
+  expect: {
+    recovery: { omitted: 2, reason: 'Expected ";"', location: 'line 3, column 40' },
+    classes: 0, functions: 1, cyclomaticFunctions: [{ name: 'Worker.good', line: 4, column: 5, value: 2 }],
+  },
+}]);
 
 test('PHP clone candidates retain definitions and body blocks while ignoring layout', async () => {
   const source = (name: string, start: number, markup = '') =>
@@ -194,17 +183,4 @@ test('PHP clone candidates retain definitions and body blocks while ignoring lay
   assert.deepEqual(original?.candidates.map(row => row.exact), formatted?.candidates.map(row => row.exact));
   assert.deepEqual(original?.candidates.map(row => row.similar), renamed?.candidates.map(row => row.similar));
   assert.notDeepEqual(original?.candidates.map(row => row.exact), renamed?.candidates.map(row => row.exact));
-});
-
-test('PHP recovery keeps intact neighboring methods and their enclosing name', async () => {
-  const result = await parse(`<?php
-class Worker {
-    public function broken() { return 1 }
-    public function good($flag) { return $flag ? 1 : 2; }
-}
-`);
-  assert.deepEqual(result[recoveredSyntax], { omitted: 2, reason: 'Expected ";"', location: 'line 3, column 40' });
-  assert.equal(result.classes, 0);
-  assert.equal(result.functions, 1);
-  assert.deepEqual(result.cyclomaticFunctions, [{ name: 'Worker.good', line: 4, column: 5, value: 2 }]);
 });

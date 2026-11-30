@@ -1,3 +1,4 @@
+import { diagnosticLine } from '@repometry/core/internal/model/diagnostic-text.js';
 import type { Distribution } from '../compose/distribution.js';
 import { loadConfig } from './config.js';
 import { inspectCommits, rangeInspector } from './range-inspection.js';
@@ -24,7 +25,7 @@ async function run({ commits, inspection, configuration }: Extract<RangeMessage,
     const config = await loadConfig(value, root, file, false, distribution);
     await inspectCommits(commits, rangeInspector(inspection, config), () => stopped, send);
   } catch (error) {
-    process.stderr.write(`${error instanceof Error ? error.message : String(error)}\n`);
+    process.stderr.write('repometry: ' + diagnosticLine(error instanceof Error ? error.message : String(error)) + '\n');
     process.exitCode = 1;
   } finally {
     if (process.connected) process.disconnect!();

@@ -165,6 +165,12 @@ test('the Columns menu closes on Escape and on a click elsewhere', () => {
   assert.equal(menu.open, false);
 });
 
+test('the folder trail takes no space at the root, so the tools sit right under the title', () => {
+  const trail = (view: HTMLElement) => view.querySelector('.fx-breadcrumbs')!.parentElement!;
+  assert.equal(trail(render(details(), {}, settingsFor('tree'))).hidden, true);
+  assert.equal(trail(render(details(), {}, settingsFor('tree'), 'src')).hidden, false);
+});
+
 test('grouped by folders, a folder lists its subfolders with their file counts, then its files', () => {
   const settings = settingsFor('tree');
   const view = render(details(), {}, settings, 'src');

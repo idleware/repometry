@@ -1,6 +1,7 @@
 import { appendFile, readFile, realpath } from 'node:fs/promises';
 import { isAbsolute, relative, resolve, sep } from 'node:path';
 import { isRecord } from '@repometry/core/internal/engine/plugin.js';
+import { diagnosticLine } from '@repometry/core/internal/model/diagnostic-text.js';
 import { annotationLimit } from '@repometry/core/internal/model/pull-review.js';
 import type { PullReview } from '@repometry/core/internal/model/pull-review.js';
 
@@ -37,7 +38,7 @@ async function annotator(repository: string) {
     if (isAbsolute(checkoutPath) || checkoutPath.split(sep).includes('..')) return;
     const properties = [`file=${property(checkoutPath.split(sep).join('/'))}`,
       ...line === undefined ? [] : [`line=${line}`, `endLine=${endLine ?? line}`], `title=${property(title)}`];
-    process.stderr.write(`::${kind} ${properties.join(',')}::${data(message)}\n`);
+    process.stderr.write(`::${kind} ${properties.join(',')}::${data(diagnosticLine(message))}\n`);
   };
 }
 

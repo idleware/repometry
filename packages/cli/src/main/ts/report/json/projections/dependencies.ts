@@ -4,7 +4,7 @@ import { licenseKind } from '@repometry/core/internal/model/license-expression.j
 import { checkedDependencies, licenseInputEcosystem, licenseLockKind } from '@repometry/core/internal/model/license-evidence.js';
 import type { LicenseKind } from '@repometry/core/internal/model/license-evidence.js';
 import type { Report } from '../validation/report.js';
-import { dependenciesSchema, dependencyFacts } from '../wire/inspection-details-model.js';
+import { dependencyAssetSchema, dependencyFacts } from '../wire/inspection-details-model.js';
 import type { DependencyAdvisory, DependencyAsset, DependencyPackage } from '../wire/inspection-details-model.js';
 import type { CommitSummary, DependencyCounts } from '../wire/summary-model.js';
 import { advisoryLabel, advisoryLevel, dependencyPackageUrl, reportAdvisories } from '@repometry/core/internal/model/dependency-advisory.js';
@@ -60,7 +60,7 @@ export function dependencyDetails(report: Report, records?: ReadonlyMap<string, 
         }),
       };
   });
-  return { schema: dependenciesSchema, inputs, ...(advisories.length ? { advisories } : {}) };
+  return { schema: dependencyAssetSchema(inputs), inputs, ...(advisories.length ? { advisories } : {}) };
 }
 
 function recordedFacts({ lockfile, path, format, unverified }: Omit<DependencySource, 'packages'>,
@@ -115,6 +115,8 @@ export function dependencyCounts(report: Report): DependencyCounts | undefined {
   }
   return { total, ...(direct === undefined ? {} : { direct }), inputs: sources.length, withFindings,
     ...(scan === undefined ? {} : { advisoryStatus: scan.state, advisoryUnchecked: scan.unchecked,
+      ...(scan.groups === undefined ? {} : { advisoryGroups: scan.groups }),
+      ...(scan.outsideGroups === undefined ? {} : { advisoryOutsideGroups: scan.outsideGroups }),
       ...(scan.state === 'checked' ? { vulnerable: scan.links.length, advisoryCheckedAt: scan.checkedAt }
         : { advisoryReason: scan.reason }) }) };
 }

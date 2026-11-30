@@ -22,7 +22,7 @@ export async function serveSite(reader: ReportReader, port: number,
   const files = await viewerAssets(rows, options);
   files.set('index.html', Buffer.from(files.get('index.html')!.toString('utf8')
     .replace('name="repometry-view" content="private"', 'name="repometry-view" content="local"')));
-  files.set('summary.json', siteSummary(rows, options, liveInspectionPath));
+  files.set('summary.json', siteSummary(rows, options, liveInspectionPath, 'live'));
   versionAssets(files);
   // Resolve advertised inventory URLs through one report per digest. No inventory is loaded at startup.
   const dependencySources = new Map<string, string>();
@@ -43,7 +43,7 @@ export async function serveSite(reader: ReportReader, port: number,
       return report !== undefined && sourceListed(report, path);
     });
     if (name === 'summary.json' && reader.listSummaries) {
-      return siteSummary(await withCommitMetadata(await reader.listSummaries(), options.readCommitMetadata), options, liveInspectionPath);
+      return siteSummary(await withCommitMetadata(await reader.listSummaries(), options.readCommitMetadata), options, liveInspectionPath, 'live');
     }
     if (dependencyAssetRoute.test(name)) {
       const sha = dependencySources.get(name);

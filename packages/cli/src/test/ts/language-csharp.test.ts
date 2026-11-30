@@ -1,15 +1,14 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { writeFile } from 'node:fs/promises';
 import { findPackageJSON } from 'node:module';
-import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { codeStructure } from '@repometry/core';
 import { definitions } from '@repometry/core/internal/model/measurement.js';
 import plugin from '@repometry/language-csharp';
 import { readReport } from '../../main/ts/report/json/validation/report.js';
+import { cases, fixtureDirectory, parser } from './helpers/language.js';
 import { defaultCli } from './helpers/wasm-plugin.js';
 
 const source = [
@@ -26,60 +25,48 @@ const source = [
   '}',
 ].join('\n');
 
-async function parseCSharp(text: string) {
-  const [parse] = plugin.create().operations;
-  assert.ok(parse);
-  const value = await parse.execute({ read: <T>() => ({ path: 'Fixture.cs', bytes: Buffer.from(text) }) as T });
-  assert.ok(codeStructure.accepts(value));
-  return value;
-}
+const parse = parser(plugin, 'Fixture.cs');
 
 const errorAncestor = [
   '#if FEATURE', 'namespace A {', '#else', 'namespace B {', '#endif',
   '// Comments still count below the parser error.', 'class Fixture { int Neighbor() => 1; }', '}',
 ].join('\n');
 
-test('C# recovers lines without measuring declarations enclosed by an error ancestor', async () => {
-  const facts = await parseCSharp(errorAncestor);
-  assert.equal(facts.lines, 8);
-  assert.equal(facts.commentLines, 1);
-  assert.deepEqual(facts.codeLines, [1, 2, 3, 4, 5, 7, 8]);
-  assert.equal(facts.functions, undefined);
-  assert.equal(facts.classes, undefined);
-  assert.equal(facts.clones, undefined);
-});
+const body = Array.from({ length: 14 }, (_, index) => '    value = value + ' + index + ';');
 
-test('C# omits declarations next to a missing token or an adjacent swallowed attribute', async () => {
-  const missing = await parseCSharp('class Example { int[] field = {1}int Candidate() => 3; }');
-  assert.equal(missing.functions, undefined);
-  const attribute = await parseCSharp([
+cases('C#', parse, [{
+  name: 'recovers lines without measuring declarations enclosed by an error ancestor', source: errorAncestor,
+  expect: {
+    lines: 8, commentLines: 1, codeLines: [1, 2, 3, 4, 5, 7, 8], functions: undefined, classes: undefined, clones: undefined,
+  },
+}, {
+  name: 'omits declarations next to a missing token', source: 'class Example { int[] field = {1}int Candidate() => 3; }',
+  expect: { functions: undefined },
+}, {
+  name: 'omits declarations next to an adjacent swallowed attribute',
+  source: [
     'class Example {', '[A(1),', '#if FEATURE', 'A(2),', '#endif',
     'A(3)]static int Candidate() => 1;', 'int Neighbor() => 2;', '}',
-  ].join('\n'));
-  assert.equal(attribute.classes, 0);
-  assert.deepEqual(attribute.cyclomaticFunctions, [{ name: 'Example.Neighbor', line: 7, column: 1, value: 1 }]);
-});
-
-test('C# fingerprints a clean method in a damaged class', async () => {
-  const body = Array.from({ length: 14 }, (_, index) => '    value = value + ' + index + ';');
-  const facts = await parseCSharp(['class Example {', '  int Wrong() { int x = ; return 0; }',
-    '  int Nearby(int value) {', ...body, '    return value;', '  }', '}'].join('\n'));
-  assert.equal(facts.functions, 1);
-  assert.equal(facts.classes, 0);
-  assert.ok(facts.clones?.candidates.some(candidate => candidate.line === 3 && candidate.endLine === 19));
-  assert.ok(facts.clones?.candidates.every(candidate => candidate.line >= 3));
-});
+  ].join('\n'),
+  expect: { classes: 0, cyclomaticFunctions: [{ name: 'Example.Neighbor', line: 7, column: 1, value: 1 }] },
+}, {
+  name: 'fingerprints a clean method in a damaged class',
+  source: ['class Example {', '  int Wrong() { int x = ; return 0; }',
+    '  int Nearby(int value) {', ...body, '    return value;', '  }', '}'].join('\n'),
+  expect: { functions: 1, classes: 0 },
+  then: ({ clones }) => {
+    assert.ok(clones?.candidates.some(candidate => candidate.line === 3 && candidate.endLine === 19));
+    assert.ok(clones?.candidates.every(candidate => candidate.line >= 3));
+  },
+}]);
 
 test('C# is opt-in except in @repometry/all, and saved recovery diagnostics do not fail an inspection', async t => {
-  const directory = await mkdtemp(join(tmpdir(), 'repometry-csharp-test-'));
-  t.after(() => rm(directory, { force: true, recursive: true }));
+  const directory = await fixtureDirectory(t, {
+    'main.js': 'export const sample = 1;\n', 'Fixture.cs': source,
+    '.repometry.json': JSON.stringify({ plugins: ['@repometry/language-csharp'] }),
+  });
   const store = join(directory, '.repometry');
   const config = join(directory, '.repometry.json');
-  await Promise.all([
-    writeFile(join(directory, 'main.js'), 'export const sample = 1;\n'),
-    writeFile(join(directory, 'Fixture.cs'), source),
-    writeFile(config, JSON.stringify({ plugins: ['@repometry/language-csharp'] })),
-  ]);
   const run = (binary: string, ...args: string[]) => spawnSync(process.execPath, [binary, ...args,
     '--repo', directory, '--store', store], { encoding: 'utf8' });
   const entry = findPackageJSON('@repometry/all', import.meta.url);
@@ -132,14 +119,11 @@ test('C# is opt-in except in @repometry/all, and saved recovery diagnostics do n
 });
 
 test('reanalyzing a commit preserves its recovery notice and recovered count', async t => {
-  const directory = await mkdtemp(join(tmpdir(), 'repometry-csharp-commit-test-'));
-  t.after(() => rm(directory, { force: true, recursive: true }));
+  const directory = await fixtureDirectory(t, {
+    'Fixture.cs': errorAncestor, 'fixture.config.json': JSON.stringify({ plugins: ['@repometry/language-csharp'] }),
+  });
   const config = join(directory, 'fixture.config.json');
   const store = join(directory, '.repometry');
-  await Promise.all([
-    writeFile(join(directory, 'Fixture.cs'), errorAncestor),
-    writeFile(config, JSON.stringify({ plugins: ['@repometry/language-csharp'] })),
-  ]);
   for (const args of [['init'], ['add', 'Fixture.cs'], ['commit', '-m', 'Recovery fixture']]) {
     const git = spawnSync('git', ['-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid',
       '-c', 'commit.gpgsign=false', ...args], { cwd: directory, encoding: 'utf8' });

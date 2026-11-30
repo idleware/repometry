@@ -12,6 +12,7 @@ import { readExportedSummary, serveExportedSite } from '../report/html/site/expo
 import { serveSite } from '../report/html/site/local-server.js';
 import { listPullReviews } from '../report/json/store/pull-review-store.js';
 import { readDisplayConfig } from './config.js';
+import { configuredPath } from './config-path.js';
 import type { Invocation } from './arguments.js';
 import { findRepository, invocationDirectory, isDirectory, selectStore } from './store.js';
 import type { Store } from './store.js';
@@ -30,15 +31,17 @@ export async function outputReports(root: string, store: Store, input: Invocatio
   const base = typed ? invocationDirectory(input) : root;
   const configured = config.reports.length ? config.reports : ['html'];
   const requested = typed ? input.args : configured;
-  const requests = requested.map(spec => {
+  const requests = await Promise.all(requested.map(async spec => {
     const equal = spec.indexOf('=');
     const format = equal < 0 ? spec : spec.slice(0, equal);
     const path = equal < 0 ? undefined : spec.slice(equal + 1);
     if (!Object.hasOwn(reporters, format)) throw new Error(`Unknown reporter: ${format}. Choose ${reporterIds.join(', ')}.`);
     if (path === '') throw new Error('Expected an output path after FORMAT=');
     const name = format as keyof typeof reporters;
-    return { format: name, path: path === undefined ? resolve(root, reporters[name]) : resolve(base, path) };
-  });
+    const destination = typed ? resolve(path === undefined ? root : base, path ?? reporters[name])
+      : await configuredPath(root, path ?? reporters[name], 'reports');
+    return { format: name, path: destination };
+  }));
   if (new Set(requests.map(request => request.path)).size !== requests.length) throw new Error('Each report requires a separate output');
   const repository = await findRepository(root);
   const readCommitMetadata = repository === undefined ? undefined : commitMetadataReader(repository);

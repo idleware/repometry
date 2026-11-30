@@ -79,7 +79,8 @@ export async function javaScriptManifest(value: unknown, entry: PluginReference,
   const manifest = checkManifest(metadata, base);
   const dockerField = dockerFields.find(key => Object.hasOwn(manifest, key));
   if (dockerField) throw new Error(base + '/manifest/' + dockerField + ' belongs in a Docker manifest');
-  const options = validatePluginOptions(manifest.optionsSchema, entry.options, base);
+  const options = validatePluginOptions(manifest.optionsSchema, entry.options,
+    packageFile === undefined ? base : `${base} (${entry.use})`);
   const unavailableReason = await unmetRequirement(readRequirements(manifest.requires, base + '/manifest/requires'), context.distribution?.packageUrl);
   const version = packageFile === undefined ? manifest.version ?? '0.0.0' : await packageVersion(packageFile, base);
   const versionSource = packageFile === undefined ? (manifest.version === undefined ? 'default' : 'manifest') : 'package.json';

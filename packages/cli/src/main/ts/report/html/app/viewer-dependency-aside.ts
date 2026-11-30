@@ -10,6 +10,12 @@ import type { AdvisoryRow } from './viewer-advisory-rows.js';
 import { issueLevels } from './viewer-issue-group.js';
 import { spokenList } from './viewer-table-cells.js';
 
+const licenseSourceLabels = {
+  'go-module-cache': 'Identified from the license text in the local Go module cache',
+  'package-store-declaration': 'Declared by the locally installed package',
+  'package-store-fingerprint': 'Identified from the license file in the locally installed package',
+} as const;
+
 /** A link elsewhere in the report at the page's commit. */
 export type Links = (route: Omit<Route, 'sha'>) => string;
 
@@ -116,7 +122,7 @@ export function packagePanel(row: DependencyRow, links: Links, close: string): H
     fact('Groups', item.groups.length ? groupsValue(item) : quiet('None')),
     fact('Direct', known === 'unrecorded' ? notRecorded() : known === 'direct' ? 'Yes' : 'No'),
     fact('License', licenseValue(item, input), kindNames[item.licenseKind],
-      item.licenseSource === 'go-module-cache' ? 'Identified from the license text in the local Go module cache' : undefined),
+      item.license === undefined || item.licenseSource === undefined ? undefined : licenseSourceLabels[item.licenseSource]),
     fact('Source', sourceValue(item)),
     fact('Checksum', checksumValue(item)),
     fact('Install scripts', flag('installScripts', item.installScripts)),

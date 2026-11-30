@@ -1,5 +1,6 @@
 // The viewer's data: the repository summary, which lists every inspected commit, and each commit's inspection on demand.
 import { inspectionDecoder } from '../../json/wire/inspection-delta.js';
+import { decodeViewerSummary } from '../../json/wire/viewer-summary.js';
 import { summarySchema } from '../../json/wire/summary-model.js';
 import type { InspectionAsset } from '../../json/wire/inspection-details-model.js';
 import type { InspectionContext } from '../../json/wire/inspection-context-model.js';
@@ -73,7 +74,7 @@ export async function loadViewerData(mode: string | undefined): Promise<ViewerDa
 async function readSummary(cache?: RequestCache): Promise<RepositorySummary> {
   const response = await fetch('./summary.json', { cache });
   if (!response.ok) throw new Error('Could not load the repository summary');
-  const data = await response.json() as RepositorySummary;
+  const data = decodeViewerSummary(await response.json()) as RepositorySummary | undefined;
   if (data?.schema !== summarySchema || !Array.isArray(data.commits)
     || data.commits.some(commit => !shaPattern.test(commit.sha) || !commit.quality)) throw new Error('Unsupported repository summary');
   return data;

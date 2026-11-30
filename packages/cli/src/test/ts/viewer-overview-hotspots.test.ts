@@ -1,10 +1,13 @@
 import { loadShell, resetDom } from './helpers/viewer-dom.js';
 import assert from 'node:assert/strict';
 import { beforeEach, test } from 'node:test';
+import type { TestContext } from 'node:test';
 import type { Finding, QualitySummary } from '../../main/ts/report/json/wire/domain-types.js';
 import type { DirectoryMetrics, Metrics } from '../../main/ts/report/json/wire/file-metrics-model.js';
 import { fileMetricsSchema } from '../../main/ts/report/json/wire/file-metrics-model.js';
-import type { InspectionDetails } from '../../main/ts/report/json/wire/inspection-details-model.js';
+import { dependenciesSchema } from '../../main/ts/report/json/wire/inspection-details-model.js';
+import type { DependencyAsset, InspectionDetails } from '../../main/ts/report/json/wire/inspection-details-model.js';
+import { encodeDependencyAsset } from '../../main/ts/report/json/wire/dependency-table.js';
 import { overviewStub, renderOverviewHotspots } from '../../main/ts/report/html/app/viewer-overview-hotspots.js';
 
 const sha = 'd'.repeat(40);
@@ -209,35 +212,69 @@ test('legal without flagged dependencies says so, and without license data shows
 
 const input = (path: string) => ({ path, checked: 3, unlabelled: 0, ecosystem: 'npm', groups: [], licenseKinds: { osi: 3, other: 0, unknown: 0 } });
 
-test('dependencies list the packages with findings by their worst level, naming the lockfile only where there are several', () => {
+const item = (name: string, advisories?: number[]) =>
+  ({ name, licenseKind: 'osi' as const, license: 'MIT', groups: [], line: 1, endLine: 2, ...advisories ? { advisories } : {} });
+
+/** A dependency file whose packages carry advisories, served to the viewer as the export does. */
+function served(t: TestContext, path: string, inputs: { path: string; packages: ReturnType<typeof item>[] }[]): string {
+  const asset = encodeDependencyAsset({ schema: dependenciesSchema, advisories: [
+    { id: 'GHSA-G', level: 'medium', fixed: [], summary: 'ReDoS in glob', url: 'https://osv.dev/vulnerability/GHSA-G' },
+  ], inputs: inputs.map(entry => ({ ...entry, ecosystem: 'npm', facts: ['license'], groups: [],
+    licenseKinds: { osi: entry.packages.length, other: 0, unknown: 0 } })),
+  } as unknown as DependencyAsset);
+  t.mock.method(globalThis, 'fetch', async () => new Response(asset));
+  return path;
+}
+
+const tick = () => new Promise(resolve => setTimeout(resolve, 20));
+
+test('dependencies list the packages the Dependencies page shows with findings, advisories included, by their worst level', async t => {
   const findings = [
     finding('package-lock.json', 'low', 'legal', 'left-pad'),
     finding('package-lock.json', 'high', 'legal', 'gpl-thing'),
     finding('other/package-lock.json', 'medium', 'legal', 'gpl-thing'),
   ];
-  renderOverviewHotspots(details({ findings, licenseInputs: [input('package-lock.json')] }), sha, 'dependencies', true);
+  const packages = [item('glob', [0]), item('gpl-thing'), item('left-pad'), item('plain')];
+  const dependencyAsset = served(t, 'dependencies/one.json', [{ path: 'package-lock.json', packages }]);
+  renderOverviewHotspots({ ...details({ findings, licenseInputs: [input('package-lock.json')] }), dependencyAsset }, sha, 'dependencies', true);
   assert.equal(heading().textContent, 'Packages with findings');
   assert.equal(allLink().getAttribute('href'), `#dependencies?sha=${sha}&show=findings`);
+  await tick();
   assert.deepEqual(rows(), [
     { name: 'gpl-thing', folder: 'package-lock.json', chip: 'High', href: `#dependencies?sha=${sha}&package=gpl-thing` },
+    { name: 'glob', folder: 'package-lock.json', chip: 'Medium', href: `#dependencies?sha=${sha}&package=glob` },
     { name: 'left-pad', folder: 'package-lock.json', chip: 'Low', href: `#dependencies?sha=${sha}&package=left-pad` },
   ]);
-  const state = byId('overview-hotspot-list').querySelector<HTMLElement>('.fx-state')!;
-  assert.equal(state.dataset.state, 'high');
-  assert.equal(state.title, 'gpl-thing is flagged at high');
-  renderOverviewHotspots(details({ findings, licenseInputs: [input('package-lock.json'), input('other/package-lock.json')] }), sha,
-    'dependencies', true);
+  const states = [...byId('overview-hotspot-list').querySelectorAll<HTMLElement>('.fx-state')];
+  assert.deepEqual(states.map(state => [state.dataset.state, state.title]), [['high', 'gpl-thing is flagged at high'], ['medium', ''],
+    ['low', 'left-pad is flagged at low']]);
+  // Drawn again, the file already loaded fills the list at once; with several lockfiles each row names its own.
+  renderOverviewHotspots({ ...details({ findings, licenseInputs: [input('package-lock.json'), input('other/package-lock.json')] }),
+    dependencyAsset: served(t, 'dependencies/two.json', [{ path: 'package-lock.json', packages }, { path: 'other/package-lock.json', packages }]) },
+  sha, 'dependencies', true);
+  await tick();
+  renderOverviewHotspots({ ...details({ findings, licenseInputs: [input('package-lock.json'), input('other/package-lock.json')] }),
+    dependencyAsset: 'dependencies/two.json' }, sha, 'dependencies', true);
   assert.deepEqual(rows().map(row => row.href), [
     `#dependencies?sha=${sha}&package=gpl-thing&lockfile=package-lock.json`,
+    `#dependencies?sha=${sha}&package=glob&lockfile=other%2Fpackage-lock.json`,
+    `#dependencies?sha=${sha}&package=glob&lockfile=package-lock.json`,
     `#dependencies?sha=${sha}&package=gpl-thing&lockfile=other%2Fpackage-lock.json`,
     `#dependencies?sha=${sha}&package=left-pad&lockfile=package-lock.json`,
   ]);
 });
 
-test('dependencies without findings say so, and without an inventory show the ring alone', () => {
-  renderOverviewHotspots(details({ licenseInputs: [input('package-lock.json')] }), sha, 'dependencies', true);
+test('dependencies without findings say so, and without an inventory show the ring alone', async t => {
+  const dependencyAsset = served(t, 'dependencies/clean.json', [{ path: 'package-lock.json', packages: [item('plain')] }]);
+  renderOverviewHotspots({ ...details({ licenseInputs: [input('package-lock.json')] }), dependencyAsset }, sha, 'dependencies', true);
+  await tick();
   assert.equal(notice(), 'No packages with findings.');
+  // A list replaced before its file arrives is left alone.
+  renderOverviewHotspots({ ...details({ licenseInputs: [input('package-lock.json')] }),
+    dependencyAsset: served(t, 'dependencies/late.json', [{ path: 'package-lock.json', packages: [item('glob', [0])] }]) }, sha, 'dependencies', true);
   renderOverviewHotspots(details(), sha, 'dependencies', true);
+  await tick();
+  assert.equal(byId('overview-hotspot-list').childElementCount, 0);
   assert.equal(heading().parentElement!.hidden, true);
   assert.equal(allLink().hidden, true);
   assert.equal(byId('overview-sunburst').querySelector('.license-map')!.getAttribute('aria-label'), 'No dependency inventory for this commit.');

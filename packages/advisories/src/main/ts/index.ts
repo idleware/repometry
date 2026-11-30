@@ -20,22 +20,27 @@ const linkSchema = {
   properties: { source: { type: 'integer', minimum: 0 }, package: { type: 'string', minLength: 1 },
     ids: { type: 'array', minItems: 1, uniqueItems: true, items: { type: 'string', minLength: 1 } } },
 };
+const groupsSchema = { type: 'array', minItems: 1, uniqueItems: true, items: { type: 'string', minLength: 1 } };
+
 const resultSchema = {
   type: 'object', additionalProperties: false, required: ['state', 'source', 'unchecked'],
   properties: {
     state: { enum: ['checked', 'not-checked'] }, source: { const: 'osv.dev' }, unchecked: { type: 'integer', minimum: 0 },
     checkedAt: { type: 'string', minLength: 1 }, links: { type: 'array', items: linkSchema },
     reason: { type: 'string', minLength: 1 },
+    groups: groupsSchema, outsideGroups: { type: 'integer', minimum: 1 },
   },
+  dependentRequired: { outsideGroups: ['groups'] },
   if: { properties: { state: { const: 'checked' } } },
   then: { required: ['checkedAt', 'links'], not: { required: ['reason'] } },
   else: { required: ['reason'], not: { anyOf: [{ required: ['checkedAt'] }, { required: ['links'] }] } },
 };
 
-const manifest: PluginManifest = {
+const manifest: PluginManifest<{ readonly groups?: readonly string[] }> = {
   schema: pluginManifestSchema, id: 'advisories', category: 'security', tools: { osv: 'v1' },
   checks: [{ id: advisoryRule, description: 'A public registry dependency version matches a known advisory.' }],
-  create(_options, { matchesPath }): Awaited<ReturnType<PluginManifest['create']>> {
+  optionsSchema: { type: 'object', additionalProperties: false, properties: { groups: groupsSchema } },
+  create(options, { matchesPath }): Awaited<ReturnType<PluginManifest['create']>> {
     const lookup = new AdvisorySession();
     return {
       produces: [
@@ -50,7 +55,7 @@ const manifest: PluginManifest = {
         async execute(context) {
           const origins = await publicRegistryOrigins(context.read('lockfiles', licenseFiles));
           const checked = await scanAdvisories(context.read('dependencies', dependencySources), origins,
-            { lookup, include: matchesPath });
+            { lookup, include: matchesPath, groups: options?.groups });
           if (checked.failed && checked.result.state === 'not-checked') {
             context.emitDiagnostic?.('Advisories not checked: ' + checked.result.reason);
           }

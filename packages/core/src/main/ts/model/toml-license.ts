@@ -2,12 +2,22 @@ import { declaredLicense } from './license-evidence.js';
 
 const literal = '"([^"\\\\]*)"|\'([^\'\\\\]*)\'';
 const section = /^\s*\[([^\[\]]+)\]\s*(?:#.*)?$/;
-const assignment = new RegExp('^\\s*license\\s*=\\s*(?:' + literal + ')\\s*(?:#.*)?$');
+const stringAssignment = (field: string) => new RegExp('^\\s*' + field + '\\s*=\\s*(?:' + literal + ')\\s*(?:#.*)?$');
+const license = stringAssignment('license');
+const licenseFile = stringAssignment('license-file');
 const arrayTable = /^\s*\[\[[^\[\]]+\]\]\s*(?:#.*)?$/;
 const arrayTokens = /"(?:\\.|[^"\\])*"|'[^']*'|#.*|[\[\]]/g;
 const multiline = /^\s*[^=#]+?=\s*("""|''')/;
 
 export function tomlLicense(text: string, sections: readonly string[]): string | undefined {
+  return readTomlString(text, sections, license);
+}
+
+export function tomlLicenseFile(text: string, sections: readonly string[]): string | undefined {
+  return readTomlString(text, sections, licenseFile);
+}
+
+function readTomlString(text: string, sections: readonly string[], assignment: RegExp): string | undefined {
   let selected = false;
   for (const line of topLevelLines(text)) {
     const title = tableName(line);

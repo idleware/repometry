@@ -3,6 +3,7 @@ import type { AdvisoryReference } from '@repometry/core/internal/model/dependenc
 import { isRecord } from '@repometry/core/internal/model/plugin-data.js';
 
 const batchSize = 1000;
+const responseLimit = 32 * 1024 * 1024;
 
 interface Query {
   readonly purl: string;
@@ -85,9 +86,38 @@ export class OsvClient {
     }
     if (!response.ok) throw new Error('OSV returned HTTP ' + response.status);
     try {
-      return await response.json();
-    } catch {
+      return JSON.parse(await boundedText(response));
+    } catch (error) {
+      if (error instanceof ResponseTooLarge) throw error;
       throw new Error(signal.aborted ? 'OSV check timed out' : 'OSV returned invalid JSON');
     }
+  }
+}
+
+class ResponseTooLarge extends Error {
+  constructor() { super('OSV response exceeds 32 MiB'); }
+}
+
+async function boundedText(response: Response): Promise<string> {
+  if (!response.body) return '';
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder();
+  const parts: string[] = [];
+  let bytes = 0;
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      bytes += value.byteLength;
+      if (bytes > responseLimit) {
+        await reader.cancel().catch(() => {});
+        throw new ResponseTooLarge();
+      }
+      parts.push(decoder.decode(value, { stream: true }));
+    }
+    parts.push(decoder.decode());
+    return parts.join('');
+  } finally {
+    reader.releaseLock();
   }
 }

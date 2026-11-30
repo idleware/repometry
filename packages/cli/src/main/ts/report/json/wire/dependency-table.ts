@@ -1,4 +1,4 @@
-import { dependenciesSchema, dependencyFacts } from './inspection-details-model.js';
+import { dependenciesSchema, dependencyAssetSchema, dependencyFacts, localLicensesDependenciesSchema } from './inspection-details-model.js';
 import type { DependencyAdvisory, DependencyAsset, DependencyPackage } from './inspection-details-model.js';
 
 type Input = DependencyAsset['inputs'][number];
@@ -20,8 +20,14 @@ const quoted: Readonly<Record<string, string>> = { '\\': '\\\\', '\t': '\\t', '\
 const flags = {
   directRecorded: 1, direct: 2, hasIntegrity: 4, installScripts: 8, deprecated: 16,
   noIntegrity: 32, noInstallScripts: 64, overlongLicense: 128, emptyVersion: 256,
-  goModuleLicense: 512,
+  goModuleLicense: 512, packageDeclaration: 1024, packageFingerprint: 2048,
 } as const;
+const licenseSources = [
+  [flags.goModuleLicense, 'go-module-cache'],
+  [flags.packageDeclaration, 'package-store-declaration'],
+  [flags.packageFingerprint, 'package-store-fingerprint'],
+] as const;
+const provenanceMask = flags.goModuleLicense | flags.packageDeclaration | flags.packageFingerprint;
 const allFlags = Object.values(flags).reduce((bits, flag) => bits | flag, 0);
 
 /** Each flag a package sets when its test holds. */
@@ -35,7 +41,7 @@ const packageBits: readonly (readonly [flag: number, test: (item: DependencyPack
   [flags.deprecated, item => item.deprecated !== undefined],
   [flags.overlongLicense, item => item.overlongLicense],
   [flags.emptyVersion, item => item.version === ''],
-  [flags.goModuleLicense, item => item.licenseSource === 'go-module-cache'],
+  ...licenseSources.map(([flag, source]) => [flag, (item: DependencyPackage) => item.licenseSource === source] as const),
 ];
 
 /** Masked flag values no package records: `direct` without its record, or both sides of one state. */
@@ -131,7 +137,7 @@ function encodeInput(input: Input): string[] {
 export function encodeDependencyAsset(asset: DependencyAsset): string {
   const advisories = asset.advisories === undefined ? [] : section('advisories', asset.advisories.map(item =>
     row(item.id, item.alias, item.level, item.cvss === undefined ? '' : item.cvss.toFixed(1), item.summary, item.url, ...item.fixed)));
-  return [dependenciesSchema, ...advisories, row('inputs', asset.inputs.length), ...asset.inputs.flatMap(encodeInput), ''].join('\n');
+  return [dependencyAssetSchema(asset.inputs), ...advisories, row('inputs', asset.inputs.length), ...asset.inputs.flatMap(encodeInput), ''].join('\n');
 }
 
 function invalid(field: string): never {
@@ -160,11 +166,14 @@ function choice<T extends string>(value: string, options: readonly T[], field: s
 class TableReader {
   private position = 1;
   private readonly lines: readonly string[];
+  readonly schema: DependencyAsset['schema'];
 
   constructor(text: string) {
     if (!text.endsWith('\n') || text.includes('\r')) invalid('line endings');
     this.lines = text.slice(0, -1).split('\n');
-    if (this.lines[0] !== dependenciesSchema) invalid('schema');
+    const schema = this.lines[0];
+    if (schema !== dependenciesSchema && schema !== localLicensesDependenciesSchema) invalid('schema');
+    this.schema = schema;
   }
 
   count(name: string): number {
@@ -211,10 +220,12 @@ function optionalFlag(bits: number, yes: number, no: number): boolean | undefine
   return (bits & no) !== 0 ? false : undefined;
 }
 
-function decodeFlags(state: string, version: string): number {
+function decodeFlags(state: string, version: string, schema: DependencyAsset['schema']): number {
   const bits = state === '' ? 0 : number(state, 'flags');
   const emptyVersion = (bits & flags.emptyVersion) !== 0;
-  if (bits > allFlags || conflicts.some(([mask, value]) => (bits & mask) === value) || (emptyVersion && version !== '')) invalid('flags');
+  const provenance = bits & provenanceMask;
+  if (bits > allFlags || conflicts.some(([mask, value]) => (bits & mask) === value) || (emptyVersion && version !== '')
+    || (provenance & (provenance - 1)) !== 0 || schema === dependenciesSchema && provenance > flags.goModuleLicense) invalid('flags');
   return bits;
 }
 
@@ -232,13 +243,13 @@ function packageStates(bits: number) {
     hasIntegrity: optionalFlag(bits, flags.hasIntegrity, flags.noIntegrity),
     installScripts: optionalFlag(bits, flags.installScripts, flags.noInstallScripts),
     overlongLicense: bits & flags.overlongLicense ? true as const : undefined,
-    licenseSource: bits & flags.goModuleLicense ? 'go-module-cache' as const : undefined,
+    licenseSource: licenseSources.find(([flag]) => (bits & flag) !== 0)?.[1],
   });
 }
 
 function decodePackage(reader: TableReader, tables: PackageTables): PackageRow {
   const [name, version, sourceIndex, groupIndex, licenseIndex, state, start, length] = reader.line(8);
-  const bits = decodeFlags(state!, version!);
+  const bits = decodeFlags(state!, version!, reader.schema);
   const [line, endLine] = lineRange(start!, length!);
   const source = reference(sourceIndex!, tables.sources, 'source index');
   const groups = reference(groupIndex!, tables.groups, 'group-set index') ?? [];
@@ -356,5 +367,5 @@ export function decodeDependencyAsset(text: string): DependencyAsset {
   const advisories = reader.has('advisories') ? reader.rows('advisories', () => decodeAdvisory(reader)) : undefined;
   const inputs = reader.rows('inputs', () => decodeInput(reader, advisories?.length ?? 0));
   reader.end();
-  return { schema: dependenciesSchema, inputs, ...known({ advisories }) };
+  return { schema: reader.schema, inputs, ...known({ advisories }) };
 }

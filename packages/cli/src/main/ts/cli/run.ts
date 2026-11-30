@@ -1,3 +1,4 @@
+import { diagnosticLine } from '@repometry/core/internal/model/diagnostic-text.js';
 import { legalSummary } from '@repometry/core/internal/model/quality-summary.js';
 import { readFile, writeFile } from 'node:fs/promises';
 import { relative, resolve, sep } from 'node:path';
@@ -9,7 +10,7 @@ import type { Distribution } from '../compose/distribution.js';
 import { attachFindings, inspectWithOptions } from '../compose/inspect.js';
 import { detectMissingLanguages, missingLanguageNotice } from '../compose/language-discovery.js';
 import type { MissingLanguagePlugin } from '../compose/language-discovery.js';
-import { review as reviewChange, reviewExitCode, reviewReason } from '../compose/review.js';
+import { resolveReviewRevisions, reviewResolved, reviewExitCode, reviewReason } from '../compose/review.js';
 import { effectivePlugins } from '../compose/plugin-list.js';
 import { validSubjectId } from '@repometry/core/internal/model/report.js';
 import type { Report } from '@repometry/core/internal/model/report.js';
@@ -23,11 +24,11 @@ import { checkStore } from '../report/json/store/store-check.js';
 import type { ReportReader } from '../report/json/validation/report.js';
 import { dispatch, flag, option } from './arguments.js';
 import type { Command, Invocation } from './arguments.js';
-import { configFile, listOption, loadConfig, readConfig, readConfigValue, readDisplayConfig } from './config.js';
+import { configFile, listOption, loadConfig, readConfig, readConfigValue, readDisplayConfig, readReviewConfig } from './config.js';
 import { installedDistribution } from './distribution.js';
 import type { CliDistribution } from './distribution.js';
 import { analyzeCommits, isSaved } from './range-jobs.js';
-import { importerIds, readInputs } from './imports.js';
+import { importerIds, readConfiguredInputs, readInputs } from './imports.js';
 import { displayLanguages, outputReports, reporterIds, viewTarget } from './reporting.js';
 import { parseRange } from './revisions.js';
 import type { RevisionRange } from './revisions.js';
@@ -158,7 +159,7 @@ async function analyze(input: Invocation, distribution?: Distribution): Promise<
   const config = await readConfig(root, input, false, distribution);
   const revision = input.args[0] ?? 'HEAD';
   const imports = input.many('import');
-  const { findings, licenseInputs, ...coverage } = imports.length ? readInputs(directory, imports) : readInputs(root, config.imports);
+  const { findings, licenseInputs, ...coverage } = imports.length ? readInputs(directory, imports) : await readConfiguredInputs(root, config.imports);
   const importRoot = input.text('import-root');
   if (importRoot && findings.length === 0) throw new Error('--import-root requires a scanner report');
   const savedId = input.flag('skip-saved') ? await resolveGitCommit(root, revision) : undefined;
@@ -233,20 +234,21 @@ async function show(input: Invocation, distribution?: Distribution) {
 async function review(input: Invocation, distribution?: Distribution): Promise<number> {
   const { directory, root } = await repositoryContext(input);
   const github = useGitHub(input);
-  const config = await readConfig(root, input, false, distribution);
+  const base = input.args[0]!;
+  const revisions = await resolveReviewRevisions(root, base, input.args[1]);
+  const { config, file: profileFile, fromMergeBase } = await readReviewConfig(root, input, revisions.mergeBase, distribution);
   const imports = input.many('import');
-  const { findings, licenseInputs = [], ...coverage } = imports.length ? readInputs(directory, imports) : readInputs(root, config.imports);
+  const { findings, licenseInputs = [], ...coverage } = imports.length ? readInputs(directory, imports) : await readConfiguredInputs(root, config.imports);
   if (licenseInputs.length && imports.length) throw new Error('review compares both sides of a change; SBOM imports apply to full inspections only');
   if (licenseInputs.length) process.stderr.write('SBOM imports from the config are skipped: review compares both sides of a change.\n');
   if (findings.length && imports.length) throw new Error('review compares both sides of a change; scanner imports apply to full inspections only');
   if (findings.length) process.stderr.write('Scanner imports from the config are skipped: review compares both sides of a change.\n');
-  const profileFile = configFile(root, input);
   const { plugins, ...profile } = config;
-  const report = await reviewChange({ directory: root, base: input.args[0]!, revision: input.args[1] ?? 'HEAD', ...coverage,
+  const report = await reviewResolved({ directory: root, base, ...coverage, profileFromMergeBase: fromMergeBase,
     exclude: listOption(input, 'exclude', config.exclude), ignore: config.ignore, plugins, parsers: config.parsers, profile,
     profilePath: profileFile === undefined ? undefined : relative(root, profileFile).split(sep).join('/'),
     number: count(input.text('pull'), '--pull', 1) ?? (github ? await gitHubPullRequest() : undefined),
-    minimumPercent: config.minCoverage, minimumLines: config.minLines, maxNewIssues: config.maxNewIssues });
+    minimumPercent: config.minCoverage, minimumLines: config.minLines, maxNewIssues: config.maxNewIssues }, revisions);
   const markdown = pullReviewMarkdown(report);
   if (github) await writeGitHubReview(report, markdown, await gitRoot(root));
   const markdownPath = input.text('markdown');
@@ -283,7 +285,7 @@ function port(value: string): number {
 function announce(server: { url: string; close: () => void; label?: string }): void {
   process.once('SIGINT', () => { process.exitCode = 130; server.close(); });
   process.once('SIGTERM', server.close);
-  process.stderr.write(`Serving${server.label ? ' ' + server.label : ''} at ${server.url}\n`);
+  process.stderr.write(`Serving${server.label ? ' ' + diagnosticLine(server.label) : ''} at ${server.url}\n`);
 }
 
 function inspectionSummary(report: Report) {
@@ -304,7 +306,9 @@ export async function runCli(explicit?: CliDistribution): Promise<void> {
     const manifest = JSON.parse(await readFile(packageUrl, 'utf8')) as { version: string };
     process.exitCode = await dispatch(commands(selection), process.argv.slice(2), `${manifest.version} ${name}`);
   } catch (error) {
-    process.stderr.write(`repometry: ${error instanceof Error ? error.message : String(error)}\n`);
+    const message = error instanceof Error ? error.message : String(error);
+    const lines = process.env.REPOMETRY_DEBUG === '1' ? message.trimEnd().split(/\r\n|\r|\n/) : [diagnosticLine(message)];
+    process.stderr.write(lines.map(text => 'repometry: ' + text + '\n').join(''));
     process.exitCode = 1;
   }
 }

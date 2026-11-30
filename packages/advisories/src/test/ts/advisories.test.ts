@@ -8,6 +8,8 @@ import { OsvClient } from '../../main/ts/osv.js';
 import { AdvisorySession } from '../../main/ts/lookup.js';
 import { publicRegistryOrigins } from '../../main/ts/public-registry-origins.js';
 import { trimAdvisory } from '../../main/ts/record.js';
+import { scanAdvisories } from '../../main/ts/scan.js';
+import type { DependencySource } from '@repometry/core/internal/model/dependency-inventory.js';
 
 const oldDate = '2025-12-01T12:00:00.000Z';
 const newDate = '2026-01-01T12:00:00.000Z';
@@ -63,6 +65,19 @@ test('OSV queries versioned package URLs in bounded batches and follows only inc
   assert.deepEqual(results.get(small), [{ id: 'OSV-example', modified: newDate }, { id: 'OSV-other', modified: oldDate }]);
   assert.deepEqual(results.get(inputs[1]!), []);
   assert.deepEqual(await client.advisory('OSV-example', signal), { id: 'OSV-example', modified: newDate });
+});
+
+test('the OSV client stops reading a response over its byte limit', async t => {
+  const chunk = new Uint8Array(1024 * 1024);
+  let cancelled = false;
+  t.mock.method(globalThis, 'fetch', async () => new Response(new ReadableStream({
+    pull(controller) {
+      controller.enqueue(chunk);
+    },
+    cancel() { cancelled = true; },
+  })));
+  await assert.rejects(new OsvClient().advisory('OSV-fixture', AbortSignal.timeout(3000)), /OSV response exceeds 32 MiB/);
+  assert.equal(cancelled, true);
 });
 
 test('OSV errors fail the query instead of returning empty matches', async t => {
@@ -176,4 +191,26 @@ test('advisory records derive CVSS base severity from v2, v3 and v4 vectors', ()
     assert.equal(record.level, 'critical');
   }
   assert.equal(trimAdvisory('OSV-example', { id: 'OSV-example', modified: oldDate }).level, 'medium');
+});
+
+test('advisory groups use exact native names and keep packages without labels', async () => {
+  const packages = [
+    { name: 'runtime', groups: ['peer', 'prod'] },
+    { name: 'development', groups: ['dev'] },
+    { name: 'unlabelled', groups: [] },
+    { name: 'case-mismatch', groups: ['Prod'] },
+  ].map(pkg => ({ ...pkg, id: pkg.name, version: '1.0.0', source: 'registry' as const, line: 1, endLine: 1 }));
+  const source: DependencySource = {
+    path: 'package-lock.json', packages, groups: [], licenseKinds: { osi: 0, other: 0, unknown: 4 },
+    lockfile: { ecosystem: 'npm', format: 'npm', roots: [], edges: [], losses: [] },
+  };
+  let queried: readonly string[] | undefined;
+  const checked = await scanAdvisories([source], new Map(), { groups: ['prod'], lookup: {
+    async query(purls) { queried = purls; return new Map(); },
+    async record() { throw new Error('No advisory record expected'); },
+  } });
+  assert.deepEqual(queried, ['pkg:npm/runtime@1.0.0', 'pkg:npm/unlabelled@1.0.0']);
+  assert.equal(checked.result.state, 'checked');
+  assert.equal(checked.result.unchecked, 2);
+  assert.equal(checked.result.outsideGroups, 2);
 });

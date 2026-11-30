@@ -1,7 +1,7 @@
 // The dependency inventory: counts from the summary for the Overview, and each inspection's packages on demand. Only
 // this module knows how the package list is encoded; every page reads the decoded shape below.
 import { decodeDependencyAsset } from '../../json/wire/dependency-table.js';
-import type { DependencyAdvisory } from '../../json/wire/inspection-details-model.js';
+import type { DependencyAdvisory, DependencyPackage as WirePackage } from '../../json/wire/inspection-details-model.js';
 import type { PublicHistoryEntry } from '../../json/wire/public-history-model.js';
 
 export type { DependencyAdvisory };
@@ -44,7 +44,7 @@ export interface DependencyPackage {
   readonly installScripts?: boolean;
   readonly deprecated?: string;
   /** Where the license was read when the lockfile does not name it. */
-  readonly licenseSource?: 'go-module-cache';
+  readonly licenseSource?: WirePackage['licenseSource'];
   /** Positions in the inventory's advisories. */
   readonly advisories?: readonly number[];
 }

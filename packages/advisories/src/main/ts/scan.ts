@@ -41,14 +41,25 @@ function hasPublicOrigin(source: DependencySource, row: Dependency, origins: Rea
   return origins.get(source.path)?.has(row.id) === true;
 }
 
-function targets(sources: readonly DependencySource[], origins: ReadonlyMap<string, ReadonlySet<string>>, include: (path: string) => boolean): Target[] {
-  return sources.flatMap((source, index) => source.packages.flatMap(row => {
-    if (!include(source.path) || row.id === undefined || row.version === undefined || !hasPublicOrigin(source, row, origins)) return [];
-    const base = dependencyPackageUrl(source, row);
-    const purl = base === undefined ? undefined : versionedPackageUrl(base, row.version);
-    return purl === undefined || base === undefined ? [] : [{ source: index, path: source.path,
-      dependency: { ...row, id: row.id, version: row.version }, packageUrl: base, purl }];
-  }));
+function targets(sources: readonly DependencySource[], origins: ReadonlyMap<string, ReadonlySet<string>>, include: (path: string) => boolean,
+  groups: readonly string[] | undefined) {
+  const selected = groups === undefined ? undefined : new Set(groups);
+  let outsideGroups = 0;
+  const eligible = sources.flatMap((source, index): Target[] => {
+    if (!include(source.path)) return [];
+    return source.packages.flatMap(row => {
+      if (selected !== undefined && row.groups.length > 0 && !row.groups.some(label => selected.has(label))) {
+        outsideGroups++;
+        return [];
+      }
+      if (row.id === undefined || row.version === undefined || !hasPublicOrigin(source, row, origins)) return [];
+      const base = dependencyPackageUrl(source, row);
+      const purl = base === undefined ? undefined : versionedPackageUrl(base, row.version);
+      return purl === undefined || base === undefined ? [] : [{ source: index, path: source.path,
+        dependency: { ...row, id: row.id, version: row.version }, packageUrl: base, purl }];
+    });
+  });
+  return { eligible, outsideGroups };
 }
 
 type Lookup = Pick<AdvisorySession, 'query' | 'record'>;
@@ -90,12 +101,16 @@ function findingFor(target: Target, advisory: AdvisoryRecord): AdvisoryFinding {
 }
 
 export async function scanAdvisories(sources: readonly DependencySource[], origins: ReadonlyMap<string, ReadonlySet<string>>,
-  { lookup = new AdvisorySession(), signal = AbortSignal.timeout(10_000), include = () => true }:
-  { lookup?: Lookup; signal?: AbortSignal; include?: (path: string) => boolean } = {}): Promise<AdvisoryScan> {
-  const eligible = targets(sources, origins, include);
+  { lookup = new AdvisorySession(), signal = AbortSignal.timeout(10_000), include = () => true, groups }:
+  { lookup?: Lookup; signal?: AbortSignal; include?: (path: string) => boolean; groups?: readonly string[] } = {}): Promise<AdvisoryScan> {
+  const { eligible, outsideGroups } = targets(sources, origins, include, groups);
   const total = sources.reduce((count, source) => count + source.packages.length, 0);
-  if (eligible.length === 0) return { result: { source: osvSource, state: 'not-checked', unchecked: total,
-    reason: 'No dependencies with a known public registry origin' }, findings: [], records: [] };
+  const scope = groups === undefined ? {} : { groups, ...(outsideGroups ? { outsideGroups } : {}) };
+  if (eligible.length === 0) {
+    const reason = outsideGroups > 0 && outsideGroups === total ? 'All dependencies are outside the configured groups'
+      : 'No dependencies with a known public registry origin' + (outsideGroups > 0 ? ' within the configured groups' : '');
+    return { result: { source: osvSource, state: 'not-checked', unchecked: total, reason, ...scope }, findings: [], records: [] };
+  }
   try {
     const matches = await lookup.query(eligible.map(({ purl }) => purl), signal);
     const advisories = await matchedAdvisories(lookup, matches.values(), signal);
@@ -113,11 +128,11 @@ export async function scanAdvisories(sources: readonly DependencySource[], origi
         findings.push(findingFor(target, advisories.get(id)!));
       }
     }
-    return { result: { source: osvSource, state: 'checked', checkedAt: new Date().toISOString(), unchecked: total - eligible.length, links }, findings,
+    return { result: { source: osvSource, state: 'checked', checkedAt: new Date().toISOString(), unchecked: total - eligible.length, links, ...scope }, findings,
       records: [...advisories.values()].sort((a, b) => comparePaths(a.id, b.id)) };
   } catch (error) {
     const reason = signal.aborted ? 'OSV check timed out' : error instanceof Error && /^OSV |^Could not reach OSV/.test(error.message)
       ? error.message : 'Could not read advisory data';
-    return { result: { source: osvSource, state: 'not-checked', unchecked: total, reason }, findings: [], records: [], failed: true };
+    return { result: { source: osvSource, state: 'not-checked', unchecked: total, reason, ...scope }, findings: [], records: [], failed: true };
   }
 }

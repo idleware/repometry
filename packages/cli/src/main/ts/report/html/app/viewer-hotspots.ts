@@ -111,11 +111,9 @@ export function hotspotView(details: InspectionDetails, navigation: Navigation, 
   if (!choices.some(([value]) => value === settings.hotspot)) settings.hotspot = 'complexity';
   const selector = choice('Rank by', choices, settings.hotspot);
   selector.label.classList.add('fx-field-bare');
-  const tools = element('div', 'fx-tools fx-hotspot-tools');
-  tools.append(breadcrumbs('hotspots', navigation, directory));
   const content = element('div', 'fx-hotspot-content');
   const provenance = element('p', 'fx-note fx-churn-provenance');
-  view.append(tools, provenance, content);
+  view.append(breadcrumbs('hotspots', navigation, directory), provenance, content);
   selector.select.addEventListener('change', () => {
     settings.hotspot = choices.find(([value]) => value === selector.select.value)?.[0] ?? 'complexity';
     history.replaceState(history.state, '', navigation.href('hotspots', { directory, rank: settings.hotspot }));

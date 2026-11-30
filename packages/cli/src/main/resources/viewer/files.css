@@ -7,7 +7,6 @@
 .fx-field :is(input, select) { inline-size: 100%; min-inline-size: 0; min-block-size: var(--control); }
 .fx-field:has(input) { flex: 1 1 14rem; max-width: 22rem; }
 .fx-field:has(select) { flex: 0 1 auto; }
-.fx-hotspot-tools { justify-content: space-between; align-items: center; }
 .fx-breadcrumbs { min-width: 0; font-size: .875rem; }
 .fx-breadcrumbs ol { display: flex; flex-wrap: wrap; gap: 0 .45rem; align-items: center; padding: 0; margin: 0; list-style: none; }
 .fx-breadcrumbs li { min-width: 0; overflow-wrap: anywhere; }
@@ -282,13 +281,6 @@
 .fx-hotspot-content > .panel { margin-top: 0; }
 .fx-map-hint-quiet.fx-map-hint { visibility: hidden; }
 
-/* Hotspots: the title, then the folder path; what the map is coloured by sits in the map's own title row. */
-#hotspots:not([hidden]) { display: grid; grid-template-columns: minmax(0, 1fr); align-items: start; }
-#hotspots > h2 { margin: 0; }
-#hotspots-content, #hotspots-content > .fx-view, #hotspots .fx-hotspot-tools { display: contents; }
-#hotspots .fx-breadcrumbs, #hotspots .fx-hotspot-content, #hotspots .fx-churn-provenance, #hotspots-content > .fx-note { grid-column: 1 / -1; margin-top: 1rem; }
-#hotspots .fx-churn-provenance { margin-top: .5rem; }
-#hotspots .fx-churn-provenance + .fx-hotspot-content { margin-top: .75rem; }
 .fx-entry-label { min-width: 0; }
 /* A path breaks after its slashes; a file name stays whole unless it alone is wider than the column. */
 .fx-entry:has(.fx-entry-label) { overflow-wrap: break-word; }

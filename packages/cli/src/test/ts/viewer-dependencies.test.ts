@@ -5,7 +5,7 @@ import type { PublicHistoryEntry } from '../../main/ts/report/json/wire/public-h
 import { loadDependencies, loadedDependencies } from '../../main/ts/report/html/app/viewer-dependency-data.js';
 import type { DependencyAdvisory, DependencyCounts, DependencyInput, DependencyInventory, DependencyPackage } from '../../main/ts/report/html/app/viewer-dependency-data.js';
 import { advisoryLabel, advisoryNote, columnSpecs, findingLevels, findingsSort, dependencyRows, dependencyTotals, directness, filterRows, findRow,
-  flaggedPackages, groupKey, groupOptions, groupsLabel, inGroups, sharedName, showOptions } from '../../main/ts/report/html/app/viewer-dependency-rows.js';
+  groupKey, groupOptions, groupsLabel, inGroups, sharedName, showOptions } from '../../main/ts/report/html/app/viewer-dependency-rows.js';
 import { labelSets } from '../../main/ts/report/html/app/viewer-dependency-ring.js';
 import { metricValue } from '../../main/ts/report/html/app/viewer-metrics.js';
 import { href, readRoute } from '../../main/ts/report/html/app/viewer-route.js';
@@ -50,7 +50,6 @@ test('a package carries the legal findings anchored to its own lockfile and name
   assert.equal(byName(rows, 'alpinejs').findings.length, 0);
   assert.equal(byName(rows, 'psr/log', 'composer.lock').findings.length, 0);
   assert.deepEqual(rows.map(row => row.item.name).slice(0, 3), ['alpinejs', 'esbuild', 'fsevents']);
-  assert.deepEqual(flaggedPackages(findings, new Set([npm.path])).map(entry => [entry.name, entry.worst.level]), [['fsevents', 'high']]);
 });
 
 test('directness reads Direct, via the direct dependency along the graph, or not recorded', () => {

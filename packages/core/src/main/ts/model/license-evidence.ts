@@ -114,12 +114,15 @@ export interface ImportedLicenseEvidence {
 export type LicenseEvidenceFile = SourceFile & {
   readonly format?: LicenseImportFormat;
   readonly companions?: readonly SourceFile[];
+  /** Host context for offline lookups. It is never persisted. */
+  readonly repositoryRoot?: string;
 };
 
 export const licenseFiles: DataContract<readonly LicenseEvidenceFile[]> = {
   id: 'repometry.license-files/v1',
   accepts: (value): value is readonly LicenseEvidenceFile[] => sourceFiles.accepts(value)
     && value.every(file => file.bytes.byteLength <= maxLicenseFileBytes
+      && (!('repositoryRoot' in file) || typeof file.repositoryRoot === 'string')
       && (!('format' in file) || licenseImportFormats.some(format => format === file.format))
       && (!('companions' in file) || (sourceFiles.accepts(file.companions)
         && file.companions.every(manifest => manifest.bytes.byteLength <= maxLicenseFileBytes)))),

@@ -193,3 +193,59 @@ test('advisories is opt-in and persists shared records, finding locations and an
   assert.equal(commitSummary(failed).dependencies?.advisoryReason, 'OSV returned HTTP 503');
   assert.equal(failed.findings?.some(row => row.tool === 'advisories'), false);
 });
+
+test('advisory groups filter native npm labels before querying and are saved with the result', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'repometry-advisory-groups-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const directory = join(root, 'repo');
+  await mkdir(directory);
+  const packages = {
+    '': { name: 'test-project', dependencies: { production: '1.0.0' }, devDependencies: { development: '1.0.0' } },
+    'node_modules/production': { version: '1.0.0', license: 'MIT',
+      resolved: 'https://registry.npmjs.org/production/-/production-1.0.0.tgz' },
+    'node_modules/development': { version: '1.0.0', license: 'MIT', dev: true,
+      resolved: 'https://registry.npmjs.org/development/-/development-1.0.0.tgz' },
+  };
+  await writeFile(join(directory, 'package-lock.json'), JSON.stringify({ lockfileVersion: 3, packages }));
+  const requests: string[][] = [];
+  t.mock.method(globalThis, 'fetch', async (url: URL, request: RequestInit) => {
+    assert.equal(url.href, 'https://api.osv.dev/v1/querybatch');
+    const { queries } = JSON.parse(request.body as string) as { queries: Query[] };
+    requests.push(queries.map(query => query.package.purl));
+    return Response.json({ results: queries.map(() => ({})) });
+  });
+
+  const use = '@repometry/advisories';
+  const input = { directory, output: join(root, 'data'), source: { workingTree: true } } as const;
+  const defaults = await loadPlugins([{ use }], directory, undefined);
+  const all = await inspectWithOptions({ ...input, plugins: defaults });
+  assert.deepEqual([...requests[0]!].sort(), ['pkg:npm/development@1.0.0', 'pkg:npm/production@1.0.0']);
+  assert.equal(reportAdvisories(all.pluginData?.products)?.groups, undefined);
+
+  const chosen = await loadPlugins([{ use, options: { groups: ['prod'] } }], directory, undefined);
+  const report = await inspectWithOptions({ ...input, plugins: chosen });
+  assert.deepEqual(requests[1], ['pkg:npm/production@1.0.0']);
+  const result = reportAdvisories(report.pluginData?.products);
+  assert.equal(result?.state, 'checked');
+  assert.equal(result.unchecked, 1);
+  assert.deepEqual(result.groups, ['prod']);
+  assert.equal(result.outsideGroups, 1);
+  const row = commitSummary(report);
+  assert.deepEqual(row.dependencies?.advisoryGroups, ['prod']);
+  assert.equal(row.dependencies?.advisoryOutsideGroups, 1);
+  assert.ok(validateSummaryRow(row));
+  assert.equal(validateSummaryRow({ ...row, dependencies: { ...row.dependencies, advisoryOutsideGroups: 2 } }), false);
+
+  const unmatched = await loadPlugins([{ use, options: { groups: ['production'] } }], directory, undefined);
+  const excluded = await inspectWithOptions({ ...input, plugins: unmatched });
+  assert.equal(requests.length, 2);
+  assert.equal(excluded.status, 'complete');
+  assert.deepEqual(excluded.diagnostics, []);
+  assert.deepEqual(reportAdvisories(excluded.pluginData?.products), {
+    source: 'osv.dev', state: 'not-checked', unchecked: 2, reason: 'All dependencies are outside the configured groups',
+    groups: ['production'], outsideGroups: 2,
+  });
+  for (const groups of [[], ['prod', 'prod'], [''], [1], 'prod', null]) {
+    await assert.rejects(loadPlugins([{ use, options: { groups } }], directory, undefined), /@repometry\/advisories.*options\/groups/);
+  }
+});

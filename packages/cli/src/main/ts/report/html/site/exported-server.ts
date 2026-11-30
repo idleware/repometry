@@ -2,6 +2,8 @@ import { lstat, readFile, realpath } from 'node:fs/promises';
 import { join, sep } from 'node:path';
 import { isRecord } from '@repometry/core/internal/engine/plugin.js';
 import { inspectionDecoder } from '../../json/wire/inspection-delta.js';
+import { inspectionSectionsRoute } from '../../json/wire/inspection-sections.js';
+import { decodeViewerSummary } from '../../json/wire/viewer-summary.js';
 import { inspectionPathRoute } from '../../json/wire/inspection-path-index.js';
 import { unpackJson } from '../../json/wire/compact-json.js';
 import { validateSummaryIndex } from '../../json/validation/summary-validation.js';
@@ -15,7 +17,7 @@ export async function readExportedSummary(directory: string) {
   const index = join(directory, 'index.html');
   try {
     if (!(await lstat(index)).isFile() || !(await lstat(path)).isFile()) return undefined;
-    const value: unknown = JSON.parse(await readFile(path, 'utf8'));
+    const value = decodeViewerSummary(JSON.parse(await readFile(path, 'utf8')));
     return validateSummaryIndex(value) ? value : undefined;
   } catch (error) {
     if (error instanceof SyntaxError || missing(error)) return undefined;
@@ -33,7 +35,7 @@ export async function serveExportedSite(directory: string, port: number, access?
   async function file(name: string): Promise<Buffer | undefined> {
     if (name !== 'summary.json' && name !== 'pulls.json' && !/^[A-Za-z0-9_-]+\.(?:html|css|js|svg)$/.test(name)
       && !/^details\/[a-f0-9]+-[a-f0-9]{64}\.json$/.test(name)
-      && !inspectionPathRoute.test(name) && !dependencyAssetRoute.test(name)) {
+      && !inspectionSectionsRoute.test(name) && !inspectionPathRoute.test(name) && !dependencyAssetRoute.test(name)) {
       return undefined;
     }
     const path = join(root, name);

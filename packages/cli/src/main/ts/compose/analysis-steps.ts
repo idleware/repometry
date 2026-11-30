@@ -88,11 +88,14 @@ export async function inspectRepositories(sources: AnalysisSources, results: Ana
 }
 
 /** Runs the inspections that read what the files phase gathered: clone sources and, when given, the coverage input. */
-export async function inspectAfterFiles({ coverage: input, excludedPaths = [], snapshot, ignoresCoverage }: AnalysisInput,
+export async function inspectAfterFiles({ coverage: input, excludedPaths = [], snapshot, ignoresCoverage, repositoryRoot }: AnalysisInput,
   sources: AnalysisSources, parsed: readonly ParsedFile[], results: AnalysisResults, cache?: OperationCacheOptions): Promise<void> {
   const clones = parsed.flatMap(({ structure: { clones }, parser }) => clones ? [{ ...clones, scheme: clones.scheme ?? parser }] : []);
   const products = new Map<string, Product>([['sources', { contract: cloneSourcesContract.id, value: clones }]]);
-  if (sources.licenseInputs.length) products.set('licenseFiles', { contract: licenseFiles.id, value: sources.licenseInputs });
+  if (sources.licenseInputs.length) {
+    const value = sources.licenseInputs.map(file => repositoryRoot === undefined || file.format !== undefined ? file : { ...file, repositoryRoot });
+    products.set('licenseFiles', { contract: licenseFiles.id, value });
+  }
   if (sources.projectLicenseInputs.length) products.set('projectLicenseFiles', { contract: projectLicenseFiles.id, value: sources.projectLicenseInputs });
   if (snapshot.foreignCode) products.set('foreignCode', { contract: foreignCode.id, value: snapshot.foreignCode });
   if (input !== undefined) {

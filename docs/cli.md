@@ -32,9 +32,9 @@ Then run `npx repometry analyze`. A plugin that is listed but not installed is a
 - `--title NAME` on `report` and `view` sets the report title. The default is the name of the repository folder.
 - An option given on the command line replaces the same key in `repometry.config.json`; the config's value is not merged with it. This holds for `--import` and `imports`, `--exclude` and `exclude`, `--branch` and `branch`, `--source` and `source`, and for the formats typed after `report` and `reports`. `--no-config` skips the config file.
 - `analyze BASE..HEAD` rejects `--import`, because an import describes one checkout. It skips the config's `imports` and says so on stderr.
-- A path typed on the command line resolves against the folder the command runs in, or against `--repo DIR` (`-C DIR`) on a command that takes it. This covers `--import`, `--store`, `--config` and the path in `report FORMAT=PATH`. A path in `repometry.config.json` resolves against the repository root, wherever the command runs. This covers the paths in `imports` and `reports`. A plugin reference that starts with `./` or `../` resolves against the folder of the config file; see [Plugins](#plugins).
+- A path typed on the command line resolves against the folder the command runs in, or against `--repo DIR` (`-C DIR`) on a command that takes it. This covers `--import`, `--store`, `--config` and the path in `report FORMAT=PATH`. A path in `repometry.config.json` resolves against the repository root, wherever the command runs. Paths in `imports` and `reports` must stay in the repository, including after resolving symlinks. A plugin reference that starts with `./` or `../` resolves against the folder of the config file; see [Plugins](#plugins).
 - A command takes `--repo` and `--store` only when it uses them. `analyze`, `show`, `history`, `report` and `store check` take both. `review` and `plugins` take `--repo`. `view` takes `--store`, and its `TARGET` says where to look. `projects` and `cache` take neither. Any other command rejects the option as unknown.
-- `--config FILE` reads another configuration file, and `--no-config` skips the configuration. `analyze`, `review`, `report`, `view` and `plugins` take both. Giving both is an error. Without either option, a command reads `repometry.config.json` in the repository root, and a missing file is not an error.
+- `--config FILE` reads another configuration file, and `--no-config` skips the configuration. `analyze`, `review`, `report`, `view` and `plugins` take both. Giving both is an error. Without either option, commands read `repometry.config.json` in the repository root. `review` reads that file from the merge base. A missing file uses the defaults.
 
 `--import FORMAT=PATH` and the `imports` key take these formats. Repeat `--import` for each file. `--import-root DIR` resolves paths in scanner reports.
 
@@ -134,6 +134,12 @@ npm install --save-dev @repometry/advisories
 { "plugins": [{ "use": "@repometry/advisories" }] }
 ```
 
+Use `options.groups` to check only dependencies in selected lockfile groups, such as npm's `prod` or Cargo's `dev-dependencies`. Dependencies without a group are still eligible. Repometry counts dependencies outside the selected groups as unchecked.
+
+```json
+{ "use": "@repometry/advisories", "options": { "groups": ["prod"] } }
+```
+
 The plugin ID is `advisories`, and its category is `security`. It reports one check, `vulnerable-dependency`, on the lockfile line of each affected package. The finding's level follows the advisory's severity. These findings count toward the Security grade, and an [ignore rule](#ignore-rules) can select them by plugin or check.
 
 Repometry sends only versioned Package URLs for dependencies whose lockfiles prove a public registry origin. This covers npm, Cargo, uv, Bundler and Dart when their public origin is recorded. The request contains the package type, name and version. Local paths, repository names, private registries, Git dependencies, workspace packages, SBOM entries and packages without public origin evidence stay local. Their package rows count as unchecked.
@@ -162,6 +168,8 @@ Each plugin ID is unique. A plugin that uses the ID of a built-in plugin or of a
 
 A plugin of the `language` category provides languages. Several plugins can provide one language; see [Parsers](#parsers).
 
+The repository configuration chooses the plugins. Run `repometry analyze --no-config` on untrusted checkouts to avoid loading code named in their configuration.
+
 An inspection saves each plugin's options with the inspection, so keep secrets out of `options`. A JavaScript plugin runs with the rights of the user who runs Repometry; [Write a plugin](plugins.md#trust) describes the trust this needs.
 
 `report` reads the config for `components`, `source`, `reports` and `branch`. `view` reads it for `components` and `branch`. Neither loads plugins.
@@ -170,9 +178,23 @@ An inspection saves each plugin's options with the inspection, so keep secrets o
 
 The built-in `licenses` plugin reads dependency inventories from the supported lockfiles. It checks declarations recorded by npm (lockfile v2 or v3), Composer and R `renv`. When a lockfile records dependency relationships, a denied license can show the chain that brought that package into the project.
 
-Lockfiles for Cargo, Go, Bundler, Poetry, uv, Pipenv, Gradle, NuGet, SwiftPM, Pub, Mix, Terraform, Carton, PDM and Conan contribute the inventory and native group names they record. The report marks missing license information for the whole input when no dependency has a declaration. Go requires both `go.mod` and `go.sum` for a dependency inventory, with source lines from `go.mod`.
+Lockfiles for Cargo, Go, Bundler, Poetry, uv, Pipenv, Gradle, NuGet, SwiftPM, Pub, Mix, Terraform, Carton, PDM and Conan contribute the inventory and native group names they record. If license evidence is missing, the report gives one finding per lockfile with a count and a way to supply the evidence. Go requires both `go.mod` and `go.sum` for a dependency inventory, with source lines from `go.mod`.
 
-For Go, Repometry checks root license files in the local module cache when its recorded module checksum matches `go.sum`. It uses `GOMODCACHE`, the first entry in `GOPATH` with `pkg/mod` appended, or `~/go/pkg/mod`, and reads the cache without invoking Go or downloading modules. If some modules are missing from the cache, run `go mod download` before analysis or import an SBOM for the same scope.
+For these ecosystems, Repometry looks up each locked version in locally installed packages. It reads manifests and license files without running package managers or downloading packages.
+
+| Lockfile | Local evidence | Populate the store before analysis |
+| --- | --- | --- |
+| Go | License files in the module cache. The recorded cache checksum must match `go.sum`. | `go mod download` |
+| Cargo | `Cargo.toml` and license files in the registry source cache under `CARGO_HOME` or `~/.cargo`. If the lock lists a checksum, the cached `.crate` must match it. | `cargo fetch` |
+| Poetry, uv, Pipenv, PDM | Distribution `METADATA` and license files in the lockfile directory's `.venv` or `venv`, then `VIRTUAL_ENV`. Repometry checks the installed name and version. | `poetry install`, `uv sync`, `pipenv sync`, or `pdm sync` |
+| Gradle | The exact artifact version's POM in the Gradle cache or `~/.m2/repository`. Recognizes SPDX identifiers and known license names or URLs. | `gradle dependencies` or the normal build |
+| NuGet | `.nuspec` and license files in `NUGET_PACKAGES` or `~/.nuget/packages`. If the lock lists a `contentHash`, the cached `.nupkg` must match it. | `dotnet restore` |
+| Bundler | Literal metadata in installed `.gemspec` files or bundled license text. Checks the exact platform variant and matches the cached `.gem` when the lockfile records its SHA-256. | `bundle install` |
+| Pub | License files in `PUB_CACHE` for dependencies from `https://pub.dev`. Matches Pub's cached SHA-256 record when the lockfile includes a hash. | `dart pub get` |
+| Hex | `hex_metadata.config` and license files under `deps/`, using the lockfile's install alias. Checks the cached tarball when the lockfile includes its outer SHA-256. | `mix deps.get` |
+| SwiftPM | License files under `.build/checkouts` for Git pins that match a detached checkout `HEAD`. | `swift package resolve` |
+
+Local declarations and licenses identified from files are labelled in the dependency panel. Install packages from the same sources used to generate the lockfile. A checked archive checksum establishes the identity of that archive. Repometry reads up to 1 MiB per local metadata or license file and hashes archives up to 128 MiB. The extracted package store remains trusted local input, including Python wheel metadata, which cannot be verified from archive hashes alone. Pub's cached SHA-256 record identifies the archive the package manager installed. For RubyGems and Hex lists without an explicit choice, Repometry requires each listed license to meet the policy.
 
 Import a CycloneDX or SPDX SBOM to use its declarations in place of lockfiles for that run. Each lockfile or SBOM is limited to 64 MiB.
 
@@ -305,7 +327,7 @@ The first card of the Overview, Repo, describes the repository. The report title
 
 ## Review
 
-`repometry review BASE [HEAD]` analyses the merge base of `BASE` and `HEAD`, and `HEAD`, in a temporary store. It saves nothing. `HEAD` defaults to the checked-out commit. [Pull requests](ci.md#pull-requests) describes the groups of issues and the result.
+`repometry review BASE [HEAD]` analyses the merge base of `BASE` and `HEAD`, and `HEAD`, in a temporary store. It saves nothing. `HEAD` defaults to the checked-out commit. Both inspections use the merge base’s settings unless you supply `--config` or `--no-config`. Package plugins are loaded from the Repometry installation. To load a local plugin file, pass a trusted configuration with `--config`. [Pull requests](ci.md#pull-requests) describes the groups of issues and the result.
 
 | Option | Effect |
 | --- | --- |
@@ -314,7 +336,7 @@ The first card of the Overview, Repo, describes the repository. The report title
 | `--pull NUMBER` | Names the pull request in the result. |
 | `--markdown PATH` | Also writes the result as Markdown, the text of a pull request comment. |
 
-The config sets the limits. `maxNewIssues` defaults to 0. `minCoverage` defaults to 80, and it applies once at least `minLines`, default 20, changed lines are measured. `minCoverage` in the config needs a coverage import; without one, `review` stops with an error.
+The config sets the limits. `maxNewIssues` defaults to 0. `minCoverage` defaults to 80, and it applies once at least `minLines`, default 20, changed lines are measured. With no coverage import, the Coverage line says `not imported` and the coverage gate is skipped.
 
 ## The plugins command
 
@@ -544,6 +566,8 @@ Bad usage, such as an unknown option or a missing argument, exits with 1 on ever
 | `REPOMETRY_CACHE_DIR` | Replaces the system cache folder that `repometry cache path` prints. |
 | `REPOMETRY_DEBUG` | With `1`, the errors for a folder that is not a Git repository and a revision that is not a commit add Git's own message. |
 | `GOMODCACHE`, `GOPATH` | Where the `licenses` plugin looks for the Go module cache. See [License checks](#license-checks). |
+| `CARGO_HOME`, `VIRTUAL_ENV`, `GRADLE_USER_HOME`, `NUGET_PACKAGES` | Local package stores used by the `licenses` plugin. See [License checks](#license-checks). |
+| `GEM_HOME`, `GEM_PATH`, `BUNDLE_PATH`, `PUB_CACHE`, `HEX_HOME`, `MIX_XDG`, `XDG_CACHE_HOME` | Additional package stores used by the `licenses` plugin. |
 | `GITHUB_STEP_SUMMARY`, `GITHUB_EVENT_PATH`, `GITHUB_WORKSPACE` | Read by `review --ci github`. GitHub Actions sets them. |
 
 ## Projects index

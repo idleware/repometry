@@ -265,6 +265,8 @@ An operation that does not read the code structure runs only on text files of at
 
 ## Trust
 
+The repository configuration chooses the plugins. On an untrusted checkout, run `repometry analyze --no-config` to use the built-in inspections without loading plugins from that checkout.
+
 A JavaScript plugin is code that Repometry imports into its own process. It runs with the rights of the user who runs Repometry: it can read files, use the network and start programs. Reference only code that you trust.
 
 - `repometry plugins`, `analyze` and `review` import the module. Its top-level code runs even when the plugin is unavailable.

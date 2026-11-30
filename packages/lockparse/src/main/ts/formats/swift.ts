@@ -40,7 +40,7 @@ function swiftId(name: string, location: string, source: PackageSource, pin: str
   return 'pkg:swift/' + components.map(encodeURIComponent).join('/') + '@' + encodeURIComponent(pin);
 }
 
-function readPin(value: unknown, legacy: boolean): Omit<LockPackage, 'line' | 'endLine'> {
+function readPin(value: unknown, legacy: boolean, recordLocalPackageEvidence: boolean): Omit<LockPackage, 'line' | 'endLine'> {
   if (!isRecord(value) || !isRecord(value.state)) throw new Error('Invalid Swift package pin');
   const name = legacy ? value.package : value.identity;
   const location = legacy ? value.repositoryURL : value.location;
@@ -52,10 +52,12 @@ function readPin(value: unknown, legacy: boolean): Omit<LockPackage, 'line' | 'e
   const source = kind(value.kind, location, legacy);
   const id = swiftId(name, location, source, version ?? revision!);
   return { id, name, ...(version === undefined ? {} : { version }), source,
+    ...(recordLocalPackageEvidence && source === 'git' && revision !== undefined && /^(?:[a-f\d]{40}|[a-f\d]{64})$/i.test(revision)
+      ? { sourceRevision: revision } : {}),
     groups: [], direct: 'unknown' };
 }
 
-export function readSwift({ text }: LockInput): LockGraph {
+export function readSwift({ text, recordLocalPackageEvidence = false }: LockInput): LockGraph {
   const value = readJson(text);
   if (!isRecord(value) || (value.version !== 1 && value.version !== 2 && value.version !== 3)) throw new Error('Unsupported Swift package lock');
   const legacy = value.version === 1;
@@ -66,7 +68,7 @@ export function readSwift({ text }: LockInput): LockGraph {
   const spans = locateJsonSpans(text, new Set(keys), path.length + 1);
   const identities = new Set<string>();
   const packages = pins.map((pin, index): LockPackage => {
-    const raw = readPin(pin, legacy);
+    const raw = readPin(pin, legacy, recordLocalPackageEvidence);
     const key = raw.name.toLowerCase();
     if (identities.has(key)) throw new Error('Duplicate Swift package identity');
     identities.add(key);

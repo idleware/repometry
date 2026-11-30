@@ -4,6 +4,7 @@ import type { Finding, FindingResult } from '@repometry/core/internal/engine/aut
 import { bundledPlugin, pluginManifestSchema } from '@repometry/core/internal/engine/plugin-manifest.js';
 import { sourceFile } from '@repometry/core/internal/model/snapshot.js';
 import { locateJsonSpans, pointer } from '../json-spans.js';
+import { host, packageLockHits, pnpmLockHits, registryHosts, yarnLockHits } from './npm-lockfile-security.js';
 
 const tool = 'npm-supply-chain';
 
@@ -16,21 +17,19 @@ const ruleDescriptions = {
   'lockfile-missing-integrity': 'A package-lock entry resolved from a registry has no integrity hash.',
 } as const;
 
-type Rule = keyof typeof ruleDescriptions;
-type Level = 'low' | 'medium' | 'high';
+export type Rule = keyof typeof ruleDescriptions;
+export type Level = 'low' | 'medium' | 'high';
 
 /** Above this many hits of one rule in one file, the rest collapse into a single summary finding. */
 export const findingsPerRule = 20;
 
-const registryHosts = new Set(['registry.npmjs.org', 'registry.yarnpkg.com']);
-const insecureProtocols = new Set(['http', 'git', 'git+http']);
 const dependencySections = ['dependencies', 'devDependencies', 'optionalDependencies'] as const;
 const installScripts = ['preinstall', 'install', 'postinstall'] as const;
 const levelOrder: readonly Level[] = ['low', 'medium', 'high'];
 /** A repository page URL such as https://github.com/owner/repo, which npm clones with git. */
 const hostedRepository = /^https:\/\/(?:www\.)?(?:github\.com|gitlab\.com|bitbucket\.org)\/[^/?#]+\/[^/?#]+\/?(?:#.*)?$/i;
 
-interface Hit {
+export interface Hit {
   readonly rule: Rule;
   readonly level: Level;
   readonly message: string;
@@ -39,15 +38,8 @@ interface Hit {
 }
 
 /** A hit in a JSON file, addressed by its key path until the line locator resolves it. */
-interface JsonHit extends Omit<Hit, 'line' | 'endLine'> {
+export interface JsonHit extends Omit<Hit, 'line' | 'endLine'> {
   readonly at: readonly string[];
-}
-
-/** A registry problem with a resolved URL; the caller names the package. */
-interface Issue {
-  readonly rule: Rule;
-  readonly level: Level;
-  readonly says: string;
 }
 
 const paths = ['**/package.json', '**/package-lock.json', '**/npm-shrinkwrap.json', '**/yarn.lock', '**/pnpm-lock.yaml'];
@@ -111,16 +103,7 @@ function jsonHits(name: string, text: string, analyse: (value: unknown) => JsonH
 
 function manifestHits(manifest: unknown): JsonHit[] {
   if (!isRecord(manifest)) return [];
-  const hits: JsonHit[] = [];
-  for (const section of dependencySections) {
-    const dependencies = manifest[section];
-    if (!isRecord(dependencies)) continue;
-    for (const [name, spec] of Object.entries(dependencies)) {
-      if (typeof spec !== 'string') continue;
-      const hit = specHit(name, spec.trim());
-      if (hit) hits.push({ ...hit, at: [section, name] });
-    }
-  }
+  const hits = dependencySections.flatMap(section => dependencyHits(manifest[section], section));
   const scripts = isRecord(manifest.scripts) ? manifest.scripts : {};
   const owner = typeof manifest.name === 'string' && manifest.name !== '' ? `Package ${manifest.name}` : 'This package';
   for (const script of installScripts) {
@@ -130,6 +113,14 @@ function manifestHits(manifest: unknown): JsonHit[] {
       message: `${owner} runs a ${script} script on every install: ${JSON.stringify(abbreviate(command.trim(), 80))}.` });
   }
   return hits;
+}
+
+function dependencyHits(dependencies: unknown, section: string): JsonHit[] {
+  if (!isRecord(dependencies)) return [];
+  return Object.entries(dependencies).flatMap(([name, spec]) => {
+    const hit = typeof spec === 'string' ? specHit(name, spec.trim()) : undefined;
+    return hit ? [{ ...hit, at: [section, name] }] : [];
+  });
 }
 
 function specHit(name: string, spec: string): Omit<JsonHit, 'at'> | undefined {
@@ -149,9 +140,11 @@ function specHit(name: string, spec: string): Omit<JsonHit, 'at'> | undefined {
     return { rule: 'dependency-from-url', level: 'high',
       message: `Dependency ${name} is fetched over unencrypted ${protocol}:// from ${shown}.` };
   }
-  const git = protocol?.startsWith('git+') || /^(?:github|gitlab|bitbucket|gist):/i.test(spec)
-    || /^[\w.-]+@[\w.-]+:(?!\/\/)/.test(spec) || isGitHubShorthand(spec)
-    || (protocol === 'https' && (/\.git(?:#|$)/i.test(spec) || hostedRepository.test(spec)));
+  return remoteSpecHit(name, spec, shown, protocol);
+}
+
+function remoteSpecHit(name: string, spec: string, shown: string, protocol: string | undefined): Omit<JsonHit, 'at'> | undefined {
+  const git = isGitSpec(spec, protocol);
   const tarball = !git && protocol === 'https';
   if (!git && !tarball) return undefined;
   const commit = /#([0-9a-f]{40})$/i.exec(spec)?.[1]
@@ -168,138 +161,15 @@ function specHit(name: string, spec: string): Omit<JsonHit, 'at'> | undefined {
     message: `Dependency ${name} follows ${git ? 'git source' : 'remote tarball'} ${shown} without a pinned commit.` };
 }
 
+function isGitSpec(spec: string, protocol: string | undefined): boolean {
+  return Boolean(protocol?.startsWith('git+') || /^(?:github|gitlab|bitbucket|gist):/i.test(spec)
+    || /^[\w.-]+@[\w.-]+:(?!\/\/)/.test(spec) || isGitHubShorthand(spec)
+    || (protocol === 'https' && (/\.git(?:#|$)/i.test(spec) || hostedRepository.test(spec))));
+}
+
 /** npm reads `owner/repo` and `owner/repo#ref` as GitHub repositories; paths start with `.`, `/` or `~/`. */
 function isGitHubShorthand(spec: string): boolean {
   return /^(?![.~])[^\s@:/#\\]+\/[^\s@:/#\\]+(?:#\S*)?$/.test(spec);
-}
-
-function packageLockHits(lock: unknown): JsonHit[] {
-  if (!isRecord(lock) || !isRecord(lock.packages)) return [];
-  const hits: JsonHit[] = [];
-  for (const [key, entry] of Object.entries(lock.packages)) {
-    if (key === '' || !isRecord(entry) || entry.link === true || typeof entry.resolved !== 'string') continue;
-    const marker = key.lastIndexOf('node_modules/');
-    const name = marker < 0 ? key : key.slice(marker + 'node_modules/'.length);
-    for (const { rule, level, says } of registryIssues(entry.resolved)) {
-      hits.push({ rule, level, message: `Package ${name} ${says}.`, at: ['packages', key, 'resolved'] });
-    }
-    const protocol = /^([a-z]+):\/\//i.exec(entry.resolved)?.[1]?.toLowerCase();
-    if ((protocol === 'https' || protocol === 'http') && (typeof entry.integrity !== 'string' || entry.integrity.trim() === '')) {
-      hits.push({ rule: 'lockfile-missing-integrity', level: 'medium', at: ['packages', key],
-        message: `Package ${name} resolves from ${host(entry.resolved)} without an integrity hash.` });
-    }
-  }
-  return hits;
-}
-
-function yarnLockHits(text: string): Hit[] {
-  const hits: Hit[] = [];
-  let name: string | undefined;
-  for (const [index, line] of text.split(/\r?\n/).entries()) {
-    if (line.trim() === '' || line.startsWith('#')) continue;
-    if (!/^\s/.test(line)) {
-      name = line.endsWith(':') && !line.startsWith('__metadata') ? selectorName(line.slice(0, -1)) : undefined;
-      continue;
-    }
-    const field = name === undefined ? null : /^ {2}(?:resolved|resolution:)\s+(.+?)\s*$/.exec(line);
-    const url = field ? urlIn(unquote(field[1]!)) : undefined;
-    if (url === undefined) continue;
-    for (const { rule, level, says } of registryIssues(url)) {
-      hits.push({ rule, level, message: `Package ${name} ${says}.`, line: index + 1 });
-    }
-  }
-  return hits;
-}
-
-/** The package name of a yarn.lock entry header such as `"@scope/name@^1.0.0", "@scope/name@^1.1.0"`. */
-function selectorName(header: string): string {
-  const first = unquote(header.split(',')[0]!.trim());
-  const at = first.indexOf('@', 1);
-  return at > 0 ? first.slice(0, at) : first;
-}
-
-function pnpmLockHits(text: string): Hit[] {
-  const hits: Hit[] = [];
-  let section = '';
-  let entry: { name: string; issues: (Issue & { line: number })[] } | undefined;
-  let block = false;
-  const flush = (): void => {
-    for (const { rule, level, says, line } of entry?.issues ?? []) {
-      hits.push({ rule, level, message: `Package ${entry!.name} ${says}.`, line });
-    }
-    entry = undefined;
-  };
-  const check = (value: string, line: number): void => {
-    const url = urlIn(unquote(value.trim()));
-    if (!entry || url === undefined) return;
-    for (const issue of registryIssues(url)) {
-      if (!entry.issues.some(known => known.rule === issue.rule)) entry.issues.push({ ...issue, line });
-    }
-  };
-  for (const [index, line] of text.split(/\r?\n/).entries()) {
-    if (line.trim() === '' || line.trimStart().startsWith('#')) continue;
-    if (!/^\s/.test(line)) {
-      flush();
-      section = line.slice(0, Math.max(0, line.indexOf(':')));
-      continue;
-    }
-    if (section !== 'packages') continue;
-    const header = /^ {2}(\S.*?):\s*$/.exec(line);
-    if (header) {
-      flush();
-      entry = { name: pnpmName(unquote(header[1]!)), issues: [] };
-      block = false;
-      continue;
-    }
-    if (block) {
-      const nested = /^ {6,}[\w-]+:\s*(.+)$/.exec(line);
-      if (nested) {
-        check(nested[1]!, index + 1);
-        continue;
-      }
-      block = false;
-    }
-    const named = /^ {4}name:\s*(.+?)\s*$/.exec(line);
-    if (named && entry) entry.name = unquote(named[1]!);
-    const inline = /^ {4}resolution:\s*\{(.*)\}\s*$/.exec(line);
-    for (const pair of inline ? inline[1]!.split(/,\s*/) : []) check(pair.slice(pair.indexOf(':') + 1), index + 1);
-    if (/^ {4}resolution:\s*$/.test(line)) block = true;
-  }
-  flush();
-  return hits;
-}
-
-/** The package name in a pnpm `packages` key: `/name/1.0.0` (v5), `/name@1.0.0` (v6) or `name@1.0.0(peer)` (v9). */
-function pnpmName(key: string): string {
-  const [first = '', second = ''] = key.replace(/^\//, '').split('/');
-  const bare = (segment: string): string => segment.replace(/[@(].*$/, '');
-  return first.startsWith('@') ? `${first}/${bare(second)}` : bare(first);
-}
-
-function registryIssues(url: string): Issue[] {
-  const protocol = /^([a-z][a-z0-9+.-]*):\/\//i.exec(url)?.[1]?.toLowerCase();
-  const where = host(url);
-  if (protocol === undefined || where === '' || protocol.endsWith('file')) return [];
-  const issues: Issue[] = [];
-  if (insecureProtocols.has(protocol)) {
-    issues.push({ rule: 'lockfile-insecure-registry', level: 'high', says: `is downloaded over unencrypted ${protocol}:// from ${where}` });
-  }
-  if (!registryHosts.has(where)) {
-    issues.push({ rule: 'lockfile-foreign-host', level: 'medium', says: `resolves from ${where} instead of the npm registry` });
-  }
-  return issues;
-}
-
-function host(url: string): string {
-  return /^[a-z][a-z0-9+.-]*:\/\/(?:[^@/?#]*@)?(\[[^\]]*\]|[^/:?#]*)/i.exec(url)?.[1]?.toLowerCase() ?? '';
-}
-
-function urlIn(value: string): string | undefined {
-  return /[a-z][a-z0-9+.-]*:\/\/\S+/i.exec(value)?.[0];
-}
-
-function unquote(value: string): string {
-  return value.replace(/^["']|["']$/g, '');
 }
 
 /** A URL fit for a report: no credentials, no query string, bounded length. */

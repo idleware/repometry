@@ -17,6 +17,7 @@ import { loadDependencyAsset } from './dependency-assets.js';
 import { InspectionPathCollector } from '../../json/wire/inspection-path-index.js';
 import { writeInspectionFiles } from './inspection-assets.js';
 import type { WriteViewerAsset } from './inspection-assets.js';
+import { encodeViewerSummary } from '../../json/wire/viewer-summary.js';
 import { versionAssets } from './asset-versions.js';
 import { exportManifest, exportManifestName, readExportDestination } from './export-destination.js';
 
@@ -78,7 +79,7 @@ export async function siteFiles(reports: readonly Report[], options: SiteOptions
   const details = await siteDetails(rows, pathIndex, options, async sha => byId.get(sha)!, (name, bytes) => {
     files.set(name, bytes);
   }, readAdvisory);
-  files.set('summary.json', siteSummary(rows, options, row => details.get(row.sha)));
+  files.set('summary.json', siteSummary(rows, options, row => details.get(row.sha), 'html'));
   return versionAssets(files);
 }
 
@@ -123,7 +124,7 @@ function siteDetails(rows: readonly CommitSummary[], pathIndex: string, options:
 }
 
 export function siteSummary(rows: readonly CommitSummary[], { components, pulls = [], sources, branch }: SiteOptions,
-  inspectionPath?: (row: CommitSummary) => string | undefined): Buffer {
+  inspectionPath?: (row: CommitSummary) => string | undefined, format: 'json' | 'html' | 'live' = 'json'): Buffer {
   const ordered = orderSummaries(rows);
   const commits = ordered.map((current, index): CommitSummary => {
     const { counts, detail, revision, profileDigest, profileBoundary, subject, author, tags, ...row } = current;
@@ -131,14 +132,15 @@ export function siteSummary(rows: readonly CommitSummary[], { components, pulls 
     const boundary = !previous ? undefined : !profileDigest || !previous.profileDigest ? 'unavailable'
       : profileDigest === previous.profileDigest ? undefined : 'changed';
     return {
-      ...row, subject, author, tags, detail: inspectionPath?.(current),
+      ...row, subject, author: author && format !== 'live' ? { name: author.name } : author, tags,
+      detail: inspectionPath?.(current),
       counts: counts && { ...counts, componentCount: components?.length ?? 0 },
       ...(boundary === undefined ? {} : { profileBoundary: boundary }),
     };
   });
   const summary = repositorySummary(commits, pulls.length, true);
-  return Buffer.from(`${JSON.stringify({ ...summary, ...(branch === undefined ? {} : { source: { branch } }),
-    ...(sources ? { sources } : {}) })}\n`);
+  const data = { ...summary, ...(branch === undefined ? {} : { source: { branch } }), ...(sources ? { sources } : {}) };
+  return Buffer.from(JSON.stringify(format === 'html' ? encodeViewerSummary(data) : data) + '\n');
 }
 
 export async function exportSite(reader: ReportReader, destination: string, options: SiteOptions = {}): Promise<void> {
@@ -168,7 +170,7 @@ export async function exportSite(reader: ReportReader, destination: string, opti
     };
     const details = await siteDetails(rows, pathIndex, options, id => reader.read({ kind: 'commit', id }), stage,
       reader.readAdvisory?.bind(reader));
-    files.set('summary.json', siteSummary(rows, options, row => details.get(row.sha)));
+    files.set('summary.json', siteSummary(rows, options, row => details.get(row.sha), 'html'));
     for (const [name, bytes] of versionAssets(files)) await stage(name, bytes);
     const retired = [...previous.files].filter(name => !name.includes('/') && name !== exportManifestName && !staged.has(name));
     // Keep content-addressed data available to tabs that opened an earlier summary.

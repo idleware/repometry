@@ -101,7 +101,7 @@ test('editing the configuration adds a note', async t => {
   const result = review(root);
   assert.equal(result.status, 0, result.stderr);
   assert.deepEqual(result.review?.notes.map(note => note.message),
-    ['This change edits the Repometry configuration, which can hide issues from this check.']);
+    ["repometry.config.json changes in this pull request. The review uses the merge base configuration."]);
 });
 
 test('review measures the same changed lines from Cobertura and LCOV', async t => {

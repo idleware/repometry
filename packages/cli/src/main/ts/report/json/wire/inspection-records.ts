@@ -6,6 +6,8 @@ import type { DirectoryMetrics, FileMetricsReport, Metrics } from './file-metric
 import type { InspectionAsset, InspectionDetails } from './inspection-details-model.js';
 import type { ComplexFunction } from './public-history-model.js';
 import { inspectionHotspots } from './inspection-hotspots.js';
+import { reconstructDirectories } from './directory-metrics.js';
+import type { MetricDescriptor } from './summary-model.js';
 import { compareInspectionPaths } from './inspection-path-index.js';
 import type { InspectionPaths } from './inspection-path-index.js';
 
@@ -15,9 +17,14 @@ type FileFinding = Omit<Finding, 'path' | 'related'> & {
   readonly related?: readonly (Omit<NonNullable<Finding['related']>[number], 'path'> & { readonly path: number })[];
 };
 type FunctionRow = readonly [name: string, line: number | null, complexity: number];
+type DirectoryValues = Omit<DirectoryMetrics, 'path'>;
+type DirectoryOverride = {
+  readonly values: Partial<DirectoryValues>;
+  readonly removed?: readonly (keyof DirectoryValues)[];
+};
 type PathRecord = {
   m?: Omit<Metrics, 'path'>;
-  d?: Omit<DirectoryMetrics, 'path'>;
+  d?: DirectoryValues | DirectoryOverride;
   f?: FunctionRow[];
   x?: FileFinding[];
   c?: FileLineCoverage;
@@ -53,7 +60,11 @@ export function inspectionRecords({ context, inspection }: InspectionAsset, path
     return row;
   }
   for (const { path, ...row } of files) at(paths.id(path)).m = row;
-  for (const { path, ...row } of directories) at(paths.id(path, true)).d = row;
+  const derived = reconstructDirectories(files, metrics.catalog);
+  for (const { path, ...row } of directories) {
+    const difference = directoryDifference(row, derived.get(path));
+    if (difference) at(paths.id(path, true)).d = difference;
+  }
   for (const { path, name, line, complexity } of functions) (at(paths.id(path)).f ??= []).push([name, line, complexity]);
   for (const [path, value] of Object.entries(lineCoverage ?? {})) at(paths.id(path)).c = value;
   if (findings !== undefined) {
@@ -71,9 +82,19 @@ export function inspectionRecords({ context, inspection }: InspectionAsset, path
   return records;
 }
 
-export function restoreInspection(sha: string, records: InspectionRecords, paths: InspectionPaths): InspectionAsset {
+function directoryDifference(row: DirectoryValues, derived: DirectoryMetrics | undefined): DirectoryOverride | undefined {
+  if (!derived) return { values: row };
+  const { path: _, ...expected } = derived;
+  const values = Object.fromEntries(Object.entries(row).filter(([key, value]) =>
+    JSON.stringify(value) !== JSON.stringify(expected[key as keyof DirectoryValues]))) as Partial<DirectoryValues>;
+  const removed = (Object.keys(expected) as (keyof DirectoryValues)[]).filter(key => !Object.hasOwn(row, key));
+  return Object.keys(values).length || removed.length ? { values, ...(removed.length ? { removed } : {}) } : undefined;
+}
+
+export function restoreInspection(sha: string, records: InspectionRecords, paths: InspectionPaths, derive: boolean): InspectionAsset {
   const files: Metrics[] = [];
   const directories: DirectoryMetrics[] = [];
+  const updates = new Map<string, DirectoryOverride>();
   const functions: ComplexFunction[] = [];
   const coverage: [string, FileLineCoverage][] = [];
   const findings = new Map<number, FileFinding[]>();
@@ -86,7 +107,11 @@ export function restoreInspection(sha: string, records: InspectionRecords, paths
       if (!isInspectionRecord(value)) throw new Error('Invalid inspection path record');
       const position = Number(key);
       const row = value as PathRecord;
-      if (row.d !== undefined) directories.push({ ...row.d, path: paths.path(position, true) });
+      if (row.d !== undefined) {
+        const path = paths.path(position, true);
+        if (derive) updates.set(path, directoryOverride(row.d));
+        else directories.push({ ...row.d as DirectoryValues, path });
+      }
       if (row.m !== undefined) files.push({ ...row.m, path: paths.path(position) });
       if (row.f !== undefined) {
         const path = paths.path(position);
@@ -97,6 +122,10 @@ export function restoreInspection(sha: string, records: InspectionRecords, paths
     }
   }
   files.sort((left, right) => compareInspectionPaths(left.path, right.path));
+  if (derive) {
+    const catalog = records['metrics.catalog'] as readonly MetricDescriptor[] | undefined;
+    for (const row of restoreDirectories(files, catalog, updates)) directories.push(row);
+  }
   directories.sort((left, right) => compareInspectionPaths(left.path, right.path));
   functions.sort(orderInspectionFunctions);
   const sections = Object.fromEntries(inspectionSections) as Omit<InspectionDetails, 'metrics' | 'functions' | 'findings' | 'lineCoverage'>;
@@ -110,6 +139,25 @@ export function restoreInspection(sha: string, records: InspectionRecords, paths
   };
   return { schema: 'urn:repometry:schema:viewer-inspection:1', sha,
     ...(records.context === undefined ? {} : { context: records.context as InspectionAsset['context'] }), inspection } as InspectionAsset;
+}
+
+function directoryOverride(value: unknown): DirectoryOverride {
+  if (!isInspectionRecord(value) || !isInspectionRecord(value.values)
+    || (value.removed !== undefined && (!Array.isArray(value.removed) || !value.removed.every(key => typeof key === 'string')))) {
+    throw new Error('Invalid inspection directory override');
+  }
+  return value as DirectoryOverride;
+}
+
+function restoreDirectories(files: readonly Metrics[], catalog: readonly MetricDescriptor[] | undefined,
+  updates: ReadonlyMap<string, DirectoryOverride>): DirectoryMetrics[] {
+  const directories = reconstructDirectories(files, catalog);
+  for (const [path, { values, removed }] of updates) {
+    const combined = { ...directories.get(path), ...values, path } as DirectoryMetrics;
+    for (const key of removed ?? []) Reflect.deleteProperty(combined, key);
+    directories.set(path, combined);
+  }
+  return [...directories.values()];
 }
 
 function restoreDiagnostics(rows: Report['diagnostics'], paths: InspectionPaths): Report['diagnostics'] {

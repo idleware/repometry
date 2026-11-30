@@ -134,6 +134,8 @@ export function metricsView(details: InspectionDetails, navigation: Navigation, 
     const files = selected();
     const filtering = state.clauses.length > 0 || state.text !== '';
     trail.replaceChildren(breadcrumbs('metrics', { href: (_, options) => linkTo(options) }, directory));
+    // An empty trail would still take a gap of the view's layout.
+    trail.hidden = directory === '';
     renderLanguages(languages, selected('lang', 'analysed'), state.clauses, next => field.set(next));
     const sort = columns[settings.sort] ?? columns[0];
     const rows = sortRows(groupedRows(files, filtering), settings.sort === 0, sort.value, settings.ascending);

@@ -322,7 +322,13 @@
             "advisoryCheckedAt": { "type": "string", "minLength": 1 },
             "advisoryUnchecked": { "type": "integer", "minimum": 0 },
             "advisoryStatus": { "enum": ["checked", "not-checked"] },
-            "advisoryReason": { "type": "string", "minLength": 1 }
+            "advisoryReason": { "type": "string", "minLength": 1 },
+            "advisoryGroups": { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "type": "string", "minLength": 1 } },
+            "advisoryOutsideGroups": { "type": "integer", "minimum": 1 }
+          },
+          "dependentRequired": {
+            "advisoryGroups": ["advisoryStatus", "advisoryUnchecked"],
+            "advisoryOutsideGroups": ["advisoryGroups"]
           },
           "dependentSchemas": {
             "advisoryReason": {

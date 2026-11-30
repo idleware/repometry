@@ -10,8 +10,8 @@ import type { JsonValue } from '@repometry/core/internal/model/plugin-data.js';
 import { dependencySources, dependencySourcesSchema, maxLicenseLength } from './dependencies.js';
 import type { Dependency, DependencySource, RawDependencySource } from './dependencies.js';
 import { dependencyChains } from './dependency-chain.js';
-import { missingGoModuleLicense } from './go-module-license.js';
 import { readLockfile } from './lock-inventory.js';
+import { missingPackageLicense, packageStoreHint } from './package-store-licenses.js';
 import { readSbom } from './sbom.js';
 import { checkProjectLicense, projectLicenseCheck, projectLicenseResult, projectLicenseResultSchema } from './project-license.js';
 import { changedLicenseCheck } from './review-license.js';
@@ -111,21 +111,21 @@ function checkDependencies(sources: readonly DependencySource[], policy: ReturnT
   const ignored: NonNullable<FindingResult['ignored']>[number][] = [];
   for (const source of sources) {
     const { path, packages, unverified, lockfile } = source;
-    const go = lockfile?.format === 'go';
+    const install = lockfile === undefined ? undefined : packageStoreHint(lockfile.format);
     measurements.push({ definition: checkedDependencies, target: 'file', path, value: packages.length });
     if (unverified) {
-      const count = go ? packages.filter(missingGoModuleLicense).length : packages.length;
-      const hint = go ? 'Run go mod download, or import an SBOM, to check the licenses.' : 'Import an SBOM to check the licenses.';
+      const count = install === undefined ? packages.length : packages.filter(missingPackageLicense).length;
+      const hint = install === undefined ? 'Import an SBOM to check the licenses.' : 'Run ' + install + ', or import an SBOM, to check the licenses.';
       const message = lockfile === undefined
         ? 'This lockfile has no supported dependency license data. Import an SBOM to check the dependencies.'
         : 'No license data for ' + count + ' ' + lockfile.ecosystem + (count === 1 ? ' dependency' : ' dependencies')
           + ' in this lockfile. ' + hint;
       findings.push({ check: 'unverified-dependencies', level: 'low', path, anchor: '(file)', message });
-      if (!go) continue;
+      if (install === undefined) continue;
     }
     const chain = dependencyChains(source);
     for (const dependency of packages) {
-      if (go && missingGoModuleLicense(dependency)) continue;
+      if (install !== undefined && missingPackageLicense(dependency)) continue;
       const finding = dependencyFinding(path, dependency, policy, chain);
       if (finding === undefined) continue;
       const label = dependencyLabel(dependency);
@@ -163,8 +163,11 @@ function boundLicense(dependency: Dependency): Dependency {
 function findingMessage(label: string, { license, licenseSource, overlongLicense }: Dependency,
   decision: ReturnType<typeof licenseDecision>, preset: string): string {
   if (overlongLicense) return `${label} declares a license expression longer than ${maxLicenseLength} characters.`;
-  if (license === undefined) return licenseSource === 'go-module-cache'
-    ? `${label} has no recognized license text in the Go module cache.` : `${label} declares no license.`;
+  if (license === undefined) {
+    if (licenseSource === 'go-module-cache') return label + ' has no recognized license text in the Go module cache.';
+    if (licenseSource === 'package-store-fingerprint') return label + ' has no recognized license text in the locally installed package.';
+    return label + ' declares no license.';
+  }
   if (license === 'UNLICENSED') return `${label} is unlicensed, which the ${preset} policy does not allow.`;
   if (decision === 'denied') return `${label} is licensed under ${license}, which the ${preset} policy does not allow.`;
   if (decision === 'unclassified') return `${label} declares ${license}, which the ${preset} policy could not classify. Add the unclassified SPDX identifier to allow or deny.`;

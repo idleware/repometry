@@ -44,7 +44,7 @@ test('a review renders as one Markdown text for the summary and the comment', ()
     '<!-- repometry-review -->',
     `## ${flag('failed')} repometry`,
     '',
-    '**Failed** · 1 new · 1 worsened · 1 improved · 1 touched on the lines changed since `origin/main` (`aaaaaaa` → `bbbbbbb`)',
+    '**Failed** · 1 new · 1 worsened · 1 improved · 1 touched on the lines changed since <code>origin/main</code> (`aaaaaaa` → `bbbbbbb`)',
     '',
     '- Changed-line coverage: 84.00% (126 of 150 lines), minimum 80%, passed',
     '- Debt: +40 min added, −70 min removed',
@@ -162,7 +162,7 @@ test('uncovered changed lines are listed, and the annotation cut is counted', ()
 
 test('a change without changed files says so', () => {
   const text = pullReviewMarkdown(review([], { changedFiles: 0, verdict: 'passed', debt: { added: 0, removed: 0 }, notes: [] }));
-  assert.match(text, /^\*\*Passed\*\* · no changes since `origin\/main`/m);
+  assert.match(text, /^\*\*Passed\*\* · no changes since <code>origin\/main<\/code>/m);
 });
 
 test('a cut keeps the order of importance, and a long issue is shortened rather than dropped', () => {
@@ -179,4 +179,12 @@ test('the heading is the verdict flag and the name, without the pull request num
   assert.equal(heading(review([], { verdict: 'passed' })), `## ${flag('passed')} repometry`);
   assert.equal(heading(review([], { verdict: 'unmeasured', number: null })), '## repometry');
   assert.equal(pullReviewMarkdown(review([])).split('\n')[0], '<!-- repometry-review -->');
+});
+
+test('repository text in Markdown stays literal and cannot generate a mention or link', () => {
+  const value = review([issue('new', finding('src/team@owner.ts', '[guide](https://example.invalid/help) and www.example.invalid #123'))]);
+  const text = pullReviewMarkdown(value);
+  assert.match(text, /team@\u200bowner/);
+  assert.match(text, /&#91;guide&#93;\(https&#58;\/\/example\.invalid\/help\)/);
+  assert.match(text, /www&#46;example\.invalid &#35;123/);
 });

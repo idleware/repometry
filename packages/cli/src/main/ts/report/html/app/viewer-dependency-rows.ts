@@ -296,20 +296,3 @@ export function advisoryNote(counts: DependencyCounts | undefined): string | und
   const reason = counts.advisoryReason?.trim().replace(/\.$/, '');
   return reason ? `Advisories not checked: ${reason}.` : 'Advisories not checked.';
 }
-
-/** A package the policy flagged, by its lockfile, with its most severe finding. */
-export interface FlaggedPackage {
-  readonly name: string;
-  readonly path: string;
-  readonly worst: Finding;
-}
-
-/** The Overview's packages with findings, from the inspection alone: the most severe first, then by name. */
-export function flaggedPackages(findings: readonly Finding[] | undefined, paths: ReadonlySet<string>): FlaggedPackage[] {
-  const flagged: FlaggedPackage[] = [];
-  for (const [key, found] of findingIndex(findings)) {
-    const [path, name] = JSON.parse(key) as [string, string];
-    if (paths.has(path)) flagged.push({ name, path, worst: worstFinding(found)! });
-  }
-  return flagged.sort((a, b) => levelOrder[a.worst.level] - levelOrder[b.worst.level] || collator.compare(a.name, b.name));
-}

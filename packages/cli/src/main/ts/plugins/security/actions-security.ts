@@ -2,6 +2,8 @@ import { findingResult } from '@repometry/core/internal/engine/author-contracts.
 import type { Finding, FindingResult } from '@repometry/core/internal/engine/author-contracts.js';
 import { bundledPlugin, pluginManifestSchema } from '@repometry/core/internal/engine/plugin-manifest.js';
 import { sourceFile } from '@repometry/core/internal/model/snapshot.js';
+import { entriesOf, entryOf, itemsOf, readYaml, textOf, valueOf } from './actions-yaml.js';
+import type { Entry, Scalar, YamlNode } from './actions-yaml.js';
 
 const tool = 'actions-security';
 
@@ -56,7 +58,7 @@ interface LocatedFinding extends Finding {
 }
 
 function audit(path: string, text: string): Finding[] {
-  const root = new YamlReader(text).read();
+  const root = readYaml(text);
   const findings = new Map<string, LocatedFinding>();
   const report: Report = (rule, line, message) => {
     // Aliased nodes are visited once per alias; report each location once.
@@ -77,27 +79,27 @@ function auditWorkflow(root: YamlNode, jobs: Entry, report: Report): void {
   const top = entryOf(root, 'permissions');
   let declared = top !== undefined;
   if (top) auditPermissions(top, 'The workflow', report);
-  for (const job of jobs.value.kind === 'map' ? jobs.value.entries : []) {
-    const permissions = entryOf(job.value, 'permissions');
-    if (permissions) {
-      declared = true;
-      auditPermissions(permissions, `Job ${job.key}`, report);
-    }
-    const call = entryOf(job.value, 'uses');
-    if (call) {
-      auditPinning(call, 'Reusable workflow', report);
-      const secrets = entryOf(job.value, 'secrets');
-      if (secrets && textOf(secrets.value)?.trim() === 'inherit') {
-        report('secrets-inherit', secrets.line,
-          `Job ${job.key} passes every repository secret to the called workflow with secrets: inherit instead of only the secrets it needs.`);
-      }
-    }
-    for (const step of itemsOf(valueOf(job.value, 'steps'))) auditStep(step, privileged, report);
-  }
+  for (const job of entriesOf(jobs.value)) declared = auditJob(job, privileged, report) || declared;
   if (!declared) {
     report('missing-permissions', jobs.line,
       'No permissions are set for the workflow or any of its jobs, so the GITHUB_TOKEN gets the repository default, which may allow writes.');
   }
+}
+
+function auditJob(job: Entry, privileged: string | undefined, report: Report): boolean {
+  const permissions = entryOf(job.value, 'permissions');
+  if (permissions) auditPermissions(permissions, 'Job ' + job.key, report);
+  const call = entryOf(job.value, 'uses');
+  if (call) auditReusableWorkflow(job, call, report);
+  for (const step of itemsOf(valueOf(job.value, 'steps'))) auditStep(step, privileged, report);
+  return permissions !== undefined;
+}
+
+function auditReusableWorkflow(job: Entry, call: Entry, report: Report): void {
+  auditPinning(call, 'Reusable workflow', report);
+  const secrets = entryOf(job.value, 'secrets');
+  if (secrets && textOf(secrets.value)?.trim() === 'inherit') report('secrets-inherit', secrets.line,
+    'Job ' + job.key + ' passes every repository secret to the called workflow with secrets: inherit instead of only the secrets it needs.');
 }
 
 function triggers(node: YamlNode | undefined): ReadonlySet<string> {
@@ -137,25 +139,29 @@ const untrustedCheckout = /github\.event\.pull_request\.head\.|github\.event\.pu
 function auditStep(step: YamlNode, privileged: string | undefined, report: Report): void {
   const uses = entryOf(step, 'uses');
   const action = textOf(uses?.value)?.trim();
-  if (uses && action !== undefined) {
-    auditPinning(uses, 'Action', report);
-    if (/^actions\/checkout(?:@|$)/i.test(action)) {
-      const inputs = valueOf(step, 'with');
-      const persist = textOf(valueOf(inputs, 'persist-credentials'))?.trim();
-      if (persist === undefined || (persist.toLowerCase() !== 'false' && !persist.includes('${{'))) {
-        report('persisted-credentials', uses.line,
-          'This actions/checkout step keeps the GITHUB_TOKEN in .git/config for every later step because persist-credentials is not set to false.');
-      }
-      const source = privileged === undefined ? undefined : ['ref', 'repository'].map(key => entryOf(inputs, key))
-        .find(entry => entry !== undefined && untrustedCheckout.test(normalize(textOf(entry.value) ?? '')));
-      if (source) {
-        report('pull-request-target-checkout', source.line,
-          `This ${privileged} workflow checks out untrusted pull request code from ${textOf(source.value)!.trim()} in a job that can read secrets and write to the repository.`);
-      }
-    }
-  }
+  if (uses && action !== undefined) auditAction(uses, action, valueOf(step, 'with'), privileged, report);
   const run = valueOf(step, 'run');
   if (run?.kind === 'scalar') auditScript(run, report);
+}
+
+function auditAction(uses: Entry, action: string, inputs: YamlNode | undefined, privileged: string | undefined,
+  report: Report): void {
+  auditPinning(uses, 'Action', report);
+  if (!/^actions\/checkout(?:@|$)/i.test(action)) return;
+  const persist = textOf(valueOf(inputs, 'persist-credentials'))?.trim();
+  if (persist === undefined || (persist.toLowerCase() !== 'false' && !persist.includes('${{'))) {
+    report('persisted-credentials', uses.line,
+      'This actions/checkout step keeps the GITHUB_TOKEN in .git/config for every later step because persist-credentials is not set to false.');
+  }
+  if (privileged !== undefined) auditCheckoutSource(inputs, privileged, report);
+}
+
+function auditCheckoutSource(inputs: YamlNode | undefined, privileged: string, report: Report): void {
+  const source = ['ref', 'repository'].map(key => entryOf(inputs, key))
+    .find(entry => entry !== undefined && untrustedCheckout.test(normalize(textOf(entry.value) ?? '')));
+  if (source) report('pull-request-target-checkout', source.line,
+    'This ' + privileged + ' workflow checks out untrusted pull request code from ' + textOf(source.value)!.trim()
+    + ' in a job that can read secrets and write to the repository.');
 }
 
 function auditScript(script: Scalar, report: Report): void {
@@ -212,414 +218,4 @@ function isBooleanOperand(source: string, start: number, end: number): boolean {
     }
   }
   return false;
-}
-
-// A line-based reader for the YAML subset that workflow files use: block mappings and sequences by indentation,
-// plain, quoted and block scalars, single-line or multi-line flow collections, comments, anchors and aliases.
-// Every node keeps the line it starts on, and scalars keep their source lines so expressions can be located.
-
-interface Fragment {
-  readonly text: string;
-  readonly line: number;
-}
-
-interface Scalar {
-  readonly kind: 'scalar';
-  readonly value: string;
-  readonly line: number;
-  readonly fragments: readonly Fragment[];
-}
-
-interface Mapping {
-  readonly kind: 'map';
-  readonly line: number;
-  readonly entries: readonly Entry[];
-}
-
-interface Sequence {
-  readonly kind: 'list';
-  readonly line: number;
-  readonly items: readonly YamlNode[];
-}
-
-type YamlNode = Scalar | Mapping | Sequence;
-
-interface Entry {
-  readonly key: string;
-  readonly line: number;
-  readonly value: YamlNode;
-}
-
-interface Line {
-  readonly indent: number;
-  readonly text: string;
-  readonly line: number;
-}
-
-function scalar(value: string, line: number, fragments: readonly Fragment[] = []): Scalar {
-  return { kind: 'scalar', value, line, fragments };
-}
-
-function entryOf(node: YamlNode | undefined, key: string): Entry | undefined {
-  return node?.kind === 'map' ? node.entries.find(entry => entry.key === key) : undefined;
-}
-
-function valueOf(node: YamlNode | undefined, key: string): YamlNode | undefined {
-  return entryOf(node, key)?.value;
-}
-
-function textOf(node: YamlNode | undefined): string | undefined {
-  return node?.kind === 'scalar' ? node.value : undefined;
-}
-
-function itemsOf(node: YamlNode | undefined): readonly YamlNode[] {
-  return node?.kind === 'list' ? node.items : [];
-}
-
-const keyPattern = /^(?:"((?:[^"\\]|\\.)*)"|'((?:[^']|'')*)'|([^\s#"'&*!|>%@`,[\]{}?:-][^#]*?|[?:-][^\s#][^#]*?))[ \t]*:(?=\s|$)/;
-const propertyPattern = /^([&!])(\S*)(?:\s+|$)/;
-
-function isItem(text: string): boolean {
-  return /^-(?:\s|$)/.test(text);
-}
-
-function indentOf(raw: string): number {
-  return raw.length - raw.trimStart().length;
-}
-
-class YamlReader {
-  private position = 0;
-  private readonly anchors = new Map<string, YamlNode>();
-  private readonly lines: string[];
-
-  constructor(text: string) {
-    this.lines = text.split(/\r\n|\r|\n/);
-  }
-
-  read(): YamlNode {
-    return this.node(-1) ?? scalar('', 1);
-  }
-
-  /** The next line with content; blank lines, comment lines and document markers are skipped. */
-  private peek(): Line | undefined {
-    for (; this.position < this.lines.length; this.position++) {
-      const raw = this.lines[this.position]!;
-      const text = raw.trim();
-      if (text === '' || text.startsWith('#') || /^(?:(?:---|\.\.\.)(?:\s|$)|%)/.test(raw)) continue;
-      return { indent: indentOf(raw), text, line: this.position + 1 };
-    }
-    return undefined;
-  }
-
-  private node(parent: number): YamlNode | undefined {
-    const next = this.peek();
-    if (next === undefined || next.indent <= parent) return undefined;
-    if (isItem(next.text)) return this.sequence(next.indent, next.line);
-    if (keyPattern.test(next.text)) return this.mapping(next.indent, next.line);
-    this.position++;
-    return this.inline(next.text, parent, next.line, false);
-  }
-
-  private sequence(indent: number, line: number): Sequence {
-    const items: YamlNode[] = [];
-    for (let next = this.peek(); next !== undefined && next.indent >= indent; next = this.peek()) {
-      if (next.indent > indent) {
-        this.position++; // A line no node owns: skip it rather than end the document.
-        continue;
-      }
-      if (!isItem(next.text)) break;
-      // Blank out the dash so the item content reads as a node indented past the sequence.
-      const raw = this.lines[this.position]!;
-      this.lines[this.position] = `${raw.slice(0, indent)} ${raw.slice(indent + 1)}`;
-      items.push(this.node(indent) ?? scalar('', next.line));
-    }
-    return { kind: 'list', line, items };
-  }
-
-  private mapping(indent: number, line: number): Mapping {
-    const entries: Entry[] = [];
-    for (let next = this.peek(); next !== undefined && next.indent >= indent; next = this.peek()) {
-      if (next.indent > indent) {
-        this.position++;
-        continue;
-      }
-      const key = keyPattern.exec(next.text);
-      if (key === null) break;
-      this.position++;
-      const name = key[1] !== undefined ? unescape(key[1]) : key[2] !== undefined ? key[2].replaceAll("''", "'") : key[3]!.trimEnd();
-      entries.push({ key: name, line: next.line, value: this.inline(next.text.slice(key[0].length), indent, next.line, true) });
-    }
-    return { kind: 'map', line, entries };
-  }
-
-  /** The value written after `key:` or `- `; `owner` is the indent its continuation lines must exceed. */
-  private inline(text: string, owner: number, line: number, mapValue: boolean): YamlNode {
-    let rest = text.trim();
-    let anchor: string | undefined;
-    for (let property = propertyPattern.exec(rest); property !== null && rest !== ''; property = propertyPattern.exec(rest)) {
-      if (property[1] === '&') anchor = property[2];
-      rest = rest.slice(property[0].length);
-    }
-    const node = this.value(rest, owner, line, mapValue);
-    if (anchor) this.anchors.set(anchor, node);
-    return node;
-  }
-
-  private value(text: string, owner: number, line: number, mapValue: boolean): YamlNode {
-    if (text === '' || text.startsWith('#')) return this.nested(owner, line, mapValue);
-    const alias = /^\*(\S+)(?:\s+#.*)?$/.exec(text);
-    if (alias) return this.anchors.get(alias[1]!) ?? scalar(text, line, [{ text, line }]);
-    if (/^[|>](?:[1-9][+-]?|[+-][1-9]?)?(?:\s+#.*)?$/.test(text)) return this.block(text, owner, line);
-    if (text.startsWith('[') || text.startsWith('{')) return this.flow(text, owner, line);
-    if (text.startsWith('"') || text.startsWith("'")) return this.quoted(text, owner, line);
-    return this.plain(text, owner, line);
-  }
-
-  private nested(owner: number, line: number, mapValue: boolean): YamlNode {
-    const next = this.peek();
-    if (next !== undefined && next.indent > owner) return this.node(owner) ?? scalar('', line);
-    // A sequence may sit at the same indent as the key that owns it.
-    if (mapValue && next !== undefined && next.indent === owner && isItem(next.text)) return this.sequence(owner, next.line);
-    return scalar('', line);
-  }
-
-  private block(header: string, owner: number, line: number): Scalar {
-    const explicit = Number(/[1-9]/.exec(header)?.[0] ?? 0);
-    let indent = explicit > 0 ? Math.max(owner, 0) + explicit : undefined;
-    const fragments: Fragment[] = [];
-    let last = -1;
-    for (let index = this.position; index < this.lines.length; index++) {
-      const raw = this.lines[index]!;
-      if (raw.trim() === '') continue;
-      const depth = indentOf(raw);
-      if (indent === undefined && depth > owner) indent = depth;
-      if (indent === undefined || depth < indent) break;
-      if (last >= 0) for (let blank = last + 1; blank < index; blank++) fragments.push({ text: '', line: blank + 1 });
-      fragments.push({ text: raw.slice(indent), line: index + 1 });
-      last = index;
-    }
-    if (last >= 0) this.position = last + 1;
-    const joined = fragments.map(fragment => fragment.text).join('\n');
-    return scalar(header.startsWith('|') ? joined : joined.replace(/([^\n])\n(?=\S)/g, '$1 '), line, fragments);
-  }
-
-  private plain(text: string, owner: number, line: number): Scalar {
-    const first = uncomment(text);
-    const fragments: Fragment[] = [{ text: first.text, line }];
-    for (let ended = first.commented; !ended;) {
-      let index = this.position;
-      while (index < this.lines.length && this.lines[index]!.trim() === '') index++;
-      const raw = this.lines[index];
-      if (raw === undefined || indentOf(raw) <= owner || raw.trim().startsWith('#')) break;
-      const next = uncomment(raw.trim());
-      fragments.push({ text: next.text, line: index + 1 });
-      this.position = index + 1;
-      ended = next.commented;
-    }
-    return scalar(fragments.map(fragment => fragment.text).join(' '), line, fragments);
-  }
-
-  private quoted(text: string, owner: number, line: number): Scalar {
-    const quote = text[0]!;
-    const fragments: Fragment[] = [{ text, line }];
-    let source = text.slice(1);
-    let close = closing(source, quote);
-    while (close < 0 && this.position < this.lines.length) {
-      const raw = this.lines[this.position]!;
-      if (raw.trim() !== '' && indentOf(raw) <= owner) break;
-      this.position++;
-      fragments.push({ text: raw.trim(), line: this.position });
-      source += `\n${raw.trim()}`;
-      close = closing(source, quote);
-    }
-    return scalar(cook(close < 0 ? source : source.slice(0, close), quote), line, fragments);
-  }
-
-  private flow(text: string, owner: number, line: number): YamlNode {
-    let source = text;
-    while (!balanced(source) && this.position < this.lines.length) {
-      const raw = this.lines[this.position]!;
-      if (raw.trim() !== '' && indentOf(raw) <= owner) break;
-      source += `\n${raw}`;
-      this.position++;
-    }
-    return new FlowReader(source, line).read();
-  }
-}
-
-/** Reads one flow collection such as `[push, pull_request]` or `{ persist-credentials: false }`. */
-class FlowReader {
-  private index = 0;
-
-  constructor(private readonly source: string, private readonly line: number) {}
-
-  read(): YamlNode {
-    return this.node();
-  }
-
-  private lineAt(index: number): number {
-    let line = this.line;
-    for (let newline = this.source.indexOf('\n'); newline >= 0 && newline < index; newline = this.source.indexOf('\n', newline + 1)) line++;
-    return line;
-  }
-
-  private space(): void {
-    while (this.index < this.source.length) {
-      const char = this.source[this.index]!;
-      if (char === '#' && (this.index === 0 || /\s/.test(this.source[this.index - 1]!))) {
-        const newline = this.source.indexOf('\n', this.index);
-        this.index = newline < 0 ? this.source.length : newline;
-      } else if (/\s/.test(char)) this.index++;
-      else break;
-    }
-  }
-
-  private node(): YamlNode {
-    this.space();
-    const line = this.lineAt(this.index);
-    const char = this.source[this.index];
-    if (char === '[') return this.sequence(line);
-    if (char === '{') return this.mapping(line);
-    if (char === '"' || char === "'") return this.quoted(line);
-    return this.plain(line);
-  }
-
-  private sequence(line: number): Sequence {
-    const items: YamlNode[] = [];
-    this.index++;
-    for (;;) {
-      this.space();
-      const char = this.source[this.index];
-      if (char === undefined) break;
-      if (char === ']') {
-        this.index++;
-        break;
-      }
-      if (char === ',') {
-        this.index++;
-        continue;
-      }
-      const start = this.index;
-      items.push(this.node());
-      if (this.index === start) this.index++;
-    }
-    return { kind: 'list', line, items };
-  }
-
-  private mapping(line: number): Mapping {
-    const entries: Entry[] = [];
-    this.index++;
-    for (;;) {
-      this.space();
-      const char = this.source[this.index];
-      if (char === undefined) break;
-      if (char === '}') {
-        this.index++;
-        break;
-      }
-      if (char === ',') {
-        this.index++;
-        continue;
-      }
-      const start = this.index;
-      const key = this.node();
-      this.space();
-      let value: YamlNode = scalar('', key.line);
-      if (this.source[this.index] === ':') {
-        this.index++;
-        this.space();
-        const next = this.source[this.index];
-        if (next !== undefined && next !== ',' && next !== '}') value = this.node();
-      }
-      entries.push({ key: textOf(key) ?? '', line: key.line, value });
-      if (this.index === start) this.index++;
-    }
-    return { kind: 'map', line, entries };
-  }
-
-  private quoted(line: number): Scalar {
-    const quote = this.source[this.index]!;
-    const close = closing(this.source.slice(this.index + 1), quote);
-    const end = close < 0 ? this.source.length : this.index + 1 + close;
-    const raw = this.source.slice(this.index, end + 1);
-    const body = this.source.slice(this.index + 1, end);
-    this.index = Math.min(end + 1, this.source.length);
-    return scalar(cook(body, quote), line, [{ text: raw, line }]);
-  }
-
-  private plain(line: number): Scalar {
-    const start = this.index;
-    let end = start;
-    while (this.index < this.source.length) {
-      // Expressions are kept whole even when they are not quoted, although their braces end a plain scalar in YAML.
-      if (this.source.startsWith('${{', this.index)) {
-        const close = this.source.indexOf('}}', this.index + 3);
-        this.index = close < 0 ? this.source.length : close + 2;
-        end = this.index;
-        continue;
-      }
-      const char = this.source[this.index]!;
-      const next = this.source[this.index + 1];
-      if (',[]{}'.includes(char) || (char === ':' && (next === undefined || /[\s,[\]{}]/.test(next)))
-        || (char === '#' && /\s/.test(this.source[this.index - 1] ?? ' '))) break;
-      this.index++;
-      if (!/\s/.test(char)) end = this.index;
-    }
-    const raw = this.source.slice(start, end);
-    return scalar(raw.replace(/\s*\n\s*/g, ' '), line, [{ text: raw, line }]);
-  }
-}
-
-function uncomment(text: string): { readonly text: string; readonly commented: boolean } {
-  const comment = /(?:^|[ \t])#/.exec(text);
-  return comment ? { text: text.slice(0, comment.index).trimEnd(), commented: true } : { text: text.trimEnd(), commented: false };
-}
-
-/** The index of the quote that closes a scalar whose opening quote precedes `source`, or -1. */
-function closing(source: string, quote: string): number {
-  for (let index = 0; index < source.length; index++) {
-    const char = source[index];
-    if (quote === '"' && char === '\\') index++;
-    else if (char === quote) {
-      if (quote === "'" && source[index + 1] === "'") index++;
-      else return index;
-    }
-  }
-  return -1;
-}
-
-function balanced(source: string): boolean {
-  let depth = 0;
-  for (let index = 0; index < source.length; index++) {
-    const char = source[index]!;
-    if ((char === '"' || char === "'") && /(?:^|[[{,:])$/.test(source.slice(0, index).trimEnd())) {
-      const close = closing(source.slice(index + 1), char);
-      if (close < 0) return false;
-      index += close + 1;
-    } else if (char === '#' && (index === 0 || /\s/.test(source[index - 1]!))) {
-      const newline = source.indexOf('\n', index);
-      if (newline < 0) break;
-      index = newline;
-    } else if (char === '[' || char === '{') depth++;
-    else if (char === ']' || char === '}') depth--;
-  }
-  return depth <= 0;
-}
-
-const escapes: Readonly<Record<string, string>> = {
-  '0': '\0', a: '\x07', b: '\b', t: '\t', n: '\n', v: '\v', f: '\f', r: '\r', e: '\x1b', N: '\x85', _: '\xa0', L: ' ', P: ' ',
-};
-
-/** The value of a quoted scalar body: line breaks fold to spaces, double-quoted escapes are decoded. */
-function cook(body: string, quote: string): string {
-  const folded = body.replace(/[ \t]*\n[ \t]*/g, ' ');
-  return quote === '"' ? unescape(folded) : folded.replaceAll("''", "'");
-}
-
-function unescape(text: string): string {
-  return text.replace(/\\(x[0-9a-fA-F]{2}|u[0-9a-fA-F]{4}|U[0-9a-fA-F]{8}|[\s\S])/g, (_, code: string) => {
-    if (code.length === 1) return escapes[code] ?? code;
-    const point = parseInt(code.slice(1), 16);
-    return point <= 0x10ffff ? String.fromCodePoint(point) : code;
-  });
 }

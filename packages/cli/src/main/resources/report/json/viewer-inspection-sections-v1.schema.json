@@ -1,0 +1,22 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:repometry:schema:viewer-inspection-sections:1",
+  "title": "Sections shared by multiple Repometry inspections",
+  "type": "object",
+  "required": ["schema", "sections"],
+  "additionalProperties": false,
+  "properties": {
+    "schema": { "const": "urn:repometry:schema:viewer-inspection-sections:1" },
+    "sections": {
+      "type": "object",
+      "minProperties": 1,
+      "additionalProperties": false,
+      "properties": {
+        "inspection.profile": { "type": "object" },
+        "inspection.components": { "type": "array" },
+        "metrics.catalog": { "type": "array" },
+        "metrics.languages": { "type": "array" }
+      }
+    }
+  }
+}

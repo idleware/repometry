@@ -1,3 +1,4 @@
+import { diagnosticLine } from '../model/diagnostic-text.js';
 import type { LineChanges } from '../model/changes.js';
 import { pullReviewSchema } from '../model/pull-review.js';
 import type { PullReview, ReviewReason } from '../model/pull-review.js';
@@ -26,14 +27,16 @@ export interface ReviewInputs {
   readonly coverage: { readonly report: DiffCoverageReport; readonly uncovered: readonly { readonly path: string; readonly lines: readonly number[] }[] } | null;
   /** The change edits Repometry's settings. */
   readonly settingsChanged: boolean;
+  readonly settingsFromMergeBase?: boolean;
 }
 
 export const coverageDefaults = { minimumPercent: 80, minimumLines: 20 } as const;
 const hostOperations = new Set(['git/churn', 'source/claims']);
+const mergeBaseSettingsNote = "repometry.config.json changes in this pull request. The review uses the merge base configuration.";
 const settingsNote = 'This change edits the Repometry configuration, which can hide issues from this check.';
 
 export function projectReview(options: ReviewOptions, inputs: ReviewInputs): PullReview {
-  checkOptions(options, inputs.coverage !== null);
+  checkOptions(options);
   const { number, maxNewIssues = 0 } = options;
   const issues = classifyIssues(inputs.base.findings ?? [], inputs.head.findings ?? [], inputs.changes, inputs.sources);
   const count = issues.filter(issue => issue.effect === 'new' || issue.effect === 'worsened').length;
@@ -45,14 +48,13 @@ export function projectReview(options: ReviewOptions, inputs: ReviewInputs): Pul
     base: inputs.requestedBase, mergeBase: inputs.base.subject.id, head: inputs.head.subject.id, changedFiles: inputs.changes.files.length,
     verdict: unmeasured.length ? 'unmeasured' : failed ? 'failed' : 'passed',
     issues, debt: debtEffect(issues), coverage, issueGate, digest: projectReviewDigest(inputs, issues), unmeasured,
-    notes: inputs.settingsChanged ? [...notes, { message: settingsNote }] : notes };
+    notes: inputs.settingsChanged ? [...notes, { message: inputs.settingsFromMergeBase ? mergeBaseSettingsNote : settingsNote }] : notes };
 }
 
 /** Throws for options the review can't apply. */
-export function checkOptions({ number, maxNewIssues = 0, minimumPercent }: ReviewOptions, coverage: boolean): void {
+export function checkOptions({ number, maxNewIssues = 0 }: ReviewOptions): void {
   if (number !== undefined && (!Number.isSafeInteger(number) || number < 1)) throw new Error('Pull request number must be a positive integer');
   if (!Number.isSafeInteger(maxNewIssues) || maxNewIssues < 0) throw new Error('Maximum new issues must be a non-negative integer');
-  if (minimumPercent !== undefined && !coverage) throw new Error('Minimum changed-line coverage requires --import lcov=PATH, go-cover=PATH or cobertura=PATH');
 }
 
 /** The verdict and its reason, in one line. */
@@ -60,7 +62,7 @@ export function reviewReason({ verdict, unmeasured, issueGate, coverage }: PullR
   if (verdict === 'unmeasured') {
     const [first] = unmeasured;
     const more = unmeasured.length > 1 ? `, and ${unmeasured.length - 1} more` : '';
-    return `Review not measured: ${first!.operation}${first!.path === undefined ? '' : ` on ${first!.path}`}: ${first!.message}${more}.`;
+    return diagnosticLine(`Review not measured: ${first!.operation}${first!.path === undefined ? '' : ` on ${first!.path}`}: ${first!.message}${more}.`);
   }
   const reasons: string[] = [];
   if (issueGate.status === 'failed') {

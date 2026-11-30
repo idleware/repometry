@@ -1,5 +1,5 @@
 import { licenseImportFormats } from '@repometry/core/internal/model/license-evidence.js';
-import { dependencyFacts, directFlags, sourceKinds } from '@repometry/core/internal/model/dependency-inventory.js';
+import { dependencyFacts, directFlags, licenseSources, sourceKinds } from '@repometry/core/internal/model/dependency-inventory.js';
 
 export { maxLicenseLength } from '@repometry/core/internal/model/license-evidence.js';
 export { dependencySources } from '@repometry/core/internal/model/dependency-inventory.js';
@@ -26,7 +26,7 @@ export const legacyDependencySourcesSchema = {
 
 const text = { type: 'string', minLength: 1 } as const;
 const nodeFields = { id: text, direct: { enum: directFlags }, source: { enum: sourceKinds }, integrity: text,
-  licenseSource: { const: 'go-module-cache' },
+  licenseSource: { enum: licenseSources },
   hasIntegrity: { type: 'boolean' }, installScripts: { type: 'boolean' }, deprecated: { type: 'string' } };
 const edge = { type: 'object', additionalProperties: false, required: ['from', 'to'], properties: { from: text, to: text } } as const;
 const graphLosses = ['edges', 'roots', 'direct', 'groups', 'licenses', 'resolution', 'integrity'] as const;

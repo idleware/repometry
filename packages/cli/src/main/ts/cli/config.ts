@@ -1,5 +1,5 @@
 import { readFile } from 'node:fs/promises';
-import { resolve } from 'node:path';
+import { isAbsolute, resolve } from 'node:path';
 import { isRecord } from '@repometry/core/internal/engine/plugin.js';
 import { normalizeProfile } from '@repometry/core/internal/profile/profile.js';
 import type { Component } from '../report/json/wire/component-model.js';
@@ -12,6 +12,9 @@ import { languageRegistry } from '../compose/languages.js';
 import { registeredPlugins } from '../compose/built-ins.js';
 import { readParserOrder, selectParsers } from '../compose/parser-order.js';
 import { invocationDirectory } from './store.js';
+import { GitBlobReader } from '../api/git/git.js';
+
+const defaultConfigName = 'repometry.config.json';
 
 const keys = new Set(['$schema', 'exclude', 'ignore', 'imports', 'reports', 'source', 'branch',
   'minCoverage', 'minLines', 'maxNewIssues', 'plugins', 'components', 'parsers']);
@@ -29,7 +32,7 @@ export function parseConfig(value: unknown, distribution?: Distribution) {
     languageRegistry(distribution?.bundled ?? [], distributionParsers(distribution, parsers), 'Config parsers');
   }
   return { ...profile, plugins, parsers, imports: list(value.imports, 'imports'), reports: list(value.reports, 'reports'),
-    source: string(value.source, 'source'), branch: string(value.branch, 'branch'),
+    source: configuredSource(value.source), branch: string(value.branch, 'branch'),
     components: parseComponents(value.components),
     minCoverage: number(value.minCoverage, 'minCoverage', 100), minLines: number(value.minLines, 'minLines'),
     maxNewIssues: number(value.maxNewIssues, 'maxNewIssues') };
@@ -42,11 +45,22 @@ export function configFile(root: string, input: Invocation): string | undefined 
     if (explicit !== undefined) throw new Error('Choose --config or --no-config');
     return undefined;
   }
-  return explicit === undefined ? resolve(root, 'repometry.config.json') : resolve(invocationDirectory(input), explicit);
+  return explicit === undefined ? resolve(root, defaultConfigName) : resolve(invocationDirectory(input), explicit);
 }
 
 export async function readConfig(root: string, input: Invocation, metadataOnly = false, distribution?: Distribution) {
   return loadConfig(await readConfigValue(root, input), root, configFile(root, input), metadataOnly, distribution);
+}
+
+export async function readReviewConfig(root: string, input: Invocation, mergeBase: string, distribution?: Distribution) {
+  const file = configFile(root, input);
+  if (file === undefined || input.text('config') !== undefined) {
+    return { config: await readConfig(root, input, false, distribution), file, fromMergeBase: false };
+  }
+  const [data] = await new GitBlobReader(root).read([mergeBase + ':' + defaultConfigName]);
+  const value = data === undefined ? {} : parseConfigJson(data.toString('utf8'), file);
+  const config = await loadConfig(value, root, file, false, distribution, { fromMergeBase: true });
+  return { config, file, fromMergeBase: true };
 }
 
 export async function readDisplayConfig(root: string, input: Invocation, distribution?: Distribution) {
@@ -59,9 +73,10 @@ export async function readDisplayConfig(root: string, input: Invocation, distrib
 }
 
 export async function loadConfig(value: unknown, root: string, file: string | undefined, metadataOnly = false,
-  distribution?: Distribution) {
+  distribution?: Distribution, { fromMergeBase = false } = {}) {
   try {
     const { plugins: references, ...config } = parseConfig(value, distribution);
+    if (fromMergeBase) requireInstalledReviewPlugins(references);
     const plugins = await loadPlugins(references, root, file, metadataOnly, distribution);
     const parsers = distributionParsers(distribution, config.parsers);
     if (metadataOnly) selectParsers(registeredPlugins(plugins), parsers, 'Config parsers');
@@ -69,6 +84,14 @@ export async function loadConfig(value: unknown, root: string, file: string | un
     return { ...config, parsers, plugins };
   } catch (error) {
     throw configurationError(file, error);
+  }
+}
+
+function requireInstalledReviewPlugins(references: ReturnType<typeof readPluginReferences>): void {
+  for (const [index, { use }] of references.entries()) {
+    if (isAbsolute(use) || use.startsWith('./') || use.startsWith('../')) {
+      throw new Error('Config plugins/' + index + ' references a checkout file. Review requires an installed plugin or a trusted --config.');
+    }
   }
 }
 
@@ -89,6 +112,10 @@ export async function readConfigValue(root: string, input: Invocation): Promise<
     if (explicit === undefined && error instanceof Error && 'code' in error && error.code === 'ENOENT') return {};
     throw configurationError(file, error);
   }
+  return parseConfigJson(json, file);
+}
+
+function parseConfigJson(json: string, file: string): unknown {
   try {
     return JSON.parse(json) as unknown;
   } catch (error) {
@@ -111,6 +138,17 @@ function string(value: unknown, key: string): string | undefined {
   if (value === undefined) return undefined;
   if (typeof value !== 'string' || value.trim() === '') throw new Error(`Config ${key} must be a nonempty string`);
   return value;
+}
+
+function configuredSource(value: unknown): string | undefined {
+  const source = string(value, 'source');
+  if (source === undefined || ['auto', 'none', 'local', 'github', 'gitlab'].includes(source)) return source;
+  const repository = /^(github|gitlab):([A-Za-z0-9_.-]+(?:\/[A-Za-z0-9_.-]+)+)$/.exec(source);
+  const parts = repository?.[2]?.split('/');
+  if (parts && parts.every(part => part !== '.' && part !== '..') && (repository?.[1] === 'gitlab' || parts.length === 2)) {
+    return source;
+  }
+  throw new Error('Config source must name a provider or a provider and repository. Set a custom forge origin with --source or CI variables.');
 }
 
 function number(value: unknown, key: string, max?: number): number | undefined {
@@ -143,12 +181,13 @@ function componentFields(entry: unknown, base: string) {
   const unknown = Object.keys(entry).find(key => !['name', 'include', 'description'].includes(key));
   if (unknown !== undefined) throw new Error(base + '/' + unknown + ' is not a supported field');
   const { name, include, description } = entry;
-  if (typeof name !== 'string' || !name.trim() || name.length > 100) throw new Error(base + '/name must be between 1 and 100 characters');
+  const trimmedName = typeof name === 'string' ? name.trim() : '';
+  if (!trimmedName || trimmedName.length > 100) throw new Error(base + '/name must be between 1 and 100 characters');
   if (!Array.isArray(include) || include.length === 0 || !include.every(validPattern)) {
     throw new Error(base + '/include must specify repository-relative include globs');
   }
   if (description !== undefined && typeof description !== 'string') throw new Error(base + '/description must be a string');
-  return { name: name.trim(), include: include as readonly string[], description };
+  return { name: trimmedName, include: include as readonly string[], description };
 }
 
 function validPattern(pattern: unknown): pattern is string {

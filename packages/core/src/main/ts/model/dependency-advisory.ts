@@ -98,19 +98,33 @@ export interface AdvisoryLink {
   readonly ids: readonly string[];
 }
 
-export type AdvisoryResult =
-  | { readonly state: 'checked'; readonly source: typeof osvSource; readonly checkedAt: string; readonly unchecked: number;
-    readonly links: readonly AdvisoryLink[] }
-  | { readonly state: 'not-checked'; readonly source: typeof osvSource; readonly unchecked: number; readonly reason: string };
+export type AdvisoryResult = {
+  readonly source: typeof osvSource;
+  readonly unchecked: number;
+  readonly groups?: readonly string[];
+  /** Rows skipped because their labels are outside the configured groups. */
+  readonly outsideGroups?: number;
+} & (
+  | { readonly state: 'checked'; readonly checkedAt: string; readonly links: readonly AdvisoryLink[] }
+  | { readonly state: 'not-checked'; readonly reason: string }
+);
 
 export const dependencyAdvisories: DataContract<AdvisoryResult> = {
   id: 'repometry.dependency-advisories/v1',
   accepts: isAdvisoryResult,
 };
 
+export function advisoryGroups(value: unknown): value is readonly string[] {
+  return Array.isArray(value) && value.length > 0 && new Set(value).size === value.length
+    && value.every(group => typeof group === 'string' && group.length > 0);
+}
+
 function isAdvisoryResult(value: unknown): value is AdvisoryResult {
   if (!isRecord(value) || value.source !== osvSource || typeof value.unchecked !== 'number'
     || !Number.isSafeInteger(value.unchecked) || value.unchecked < 0) return false;
+  if (value.groups !== undefined && !advisoryGroups(value.groups)) return false;
+  if (value.outsideGroups !== undefined && (value.groups === undefined || typeof value.outsideGroups !== 'number'
+    || !Number.isSafeInteger(value.outsideGroups) || value.outsideGroups < 1 || value.outsideGroups > value.unchecked)) return false;
   if (value.state === 'not-checked') return typeof value.reason === 'string' && value.reason.length > 0;
   return value.state === 'checked' && advisoryDate(value.checkedAt) && Array.isArray(value.links)
     && value.links.every(link => isRecord(link) && typeof link.source === 'number' && Number.isSafeInteger(link.source)

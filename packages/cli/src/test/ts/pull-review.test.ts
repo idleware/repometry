@@ -86,9 +86,12 @@ test('changed-line coverage below the minimum fails from 20 measured lines', () 
   assert.equal(absent.coverage.gate, null);
 });
 
-test('a coverage minimum without coverage throws', () => {
-  assert.throws(() => projectReview({ minimumPercent: 80 }, inputs([], [])),
-    { message: 'Minimum changed-line coverage requires --import lcov=PATH, go-cover=PATH or cobertura=PATH' });
+test('review leaves coverage unmeasured when the profile sets thresholds without an import', () => {
+  const review = projectReview({ minimumPercent: 80, minimumLines: 20 }, inputs([], []));
+  assert.equal(review.verdict, 'passed');
+  assert.equal(review.coverage.imported, false);
+  assert.equal(review.coverage.gate, null);
+  assert.match(pullReviewMarkdown(review), /Coverage: not imported/);
 });
 
 test('an operation failing on the head only leaves the review unmeasured', () => {
@@ -187,6 +190,14 @@ test('the review states its reason in one line', () => {
   assert.equal(reviewReason(projectReview({}, inputs([], [], { head: report(headId, [], [failure]) }))),
     'Review not measured: babel-syntax/parse on src/a.ts: Unexpected token.');
   assert.equal(reviewReason(projectReview({}, inputs([], []))), 'Review passed.');
+});
+
+test('a diagnostic with multiline fields stays on one output line', () => {
+  const failure: Diagnostic = { operation: 'babel-syntax/parse', state: 'failed', message: 'Unexpected\r\n token',
+    path: 'src/a\nb.ts' };
+  const output = reviewReason(projectReview({}, inputs([], [], { head: report(headId, [], [failure]) })));
+  assert.doesNotMatch(output, /[\r\n]/);
+  assert.match(output, /src\/a b\.ts: Unexpected\s+token/);
 });
 
 test('the review counts the changed files', () => {

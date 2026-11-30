@@ -1,3 +1,4 @@
+import { diagnosticLine } from '@repometry/core/internal/model/diagnostic-text.js';
 import { fork } from 'node:child_process';
 import type { ChildProcess } from 'node:child_process';
 import { lstat, realpath } from 'node:fs/promises';
@@ -46,7 +47,7 @@ export async function analyzeCommits(commits: readonly string[], options: RangeO
   const width = String(commits.length).length;
   const record = (outcome: Outcome) => {
     outcomes.set(outcome.commit, outcome);
-    const state = outcome.state === 'failed' ? `failed: ${outcome.error}` : outcome.state;
+    const state = outcome.state === 'failed' ? `failed: ${diagnosticLine(outcome.error)}` : outcome.state;
     process.stderr.write(`[${String(outcomes.size).padStart(width)}/${commits.length}] ${outcome.commit.slice(0, 7)} ${state}\n`);
   };
   try {

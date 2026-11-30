@@ -14,6 +14,7 @@ import { coverageIgnore, readIgnoreRules, recordIgnoreRules } from '../profile/i
 export interface AnalysisInput {
   /** The source adapter has already applied the exclusions to this snapshot. */
   readonly snapshot: SourceSnapshot;
+  readonly repositoryRoot?: string;
   readonly excludedOutput: string | null;
   readonly excludedPaths?: readonly string[];
   readonly ignoresCoverage?: (path: string) => boolean;
@@ -55,7 +56,7 @@ export async function executeInspection(options: InspectionOptions, ports: Inspe
   const { snapshot, root, excludedOutput } = source;
   const [lcov, licenseImport] = await Promise.all([ports.readCoverage?.(source), ports.readLicenseImports?.(source)]);
   const report = await ports.analyze({
-    snapshot, excludedOutput, excludedPaths, ...(licenseImport === undefined ? {} : { licenseImport }), ignoresCoverage: coverageIgnore(ignore),
+    snapshot, repositoryRoot: root, excludedOutput, excludedPaths, ...(licenseImport === undefined ? {} : { licenseImport }), ignoresCoverage: coverageIgnore(ignore),
     coverage: lcov === undefined ? undefined : { text: lcov.text, sourceRoot: root },
   });
   if (report.subject.kind !== snapshot.subject.kind || report.subject.id !== snapshot.subject.id) {

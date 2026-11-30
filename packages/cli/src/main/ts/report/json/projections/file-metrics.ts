@@ -11,7 +11,8 @@ import { metricProjection } from './metric-values.js';
 
 import { inspectionHotspots } from '../wire/inspection-hotspots.js';
 import { fileMetricsSchema } from '../wire/file-metrics-model.js';
-import type { Complexity, DirectoryMetrics, FileMetricsReport, Maintainability, Metrics, Quality } from '../wire/file-metrics-model.js';
+import { addComplexity, addMaintainability, emptyMetrics, entry, plus, quality, rollUpFile } from '../wire/directory-metrics.js';
+import type { DirectoryMetrics, FileMetricsReport, Metrics, Quality } from '../wire/file-metrics-model.js';
 
 type Projection = NonNullable<ReturnType<typeof metricProjection>>;
 type Inventory = NonNullable<NonNullable<Report['pluginData']>['inventory']>[number];
@@ -117,7 +118,6 @@ const qualityFields = new Map<string, keyof Omit<Quality, 'duplication' | 'maint
   [definitions.cognitiveComplexity, 'cognitiveComplexity'], [definitions.churn, 'churn'],
 ]);
 
-const qualityCounts = ['codeLines', 'commentLines', 'classes', 'cognitiveComplexity', 'churn'] as const;
 
 /** Whole-number measurements by target and metric. */
 const collectors = new Map<string, Collector>([
@@ -186,67 +186,8 @@ function addSmell(observations: Quality | undefined, effortMinutes: number | und
   observations.maintainability = addMaintainability(observations.maintainability, { smells: 1, effortMinutes: effortMinutes ?? null });
 }
 
-function emptyMetrics(path: string): Metrics {
-  return { path, lines: null, functions: null, complexity: null, lineCoverage: null, diagnosticCount: 0 };
-}
-
-function emptyDirectory(path: string): DirectoryMetrics {
-  return { ...emptyMetrics(path), files: 0, sizeMeasuredFiles: 0, coverageMeasuredFiles: 0 };
-}
-
-function entry<T>(entries: Map<string, T>, path: string, create: (path: string) => T): T {
-  const existing = entries.get(path);
-  if (existing) return existing;
-  const created = create(path);
-  entries.set(path, created);
-  return created;
-}
-
 function byName(left: Metrics, right: Metrics): number {
   return comparePaths(left.path, right.path);
-}
-
-function rollUpFile(directories: Map<string, DirectoryMetrics>, file: Metrics): void {
-  let path = file.path;
-  do {
-    path = path.slice(0, Math.max(0, path.lastIndexOf('/')));
-    addToDirectory(entry(directories, path, emptyDirectory), file);
-  } while (path !== '');
-}
-
-function addToDirectory(directory: DirectoryMetrics, file: Metrics): void {
-  directory.files++;
-  if (file.lines !== null) directory.sizeMeasuredFiles++;
-  directory.lines = sumKnown(directory.lines, file.lines);
-  if (file.bytes !== undefined) directory.bytes = plus(directory.bytes, file.bytes);
-  directory.functions = sumKnown(directory.functions, file.functions);
-  directory.complexity = addComplexity(directory.complexity, file.complexity);
-  if (file.lineCoverage) {
-    directory.coverageMeasuredFiles++;
-    directory.lineCoverage = {
-      covered: plus(directory.lineCoverage?.covered, file.lineCoverage.covered),
-      total: plus(directory.lineCoverage?.total, file.lineCoverage.total),
-    };
-  }
-  directory.diagnosticCount += file.diagnosticCount;
-  if (file.quality) addQuality(quality(directory), file.quality);
-}
-
-function quality(metrics: Metrics): Quality {
-  return metrics.quality ??= {};
-}
-
-function addQuality(target: Quality, source: Quality): void {
-  for (const key of qualityCounts.filter(key => source[key] !== undefined)) target[key] = plus(target[key], source[key]!);
-  if (source.duplication) {
-    target.duplication = {
-      duplicatedLines: plus(target.duplication?.duplicatedLines, source.duplication.duplicatedLines),
-      codeLines: plus(target.duplication?.codeLines, source.duplication.codeLines),
-    };
-  }
-  if (source.maintainability) {
-    target.maintainability = addMaintainability(target.maintainability, source.maintainability);
-  }
 }
 
 function readChurnWindow(config: Report['appliedConfig']): Pick<FileMetricsReport, 'churnWindow'> {
@@ -269,24 +210,4 @@ function timestamp(value: unknown): value is ChurnWindow['endingAt'] {
 
 function known(value: unknown): boolean {
   return value !== null;
-}
-
-function addMaintainability(left: Maintainability = { smells: 0, effortMinutes: 0 }, right: Maintainability): Maintainability {
-  return { smells: left.smells + right.smells, effortMinutes: left.effortMinutes === null || right.effortMinutes === null
-    ? null : left.effortMinutes + right.effortMinutes };
-}
-
-function plus(left: number | null | undefined, right: number): number {
-  return (left ?? 0) + right;
-}
-
-function sumKnown(left: number | null, right: number | null): number | null {
-  return right === null ? left : plus(left, right);
-}
-
-function addComplexity(left: Complexity | null, right: Complexity | null): Complexity | null {
-  if (!right) return left;
-  if (!left) return right;
-  const maximum = left.maximum === null ? right.maximum : Math.max(left.maximum, right.maximum ?? left.maximum);
-  return { sum: left.sum + right.sum, maximum, measuredFunctions: left.measuredFunctions + right.measuredFunctions };
 }

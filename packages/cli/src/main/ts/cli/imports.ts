@@ -2,6 +2,7 @@ import { licenseImportFormats } from '@repometry/core/internal/model/license-evi
 import type { LicenseInput } from '@repometry/core/internal/model/license-evidence.js';
 import { resolve } from 'node:path';
 import type { FindingInput } from '../api/import/finding-import.js';
+import { configuredPath } from './config-path.js';
 
 const scanners = {
   sarif: { format: 'sarif', category: 'lint' },
@@ -13,16 +14,28 @@ const scanners = {
 
 export const importerIds = ['lcov', 'go-cover', 'cobertura', ...Object.keys(scanners), ...licenseImportFormats];
 
-/** Typed imports resolve against the invocation directory, imports from the config against the repository root. */
 export function readInputs(base: string, inputs: readonly string[]) {
+  return classifyInputs(inputs.map(value => {
+    const { format, file } = importInput(value);
+    return { format, file: resolve(base, file) };
+  }));
+}
+
+export async function readConfiguredInputs(root: string, inputs: readonly string[]) {
+  return classifyInputs(await Promise.all(inputs.map(async value => {
+    const { format, file } = importInput(value);
+    return { format, file: await configuredPath(root, file, 'imports') };
+  })));
+}
+
+function classifyInputs(inputs: readonly { format: string; file: string }[]) {
   const lcov: string[] = [];
   const goCover: string[] = [];
   const cobertura: string[] = [];
   const findings: FindingInput[] = [];
   const licenseInputs: LicenseInput[] = [];
   const coverageInputs = new Map([['lcov', lcov], ['go-cover', goCover], ['cobertura', cobertura]]);
-  for (const value of inputs) {
-    const { format, file } = importInput(base, value);
+  for (const { format, file } of inputs) {
     const coverage = coverageInputs.get(format);
     if (coverage !== undefined) coverage.push(file);
     else if (format === 'cyclonedx' || format === 'spdx') licenseInputs.push({ format, file });
@@ -32,12 +45,12 @@ export function readInputs(base: string, inputs: readonly string[]) {
     cobertura: cobertura.length ? cobertura : undefined, findings, ...(licenseInputs.length ? { licenseInputs } : {}) };
 }
 
-function importInput(base: string, value: string) {
+function importInput(value: string) {
   const equal = value.indexOf('=');
   const format = value.slice(0, equal);
   const file = value.slice(equal + 1);
   if (equal < 1 || !/^[a-z][a-z0-9-]*$/.test(format) || file === '') throw new Error('Use --import FORMAT=PATH');
-  return { format, file: resolve(base, file) };
+  return { format, file };
 }
 
 function scannerInput(format: string, file: string): FindingInput {

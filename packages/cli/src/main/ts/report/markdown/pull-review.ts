@@ -75,8 +75,9 @@ function flag(verdict: 'passed' | 'failed'): string {
 function headline({ verdict, issues, base, mergeBase, head, changedFiles }: PullReview): string {
   const counts = groups.map(({ effect }) => [effect, issues.filter(issue => issue.effect === effect).length] as const)
     .filter(([, count]) => count > 0).map(([effect, count]) => `${count} ${effect}`);
-  const what = changedFiles === 0 ? `no changes since \`${base}\``
-    : `${counts.length ? counts.join(' · ') : 'no issues'} on the lines changed since \`${base}\``;
+  const from = code(base);
+  const what = changedFiles === 0 ? `no changes since ${from}`
+    : `${counts.length ? counts.join(' · ') : 'no issues'} on the lines changed since ${from}`;
   return `**${verdicts[verdict]}** · ${what} (\`${mergeBase.slice(0, 7)}\` → \`${head.slice(0, 7)}\`)`;
 }
 
@@ -161,7 +162,7 @@ function coverageLine({ imported, covered, total, percent, gate }: PullReview['c
 }
 
 function reasonText({ operation, path, message }: ReviewReason): string {
-  return [operation, path === undefined ? undefined : `on ${code(path)}`].filter(Boolean).join(' ') + (operation || path ? ': ' : '')
+  return [operation === undefined ? undefined : cell(operation), path === undefined ? undefined : `on ${code(path)}`].filter(Boolean).join(' ') + (operation || path ? ': ' : '')
     + cell(message);
 }
 
@@ -192,6 +193,9 @@ function clip(value: string, length = 500): string {
 }
 
 function cell(value: string): string {
-  return value.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('|', '&#124;')
-    .replace(/[\r\n]+/g, ' ');
+  return value.replaceAll('&', '&amp;').replace(/#(?=\d)/g, '&#35;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('|', '&#124;')
+    .replace(/[\r\n]+/g, ' ').replaceAll('@', '@\u200b')
+    .replace(/[\\[\]!\x60]/g, char => '&#' + char.charCodeAt(0) + ';')
+    .replace(/\bhttps?:\/\//gi, scheme => scheme.replace(':', '&#58;'))
+    .replace(/\bwww\./gi, host => host.replace('.', '&#46;'));
 }

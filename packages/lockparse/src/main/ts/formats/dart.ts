@@ -1,10 +1,10 @@
 import { readLines } from './lines.js';
-import { registryHost } from './public-registry.js';
 import type { LockFormat, LockGraph, LockInput, LockPackage, Loss, PackageSource } from '../model.js';
 
 export const dart: LockFormat = { id: 'dart', ecosystem: 'pub', files: ['pubspec.lock'],
   edges: false, direct: true, licenses: false, integrity: true };
 
+const officialRegistry = new Set(['https://pub.dev', 'https://pub.dev/']);
 const kinds = new Map<string, PackageSource>([['hosted', 'registry'], ['git', 'git'], ['path', 'path'], ['sdk', 'unknown']]);
 const sourceName = /^[A-Za-z_][A-Za-z0-9_]*$/;
 const packageVersion = /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$/;
@@ -111,7 +111,7 @@ function packageOf({ name, line, endLine, details, description }: Row, detectPub
   const direct = dependency === 'transitive' ? false : dependency?.startsWith('direct ') ? true : 'unknown';
   return { name, id: 'pkg:pub/' + encodeURIComponent(name) + '@' + encodeURIComponent(version), version,
     source: kinds.get(source) ?? 'unknown', direct, line, endLine, groups: dependency === undefined ? [] : [dependency],
-    ...(detectPublicRegistry && source === 'hosted' && registryHost(description.get('url'), 'pub.dev') ? { publicRegistry: true as const } : {}),
+    ...(detectPublicRegistry && source === 'hosted' && officialRegistry.has(description.get('url') ?? '') ? { publicRegistry: true as const } : {}),
     ...(integrity === undefined ? {} : { integrity }) };
 }
 

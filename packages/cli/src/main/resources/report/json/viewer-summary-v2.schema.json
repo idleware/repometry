@@ -1,0 +1,31 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:repometry:schema:viewer-summary:2",
+  "title": "Repometry viewer summary with indexed authors",
+  "type": "object",
+  "required": ["schema", "authors", "commits"],
+  "properties": {
+    "schema": { "const": "urn:repometry:schema:viewer-summary:2" },
+    "authors": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["name"],
+        "additionalProperties": false,
+        "properties": { "name": { "type": "string" }, "email": { "type": "string" } }
+      }
+    },
+    "commits": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["sha", "quality"],
+        "properties": {
+          "sha": { "type": "string", "pattern": "^([a-f0-9]{40}|[a-f0-9]{64})$" },
+          "quality": { "type": "object" },
+          "author": { "type": "integer", "minimum": 0 }
+        }
+      }
+    }
+  }
+}

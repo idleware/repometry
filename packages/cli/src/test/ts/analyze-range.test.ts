@@ -1,3 +1,4 @@
+import { decodeViewerSummary } from '../../main/ts/report/json/wire/viewer-summary.js';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { mkdir, mkdtemp, readFile, readdir, realpath, rm, writeFile } from 'node:fs/promises';
@@ -152,9 +153,10 @@ test('an inspection records its commit title and author, so a report needs no Gi
   const site = join(directory, 'site');
   const exported = spawnSync(process.execPath, [cli, 'report', `html=${site}`, '--store', store], { cwd: elsewhere, encoding: 'utf8' });
   assert.equal(exported.status, 0, exported.stderr);
-  const row = (JSON.parse(await readFile(join(site, 'summary.json'), 'utf8')) as { commits: { subject?: string; author?: { name: string; email?: string } }[] }).commits[0]!;
+  const row = (decodeViewerSummary(JSON.parse(await readFile(join(site, 'summary.json'), 'utf8'))) as { commits: { subject?: string; author?: { name: string; email?: string } }[] }).commits[0]!;
   assert.equal(row.subject, title);
   assert.equal(row.author?.name, author);
+  assert.equal(row.author?.email, undefined);
 });
 
 test('a report shows everything the store holds, and there is no mode to choose', async t => {
@@ -171,7 +173,7 @@ test('a report shows everything the store holds, and there is no mode to choose'
   assert.match(mode.stderr, /--mode is not an option of report/);
 });
 
-test('analyze defaults to HEAD and leaves configured rendering to report', async t => {
+test('analyze defaults to HEAD and configured report paths stay in the repository', async t => {
   const directory = await mkdtemp(join(tmpdir(), 'repometry-analysis-config-'));
   t.after(() => rm(directory, { recursive: true, force: true }));
   const config = join(directory, 'config.json');
@@ -187,7 +189,10 @@ test('analyze defaults to HEAD and leaves configured rendering to report', async
   assert.equal(summary.subject.id, head.stdout.trim());
   assert.ok(!Object.hasOwn(summary, 'reports'));
   await assert.rejects(readFile(output), { code: 'ENOENT' });
-  const rendered = invoke(['report', ...options]);
+  const configured = invoke(['report', ...options]);
+  assert.equal(configured.status, 1);
+  assert.match(configured.stderr, /Config reports paths must stay inside the repository/);
+  const rendered = invoke(['report', 'json=' + output, ...options]);
   assert.equal(rendered.status, 0, rendered.stderr);
   const report = JSON.parse(await readFile(output, 'utf8'));
   assert.equal(report.source.branch, 'report-only-label');

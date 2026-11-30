@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { Ajv2020 } from 'ajv/dist/2020.js';
 import inspectionSchema from '../../main/resources/report/json/viewer-inspection-v1.schema.json' with { type: 'json' };
-import inspectionDeltaSchema from '../../main/resources/report/json/viewer-inspection-v2.schema.json' with { type: 'json' };
+import inspectionDeltaSchema from '../../main/resources/report/json/viewer-inspection-v3.schema.json' with { type: 'json' };
 import fileMetricsSchema from '../../main/resources/report/json/file-metrics-v1.schema.json' with { type: 'json' };
 import metricCatalogSchema from '../../main/resources/report/json/metric-catalog-v1.schema.json' with { type: 'json' };
 import reportSchema from '../../main/resources/report/json/report-v2.schema.json' with { type: 'json' };

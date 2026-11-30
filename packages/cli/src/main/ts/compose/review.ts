@@ -34,6 +34,7 @@ export interface ReviewRequest extends ReviewOptions, CoverageInputs {
   readonly profile?: unknown;
   /** The settings file's repository path; a change to it is noted. */
   readonly profilePath?: string;
+  readonly profileFromMergeBase?: boolean;
 }
 
 /**
@@ -41,16 +42,25 @@ export interface ReviewRequest extends ReviewOptions, CoverageInputs {
  * on the lines it changed. The repository's own store is neither read nor written.
  */
 export async function review(request: ReviewRequest): Promise<PullReview> {
+  checkOptions(request);
+  const revisions = await resolveReviewRevisions(request.directory, request.base, request.revision);
+  return reviewResolved(request, revisions);
+}
+
+export async function resolveReviewRevisions(directory: string, base: string, revision = 'HEAD') {
+  const [head, requested] = await Promise.all([resolveGitCommit(directory, revision),
+    resolveGitCommit(directory, base).catch((error: unknown) => {
+      throw new Error((error instanceof Error ? error.message : String(error)) + '. A review needs the base history: fetch it, '
+        + 'for example with fetch-depth: 0 on actions/checkout.', { cause: error });
+    })]);
+  return { head, mergeBase: await findMergeBase(directory, requested, head) };
+}
+
+export async function reviewResolved(request: ReviewRequest, { head, mergeBase }: { head: string; mergeBase: string }): Promise<PullReview> {
   const { directory, lcov, goCover, cobertura, exclude, ignore, plugins, parsers } = request;
   const inputs = { lcov, goCover, cobertura };
   const withCoverage = hasCoverageInputs(inputs);
-  checkOptions(request, withCoverage);
-  const [head, requested] = await Promise.all([resolveGitCommit(directory, request.revision ?? 'HEAD'),
-    resolveGitCommit(directory, request.base).catch((error: unknown) => {
-      throw new Error(`${error instanceof Error ? error.message : String(error)}. A review needs the base's history: fetch it, `
-        + 'for example with fetch-depth: 0 on actions/checkout.', { cause: error });
-    })]);
-  const mergeBase = await findMergeBase(directory, requested, head);
+  checkOptions(request);
   const output = await mkdtemp(join(tmpdir(), 'repometry-review-'));
   try {
     const history = new HistoryCache(request.profile);
@@ -65,7 +75,7 @@ export async function review(request: ReviewRequest): Promise<PullReview> {
     const settingsChanged = request.profilePath !== undefined
       && changes.files.some(file => file.path === request.profilePath || file.previous === request.profilePath);
     return projectReview(request, { requestedBase: request.base, base, head: withLicenseChanges(base, headReport, changes),
-      changes, sources, coverage, settingsChanged });
+      changes, sources, coverage, settingsChanged, settingsFromMergeBase: request.profileFromMergeBase });
   } finally {
     await rm(output, { recursive: true, force: true });
   }

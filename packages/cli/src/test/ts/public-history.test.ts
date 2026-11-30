@@ -1,3 +1,6 @@
+import { decodeViewerSummary, encodeViewerSummary, viewerSummarySchema } from '../../main/ts/report/json/wire/viewer-summary.js';
+import { packJson, unpackJson } from '../../main/ts/report/json/wire/compact-json.js';
+import type { RepositorySummary } from '../../main/ts/report/json/wire/summary-model.js';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { siteSummary } from '../../main/ts/report/html/site/export-site.js';
@@ -107,4 +110,29 @@ test('a chart window stays put while the selection moves inside it', () => {
   assert.deepEqual(stableWindow(reports, 149, 60, 'test'), { start: 90, end: 150 });
   // Near the oldest end the slice stops at the edge.
   assert.deepEqual(stableWindow(reports, 199, 60, 'test'), { start: 140, end: 200 });
+});
+
+test('published summary assets omit author email and the live summary may retain it', () => {
+  const author = { name: 'Test Author', email: 'author@example.invalid' };
+  const row = { ...commitSummary(report('a', {})), author };
+  const exported = JSON.parse(siteSummary([row], {}).toString('utf8'));
+  const live = JSON.parse(siteSummary([row], {}, undefined, 'live').toString('utf8'));
+  assert.deepEqual(exported.commits[0].author, { name: author.name });
+  assert.deepEqual(live.commits[0].author, author);
+});
+
+test('HTML summaries share authors and decode to the same rows', () => {
+  const first = commitSummary(report('a', {}));
+  const second = commitSummary(report('b', {}));
+  const author = { name: 'Example Author' };
+  const plain = JSON.parse(siteSummary([{ ...first, author }, { ...second, author }], {}).toString('utf8')) as RepositorySummary;
+  const packed = encodeViewerSummary(plain);
+  const body = unpackJson(packed) as { schema: string; authors: unknown[]; commits: { author: number }[] };
+  assert.equal(body.schema, viewerSummarySchema);
+  assert.deepEqual(body.authors, [author]);
+  assert.deepEqual(body.commits.map(row => row.author), [0, 0]);
+  assert.deepEqual(decodeViewerSummary(packed), plain);
+  const [row] = body.commits;
+  assert.equal(decodeViewerSummary(packJson({ ...body, commits: [{ ...row, author: 42 }] })), undefined);
+  assert.deepEqual(decodeViewerSummary(plain), plain);
 });

@@ -5,7 +5,9 @@ import type { SunburstOptions } from './viewer-code-map.js';
 import { dependencyRing } from './viewer-dependency-ring.js';
 import { codeByLanguage, languageRing } from './viewer-language-ring.js';
 import { levelState } from './viewer-dependency-cells.js';
-import { flaggedPackages } from './viewer-dependency-rows.js';
+import { loadDependencies, loadedDependencies } from './viewer-dependency-data.js';
+import type { DependencyInventory } from './viewer-dependency-data.js';
+import { dependencyRows, findingLevels, findingsSort, hasFindings, worstFinding } from './viewer-dependency-rows.js';
 import { basename, byId, count, element, link, notice, parentPath, quantity } from './viewer-dom.js';
 import { hotspotScore, scorePeak } from './viewer-file-figures.js';
 import { licenseRing } from './viewer-license-ring.js';
@@ -202,23 +204,36 @@ function renderDigestHotspots(details: InspectionDetails, sha: string): void {
 
 /**
  * Dependencies have no files to map either: the ring splits the packages by the label sets their lockfiles gave them,
- * read from the inspection's dependency file, and the list names the packages the policy flagged, each by its worst
- * level as the Dependencies page shows it.
+ * and the list names the first packages the Dependencies page shows with findings, legal findings and advisories alike,
+ * in its order: the most severe first, then the most findings. Both read the inspection's dependency file.
  */
 function renderDependencyHotspots(details: InspectionDetails, sha: string): void {
   const inputs = details.licenseInputs;
+  const asset = details.dependencyAsset;
   byId('overview-hotspots-title').textContent = 'Packages with findings';
-  byId('overview-sunburst').replaceChildren(dependencyRing(inputs, details.dependencyAsset));
+  const ring = dependencyRing(inputs, asset);
+  byId('overview-sunburst').replaceChildren(ring);
   allLink(href({ page: 'dependencies', sha, show: 'findings' }), Boolean(inputs?.length));
-  if (!inputs?.length) {
+  if (!inputs?.length || asset === undefined) {
     unranked();
     return;
   }
-  const top = flaggedPackages(details.findings, new Set(inputs.map(input => input.path))).slice(0, 5);
-  ranking(top.map(({ name, path, worst }) => {
-    const target = href({ page: 'dependencies', sha, package: name, ...inputs.length > 1 ? { lockfile: path } : {} });
-    return rankedRow(name, path, target, levelState(worst));
-  }), 'No packages with findings.');
+  const rank = (inventory: DependencyInventory | null) => {
+    const flagged = inventory ? dependencyRows(inventory, details.findings).filter(hasFindings) : [];
+    ranking(flagged.sort((a, b) => findingsSort(a) - findingsSort(b)).slice(0, 5).map(row => {
+      const target = href({ page: 'dependencies', sha, package: row.item.name, ...inputs.length > 1 ? { lockfile: row.input.path } : {} });
+      // The chip names the worst level; a legal finding at that level says what was flagged.
+      const level = findingLevels(row)[0]!;
+      const legal = worstFinding(row.findings);
+      return rankedRow(row.item.name, row.input.path, target, levelState(legal?.level === level ? legal : { level }));
+    }), 'No packages with findings.');
+  };
+  const known = loadedDependencies(asset);
+  if (known) return rank(known);
+  // Until the file arrives the list stays empty, as the ring shows its frame alone; a ring replaced meanwhile means
+  // another commit or area took the column.
+  byId('overview-hotspot-list').replaceChildren();
+  void loadDependencies(asset).then(inventory => { if (ring.isConnected) rank(inventory); });
 }
 
 /**

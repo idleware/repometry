@@ -135,16 +135,13 @@ export function renderTrendsPage(container: HTMLElement, data: TrendData, select
   const layout = element('div', 'trends-layout fx-split');
   const main = element('div', 'trend-main');
   layout.append(main, splitter(layout), viewNavigation(data, views, view, selected, period));
-  const head = element('div', 'trend-head');
-  const heading = element('div');
-  heading.append(element('h2', 'trend-headline', viewLabel(view)));
-  head.append(heading);
-  // The title stands above the frame; the frame holds the period, the chart, its key, and what the series means.
+  // The series names the page as a title names any other page; the frame holds the period, the chart, its key, and what
+  // the series means.
   const frame = element('div', 'trend-frame panel');
   const tools = element('div', 'trend-frame-tools');
   tools.append(periodControl(data, selected.sha, view, period));
   frame.append(tools);
-  main.append(head, frame);
+  main.append(element('h2', 'trend-headline', viewLabel(view)), frame);
 
   const page: Page = { data, selected, shown, view, frame, link };
   const slot = view === 'diff-coverage' ? element('div', 'trend-slot') : null;

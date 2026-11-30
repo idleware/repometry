@@ -9,6 +9,10 @@ export interface LockPackage {
   readonly version?: string;
   readonly source: PackageSource;
   readonly publicRegistry?: true;
+  /** Exact checkout revision, when requested for local package evidence. */
+  readonly sourceRevision?: string;
+  /** Install directory alias from a native lockfile, when requested for local package evidence. */
+  readonly installName?: string;
   readonly integrity?: string;
   readonly license?: string;
   readonly groups: readonly string[];
@@ -37,6 +41,8 @@ export interface LockInput {
   readonly manifests?: Readonly<Record<string, string>>;
   /** Record cases where the lockfile proves a package uses the ecosystem's public registry. */
   readonly detectPublicRegistry?: boolean;
+  /** Retain lockfile fields that identify the package in a local store. */
+  readonly recordLocalPackageEvidence?: boolean;
 }
 
 export interface LockError {

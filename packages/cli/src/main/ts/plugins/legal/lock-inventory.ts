@@ -5,13 +5,13 @@ import type { LicenseEvidenceFile } from '@repometry/core/internal/model/license
 import type { LockFormat, LockGraph, LockPackage } from '@repometry/lockparse';
 import { readComposerLock } from './composer-lock.js';
 import type { Dependency, RawDependencySource } from './dependencies.js';
-import { goModuleLicenses, missingGoModuleLicense } from './go-module-license.js';
 import { readNpmLock } from './npm-lock.js';
+import { missingPackageLicense, packageStoreHint, packageStoreLicenses } from './package-store-licenses.js';
 import { listsDependencies } from './unverified-lock.js';
 
 const utf8 = new TextDecoder('utf-8', { fatal: true });
 
-export async function readLockfile({ path, companions }: LicenseEvidenceFile, text: string): Promise<RawDependencySource[]> {
+export async function readLockfile({ path, companions, repositoryRoot }: LicenseEvidenceFile, text: string): Promise<RawDependencySource[]> {
   const name = path.slice(path.lastIndexOf('/') + 1);
   const kind = licenseLockKind(name);
   if (kind === 'npm') {
@@ -23,7 +23,8 @@ export async function readLockfile({ path, companions }: LicenseEvidenceFile, te
 
   const { parse, composerEvidence, formats } = await import('@repometry/lockparse');
   const manifests = companions && Object.fromEntries(companions.map(file => [file.path, utf8.decode(file.bytes)]));
-  const graph = parse({ path, text, manifests });
+  const graph = parse({ path, text, manifests, detectPublicRegistry: name === 'pubspec.lock',
+    recordLocalPackageEvidence: name === 'Package.resolved' || name === 'mix.lock' });
   if ('error' in graph) {
     // Preserve historically accepted Composer entries that predate coordinate validation.
     if (kind === 'composer') return [{ path, packages: readComposerLock(text, composerEvidence) }];
@@ -33,19 +34,19 @@ export async function readLockfile({ path, companions }: LicenseEvidenceFile, te
     throw new Error('Could not parse ' + name + ' (' + graph.error.code + ')');
   }
   const reader = formats.find(({ id }) => id === graph.format)!;
-  return parsedLockfile(path, graph, reader);
+  return parsedLockfile(path, graph, reader, repositoryRoot);
 }
 
 function unverified(path: string, name: string, text: string): RawDependencySource[] {
   return listsDependencies(name, text) ? [{ path, packages: [], unverified: true }] : [];
 }
 
-async function parsedLockfile(path: string, { packages: locked, ...graph }: LockGraph, reader: LockFormat): Promise<RawDependencySource[]> {
+async function parsedLockfile(path: string, { packages: locked, ...graph }: LockGraph, reader: LockFormat, repositoryRoot?: string): Promise<RawDependencySource[]> {
   const roots = new Set(graph.roots);
   const { format, losses, edges } = graph;
   const dependencies = locked.filter(row => !roots.has(row.id));
-  const packages: readonly (LockPackage & Pick<Dependency, 'licenseSource'>)[] =
-    format === 'go' ? await goModuleLicenses(dependencies) : dependencies;
+  const packages = await packageStoreLicenses(format, path, repositoryRoot, dependencies);
+  const hasLocalStore = packageStoreHint(format) !== undefined;
   if (format === 'cargo' && packages.length === 1 && packages[0]?.source === 'path'
     && !roots.size && !edges.length && losses.includes('roots')) return [];
   if (format === 'uv' && roots.size && !packages.length) return [];
@@ -60,10 +61,10 @@ async function parsedLockfile(path: string, { packages: locked, ...graph }: Lock
   const integrity = reader.integrity && (format !== 'composer' || packages.some(row => row.integrity !== undefined));
   const available = { direct: reader.direct, edges: reader.edges, integrity, license: reader.licenses,
     installScripts: false, deprecated: false };
-  const facts = dependencyFacts.filter(fact => fact === 'license' && format === 'go'
+  const facts = dependencyFacts.filter(fact => fact === 'license' && hasLocalStore
     ? packages.some(row => row.license !== undefined)
     : available[fact] && !losses.some(loss => loss === (fact === 'license' ? 'licenses' : fact)));
-  const unverified = format === 'go' ? packages.some(missingGoModuleLicense)
+  const unverified = hasLocalStore ? packages.some(missingPackageLicense)
     : losses.includes('licenses') && packages.length > 0 && packages.every(row => row.license === undefined);
   return [{ path, facts, packages: packages.map(row => ({ ...legacyDependency(row),
     id: replaceId(row.id), direct: row.direct, source: row.source, ...(row.integrity === undefined ? {} : { integrity: row.integrity }),

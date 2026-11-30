@@ -1,3 +1,4 @@
+import { decodeViewerSummary } from '../../main/ts/report/json/wire/viewer-summary.js';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
@@ -56,7 +57,7 @@ test('an export references a compact dependency asset and reports only counts in
   const { report, legacy, store, directory } = await fixture(t);
   const unchanged = { ...report, subject: { ...report.subject, id: 'f'.repeat(40) } };
   const files = await siteFiles([report, unchanged, legacy]);
-  const summary: unknown = JSON.parse(files.get('summary.json')!.toString());
+  const summary: unknown = decodeViewerSummary(JSON.parse(files.get('summary.json')!.toString()));
   assert.ok(validateSummaryIndex(summary));
   const row = summary.commits.find(({ sha }) => sha === report.subject.id)!;
   const older = summary.commits.find(({ sha }) => sha === legacy.subject.id)!;

@@ -1,3 +1,4 @@
+import { decodeViewerSummary } from '../../main/ts/report/json/wire/viewer-summary.js';
 import assert from 'node:assert/strict';
 import { mkdtemp, readdir, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -5,6 +6,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { definitions } from '@repometry/core/internal/model/measurement.js';
 import type { Finding } from '@repometry/core/internal/model/finding.js';
+import type { RepositorySummary } from '../../main/ts/report/json/wire/summary-model.js';
 import type { Report } from '../../main/ts/report/json/validation/report.js';
 import { reportSchema } from '../../main/ts/report/json/validation/report.js';
 import { inspectionAsset } from '../../main/ts/report/json/projections/inspection-details.js';
@@ -58,8 +60,8 @@ async function inspectionFiles(assets: readonly ReturnType<typeof inspectionAsse
 test('exported details round-trip keyframes, additions, removals, renames and reordered findings', async () => {
   const files = await siteFiles([third, older, first, second], options);
   assert.deepEqual(await siteFiles([older, first, second, third], options), files);
-  const summary = JSON.parse(files.get('summary.json')!.toString());
-  const paths = new Map<string, string>(summary.commits.map((row: { sha: string; detail: string }) => [row.sha, row.detail]));
+  const summary = decodeViewerSummary(JSON.parse(files.get('summary.json')!.toString())) as RepositorySummary;
+  const paths = new Map<string, string>(summary.commits.map(row => [row.sha, row.detail!]));
   const read = (report: Report) => unpackJson(JSON.parse(files.get(paths.get(report.subject.id)!)!.toString())) as {
     schema: string; index: string; chain?: string[]; drop?: string[];
   };
@@ -84,7 +86,10 @@ test('exported details round-trip keyframes, additions, removals, renames and re
   for (const report of [first, third, second, older]) {
     assert.deepEqual(await decode(paths.get(report.subject.id)!), expanded(inspectionAsset(report, options)));
   }
-  assert.equal(requests.length, 5);
+  const bundles = [...files.keys()].filter(name => name.startsWith('details/sections-'));
+  assert.ok(bundles.length < 4);
+  assert.equal(requests.length, 5 + bundles.length);
+  assert.equal(new Set(requests).size, requests.length);
   assert.equal(requests.filter(name => name === index).length, 1);
   const frameLength = files.get(paths.get(third.subject.id)!)!.length;
   assert.ok(files.get(paths.get(first.subject.id)!)!.length + files.get(paths.get(second.subject.id)!)!.length <= frameLength);
@@ -210,8 +215,8 @@ test('local keyframes and exported source authorization use the same decoder', a
   t.after(exported.close);
   for (const server of [local, exported]) {
     const read = (name: string) => fetch(new URL(name, server.url));
-    const summary = await (await read('summary.json')).json();
-    const detail = summary.commits.find((row: { sha: string }) => row.sha === second.subject.id).detail;
+    const summary = decodeViewerSummary(await (await read('summary.json')).json()) as RepositorySummary;
+    const detail = summary.commits.find(row => row.sha === second.subject.id)!.detail!;
     const decode = inspectionDecoder(async name => {
       const reply = await read(name);
       return reply.ok ? reply.text() : undefined;
@@ -227,4 +232,30 @@ test('local keyframes and exported source authorization use the same decoder', a
       assert.equal(reads, 2);
     }
   }
+});
+
+test('directory aggregates come from file rows and empty directories retain their own values', async () => {
+  const available = fixture(1, ['src/measured.js']);
+  const asset = inspectionAsset({ ...available, appliedConfig: { source: { excludedPaths: ['vendor/**'] } },
+    diagnostics: [{ operation: 'structure/size', state: 'failed', path: 'src/unmeasured.js', message: 'Unavailable' }] });
+  const { metrics } = asset.inspection;
+  const empty = {
+    path: 'empty', lines: null, functions: null, complexity: null, lineCoverage: null,
+    diagnosticCount: 0, files: 0, sizeMeasuredFiles: 0, coverageMeasuredFiles: 0,
+  };
+  const withEmpty = { ...asset, inspection: { ...asset.inspection, metrics: { ...metrics, directories: [
+    ...metrics.directories, empty,
+  ].sort((left, right) => left.path < right.path ? -1 : 1) } } };
+  const { files, references } = await inspectionFiles([withEmpty]);
+  const address = references.get(asset.sha)!;
+  const wire = unpackJson(JSON.parse(files.get(address)!.toString())) as { set: Record<string, { d?: unknown }> };
+  const overrides = Object.values(wire.set).filter(row => row?.d !== undefined);
+  assert.equal(overrides.length, 1);
+  const actual = await inspectionDecoder(async name => files.get(name)?.toString())(address);
+  assert.deepEqual(actual, expanded(withEmpty));
+  const source = actual.inspection.metrics.directories.find(dir => dir.path === 'src')!;
+  assert.equal(source.files, 2);
+  assert.equal(source.sizeMeasuredFiles, 1);
+  assert.equal(source.diagnosticCount, 1);
+  assert.equal(actual.inspection.metrics.directories.some(dir => dir.path === 'vendor'), false);
 });

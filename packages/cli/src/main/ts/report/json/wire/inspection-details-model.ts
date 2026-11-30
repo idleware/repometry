@@ -73,6 +73,13 @@ export interface InspectionAsset {
 }
 
 export const dependenciesSchema = 'urn:repometry:schema:viewer-dependencies:2';
+export const localLicensesDependenciesSchema = 'urn:repometry:schema:viewer-dependencies:3';
+
+export function dependencyAssetSchema(inputs: DependencyAsset['inputs']): DependencyAsset['schema'] {
+  return inputs.some(({ packages }) => packages.some(({ licenseSource }) =>
+    licenseSource === 'package-store-declaration' || licenseSource === 'package-store-fingerprint'))
+    ? localLicensesDependenciesSchema : dependenciesSchema;
+}
 export const dependencyFacts = ['direct', 'integrity', 'installScripts', 'deprecated', 'edges', 'license'] as const satisfies readonly DependencyFact[];
 
 export interface DependencyPackage extends Omit<Dependency, 'source' | 'direct' | 'integrity'> {
@@ -94,7 +101,7 @@ export interface DependencyAdvisory {
 }
 
 export interface DependencyAsset {
-  readonly schema: typeof dependenciesSchema;
+  readonly schema: typeof dependenciesSchema | typeof localLicensesDependenciesSchema;
   readonly advisories?: readonly DependencyAdvisory[];
   readonly inputs: readonly (Omit<DependencySource, 'packages'> & {
     readonly ecosystem: string;

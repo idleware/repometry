@@ -319,6 +319,8 @@ main:focus { outline: none; }
 .chart { min-width: 0; margin-top: .5rem; }
 .legend { margin-top: .35rem; font-size: .8125rem; color: var(--muted); }
 .lead { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); padding: .75rem .25rem .875rem; border-top: 1px solid var(--rule); }
+/* Legal's five figures share one row; on two columns its project license heads the four counts. */
+.lead:has(> :nth-child(5)) { grid-template-columns: repeat(5, minmax(0, 1fr)); }
 .figure { min-width: 0; padding: .5rem 1rem; }
 .figure dt { color: var(--secondary); font-size: .8125rem; }
 .figure-value { margin-top: .1rem; font-size: clamp(1.5rem, 2vw, 1.75rem); font-weight: 500; line-height: 1.15; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
@@ -448,10 +450,6 @@ a.tc-tip-entry:hover { background: var(--surface-2); }
 .trend-frame > .detail, #trend-detail { font-size: .75rem; color: var(--secondary); }
 .trend-frame-tools { display: flex; justify-content: flex-end; margin-bottom: .25rem; }
 .trend-frame-tools select { min-height: 2rem; font-size: .8125rem; }
-.trend-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: start; gap: .75rem 1.5rem; margin-bottom: 1rem; }
-.trend-headline { margin: 0 0 .25rem; font-size: 1.25rem; }
-.trend-head .detail { max-width: 40rem; }
-.trend-head > :first-child { flex: 1 1 16rem; min-width: 0; }
 .trend-period select { min-width: 11rem; }
 /* License kinds: a step line per kind in the Overview Legal ring's bands, green, amber and grey, a swatch per kind in the key. */
 .license-kinds [data-band="0"] { --band: var(--grade-a); }
@@ -491,7 +489,8 @@ tbody tr:last-child > * { border-bottom: 0; }
   .verdict { border-left: 0; border-top: 1px solid var(--rule); }
   .verdict:first-child { border-top: 0; }
   .verdict:has(.verdict-tab[aria-selected="true"]) { box-shadow: inset 3px 0 0 var(--accent); }
-  .lead { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .lead, .lead:has(> :nth-child(5)) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .lead > :first-child:nth-last-child(5) { grid-column: 1 / -1; }
   .overview-aside { display: block; }
   .trends-layout > .trend-picker { order: -1; }
   .trend-nav { display: none; }
