@@ -6,14 +6,14 @@ import type { BarOptions } from './viewer-chart-bars.js';
 import { lineChart } from './viewer-chart-line.js';
 import type { ChartOptions } from './viewer-chart-line.js';
 import type { ChartPoint } from './viewer-chart-points.js';
-import { stackChart } from './viewer-chart-stack.js';
-import type { StackLayer, StackOptions } from './viewer-chart-stack.js';
+import { kindChart } from './viewer-chart-kinds.js';
+import type { KindOptions, KindSeries } from './viewer-chart-kinds.js';
 import { plotBottom, plotTop, svgNode } from './viewer-chart-svg.js';
 import type { Layout } from './viewer-chart-svg.js';
 import { interact } from './viewer-chart-tip.js';
 
 export type { ChartPoint } from './viewer-chart-points.js';
-export type { StackLayer } from './viewer-chart-stack.js';
+export type { KindSeries } from './viewer-chart-kinds.js';
 
 const observed = new WeakMap<Element, { width: number; draw: (width: number) => void }>();
 const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(entries => {
@@ -48,14 +48,11 @@ export function renderBarChart(container: HTMLElement, points: readonly ChartPoi
   mount(container, width => draw(container, points, width, chartHeight(options.compact), (svg, layout) => barChart(svg, layout, points, options)));
 }
 
-/**
- * Layers stacked as step areas, one value per layer and point; the points carry the totals, links and hover cards. The
- * summary names what the chart shows before the keyboard help.
- */
-export function renderStackChart(container: HTMLElement, points: readonly ChartPoint[], layers: readonly StackLayer[],
-  options: StackOptions & { readonly summary: string }): void {
+/** Kinds as step lines on one scale; the points carry the links and hover cards. The summary leads the keyboard help. */
+export function renderKindChart(container: HTMLElement, points: readonly ChartPoint[], series: readonly KindSeries[],
+  options: KindOptions & { readonly summary: string }): void {
   mount(container, width => {
-    draw(container, points, width, chartHeight(options.compact), (svg, layout) => stackChart(svg, layout, points, layers, options));
+    draw(container, points, width, chartHeight(options.compact), (svg, layout) => kindChart(svg, layout, points, series, options));
     const svg = container.querySelector('svg.tc');
     svg?.setAttribute('role', 'group');
     svg?.setAttribute('aria-label', `${options.summary}. ${svg.getAttribute('aria-label') ?? ''}`.trim());

@@ -282,7 +282,7 @@ main:focus { outline: none; }
 }
 .verdict-detail a:hover { color: var(--accent-strong); text-decoration-color: currentColor; }
 /* The Digest card: the forge's mark, and a link to the repository beside the name, above the tab's stretched hit area. */
-.mark .mark-forge { width: 1.375rem; height: 1.375rem; fill: currentColor; stroke: none; }
+.mark.mark-neutral .mark-forge { width: 1.375rem; height: 1.375rem; fill: currentColor; stroke: none; }
 #digest-mark:has(.mark-forge) { color: var(--ink); }
 #digest-verdict .verdict-text > button { display: inline; }
 .digest-link { position: relative; z-index: 1; display: inline-grid; place-items: center; width: 1.25rem; height: 1.25rem; margin-left: .25rem; vertical-align: -.125rem; border-radius: 4px; color: var(--secondary); }
@@ -481,16 +481,15 @@ a.tc-tip-entry:hover { background: var(--surface-2); }
 .trend-period select { min-width: 11rem; }
 .trend-subhead { margin-top: 1.75rem; }
 .trend-main .revisions { margin-top: 2rem; }
-/* License kinds: stacked areas in the Overview Legal ring's bands, green, amber and grey, with a swatch per kind in the key. */
-.license-stack [data-band="0"] { --band: var(--grade-a); }
-.license-stack [data-band="2"] { --band: var(--grade-c); }
-.license-stack [data-band="none"] { --band: var(--grade-none); }
-/* A tint with a full-strength edge: the counts read as layers, not as a wall of colour. */
-.tc-area { fill: var(--band); fill-opacity: .22; stroke: var(--band); stroke-width: 1.5; stroke-linejoin: round; }
-.tc-stack-current { stroke: var(--ink); stroke-width: 2; stroke-linecap: round; }
-.tc-point:focus-visible .tc-stack-current { stroke: var(--focus); stroke-width: 3; }
-/* The hover card and the guide follow the pointer; a dot on the stack's edge would only stand in the way. */
-.tc-stack .tc-hover-dot { display: none; }
+/* License kinds: a step line per kind in the Overview Legal ring's bands, green, amber and grey, a swatch per kind in the key. */
+.license-kinds [data-band="0"] { --band: var(--grade-a); }
+.license-kinds [data-band="2"] { --band: var(--grade-c); }
+.license-kinds [data-band="none"] { --band: var(--grade-none); }
+.tc-kind-line { stroke: var(--band); stroke-width: 2.25; }
+.tc-kind-dot { stroke: var(--band); }
+.tc-kind-dot.tc-dot-current { fill: var(--band); stroke: var(--surface); }
+/* No single line for the hover dot to sit on: the card and the guide follow the pointer. */
+.tc-kinds .tc-hover-dot { display: none; }
 .trend-key-kind { display: inline-flex; align-items: center; gap: .4rem; min-height: 1.75rem; }
 .trend-key-count { color: var(--ink); font-weight: 600; font-variant-numeric: tabular-nums; }
 .change[data-direction="better"] { color: var(--good); }

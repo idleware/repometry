@@ -72,9 +72,18 @@ function parts(id: string): { plugin: string; name: string } {
   return dot < 0 ? { plugin: bare, name: bare } : { plugin: bare.slice(0, dot), name: bare.slice(dot + 1) };
 }
 
-/** One spec per descriptor, in catalog order; descriptors listed twice by id count once. */
+/**
+ * Counters of what a check looked at, not of anything to act on: whether the project license was checked, how many
+ * foreign-code paths and dependencies were (the last repeats the package total). The store keeps them; the viewer lists
+ * them nowhere, as a series, a column or a query word.
+ */
+const scopeCounters: ReadonlySet<string> = new Set(['repometry.legal.project-license-checked/v1', 'repometry.legal.foreign-code-checked/v1',
+  'repometry.legal.checked-dependencies/v1']);
+
+/** One spec per descriptor, in catalog order; descriptors listed twice by id count once, scope counters not at all. */
 export function metricSpecs(catalog: readonly MetricDescriptor[]): MetricSpec[] {
-  const unique = [...new Map(catalog.map(descriptor => [descriptor.id, descriptor])).values()];
+  const unique = [...new Map(catalog.filter(descriptor => !scopeCounters.has(descriptor.id))
+    .map(descriptor => [descriptor.id, descriptor])).values()];
   // Two versions of one metric share a key: a commit measures one of them. Two plugins naming the same metric do not.
   const owners = new Map<string, Set<string>>();
   for (const { id } of unique) {

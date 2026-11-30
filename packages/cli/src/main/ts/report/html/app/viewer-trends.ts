@@ -1,6 +1,6 @@
 // The Trends page: a grouped list of series, a period choice, and the chart for the chosen series.
 import type { PublicHistoryEntry } from '../../json/wire/public-history-model.js';
-import { renderBarChart, renderStackChart } from './viewer-chart.js';
+import { renderBarChart, renderKindChart } from './viewer-chart.js';
 import type { ChartPoint } from './viewer-chart.js';
 import { count, element } from './viewer-dom.js';
 import { splitter } from './viewer-layout.js';
@@ -79,13 +79,13 @@ function licensePoints({ data, selected, shown, link }: Page): ChartPoint[] {
 }
 
 /**
- * The checked dependencies stacked by license kind, in the Legal ring's colours; the key names each kind with its count
+ * The checked dependencies by license kind, a step line each in the Legal ring's colours; the key names each kind with its count
  * at the selected commit, a kind absent from the whole window included.
  */
 function drawLicenseKinds(page: Page): null {
   const { data, selected, shown, frame } = page;
-  const chart = element('div', 'chart license-stack');
-  const key = element('p', 'trend-key license-stack');
+  const chart = element('div', 'chart license-kinds');
+  const key = element('p', 'trend-key license-kinds');
   frame.append(chart, key);
   const points = licensePoints(page);
   const counts = licenseKindsAt(data, selected);
@@ -100,12 +100,12 @@ function drawLicenseKinds(page: Page): null {
     chart.append(element('p', 'detail empty', 'No measurements for this series in the shown inspections.'));
     return null;
   }
-  const layers = licenseKinds.map(({ kind, name, band }) => ({ name, band,
+  const series = licenseKinds.map(({ kind, name, band }) => ({ name, band,
     values: shown.map(report => licenseKindsAt(data, report)?.[kind] ?? null) }));
   const summary = counts
     ? `Checked dependencies by license kind at ${selected.sha.slice(0, 7)}: ${kindCounts(counts).join(', ')}`
     : 'Checked dependencies by license kind';
-  renderStackChart(chart, points, layers, { format: count, compact: data.compact, summary });
+  renderKindChart(chart, points, series, { format: count, compact: data.compact, summary });
   return null;
 }
 

@@ -2,7 +2,9 @@ import type { InspectionContext } from '../../json/wire/inspection-context-model
 import type { InspectionDetails } from '../../json/wire/inspection-details-model.js';
 import type { QualitySummary } from '../../json/wire/domain-types.js';
 import type { PublicHistoryEntry } from '../../json/wire/public-history-model.js';
-import { byId, element, parentPath } from './viewer-dom.js';
+import { byId, element, parentPath, percent } from './viewer-dom.js';
+import { codeByLanguage } from './viewer-language-ring.js';
+import { useLanguages } from './viewer-languages.js';
 import { difference, formatMetric, labelOf, metricValue } from './viewer-metrics.js';
 import type { BuiltinMetric, Direction, Metric } from './viewer-metrics.js';
 import { legalLink, renderDigestHead, securityLink, smellsLink, uncoveredLink } from './viewer-overview-cards.js';
@@ -21,9 +23,9 @@ const areas: Partial<Record<BuiltinMetric, readonly BuiltinMetric[]>> = {
   legal: ['legal', 'osi-licenses', 'other-licenses', 'unknown-licenses'],
   security: ['security', 'security-high', 'security-medium', 'security-low'],
   complexity: ['complexity', 'functions', 'cognitive', 'code-lines'],
-  dependencies: ['dependencies', 'direct-dependencies', 'lockfiles', 'dependencies-with-findings'],
+  dependencies: ['dependencies', 'direct-dependencies', 'dependencies-with-findings'],
   // The Digest: the repository's size and history.
-  'code-lines': ['code-lines', 'commits', 'files', 'functions'],
+  'code-lines': ['code-lines', 'commits'],
 };
 
 const emptyAreas: Partial<Record<BuiltinMetric, string>> = {
@@ -100,6 +102,40 @@ function leadFigures(reports: readonly PublicHistoryEntry[], selected: PublicHis
   });
 }
 
+/** A figure that is no metric: a name and a value at the commit, with a note under it in the delta's place. */
+function plainFigure(label: string, value: string | HTMLElement, note: string): HTMLElement {
+  const node = element('div', 'figure');
+  const shown = element('dd', 'figure-value');
+  shown.append(value);
+  node.append(element('dt', '', label), shown, element('dd', 'figure-delta', note));
+  return node;
+}
+
+/**
+ * The Digest's figures read from the inspection itself: the language with the most code lines and its share, and the
+ * project license the Legal chapter identified, linked to its file. Each is left out where the inspection has none.
+ */
+function digestFigures(details: InspectionDetails, sha: string): HTMLElement[] {
+  useLanguages(details.metrics);
+  const shares = codeByLanguage(details.metrics.files);
+  const total = shares.reduce((sum, [, lines]) => sum + lines, 0);
+  const project = (details as { readonly project?: { readonly license?: string; readonly licenseFile?: string } }).project;
+  const figures: HTMLElement[] = [];
+  if (total) {
+    const [name, lines] = shares[0]!;
+    const others = shares.length - 1;
+    figures.push(plainFigure('Main language', name, `${percent(lines / total)} of code lines${others ? `, ${others} more` : ''}`));
+  }
+  if (project?.license) {
+    const file = project.licenseFile;
+    const value: string | HTMLElement = file
+      ? Object.assign(document.createElement('a'), { href: href({ page: 'metrics', sha, file, directory: parentPath(file) }), textContent: project.license })
+      : project.license;
+    figures.push(plainFigure('License', value, file ?? ''));
+  }
+  return figures;
+}
+
 function figureValue(figure: Figure, sha: string, details: InspectionDetails | undefined): HTMLElement {
   const shown = document.createElement('dd');
   shown.className = 'figure-value';
@@ -154,5 +190,5 @@ export function renderLead(reports: readonly PublicHistoryEntry[], selected: Pub
     label.textContent = labelOf(figure.metric);
     node.append(label, figureValue(figure, selected.sha, details), figureDelta(figure, since));
     return node;
-  }));
+  }), ...area === 'code-lines' && details ? digestFigures(details, selected.sha) : []);
 }

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { areaPath, stackBands } from '../../main/ts/report/html/app/viewer-chart-stack.js';
+import { kindPath } from '../../main/ts/report/html/app/viewer-chart-kinds.js';
 import { useCatalog } from '../../main/ts/report/html/app/viewer-metrics.js';
 import { availableViews, currentView, groups, isTrendView, licenseKinds, licenseKindsAt, viewMetric } from '../../main/ts/report/html/app/viewer-trend-data.js';
 import type { TrendData, TrendView } from '../../main/ts/report/html/app/viewer-trend-data.js';
@@ -53,25 +53,12 @@ test('each inspection keeps its own counts per kind, bottom to top, and one with
     ['Other', '2', [null, 0, 3, 3]],
     ['Unknown', 'none', [null, 2, 0, 1]],
   ]);
-  const { measured, bands } = stackBands(layers);
-  assert.deepEqual(measured, [1, 2, 3]);
-  assert.deepEqual(bands.map(band => [band.layer, band.lower, band.upper]), [
-    [0, [0, 0, 0], [80, 85, 89]],
-    [1, [80, 85, 89], [80, 88, 92]],
-    [2, [80, 88, 92], [82, 88, 93]],
-  ]);
 });
 
-test('a kind that is zero over the whole window draws no area', () => {
-  const osiOnly = [{ name: 'OSI-approved', band: '0', values: [89, 89] }, { name: 'Other', band: '2', values: [0, 0] },
-    { name: 'Unknown', band: 'none', values: [0, 0] }];
-  const { bands } = stackBands(osiOnly);
-  assert.deepEqual(bands.map(band => band.layer), [0]);
-});
-
-test('an area steps like the line chart and returns along the layer below', () => {
+test('a kind is a step line through its own measurements: nothing before the first, one point draws no line', () => {
+  const x = (index: number) => index * 10;
   const y = (value: number) => 100 - value;
-  assert.equal(areaPath([10, 20, 30], { lower: [0, 0, 0], upper: [5, 5, 8] }, y), 'M10.0,95.0H30.0V92.0H30.0V100.0H10.0Z');
-  assert.equal(areaPath([10, 20, 30], { lower: [1, 2, 2], upper: [3, 4, 4] }, y), 'M10.0,97.0H20.0V96.0H30.0V98.0H20.0V99.0H10.0Z');
-  assert.equal(areaPath([10], { lower: [0], upper: [4] }, y), 'M7.0,96.0H13.0V100.0H7.0Z');
+  assert.equal(kindPath([null, 80, 85, 85, 89], x, y), 'M10.0,20.0H20.0V15.0H40.0V11.0');
+  assert.equal(kindPath([null, null, 3], x, y), '');
+  assert.equal(kindPath([null, null], x, y), '');
 });

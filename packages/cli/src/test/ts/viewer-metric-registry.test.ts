@@ -131,3 +131,13 @@ test('a Repometry metric the viewer has no code for goes by its descriptor, and 
   assert.equal(isBuiltin(spec('repometry.lcov-covered-lines/v1').descriptor), true);
   assert.equal(spec('repometry.lcov-covered-lines/v1').trend, false);
 });
+
+test('the counters of what a legal check looked at, checked dependencies included, are listed nowhere', () => {
+  const counter = (id: string, label: string, scope: MetricDescriptor['scope']): MetricDescriptor =>
+    ({ id, label, unit: 'count', scope, aggregate: scope === 'file' ? 'sum' : 'none', better: 'none', group: 'Legal' } as MetricDescriptor);
+  const listed = metricSpecs([...summary.metrics, counter('repometry.legal.project-license-checked/v1', 'Project license checked', 'file'),
+    counter('repometry.legal.foreign-code-checked/v1', 'Foreign-code paths checked', 'repository'),
+    counter('repometry.legal.checked-dependencies/v1', 'Checked dependencies', 'file')]);
+  assert.deepEqual(listed.filter(item => item.group === 'Legal').map(item => item.label), []);
+  assert.equal(listed.length, summary.metrics.length);
+});

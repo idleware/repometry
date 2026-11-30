@@ -42,8 +42,8 @@ const builtinGroups: readonly (readonly [string, readonly TrendView[]])[] = [
   ['Coverage', ['coverage', 'branch-coverage' as Metric, 'function-coverage' as Metric, 'diff-coverage']],
   ['Security', ['security']],
   // Checked dependencies come from the registry; one chart splits them by license kind.
-  ['Legal', ['legal', 'legal.checked-dependencies' as Metric, 'license-kinds']],
-  ['Size', ['code-lines', 'commits', 'files', 'functions', 'classes', 'comments']],
+  ['Legal', ['legal', 'license-kinds']],
+  ['Size', ['code-lines', 'commits', 'files', 'functions', 'comments']],
 ];
 
 /** A view the registry names, not one the viewer draws by hand. */
