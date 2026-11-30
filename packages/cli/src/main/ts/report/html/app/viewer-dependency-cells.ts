@@ -1,7 +1,7 @@
 // The Dependencies table's columns: what each cell shows, how it sorts, and the tag a lockfile fact leaves on the name.
 import type { Finding } from '../../json/wire/domain-types.js';
 import { count, element } from './viewer-dom.js';
-import { columnSpecs, directness, ecosystemOf, recordsFact, unlabelled, worstFinding } from './viewer-dependency-rows.js';
+import { columnSpecs, directness, ecosystemOf, recordsFact, worstFinding } from './viewer-dependency-rows.js';
 import type { ColumnSpec, DependencyInput, DependencyPackage, DependencyRow } from './viewer-dependency-rows.js';
 import { issueLevels, levelOrder } from './viewer-issue-group.js';
 
@@ -17,15 +17,10 @@ export function quiet(text: string): HTMLElement {
 
 export const notRecorded = () => quiet('Not recorded');
 
-/** A license with a dot in the colour of its kind, as the Legal ring colours it; none is "not declared" only where the format records licenses. */
+/** A license as plain text, its kind left to its own column; none is "not declared" only where the format records licenses. */
 export function licenseValue(item: DependencyPackage, input: DependencyInput): HTMLElement {
   if (!item.license && !input.facts.includes('license')) return notRecorded();
-  const value = element('span', 'deps-license');
-  const dot = element('span', 'deps-kind');
-  dot.dataset.kind = item.licenseKind;
-  dot.title = kindNames[item.licenseKind];
-  value.append(dot, item.license ? element('span', '', item.license) : quiet('Not declared'));
-  return value;
+  return item.license ? element('span', 'deps-license', item.license) : quiet('Not declared');
 }
 
 /** A finding's level as the Issues page names it. */
@@ -36,8 +31,9 @@ export function levelState(finding: Finding): HTMLElement {
   return state;
 }
 
+/** A package's labels; a package without one leaves the cell empty, "no label" names only the filter's option. */
 export function groupsValue(item: DependencyPackage): HTMLElement {
-  return item.groups.length ? element('span', 'deps-groups-cell', item.groups.join(', ')) : quiet(unlabelled);
+  return element('span', 'deps-groups-cell', item.groups.join(', '));
 }
 
 /** Direct, the direct dependency that brings the package in, or why neither is known. */

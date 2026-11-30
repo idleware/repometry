@@ -1,5 +1,5 @@
 // The Dependencies page's side panel: totals over the packages in view, or the details of the package chosen.
-import { checksumValue, groupsValue, kindNames, levelState, licenseValue, notRecorded, sourceValue } from './viewer-dependency-cells.js';
+import { checksumValue, groupsValue, kindNames, levelState, licenseValue, notRecorded, quiet, sourceValue } from './viewer-dependency-cells.js';
 import { count, element, externalLink, link, parentPath } from './viewer-dom.js';
 import { dependencyTotals, directness, recordsDirect, recordsFact } from './viewer-dependency-rows.js';
 import type { DependencyInput, DependencyRow, LockFact } from './viewer-dependency-rows.js';
@@ -104,7 +104,7 @@ export function packagePanel(row: DependencyRow, links: Links, close: string): H
   const flag = (name: LockFact, value: unknown) => recordsFact(input, name) ? (value ? 'Yes' : 'No') : notRecorded();
   aside.append(facts(
     fact('Version', item.version ? element('span', 'deps-version', item.version) : notRecorded()),
-    fact('Groups', groupsValue(item)),
+    fact('Groups', item.groups.length ? groupsValue(item) : quiet('None')),
     fact('Direct', known === 'unrecorded' ? notRecorded() : known === 'direct' ? 'Yes' : 'No'),
     fact('License', licenseValue(item, input), kindNames[item.licenseKind]),
     fact('Source', sourceValue(item)),

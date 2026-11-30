@@ -580,12 +580,17 @@ code.fx-function-name { font-size: .75rem; color: var(--secondary); }
 .profile-ignore-rule { display: flex; flex-wrap: wrap; align-items: baseline; gap: .5rem; }
 .profile-ignore-rule code { font-size: .8125rem; }
 .profile-ignore-path { color: var(--secondary); font: .8125rem var(--mono); overflow-wrap: anywhere; }
-/* Badges: each area its badge, its scale in the grade colours, and the snippet that embeds it. */
-.profile-aside .fx-aside-heading .fx-segmented { height: 1.75rem; }
-.profile-aside .fx-aside-heading .fx-segmented button { padding: 0 .5rem; font-size: .75rem; }
-.profile-badge-area { display: grid; gap: .5rem; margin-top: 1.25rem; }
+/* Badges: every badge at once, each one a tab (the nav's underline) picking the view below: its scale and both snippets. */
+.profile-badge-tabs { display: flex; flex-wrap: wrap; gap: .25rem .5rem; margin-top: .25rem; }
+.profile-badge-tab { position: relative; display: block; padding: .375rem .125rem .5rem; background: none; border: 0; border-radius: 4px; cursor: pointer; }
+.profile-badge-tab::after { content: ""; position: absolute; right: .125rem; bottom: 0; left: .125rem; height: 2px; border-radius: 1px; background: transparent; }
+.profile-badge-tab:hover::after { background: var(--rule-strong); }
+.profile-badge-tab[aria-selected="true"]::after { background: var(--accent); }
+.profile-badge-tab .profile-badge { display: block; height: 1.25rem; }
+.profile-snippet-block { margin-top: .25rem; }
+.profile-badge-area h4 { margin: 0 0 .25rem; color: var(--secondary); font-size: .75rem; font-weight: 600; }
+.profile-badge-area { display: grid; gap: .5rem; margin-top: .75rem; }
 .profile-badge-area > h3 { margin: 0; }
-.profile-badge { width: auto; height: 1.375rem; }
 .profile-scale { display: grid; gap: .25rem; }
 .profile-scale-strip { display: flex; gap: 2px; height: 1.25rem; overflow: hidden; border-radius: 999px; }
 .profile-scale-grade { flex: 1; display: grid; place-items: center; color: #fff; font-size: .6875rem; font-weight: 650; background: var(--grade-a); opacity: .3; }

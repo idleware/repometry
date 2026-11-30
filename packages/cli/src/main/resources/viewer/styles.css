@@ -618,11 +618,7 @@ body > main { flex: 1 0 auto; width: 100%; box-sizing: border-box; padding-botto
 .deps-groups-cell { font-size: .8125rem; white-space: nowrap; }
 .deps-via { font-size: .8125rem; color: var(--secondary); white-space: nowrap; }
 .deps-via code { font-family: var(--mono); font-size: .8125rem; color: var(--ink); }
-.deps-license { display: inline-flex; align-items: baseline; gap: .4375rem; font-size: .8125rem; white-space: nowrap; }
-.deps-kind { flex: none; width: .5rem; height: .5rem; border-radius: 50%; transform: translateY(-.0625rem); }
-.deps-kind[data-kind="osi"] { background: var(--grade-a); }
-.deps-kind[data-kind="other"] { background: var(--grade-c); }
-.deps-kind[data-kind="unknown"] { background: var(--grade-none); }
+.deps-license { font-size: .8125rem; white-space: nowrap; }
 #dependencies td { vertical-align: baseline; }
 #dependencies td .deps-quiet { white-space: nowrap; }
 .deps-empty { margin: .5rem 0 0; color: var(--secondary); }
