@@ -66,7 +66,7 @@ interface Entry {
   readonly requires: readonly string[];
 }
 
-function entries(section: string, value: unknown): Entry[] {
+function entries(section: string, value: unknown, detectPublicRegistry = false): Entry[] {
   if (!Array.isArray(value)) throw new Error(`Composer lockfile must contain a ${section} array`);
   return value.map((entry: unknown, index) => {
     if (!isRecord(entry) || typeof entry.name !== 'string' || !packageName.test(entry.name)
@@ -74,8 +74,13 @@ function entries(section: string, value: unknown): Entry[] {
       throw new Error(`Invalid Composer package at ${section}[${index}]`);
     }
     const { name, version } = entry;
+    const evidence = composerEvidence(entry);
+    // Packagist attaches its own download notification URL to the packages it serves.
+    const publicRegistry = detectPublicRegistry && evidence.source === 'registry'
+      && entry['notification-url'] === 'https://packagist.org/downloads/';
     return { path: pointer([section, index]), requires: requirements(entry.require), locked: {
-      id: packageUrl(name, version), name, version, groups: [section], ...composerEvidence(entry),
+      id: packageUrl(name, version), name, version, groups: [section], ...evidence,
+      ...(publicRegistry ? { publicRegistry: true as const } : {}),
     } };
   });
 }
@@ -86,7 +91,8 @@ export function readComposer(input: LockInput): LockGraph {
   const manifest = manifestFor(input);
   const root = typeof manifest?.name === 'string' && packageName.test(manifest.name) ? packageUrl(manifest.name) : undefined;
   const direct = new Set([...requirements(manifest?.require), ...requirements(manifest?.['require-dev'])]);
-  const raw = [...entries('packages', lock.packages), ...entries('packages-dev', lock['packages-dev'] ?? [])];
+  const detect = input.detectPublicRegistry === true;
+  const raw = [...entries('packages', lock.packages, detect), ...entries('packages-dev', lock['packages-dev'] ?? [], detect)];
   const identical = new Set<string>();
   const byName = new Map<string, string | null>();
   for (const { locked } of raw) {

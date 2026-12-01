@@ -77,7 +77,7 @@ export const localLicensesDependenciesSchema = 'urn:repometry:schema:viewer-depe
 
 export function dependencyAssetSchema(inputs: DependencyAsset['inputs']): DependencyAsset['schema'] {
   return inputs.some(({ packages }) => packages.some(({ licenseSource }) =>
-    licenseSource === 'package-store-declaration' || licenseSource === 'package-store-fingerprint'))
+    licenseSource !== undefined && licenseSource !== 'go-module-cache'))
     ? localLicensesDependenciesSchema : dependenciesSchema;
 }
 export const dependencyFacts = ['direct', 'integrity', 'installScripts', 'deprecated', 'edges', 'license'] as const satisfies readonly DependencyFact[];

@@ -5,7 +5,7 @@ import type { DataContract } from '../engine/plugin.js';
 
 export const dependencyFacts = ['direct', 'integrity', 'installScripts', 'deprecated', 'edges', 'license'] as const;
 export type DependencyFact = typeof dependencyFacts[number];
-export const licenseSources = ['go-module-cache', 'package-store-declaration', 'package-store-fingerprint'] as const;
+export const licenseSources = ['go-module-cache', 'package-store-declaration', 'package-store-fingerprint', 'registry'] as const;
 
 export type DependencySourceKind = 'registry' | 'git' | 'path' | 'url' | 'workspace' | 'unknown';
 export interface DependencyGraph {

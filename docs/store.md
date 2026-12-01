@@ -10,11 +10,12 @@ A store holds saved inspections: `.repometry/` at the repository root by default
 | `working-trees/<id>/report.json` | An `analyze --working-tree` inspection. The ID is a SHA-256 digest of the files' paths and contents. |
 | `objects/<2 hex>/<content id>-<path hint>.json` | The parts that report files refer to. See [Objects](#objects). |
 | `advisories/<id>.json` | A shared OSV advisory from the [advisories plugin](cli.md#dependency-advisories), updated when OSV changes it. Reports keep the package links and check state. |
+| `registry/<ecosystem>/<name>/<version>.json` | A package version's license, authors, publish date and fetch time from the [registry plugin](cli.md#registry-metadata), written once. Names keep `a-z 0-9 . _ -`, write an uppercase letter as `!` and its lowercase, and percent-encode other bytes. |
 | `summary.json` | A summary row for each saved commit. |
 | `reviews/<number>.json` | A pull request review saved by Repometry 0.8 or earlier. The viewer still lists them; `review` now saves nothing. |
 | `manifest.json` | Marks a store. Written on the first save. A store from 0.10 or earlier may lack it and stays readable, but `--store git:REF` requires it. |
 
-Other files in `.repometry/`, such as the default `report/` output, are not part of the store. The store has no cache: `view` caches source files in a system folder that `repometry cache path` prints, `repometry cache clear` empties and `REPOMETRY_CACHE_DIR` moves.
+Other files in `.repometry/`, such as the default `report/` output, are not part of the store. The store has no cache: `view` caches source files, and the registry plugin its answers, in a system folder that `repometry cache path` prints, `repometry cache clear` empties and `REPOMETRY_CACHE_DIR` moves.
 
 All files are UTF-8 JSON. Repometry writes each file under a temporary name and renames it into place, objects before the report that names them, so a reader never sees a partial file.
 

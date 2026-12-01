@@ -15,6 +15,7 @@ const licenseSourceLabels = {
   'go-module-cache': 'Identified from the license text in the local Go module cache',
   'package-store-declaration': 'Declared by the locally installed package',
   'package-store-fingerprint': 'Identified from the license file in the locally installed package',
+  registry: 'Declared in the public registry',
 } as const;
 
 /** A link elsewhere in the report at the page's commit. */

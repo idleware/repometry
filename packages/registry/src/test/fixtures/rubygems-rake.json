@@ -1,0 +1,10 @@
+{
+  "name": "rake",
+  "version": "13.0.6",
+  "licenses": [
+    "MIT"
+  ],
+  "authors": "Hiroshi SHIBATA, Eric Hodel, Jim Weirich",
+  "version_created_at": "2021-07-09T02:52:07.753Z",
+  "created_at": "2021-07-09T02:52:07.753Z"
+}

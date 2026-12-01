@@ -1,0 +1,8 @@
+{
+  "Package": "jsonlite",
+  "Version": "1.8.8",
+  "License": "MIT + file LICENSE",
+  "Author": "Jeroen Ooms [aut, cre] (<https://orcid.org/0000-0002-4035-0289>),\nDuncan Temple Lang [ctb],\nLloyd Hilaiel [cph] (author of bundled libyajl)",
+  "Maintainer": "Jeroen Ooms <jeroen@berkeley.edu>",
+  "Date/Publication": "2023-12-04 15:20:02 UTC"
+}

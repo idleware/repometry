@@ -1,0 +1,24 @@
+{
+  "name": "@babel/core",
+  "version": "7.24.0",
+  "license": "MIT",
+  "author": "The Babel Team (https://babel.dev/team)",
+  "maintainers": [
+    {
+      "name": "hzoo",
+      "email": "hi@henryzoo.com"
+    },
+    {
+      "name": "existentialism",
+      "email": "bng412@gmail.com"
+    },
+    {
+      "name": "nicolo-ribaudo",
+      "email": "nicolo.ribaudo@gmail.com"
+    },
+    {
+      "name": "jlhwung",
+      "email": "jlhwung@gmail.com"
+    }
+  ]
+}

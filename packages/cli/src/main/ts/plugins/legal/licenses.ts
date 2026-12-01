@@ -1,13 +1,15 @@
 import { checkedDependencies, licenseFiles, licenseLockNames } from '@repometry/core/internal/model/license-evidence.js';
 import { checkedProjectLicense, projectLicenseFiles } from '@repometry/core/internal/model/project-license.js';
 import { bundledPlugin, pluginManifestSchema } from '@repometry/core/internal/engine/plugin-manifest.js';
-import type { Plugin } from '@repometry/core/internal/engine/plugin.js';
+import type { InspectionInputs, Plugin } from '@repometry/core/internal/engine/plugin.js';
+import { registryLicenses } from '@repometry/core/internal/model/dependency-registry.js';
+import type { RegistryLicense } from '@repometry/core/internal/model/dependency-registry.js';
 import type { BundledManifest } from '@repometry/core/internal/engine/plugin-manifest.js';
 import { findingResult, writeFindings } from '@repometry/core/internal/engine/author-contracts.js';
 import type { FindingResult } from '@repometry/core/internal/engine/author-contracts.js';
 import { isRecord } from '@repometry/core/internal/model/plugin-data.js';
 import type { JsonValue } from '@repometry/core/internal/model/plugin-data.js';
-import { dependencySources, dependencySourcesSchema, maxLicenseLength } from './dependencies.js';
+import { dependencySources, dependencySourcesSchema, maxLicenseLength, registryDependencySourcesSchema } from './dependencies.js';
 import type { Dependency, DependencySource, RawDependencySource } from './dependencies.js';
 import { dependencyChains } from './dependency-chain.js';
 import { readLockfile } from './lock-inventory.js';
@@ -57,21 +59,7 @@ export function licenses(options: JsonValue | undefined = undefined) {
         ],
         operations: [{
           id: 'read', role: 'provider', scope: 'repository', inputs: { licenseFiles }, output: dependencySources,
-          async execute(context) {
-            const decoder = new TextDecoder('utf-8', { fatal: true });
-            const inventory: DependencySource[] = [];
-            for (const input of context.read('licenseFiles', licenseFiles)) {
-              const { path, bytes, format } = input;
-              try {
-                const text = decoder.decode(bytes);
-                const sources = format === undefined ? await readLockfile(input, text) : [{ path, format, packages: readSbom(format, text) }];
-                for (const source of sources) inventory.push(inventorySource(source));
-              } catch (error) {
-                context.emitDiagnostic?.('Unable to read ' + (format ?? 'lockfile') + ' license metadata: ' + (error instanceof Error ? error.message : String(error)), path);
-              }
-            }
-            return inventory;
-          },
+          execute: context => readInventory(context),
         }, {
           id: 'check', role: 'inspection', scope: 'repository', inputs: { dependencies: dependencySources }, output: findingResult,
           execute: context => checkDependencies(context.read('dependencies', dependencySources), policy),
@@ -84,6 +72,36 @@ export function licenses(options: JsonValue | undefined = undefined) {
     claims: { globs: licenseLockNames.map(name => '**/' + name), scanOnly: true },
     ...(options === undefined ? {} : { settings: options }),
   };
+}
+
+async function readInventory(context: InspectionInputs, registry: readonly RegistryLicense[] = []): Promise<DependencySource[]> {
+  const decoder = new TextDecoder('utf-8', { fatal: true });
+  const inventory: DependencySource[] = [];
+  for (const input of context.read('licenseFiles', licenseFiles)) {
+    const { path, bytes, format } = input;
+    try {
+      const text = decoder.decode(bytes);
+      const found = new Map(registry.filter(row => row.path === path).map(row => [row.id, row.license]));
+      const sources = format === undefined ? await readLockfile(input, text, found) : [{ path, format, packages: readSbom(format, text) }];
+      for (const source of sources) inventory.push(inventorySource(source));
+    } catch (error) {
+      context.emitDiagnostic?.('Unable to read ' + (format ?? 'lockfile') + ' license metadata: ' + (error instanceof Error ? error.message : String(error)), path);
+    }
+  }
+  return inventory;
+}
+
+/**
+ * With a plugin that resolves registry licenses, the inventory reads them: a license the lockfile declares or the local
+ * package store holds wins, and the rest join with the registry as their source. Without one, nothing changes.
+ */
+export function withRegistryLicenses(plugins: readonly Plugin[]): readonly Plugin[] {
+  if (!plugins.some(plugin => plugin.operations.some(({ output }) => output.id === registryLicenses.id))) return plugins;
+  return plugins.map(plugin => plugin.id !== id ? plugin : { ...plugin,
+    produces: plugin.produces.map(product => product.contract === dependencySources.id ? { ...product, schema: registryDependencySourcesSchema } : product),
+    operations: plugin.operations.map(operation => operation.id !== 'read' ? operation : { ...operation,
+      inputs: { ...operation.inputs, registry: registryLicenses },
+      execute: (context: InspectionInputs) => readInventory(context, context.read('registry', registryLicenses)) }) });
 }
 
 /** The list of checks remains complete in plugin discovery. Reports record the project rule when its input was present. */
@@ -114,18 +132,18 @@ function checkDependencies(sources: readonly DependencySource[], policy: ReturnT
     const install = lockfile === undefined ? undefined : packageStoreHint(lockfile.format);
     measurements.push({ definition: checkedDependencies, target: 'file', path, value: packages.length });
     if (unverified) {
-      const count = install === undefined ? packages.length : packages.filter(missingPackageLicense).length;
+      const count = packages.filter(missingPackageLicense).length;
       const hint = install === undefined ? 'Import an SBOM to check the licenses.' : 'Run ' + install + ', or import an SBOM, to check the licenses.';
       const message = lockfile === undefined
         ? 'This lockfile has no supported dependency license data. Import an SBOM to check the dependencies.'
         : 'No license data for ' + count + ' ' + lockfile.ecosystem + (count === 1 ? ' dependency' : ' dependencies')
           + ' in this lockfile. ' + hint;
       findings.push({ check: 'unverified-dependencies', level: 'low', path, anchor: '(file)', message });
-      if (install === undefined) continue;
     }
     const chain = dependencyChains(source);
     for (const dependency of packages) {
-      if (install !== undefined && missingPackageLicense(dependency)) continue;
+      // The unverified finding counts these. Without an install, only rows with registry licenses are left to judge.
+      if ((unverified || install !== undefined) && missingPackageLicense(dependency)) continue;
       const finding = dependencyFinding(path, dependency, policy, chain);
       if (finding === undefined) continue;
       const label = dependencyLabel(dependency);

@@ -65,6 +65,7 @@
     "@repometry/language-swift": "0.0.0",
     "@repometry/language-bash": "0.0.0",
     "@repometry/language-dart": "0.0.0",
-    "@repometry/advisories": "0.0.0"
+    "@repometry/advisories": "0.0.0",
+    "@repometry/registry": "0.0.0"
   }
 }

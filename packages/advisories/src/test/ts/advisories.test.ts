@@ -214,3 +214,24 @@ test('advisory groups use exact native names and keep packages without labels', 
   assert.equal(checked.result.unchecked, 2);
   assert.equal(checked.result.outsideGroups, 2);
 });
+
+test('only Yarn, pnpm and Bun packages the lockfile proves public are sent to OSV', async () => {
+  const yarn = [
+    '# yarn lockfile v1', '',
+    'left-pad@^1.3.0:', '  version "1.3.0"', '  resolved "https://registry.yarnpkg.com/left-pad/-/left-pad-1.3.0.tgz#abc"', '',
+    '"@corp/secret@^1.0.0":', '  version "1.0.0"', '  resolved "https://npm.corp.example/@corp/secret/-/secret-1.0.0.tgz#def"', '',
+  ].join('\n');
+  const origins = await publicRegistryOrigins([{ path: 'yarn.lock', bytes: Buffer.from(yarn) }]);
+  assert.deepEqual([...origins], [['yarn.lock', new Set(['pkg:npm/left-pad@1.3.0'])]]);
+  // Both rows are registry packages to the dependency reader; only the proof decides what leaves the machine.
+  const packages = [['left-pad', 'pkg:npm/left-pad@1.3.0'], ['@corp/secret', 'pkg:npm/%40corp/secret@1.0.0']]
+    .map(([name, id]) => ({ name: name!, id, version: name === 'left-pad' ? '1.3.0' : '1.0.0', source: 'registry' as const, groups: [], line: 1, endLine: 1 }));
+  const source: DependencySource = { path: 'yarn.lock', packages, groups: [], licenseKinds: { osi: 0, other: 0, unknown: 2 },
+    lockfile: { ecosystem: 'npm', format: 'yarn', roots: [], edges: [], losses: [] } };
+  let queried: readonly string[] | undefined;
+  await scanAdvisories([source], origins, { lookup: {
+    async query(purls) { queried = purls; return new Map(); },
+    async record() { throw new Error('No advisory record expected'); },
+  } });
+  assert.deepEqual(queried, ['pkg:npm/left-pad@1.3.0']);
+});

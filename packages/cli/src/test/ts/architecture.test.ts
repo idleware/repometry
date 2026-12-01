@@ -33,6 +33,7 @@ const packages = [
   { name: treeSitterEngine, dir: '../tree-sitter', prefix: 'plugins/language-treesitter/', rank: 1 },
   ...languageProviders,
   { name: '@repometry/advisories', dir: '../advisories', prefix: 'advisories/', rank: 2 },
+  { name: '@repometry/registry', dir: '../registry', prefix: 'registry/', rank: 2 },
   { name: '@repometry/cli', dir: '.', prefix: '', rank: 3 },
   { name: 'repometry', dir: '../repometry', prefix: 'distributions/default/', rank: 4 },
   { name: '@repometry/all', dir: '../all', prefix: 'distributions/all/', rank: 4 },
@@ -91,8 +92,10 @@ test('language engines are declared only by their owning packages', () => {
 const dependencies: Readonly<Record<string, readonly string[]>> = {
   core: [],
   advisories: ['core', 'lockparse'],
+  registry: ['core', 'lockparse'],
   plugins: ['core'],
-  'api/cache': [],
+  // The cache folder is resolved in core, so the registry plugin shares it.
+  'api/cache': ['core'],
   'api/git': ['api/cache', 'core', 'report/json'],
   'api/gh': ['core'],
   'api/import': ['core'],

@@ -1,0 +1,34 @@
+{
+  "info": {
+    "name": "attrs",
+    "version": "24.2.0",
+    "license": null,
+    "license_expression": null,
+    "author": null,
+    "author_email": "Hynek Schlawack <hs@ox.cx>",
+    "classifiers": [
+      "Development Status :: 5 - Production/Stable",
+      "License :: OSI Approved :: MIT License",
+      "Programming Language :: Python :: 3.10",
+      "Programming Language :: Python :: 3.11",
+      "Programming Language :: Python :: 3.12",
+      "Programming Language :: Python :: 3.13",
+      "Programming Language :: Python :: 3.7",
+      "Programming Language :: Python :: 3.8",
+      "Programming Language :: Python :: 3.9",
+      "Programming Language :: Python :: Implementation :: CPython",
+      "Programming Language :: Python :: Implementation :: PyPy",
+      "Typing :: Typed"
+    ]
+  },
+  "urls": [
+    {
+      "filename": "attrs-24.2.0-py3-none-any.whl",
+      "upload_time_iso_8601": "2024-08-06T14:37:36.958006Z"
+    },
+    {
+      "filename": "attrs-24.2.0.tar.gz",
+      "upload_time_iso_8601": "2024-08-06T14:37:38.364373Z"
+    }
+  ]
+}

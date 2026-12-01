@@ -11,7 +11,9 @@ import { listsDependencies } from './unverified-lock.js';
 
 const utf8 = new TextDecoder('utf-8', { fatal: true });
 
-export async function readLockfile({ path, companions, repositoryRoot }: LicenseEvidenceFile, text: string): Promise<RawDependencySource[]> {
+/** Reads a lockfile's dependencies. Registry licenses, by row ID, fill rows that neither the lockfile nor a local store license. */
+export async function readLockfile({ path, companions, repositoryRoot }: LicenseEvidenceFile, text: string,
+  registry: ReadonlyMap<string, string> = new Map()): Promise<RawDependencySource[]> {
   const name = path.slice(path.lastIndexOf('/') + 1);
   const kind = licenseLockKind(name);
   if (kind === 'npm') {
@@ -34,18 +36,19 @@ export async function readLockfile({ path, companions, repositoryRoot }: License
     throw new Error('Could not parse ' + name + ' (' + graph.error.code + ')');
   }
   const reader = formats.find(({ id }) => id === graph.format)!;
-  return parsedLockfile(path, graph, reader, repositoryRoot);
+  return parsedLockfile(path, graph, reader, repositoryRoot, registry);
 }
 
 function unverified(path: string, name: string, text: string): RawDependencySource[] {
   return listsDependencies(name, text) ? [{ path, packages: [], unverified: true }] : [];
 }
 
-async function parsedLockfile(path: string, { packages: locked, ...graph }: LockGraph, reader: LockFormat, repositoryRoot?: string): Promise<RawDependencySource[]> {
+async function parsedLockfile(path: string, { packages: locked, ...graph }: LockGraph, reader: LockFormat, repositoryRoot: string | undefined,
+  registry: ReadonlyMap<string, string>): Promise<RawDependencySource[]> {
   const roots = new Set(graph.roots);
   const { format, losses, edges } = graph;
   const dependencies = locked.filter(row => !roots.has(row.id));
-  const packages = await packageStoreLicenses(format, path, repositoryRoot, dependencies);
+  const packages = withRegistryLicenses(await packageStoreLicenses(format, path, repositoryRoot, dependencies), registry);
   const hasLocalStore = packageStoreHint(format) !== undefined;
   if (format === 'cargo' && packages.length === 1 && packages[0]?.source === 'path'
     && !roots.size && !edges.length && losses.includes('roots')) return [];
@@ -61,16 +64,28 @@ async function parsedLockfile(path: string, { packages: locked, ...graph }: Lock
   const integrity = reader.integrity && (format !== 'composer' || packages.some(row => row.integrity !== undefined));
   const available = { direct: reader.direct, edges: reader.edges, integrity, license: reader.licenses,
     installScripts: false, deprecated: false };
-  const facts = dependencyFacts.filter(fact => fact === 'license' && hasLocalStore
+  const fromRegistry = packages.some(row => row.licenseSource === 'registry');
+  const facts = dependencyFacts.filter(fact => fact === 'license' && (hasLocalStore || fromRegistry)
     ? packages.some(row => row.license !== undefined)
     : available[fact] && !losses.some(loss => loss === (fact === 'license' ? 'licenses' : fact)));
+  // Without a local store, a lockfile that declares no license is unverified for the rows the registry did not license.
   const unverified = hasLocalStore ? packages.some(missingPackageLicense)
-    : losses.includes('licenses') && packages.length > 0 && packages.every(row => row.license === undefined);
+    : losses.includes('licenses') && packages.some(missingPackageLicense)
+      && packages.every(row => row.license === undefined || row.licenseSource === 'registry');
   return [{ path, facts, packages: packages.map(row => ({ ...legacyDependency(row),
     id: replaceId(row.id), direct: row.direct, source: row.source, ...(row.integrity === undefined ? {} : { integrity: row.integrity }),
     ...(row.licenseSource === undefined ? {} : { licenseSource: row.licenseSource }) })),
     lockfile: { ...graph, roots: graph.roots.map(replaceId), edges: edges.map(({ from, to }) => ({ from: replaceId(from), to: replaceId(to) })) },
     ...(unverified ? { unverified: true } : {}) }];
+}
+
+function withRegistryLicenses<T extends LockPackage & Pick<Dependency, 'licenseSource'>>(packages: readonly T[],
+  registry: ReadonlyMap<string, string>): readonly T[] {
+  if (!registry.size) return packages;
+  return packages.map(row => {
+    const license = row.license === undefined ? registry.get(row.id) : undefined;
+    return license === undefined ? row : { ...row, license, licenseSource: 'registry' as const };
+  });
 }
 
 function legacyDependency({ name, version, license, groups, line, endLine }: Pick<LockPackage, 'name' | 'version' | 'license' | 'groups' | 'line' | 'endLine'>): Dependency {

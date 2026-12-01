@@ -29,7 +29,7 @@ export const builtInPlugins: readonly Plugin[] = [bundledPlugin(structure), main
  * reports and inspection profiles keep their plugin order.
  */
 export const formerBuiltInPlaces: ReadonlyMap<string, string> = new Map([['babel-syntax', 'structure'], ['js-security', 'actions-security']]);
-export { inspectionLicenseMetadata } from './legal/licenses.js';
+export { inspectionLicenseMetadata, withRegistryLicenses } from './legal/licenses.js';
 export { readProjectManifest } from './legal/project-manifest.js';
 export { withLicenseChanges } from './legal/review-license.js';
 export { legacyLockMetadata, lockReportClaims, lockReportData } from './legal/lock-report-metadata.js';

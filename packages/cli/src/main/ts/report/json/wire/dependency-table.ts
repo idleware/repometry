@@ -20,14 +20,15 @@ const quoted: Readonly<Record<string, string>> = { '\\': '\\\\', '\t': '\\t', '\
 const flags = {
   directRecorded: 1, direct: 2, hasIntegrity: 4, installScripts: 8, deprecated: 16,
   noIntegrity: 32, noInstallScripts: 64, overlongLicense: 128, emptyVersion: 256,
-  goModuleLicense: 512, packageDeclaration: 1024, packageFingerprint: 2048,
+  goModuleLicense: 512, packageDeclaration: 1024, packageFingerprint: 2048, registryLicense: 4096,
 } as const;
 const licenseSources = [
   [flags.goModuleLicense, 'go-module-cache'],
   [flags.packageDeclaration, 'package-store-declaration'],
   [flags.packageFingerprint, 'package-store-fingerprint'],
+  [flags.registryLicense, 'registry'],
 ] as const;
-const provenanceMask = flags.goModuleLicense | flags.packageDeclaration | flags.packageFingerprint;
+const provenanceMask = flags.goModuleLicense | flags.packageDeclaration | flags.packageFingerprint | flags.registryLicense;
 const allFlags = Object.values(flags).reduce((bits, flag) => bits | flag, 0);
 
 /** Each flag a package sets when its test holds. */

@@ -1,0 +1,24 @@
+{
+  "name": "jason",
+  "meta": {
+    "licenses": [
+      "Apache-2.0"
+    ],
+    "maintainers": []
+  },
+  "owners": [
+    {
+      "username": "michalmuskala"
+    }
+  ],
+  "releases": [
+    {
+      "version": "1.4.1",
+      "inserted_at": "2023-07-07T09:28:26.799873Z"
+    },
+    {
+      "version": "1.4.0",
+      "inserted_at": "2022-09-12T19:53:18.454292Z"
+    }
+  ]
+}

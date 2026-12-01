@@ -4,7 +4,7 @@
 
 The [README](../README.md#install) lists the packages. Each installs the `repometry` command; with several installed, the command runs the largest. `repometry --version` prints the active one.
 
-`repometry` and `@repometry/all` have their languages built in, so those need no `plugins` entry; `@repometry/cli` has none. `@repometry/all` also carries `@repometry/advisories`, off until listed in `plugins`. To add a language to a smaller package, install its plugin next to Repometry and list it:
+`repometry` and `@repometry/all` have their languages built in, so those need no `plugins` entry; `@repometry/cli` has none. `@repometry/all` also carries `@repometry/advisories` and `@repometry/registry`, off until listed in `plugins`. To add a language to a smaller package, install its plugin next to Repometry and list it:
 
 ```sh
 npm install --save-dev @repometry/cli @repometry/language-javascript @repometry/language-ruby
@@ -36,7 +36,7 @@ A listed plugin that is not installed is an error. Repometry never downloads or 
 
 ## Repository targets
 
-`--repo` (`-C`) and `view TARGET` accept a folder or a Git URL using HTTPS, SSH, or `user@host:path`. Git uses your configured credentials. Repometry updates a cached clone to the remote default branch and keeps its store in the clone's `.repometry/` by default. `--store` overrides that location. `cache clear` deletes the clones and their default stores.
+`--repo` (`-C`) and `view TARGET` accept a folder or a Git URL using HTTPS, SSH, or `user@host:path`. Git uses your configured credentials. Repometry updates a cached clone to the remote default branch and keeps its store in the clone's `.repometry/` by default. `--store` overrides that location. `cache clear` deletes the clones and their default stores, and the cached [registry metadata](#registry-metadata).
 
 `repometry TARGET [REVISION | BASE..[HEAD]]` analyzes missing inspections and serves the live report. It defaults to `HEAD`. Use `./analyze` if a folder has the same name as a command. `view TARGET` serves saved inspections.
 
@@ -173,12 +173,45 @@ npm install --save-dev @repometry/advisories
 
 The report's Dependencies page has a Packages view and an Advisories view. An advisory row is named by its CVE alias, else its OSV ID, and shows level, CVSS score, affected packages, fixed versions, the chain that brought each package in, and a summary.
 
+### Registry metadata
+
+Most lockfiles record no license. `@repometry/registry` asks each dependency's public registry for the license, authors and publish date of the locked version. It runs during `analyze` and `review` when it is installed and listed; it takes no options.
+
+```sh
+npm install --save-dev @repometry/registry
+```
+
+```json
+{ "plugins": ["@repometry/registry"] }
+```
+
+| Ecosystem | Registry | Provides |
+| --- | --- | --- |
+| npm | `registry.npmjs.org` | license, authors |
+| PyPI | `pypi.org` | license, authors, publish date |
+| Cargo | `crates.io` | license, publisher, publish date |
+| RubyGems | `rubygems.org` | license, authors, publish date |
+| NuGet | `api.nuget.org` | license, authors, publish date |
+| Composer | `repo.packagist.org` | license, authors, publish date |
+| Hex | `hex.pm` | license, maintainers, publish date |
+| Pub | `pub.dev` | authors, publish date |
+| Maven | `repo1.maven.org` | license and developers from the version's POM, without its parent |
+| Go | `proxy.golang.org` | publish date |
+| CRAN | `crandb.r-pkg.org` | license, authors, publish date |
+| CPAN | `fastapi.metacpan.org` | license, authors, publish date |
+
+- The plugin ID is `registry`, category `legal`. It has no check of its own: a registry license joins the dependency inventory, and the [license policy](#license-checks) judges it like any other. A license the lockfile declares or a local package holds wins. The dependency panel labels a registry license.
+- Packages that get a registry license leave the `unverified-dependencies` count; the finding stays for the rest.
+- Only package names and versions leave the machine, and only for dependencies whose lockfile proves the public registry: Yarn classic, pnpm, Bun and Deno packages from `registry.npmjs.org` or `registry.yarnpkg.com`, Cargo packages from crates.io, Composer packages from Packagist, Mix packages from `hexpm`, uv packages from `pypi.org`, Bundler gems from `rubygems.org` alone, Pub packages from `pub.dev`, and `renv` packages from a CRAN repository on `cloud.r-project.org`, `cran.r-project.org` or `cran.rstudio.com`. Yarn Berry, Poetry, Pipenv, PDM, Go, Gradle, NuGet and Carton lockfiles do not record the origin, so their packages, like private, Git, path and workspace packages, are skipped and counted.
+- Requests carry the User-Agent `repometry`, run eight at a time, and stop after 10 seconds each and 60 seconds in all; a failed request is retried once. Versions not resolved stay unknown and are counted, the analysis is partial with `Registry metadata not resolved for N dependencies` and the reason, and the next run continues.
+- A published version's metadata does not change, so each answer is kept once per ecosystem, name and version: in the store's `registry/` folder and in `registry/` under the system cache folder that `repometry cache path` prints. A second run, a later commit or another repository on the same machine asks only about versions it has not seen. A registry's "not found" is cached for a day. `repometry cache clear` deletes the cached metadata; a damaged cache file is fetched again.
+
 ## License checks
 
 The built-in `licenses` plugin reads dependency inventories from lockfiles.
 
 - npm (lockfile v2 or v3), Composer and R `renv` record license declarations. Where a lockfile records relationships, a denied license shows the chain that brought the package in.
-- Yarn (classic and Berry), pnpm, Bun (`bun.lock`) and Deno supply the inventory, the dependency links and, from the lockfile or its `package.json` files, npm's `dev`, `optional` and `peer` groups. They record no licenses; import an SBOM to check them.
+- Yarn (classic and Berry), pnpm, Bun (`bun.lock`) and Deno supply the inventory, the dependency links and, from the lockfile or its `package.json` files, npm's `dev`, `optional` and `peer` groups. They record no licenses; import an SBOM, or list [`@repometry/registry`](#registry-metadata), to check them.
 - Cargo, Go, Bundler, Poetry, uv, Pipenv, Gradle, NuGet, SwiftPM, Pub, Mix, Terraform, Carton, PDM and Conan supply the inventory and native group names. Go needs both `go.mod` and `go.sum`; source lines come from `go.mod`.
 - For those ecosystems, Repometry reads licenses from locally installed packages. It never runs a package manager or downloads. Without evidence, the report gives one finding per lockfile, with a count and how to supply it.
 

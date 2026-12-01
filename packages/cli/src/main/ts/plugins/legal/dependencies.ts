@@ -25,8 +25,10 @@ export const legacyDependencySourcesSchema = {
 } as const;
 
 const text = { type: 'string', minLength: 1 } as const;
+// Reports declare the registry license source only when a registry plugin took part, so other reports keep their bytes.
+const localLicenseSources = licenseSources.filter(source => source !== 'registry');
 const nodeFields = { id: text, direct: { enum: directFlags }, source: { enum: sourceKinds }, integrity: text,
-  licenseSource: { enum: licenseSources },
+  licenseSource: { enum: localLicenseSources },
   hasIntegrity: { type: 'boolean' }, installScripts: { type: 'boolean' }, deprecated: { type: 'string' } };
 const edge = { type: 'object', additionalProperties: false, required: ['from', 'to'], properties: { from: text, to: text } } as const;
 const graphLosses = ['edges', 'roots', 'direct', 'groups', 'licenses', 'resolution', 'integrity'] as const;
@@ -36,10 +38,15 @@ const lockfile = {
     edges: { type: 'array', items: edge }, losses: { type: 'array', items: { enum: graphLosses }, uniqueItems: true } },
 } as const;
 
-export const dependencySourcesSchema = {
-  ...legacyDependencySourcesSchema,
-  items: { ...legacyDependencySourcesSchema.items, properties: { ...legacyDependencySourcesSchema.items.properties,
-    lockfile, facts: { type: 'array', items: { enum: dependencyFacts }, uniqueItems: true },
-    packages: { type: 'array', items: { ...dependency, properties: { ...dependency.properties, ...nodeFields } } },
-  } },
-} as const;
+function sourcesSchema(fields: Omit<typeof nodeFields, 'licenseSource'> & { readonly licenseSource: { readonly enum: readonly string[] } }) {
+  return {
+    ...legacyDependencySourcesSchema,
+    items: { ...legacyDependencySourcesSchema.items, properties: { ...legacyDependencySourcesSchema.items.properties,
+      lockfile, facts: { type: 'array', items: { enum: dependencyFacts }, uniqueItems: true },
+      packages: { type: 'array', items: { ...dependency, properties: { ...dependency.properties, ...fields } } },
+    } },
+  } as const;
+}
+
+export const dependencySourcesSchema = sourcesSchema(nodeFields);
+export const registryDependencySourcesSchema = sourcesSchema({ ...nodeFields, licenseSource: { enum: [...licenseSources] } });

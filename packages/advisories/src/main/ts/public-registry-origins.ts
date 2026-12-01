@@ -1,6 +1,6 @@
 import type { LicenseEvidenceFile } from '@repometry/core/internal/model/license-evidence.js';
 
-const recognised = new Set(['uv.lock', 'Gemfile.lock', 'pubspec.lock']);
+const recognised = new Set(['uv.lock', 'Gemfile.lock', 'pubspec.lock', 'yarn.lock', 'pnpm-lock.yaml', 'bun.lock']);
 const utf8 = new TextDecoder('utf-8', { fatal: true });
 
 export async function publicRegistryOrigins(files: readonly LicenseEvidenceFile[]): Promise<ReadonlyMap<string, ReadonlySet<string>>> {

@@ -34,8 +34,9 @@ interface Target {
 
 function hasPublicOrigin(source: DependencySource, row: Dependency, origins: ReadonlyMap<string, ReadonlySet<string>>): boolean {
   if (source.format || source.lockfile === undefined || row.source !== 'registry' || row.id === undefined) return false;
-  // npm's reader only calls the default public registry a registry. Other HTTP origins are URL dependencies.
-  if (source.lockfile.ecosystem === 'npm') return true;
+  // npm's own lockfile reader only calls the default public registry a registry. Yarn, pnpm and Bun readers call any
+  // registry a registry, so their packages need the lockfile's proof like every other format.
+  if (source.lockfile.ecosystem === 'npm' && /^npm(?:-|$)/.test(source.lockfile.format)) return true;
   // Cargo's reader adds a source qualifier to IDs from every non-default origin.
   if (source.lockfile.ecosystem === 'cargo') return row.id.startsWith('pkg:cargo/') && !row.id.includes('?');
   return origins.get(source.path)?.has(row.id) === true;

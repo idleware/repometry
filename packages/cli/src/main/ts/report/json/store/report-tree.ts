@@ -1,4 +1,5 @@
 import { dependencyAdvisoryRecords } from '@repometry/core/internal/model/dependency-advisory.js';
+import { dependencyRegistryRecords } from '@repometry/core/internal/model/dependency-registry.js';
 import { licenseDependencyInventory } from '@repometry/core/internal/model/license-evidence.js';
 import { isRecord } from '@repometry/core/internal/model/plugin-data.js';
 import { comparePaths, digest } from '@repometry/core/internal/model/snapshot.js';
@@ -120,6 +121,9 @@ export function storedObjects(load: (ids: readonly string[]) => Promise<readonly
   };
 }
 
+// Dependency data repeats from commit to commit, so each is one object that unchanged commits share.
+const sharedProducts = new Set([licenseDependencyInventory, dependencyAdvisoryRecords.id, dependencyRegistryRecords.id].map(id => `products/${id}`));
+
 /** Splits a report into the commit record and the objects it references. */
 export function splitReport(report: Row): { readonly stored: StoredReport; readonly objects: ReadonlyMap<string, string> } {
   const objects = new Map<string, string>();
@@ -135,7 +139,7 @@ export function splitReport(report: Row): { readonly stored: StoredReport; reado
   mapParts(report, {
     list(slot, rows) {
       if (!Array.isArray(rows)) return;
-      if (rows.length > 0 && (slot === `products/${licenseDependencyInventory}` || slot === `products/${dependencyAdvisoryRecords.id}`)) {
+      if (rows.length > 0 && sharedProducts.has(slot)) {
         products[slot] = put(rows, slot);
       } else {
         lists.push([slot, rows]);

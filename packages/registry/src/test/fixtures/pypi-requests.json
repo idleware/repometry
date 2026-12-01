@@ -1,0 +1,40 @@
+{
+  "info": {
+    "name": "requests",
+    "version": "2.31.0",
+    "license": "Apache 2.0",
+    "license_expression": null,
+    "author": "Kenneth Reitz",
+    "author_email": "me@kennethreitz.org",
+    "classifiers": [
+      "Development Status :: 5 - Production/Stable",
+      "Environment :: Web Environment",
+      "Intended Audience :: Developers",
+      "License :: OSI Approved :: Apache Software License",
+      "Natural Language :: English",
+      "Operating System :: OS Independent",
+      "Programming Language :: Python",
+      "Programming Language :: Python :: 3",
+      "Programming Language :: Python :: 3 :: Only",
+      "Programming Language :: Python :: 3.10",
+      "Programming Language :: Python :: 3.11",
+      "Programming Language :: Python :: 3.7",
+      "Programming Language :: Python :: 3.8",
+      "Programming Language :: Python :: 3.9",
+      "Programming Language :: Python :: Implementation :: CPython",
+      "Programming Language :: Python :: Implementation :: PyPy",
+      "Topic :: Internet :: WWW/HTTP",
+      "Topic :: Software Development :: Libraries"
+    ]
+  },
+  "urls": [
+    {
+      "filename": "requests-2.31.0-py3-none-any.whl",
+      "upload_time_iso_8601": "2023-05-22T15:12:42.313790Z"
+    },
+    {
+      "filename": "requests-2.31.0.tar.gz",
+      "upload_time_iso_8601": "2023-05-22T15:12:44.175995Z"
+    }
+  ]
+}

@@ -16,6 +16,8 @@ import { checkDirectory, ensureDirectory, hasCode } from './directory.js';
 import { LocalObjectStore } from './object-store.js';
 import { replaceFile } from './replace-file.js';
 import { readLocalAdvisory, writeLocalAdvisory } from './advisory-files.js';
+import { writeLocalRegistryRecord } from './registry-files.js';
+import { reportRegistryRecords } from '@repometry/core/internal/model/dependency-registry.js';
 import { reportAdvisoryRecords } from '@repometry/core/internal/model/dependency-advisory.js';
 import type { AdvisoryRecord } from '@repometry/core/internal/model/dependency-advisory.js';
 import { ObjectCache, rebuildReport, splitReport, storedReportSchema } from './report-tree.js';
@@ -79,6 +81,9 @@ export class LocalReportStore implements ReportStore {
     await this.objects.write(objects);
     for (const record of reportAdvisoryRecords(report.pluginData?.products) ?? []) {
       await writeLocalAdvisory(this.directory, record);
+    }
+    for (const record of reportRegistryRecords(report.pluginData?.products) ?? []) {
+      await writeLocalRegistryRecord(this.directory, record);
     }
     // Keep the small index row on the first line of the same atomic file as the report.
     const body = JSON.stringify(stored).slice(1);

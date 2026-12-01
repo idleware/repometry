@@ -15,6 +15,7 @@ export interface Entry {
   /** Qualifier that tells apart entries whose ids collide but whose identities differ. */
   readonly fallback: Qualifier;
   readonly integrity?: string;
+  readonly publicRegistry?: true;
   readonly line: number;
   readonly endLine: number;
 }
@@ -149,7 +150,7 @@ export function finishGraph(draft: YarnDraft): LockGraph {
   let unclassified = draft.groupsKnown !== 'full';
   const packages: LockPackage[] = [];
   const seenPackages = new Set<string>();
-  draft.entries.forEach(({ name, version, source, integrity, line, endLine }, index) => {
+  draft.entries.forEach(({ name, version, source, integrity, publicRegistry, line, endLine }, index) => {
     const id = ids[index]!;
     if (seenPackages.has(id)) return;
     seenPackages.add(id);
@@ -157,7 +158,7 @@ export function finishGraph(draft: YarnDraft): LockGraph {
     if (recorded === undefined) unclassified = true;
     packages.push({ id, name, ...(version === undefined ? {} : { version }), source, groups: recorded ?? [],
       direct: direct.has(id) ? true : draft.rootsKnown ? false : 'unknown', line, endLine,
-      ...(integrity === undefined ? {} : { integrity }) });
+      ...(integrity === undefined ? {} : { integrity }), ...(publicRegistry ? { publicRegistry } : {}) });
   });
   const losses: Loss[] = [];
   if (draft.unresolved) losses.push('edges');

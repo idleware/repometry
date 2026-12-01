@@ -43,7 +43,8 @@ function hash(value: Term | undefined): string | undefined {
   return recorded && /^[a-fA-F0-9]{64}$/.test(recorded) ? 'sha256:' + recorded : undefined;
 }
 
-function readPackage(entry: ReturnType<typeof readMixLiterals>[number], recordLocalPackageEvidence: boolean): MixPackage {
+function readPackage(entry: ReturnType<typeof readMixLiterals>[number], recordLocalPackageEvidence: boolean,
+  detectPublicRegistry: boolean): MixPackage {
   const { key, line, endLine, value: { values } } = entry;
   const source = text(values[0], 'atom');
   const common = { groups: [], direct: 'unknown' as const, line, endLine };
@@ -54,6 +55,7 @@ function readPackage(entry: ReturnType<typeof readMixLiterals>[number], recordLo
     const integrity = hash(values[7]);
     const repo = text(values[6], 'string');
     return { locked: { ...common, id: packageUrl(name, version, repo), name, version, source: 'registry',
+      ...(detectPublicRegistry && repo === 'hexpm' ? { publicRegistry: true as const } : {}),
       ...(recordLocalPackageEvidence && key !== name ? { installName: key } : {}),
       ...(integrity === undefined ? {} : { integrity }) }, dependencies: dependencies(values[5]),
       legacyHash: integrity === undefined && hash(values[3]) !== undefined };
@@ -66,11 +68,11 @@ function readPackage(entry: ReturnType<typeof readMixLiterals>[number], recordLo
   throw new Error('Unsupported Mix dependency source');
 }
 
-export function readMix({ text, recordLocalPackageEvidence = false }: LockInput): LockGraph {
+export function readMix({ text, recordLocalPackageEvidence = false, detectPublicRegistry = false }: LockInput): LockGraph {
   const parsed = new Map<string, MixPackage>();
   for (const row of readMixLiterals(text)) {
     if (parsed.has(row.key)) throw new Error('Duplicate Mix dependency alias');
-    parsed.set(row.key, readPackage(row, recordLocalPackageEvidence));
+    parsed.set(row.key, readPackage(row, recordLocalPackageEvidence, detectPublicRegistry));
   }
   const unique = new Map<string, LockPackage>();
   const edges: LockEdge[] = [];

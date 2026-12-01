@@ -1,5 +1,6 @@
 import { isRecord, readJson } from '../json.js';
 import { locateJsonSpans, pointer } from '../json-spans.js';
+import { registryHost } from './public-registry.js';
 import type { LockEdge, LockFormat, LockGraph, LockInput, LockPackage, Loss, PackageSource } from '../model.js';
 
 export const renv: LockFormat = { id: 'renv', ecosystem: 'cran', files: ['renv.lock'],
@@ -53,15 +54,26 @@ function dependencies(row: Record<string, unknown>): Names {
   return { required, optional, known };
 }
 
-function readPackage(key: string, raw: unknown): Entry {
+const cranHosts = ['cloud.r-project.org', 'cran.r-project.org', 'cran.rstudio.com'];
+
+/** Whether the lockfile's repository named CRAN is the public CRAN network. */
+function publicCran(lock: Record<string, unknown>): boolean {
+  const repositories = isRecord(lock.R) && Array.isArray(lock.R.Repositories) ? lock.R.Repositories : [];
+  const urls = repositories.flatMap(row => isRecord(row) && row.Name === 'CRAN' ? [row.URL] : []);
+  return urls.length === 1 && typeof urls[0] === 'string' && cranHosts.some(host => registryHost(urls[0] as string, host));
+}
+
+function readPackage(key: string, raw: unknown, cran = false): Entry {
   if (!isRecord(raw)) throw new Error('Invalid renv package record');
   const name = fieldText(raw.Package) ?? key;
   const version = fieldText(raw.Version);
   if (!rName.test(name) || !version || name !== key) throw new Error('Incomplete renv package coordinate');
   const source = sources.get((fieldText(raw.Source) ?? '').toLowerCase()) ?? 'unknown';
   const license = fieldText(raw.License);
+  const publicRegistry = cran && source === 'registry' && raw.Source === 'Repository' && raw.Repository === 'CRAN';
   return { key, package: { id: 'pkg:cran/' + encodeURIComponent(name) + '@' + encodeURIComponent(version), name, version,
-    source, groups: [], direct: 'unknown', ...(license === undefined ? {} : { license }) },
+    source, groups: [], direct: 'unknown', ...(license === undefined ? {} : { license }),
+    ...(publicRegistry ? { publicRegistry: true as const } : {}) },
     dependencies: dependencies(raw) };
 }
 
@@ -80,10 +92,11 @@ function links(entries: readonly Entry[]) {
   return { edges, incomplete };
 }
 
-export function readRenv({ text }: LockInput): LockGraph {
+export function readRenv({ text, detectPublicRegistry = false }: LockInput): LockGraph {
   const lock = readJson(text);
   if (!isRecord(lock) || !isRecord(lock.Packages)) throw new Error('Invalid renv package table');
-  const entries = Object.entries(lock.Packages).map(([key, value]) => readPackage(key, value));
+  const cran = detectPublicRegistry && publicCran(lock);
+  const entries = Object.entries(lock.Packages).map(([key, value]) => readPackage(key, value, cran));
   const paths = entries.map(({ key }) => pointer(['Packages', key]));
   const spans = locateJsonSpans(text, new Set(paths), 2);
   const packages = entries.map(({ package: pkg }, index): LockPackage => {
