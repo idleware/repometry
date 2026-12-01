@@ -27,7 +27,6 @@
   "scripts": {
     "build": "node -e \"require('node:fs').rmSync('target/main', { recursive: true, force: true })\" && tsc -p tsconfig.json",
     "build:test": "node -e \"require('node:fs').rmSync('target/verification', { recursive: true, force: true })\" && tsc -p tsconfig.test.json",
-    "test": "npm run build:test && node --test 'target/verification/test/ts/*.test.js'",
-    "prepack": "npm run build"
+    "test": "npm run build:test && node --test 'target/verification/test/ts/*.test.js'"
   }
 }

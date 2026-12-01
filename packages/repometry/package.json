@@ -33,8 +33,7 @@
     "access": "public"
   },
   "scripts": {
-    "build": "node -e \"require('node:fs').rmSync('target/main', { recursive: true, force: true })\" && tsc -p tsconfig.json && node -e \"const fs = require('node:fs'); fs.chmodSync('target/main/ts/cli/main.js', 0o755); fs.mkdirSync('target/main/resources/report/json', { recursive: true }); fs.copyFileSync('../cli/src/main/resources/report/json/config-v2.schema.json', 'target/main/resources/report/json/config-v2.schema.json'); for (const file of ['README.md', 'LICENSE']) fs.cpSync('../../' + file, file)\"",
-    "prepack": "npm run build"
+    "build": "node -e \"require('node:fs').rmSync('target/main', { recursive: true, force: true })\" && tsc -p tsconfig.json && node -e \"const fs = require('node:fs'); fs.chmodSync('target/main/ts/cli/main.js', 0o755); fs.mkdirSync('target/main/resources/report/json', { recursive: true }); fs.copyFileSync('../cli/src/main/resources/report/json/config-v2.schema.json', 'target/main/resources/report/json/config-v2.schema.json'); for (const file of ['README.md', 'LICENSE']) fs.cpSync('../../' + file, file)\""
   },
   "exports": {
     "./internal/distribution": {

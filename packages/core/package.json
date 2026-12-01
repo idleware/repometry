@@ -41,8 +41,7 @@
   "scripts": {
     "build": "node -e \"require('node:fs').rmSync('target/main', { recursive: true, force: true })\" && tsc -p tsconfig.json && node -e \"const fs = require('node:fs'); fs.cpSync('../../LICENSE', 'LICENSE'); fs.cpSync('src/main/resources', 'target/main/resources', { recursive: true })\"",
     "build:test": "npm run build && node -e \"require('node:fs').rmSync('target/verification', { recursive: true, force: true })\" && tsc -p tsconfig.test.json",
-    "test": "npm run build:test && node --test 'target/verification/test/ts/*.test.js'",
-    "prepack": "npm run build"
+    "test": "npm run build:test && node --test 'target/verification/test/ts/*.test.js'"
   },
   "dependencies": {
     "ajv": "8.20.0"
