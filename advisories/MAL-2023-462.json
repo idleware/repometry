@@ -1,0 +1,1 @@
+{"id":"MAL-2023-462","aliases":["GHSA-xv2f-5jw4-v95m"],"published":"2023-04-27T19:20:00Z","modified":"2023-11-08T04:24:32.787594Z","summary":"Malicious code in fsevents (npm)","reference":"https://github.com/advisories/GHSA-xv2f-5jw4-v95m","level":"medium","affected":[{"purl":"pkg:npm/fsevents","fixed":["1.2.11"]}]}

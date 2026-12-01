@@ -1,0 +1,1 @@
+{"id":"GHSA-qrmc-fj45-qfc2","aliases":["CVE-2018-16492"],"published":"2019-02-07T18:03:28Z","modified":"2026-02-03T03:09:19.104400Z","summary":"Prototype Pollution in extend","reference":"https://nvd.nist.gov/vuln/detail/CVE-2018-16492","level":"medium","affected":[{"purl":"pkg:npm/extend","fixed":["3.0.2","2.0.2"]}]}

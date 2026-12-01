@@ -1,0 +1,1 @@
+{"id":"GHSA-pxg6-pf52-xh8x","aliases":["CVE-2024-47764"],"published":"2024-10-04T20:31:00Z","modified":"2026-09-10T03:50:19.898971417Z","summary":"cookie accepts cookie name, path, and domain with out of bounds characters","reference":"https://osv.dev/vulnerability/GHSA-pxg6-pf52-xh8x","level":"medium","affected":[{"purl":"pkg:npm/cookie","fixed":["0.7.0"]}]}

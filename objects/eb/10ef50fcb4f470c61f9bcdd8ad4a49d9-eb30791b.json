@@ -1,0 +1,1 @@
+{"measurements":[[{"definition":"repometry.legal.checked-dependencies/v1","target":"file","path":0,"value":66}]],"findings":[[{"level":"low","path":0,"anchor":"(file)","message":"No license data for 66 npm dependencies in this lockfile. Import an SBOM to check the licenses.","tool":"licenses","rule":"unverified-dependencies","category":"legal"}]]}

@@ -1,0 +1,1 @@
+{"id":"GHSA-xc7v-wxcw-j472","aliases":[],"published":"2019-06-03T17:08:26Z","modified":"2020-08-31T18:29:19Z","summary":"Memory Exposure in tunnel-agent","reference":"https://osv.dev/vulnerability/GHSA-xc7v-wxcw-j472","level":"medium","affected":[{"purl":"pkg:npm/tunnel-agent","fixed":["0.6.0"]}]}

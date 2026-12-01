@@ -1,0 +1,1 @@
+{"findings":[[{"tool":"npm-supply-chain","rule":"dependency-unbounded","category":"dependency","level":"low","message":"Dependency @types/node accepts any version (\"*\").","path":0,"line":18,"endLine":18}]]}

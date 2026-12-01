@@ -1,0 +1,1 @@
+{"id":"GHSA-mf6x-7mm4-x2g7","aliases":["CVE-2018-21270"],"published":"2019-06-20T18:22:32Z","modified":"2023-11-08T04:00:14.605779Z","summary":"Out-of-bounds Read in stringstream","reference":"https://osv.dev/vulnerability/GHSA-mf6x-7mm4-x2g7","level":"medium","affected":[{"purl":"pkg:npm/stringstream","fixed":["0.0.6"]}]}
