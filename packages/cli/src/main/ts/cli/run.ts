@@ -4,7 +4,7 @@ import { statSync } from 'node:fs';
 import { readFile, writeFile } from 'node:fs/promises';
 import { relative, resolve, sep } from 'node:path';
 import { firstParentRange, gitRoot, gitTreeFiles, resolveGitCommit } from '../api/git/git.js';
-import { isRepositoryUrl, parseRepositoryUrl, withCachedRepository } from '../api/git/remote-repository.js';
+import { isRepositoryUrl, parseRepositoryUrl, prefetchCommits, withCachedRepository } from '../api/git/remote-repository.js';
 import { gitReportObjects } from '../api/git/git-reader.js';
 import { cacheRoot, clearCaches } from '../api/cache/root.js';
 import { gitHubPullRequest, writeGitHubReview } from '../api/gh/github.js';
@@ -204,6 +204,7 @@ async function analyze(input: Invocation, distribution?: Distribution): Promise<
   const findingRoot = importRoot ? await fileOption(input, root, directory, importRoot, 'imports') : undefined;
   const savedId = input.flag('skip-saved') ? await resolveGitCommit(root, revision) : undefined;
   const skipped = savedId !== undefined && await isSaved(output, savedId);
+  if (input.remote && !workingTree && !skipped) await prefetchCommits(root, [savedId ?? await resolveGitCommit(root, revision)]);
   const inventory = detectMissingLanguages(config.plugins);
   const report = skipped ? await store.reader.read({ kind: 'commit', id: savedId })
     : await inspectWithOptions({ directory, output, source: workingTree ? { workingTree: true } : { revision },
@@ -230,6 +231,7 @@ async function analyzeRange(input: Invocation, range: RevisionRange, distributio
   if (config.imports.length) process.stderr.write('Imports from the config describe one checkout and are skipped for a range.\n');
   const { base, head, commits } = await firstParentRange(root, range.base, range.head);
   if (!commits.length) process.stderr.write(`No commits in ${range.base}..${range.head}.\n`);
+  if (remote) await prefetchCommits(root, commits);
   const inspection = { directory, output, exclude: listOption(input, 'exclude', config.exclude) };
   const { interrupted, missingLanguagePlugins, ...results } = await analyzeCommits(commits, {
     inspection, config, configuration: { value: configValue, root, file: settingsFile, distributionModule: distribution?.moduleUrl, remote, untrusted },

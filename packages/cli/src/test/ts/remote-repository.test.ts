@@ -9,7 +9,7 @@ import type { TestContext } from 'node:test';
 import { promisify } from 'node:util';
 import { clearCaches } from '../../main/ts/api/cache/root.js';
 import { gitExecutable } from '../../main/ts/api/git/git-executable.js';
-import { parseRepositoryUrl, withCachedRepository } from '../../main/ts/api/git/remote-repository.js';
+import { parseRepositoryUrl, prefetchCommits, withCachedRepository } from '../../main/ts/api/git/remote-repository.js';
 import type { RemoteGit } from '../../main/ts/api/git/remote-repository.js';
 import type { Invocation } from '../../main/ts/cli/arguments.js';
 import { loadConfig, readConfig } from '../../main/ts/cli/config.js';
@@ -68,7 +68,9 @@ test('the cache clones once, updates the default branch and keeps its store', as
   assert.ok(calls.some(args => args.join(' ') === 'fetch --prune --no-recurse-submodules origin'));
   assert.ok(calls.some(args => args.join(' ') === 'remote set-head origin --auto'));
   assert.equal(calls.filter(args => args.includes('checkout') && args.includes('refs/remotes/origin/HEAD')).length, 2);
-  await assert.rejects(withCachedRepository(root, parseRepositoryUrl('git@github.com:google/zx.git')!, async () => {}, git), /different Git URL/);
+  await withCachedRepository(root, parseRepositoryUrl('git@github.com:google/zx.git')!, async path => assert.equal(path, expected), git);
+  assert.ok(calls.some(args => args.join(' ') === 'remote set-url origin git@github.com:google/zx.git'));
+  assert.equal(calls.filter(args => args[0] === 'clone').length, 1);
   await clearCaches(root);
   await assert.rejects(readFile(join(expected, '.repometry', 'example')), { code: 'ENOENT' });
 });
@@ -197,3 +199,40 @@ test('the remote shortcut analyzes then serves the report with one resolution, a
     assert.equal(local.skipped, true);
     assert.deepEqual(local.subject, first.subject);
   });
+
+test('a range in a blobless clone fetches every missing object in one request', async t => {
+  const root = await fixture(t);
+  const source = join(root, 'source');
+  const run = (cwd: string, ...args: string[]) => exec(gitExecutable(), args, { cwd }).then(({ stdout }) => stdout);
+  await mkdir(source);
+  await run(source, 'init', '-q');
+  await run(source, 'config', 'uploadpack.allowFilter', 'true');
+  await run(source, 'config', 'uploadpack.allowAnySHA1InWant', 'true');
+  for (const index of [1, 2, 3]) {
+    await writeFile(join(source, 'file.txt'), `version ${index}\n`);
+    await writeFile(join(source, `added-${index}.txt`), `${index}\n`);
+    await run(source, 'add', '.');
+    await run(source, '-c', 'user.name=Test', '-c', 'user.email=test@example.com', 'commit', '-q', '-m', `commit ${index}`);
+  }
+  const clone = join(root, 'clone');
+  await run(root, 'clone', '-q', '--filter=blob:none', '--no-checkout', 'file://' + source, clone);
+  const commits = (await run(clone, 'rev-list', '--reverse', 'origin/HEAD')).split('\n').filter(Boolean);
+  const missing = async () => (await run(clone, 'rev-list', '--objects', '--missing=print', ...commits)).split('\n').filter(line => line.startsWith('?')).length;
+  assert.equal(await missing(), 6);
+  const calls: string[] = [];
+  const git: RemoteGit = async (cwd, args, input) => {
+    calls.push(args.includes('fetch') ? 'fetch' : args[0]!);
+    const child = execFile(gitExecutable(), [...args], { cwd, env: { ...process.env, GIT_NO_LAZY_FETCH: '1' } });
+    child.stdin?.end(input);
+    let stdout = '';
+    child.stdout?.setEncoding('utf8').on('data', chunk => { stdout += chunk; });
+    const [code] = await once(child, 'close');
+    assert.equal(code, 0);
+    return stdout;
+  };
+  await prefetchCommits(clone, commits, git);
+  assert.deepEqual(calls, ['rev-list', 'fetch']);
+  assert.equal(await missing(), 0);
+  await prefetchCommits(clone, commits, git);
+  assert.deepEqual(calls, ['rev-list', 'fetch', 'rev-list']);
+});

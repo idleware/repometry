@@ -62,12 +62,24 @@ function invalidUrl(): Error {
   return new Error('Use a folder or an HTTPS or SSH Git URL. Use Git credentials for authentication.');
 }
 
-export type RemoteGit = (cwd: string, args: readonly string[]) => Promise<string>;
+export type RemoteGit = (cwd: string, args: readonly string[], input?: string) => Promise<string>;
 
-async function runGit(cwd: string, args: readonly string[]): Promise<string> {
-  const { stdout } = await runFile(gitExecutable(), ['--no-replace-objects', '-c', 'core.hooksPath=/dev/null',
-    '-c', 'core.fsmonitor=false', '-c', 'maintenance.auto=false', ...args], { cwd, env: remoteGitEnvironment() });
-  return stdout;
+async function runGit(cwd: string, args: readonly string[], input?: string): Promise<string> {
+  const run = runFile(gitExecutable(), ['--no-replace-objects', '-c', 'core.hooksPath=/dev/null',
+    '-c', 'core.fsmonitor=false', '-c', 'maintenance.auto=false', ...args], { cwd, env: remoteGitEnvironment(), maxBuffer: 1 << 29 });
+  run.child.stdin?.end(input);
+  return (await run).stdout;
+}
+
+/** Fetch the objects these commits read in one request; a blobless clone would otherwise fetch each one separately. */
+export async function prefetchCommits(directory: string, commits: readonly string[], git: RemoteGit = runGit): Promise<void> {
+  if (!commits.length) return;
+  const listing = await git(directory, ['rev-list', '--objects', '--missing=print', '--no-walk', '--stdin'], commits.join('\n') + '\n');
+  const missing = listing.split('\n').filter(line => line.startsWith('?')).map(line => line.slice(1));
+  if (!missing.length) return;
+  process.stderr.write(`Fetching ${missing.length} objects for ${commits.length} commits.\n`);
+  await git(directory, ['-c', 'fetch.negotiationAlgorithm=noop', 'fetch', 'origin', '--no-tags', '--no-write-fetch-head',
+    '--recurse-submodules=no', '--filter=blob:none', '--stdin'], missing.join('\n') + '\n');
 }
 
 export function withCachedRepository<T>(cache: string, remote: RemoteRepository, operation: (directory: string) => Promise<T>,
@@ -117,8 +129,9 @@ async function clone(directory: string, url: string, git: RemoteGit): Promise<vo
 }
 
 async function update(directory: string, url: string, git: RemoteGit): Promise<void> {
+  // HTTPS and SSH URLs of one host and path share the clone; fetch from the URL given this time.
   const origin = (await git(directory, ['config', '--local', '--get', 'remote.origin.url'])).trim();
-  if (origin !== url) throw new Error('This cache path belongs to a different Git URL. Use its original URL or run repometry cache clear.');
+  if (origin !== url) await git(directory, ['remote', 'set-url', 'origin', url]);
   await git(directory, ['fetch', '--prune', '--no-recurse-submodules', 'origin']);
   await git(directory, ['remote', 'set-head', 'origin', '--auto']);
   await checkoutDefault(directory, git);
