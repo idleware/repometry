@@ -9,6 +9,7 @@ import type { Report } from '@repometry/core/internal/model/report.js';
 import { loadConfig } from '../../main/ts/cli/config.js';
 import { LocalReportStore } from '../../main/ts/report/json/store/local-store.js';
 import { analyzeCommits, historyChunks, isSaved } from '../../main/ts/cli/range-jobs.js';
+import { analysisProfile } from '../../main/ts/compose/analysis-report.js';
 
 const mib = 1024 * 1024;
 const commits = Array.from({ length: 126 }, (_, index) => String(index));
@@ -43,19 +44,22 @@ async function rangeFixture(t: TestContext) {
 test('a saved report is skipped and the summary remains available when a pending revision fails', async t => {
   const options = await rangeFixture(t);
   const { output } = options.inspection;
-  const saved = revisions[0]!, pending = revisions[1]!;
+  const saved = revisions[0]!, pending = revisions[1]!, outdated = revisions[2]!;
   const store = new LocalReportStore(output);
-  const report: Report = { schema: reportSchema, subject: { kind: 'commit', id: saved },
-    generatedAt: '2026-11-30T00:00:00.000Z', status: 'complete', appliedConfig: { profile: 'fixture' },
-    definitions: {}, scope: { files: 0, parsed: 0 }, measurements: [], diagnostics: [] };
-  await store.save(report);
+  const report = (id: string, profile: string): Report => ({ schema: reportSchema, subject: { kind: 'commit', id },
+    generatedAt: '2026-11-30T00:00:00.000Z', status: 'complete', appliedConfig: { profile },
+    definitions: {}, scope: { files: 0, parsed: 0 }, measurements: [], diagnostics: [] });
+  await store.save(report(saved, analysisProfile));
+  // An inspection from a Repometry with another analysis profile is inspected again.
+  await store.save(report(outdated, 'repository/v1'));
   await rm(join(output, 'summary.json'));
   assert.equal(await isSaved(output, saved), true);
   assert.equal(await isSaved(output, pending), false);
+  assert.equal(await isSaved(output, outdated), false);
 
-  const result = await analyzeCommits([saved, pending], { ...options, skipSaved: true });
+  const result = await analyzeCommits([saved, pending, outdated], { ...options, skipSaved: true });
   assert.deepEqual(result.skipped, [saved]);
-  assert.deepEqual(result.failed.map(row => row.commit), [pending]);
+  assert.deepEqual(result.failed.map(row => row.commit), [pending, outdated]);
   assert.equal(result.interrupted, false);
   assert.match(await readFile(join(output, 'summary.json'), 'utf8'), new RegExp(saved));
 });

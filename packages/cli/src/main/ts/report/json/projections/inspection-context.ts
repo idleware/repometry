@@ -58,7 +58,7 @@ function readProfile({ appliedConfig: config, pluginData }: Report) {
   }
   const { churnWindow, securityScanners, ...settings } = config;
   const toolchain = historicalPluginTools(settings.plugins);
-  const present = config.profile === 'repository/v4' ? presentLanguages(pluginData?.inventory) : undefined;
+  const present = config.profile === 'repository/v4' || config.profile === 'repository/v5' ? presentLanguages(pluginData?.inventory) : undefined;
   const plugins = Array.isArray(toolchain) ? toolchain.map(plugin => {
     if (!isRecord(plugin)) return plugin;
     const { providesLanguages, ...entry } = plugin;

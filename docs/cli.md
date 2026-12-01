@@ -45,7 +45,7 @@ A cloned configuration can use bundled and installed plugins. To run a local plu
 ## Analysis options
 
 - `analyze` inspects `HEAD`, the `REVISION` you give, or with `--working-tree` the working directory.
-- `analyze BASE..HEAD` inspects the first-parent commits of the range, oldest first. `--skip-saved` keeps commits that already have an inspection. `--concurrency N` limits the workers of a range; the default is the number of cores.
+- `analyze BASE..HEAD` inspects the first-parent commits of the range, oldest first. `--skip-saved` keeps commits that already have an inspection from the current analysis profile; one saved by a Repometry with another profile is inspected again. `--concurrency N` limits the workers of a range; the default is the number of cores.
 - A range rejects `--import`, because an import describes one checkout. It skips the config's `imports` and says so on stderr.
 - `--branch NAME` and `branch` only name the branch the report shows; they never select a commit. `--title NAME` sets the report title; the default is the repository folder name.
 - A command-line option replaces its config key; the two never merge. This holds for `--import` and `imports`, `--exclude` and `exclude`, `--branch` and `branch`, `--source` and `source`, and the formats after `report` and `reports`.

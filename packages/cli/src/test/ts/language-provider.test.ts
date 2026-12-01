@@ -370,3 +370,13 @@ test('JS try adds no nesting level; only catch is a decision that nests its body
     ['nestedTry', 2, 1],
   ]);
 });
+
+test('TypeScript modules with CommonJS output still parse import and export, while .cjs stays CommonJS', async () => {
+  const { parseBabel } = await import('../../main/ts/plugins/language-js/babel-parse.js');
+  const { SourceLines } = await import('@repometry/core/internal/model/source-lines.js');
+  const lines = (text: string) => new SourceLines(text);
+  assert.doesNotThrow(() => parseBabel('lib/version.d.cts', lines('export declare const version: string;\n')));
+  assert.doesNotThrow(() => parseBabel('lib/index.cts', lines('import fs = require("fs");\nexport const read = fs.readFileSync;\n')));
+  assert.doesNotThrow(() => parseBabel('lib/index.cjs', lines('return module.exports;\n')));
+  assert.throws(() => parseBabel('lib/index.cjs', lines('export const value = 1;\n')), /sourceType/);
+});

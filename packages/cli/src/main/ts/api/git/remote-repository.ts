@@ -80,12 +80,19 @@ function runGit(cwd: string, args: readonly string[], input?: string): Promise<s
 /** Fetch the objects these commits read in one request; a blobless clone would otherwise fetch each one separately. */
 export async function prefetchCommits(directory: string, commits: readonly string[], git: RemoteGit = runGit): Promise<void> {
   if (!commits.length) return;
+  // Only a partial clone has a promisor remote to fetch the missing objects from. Git names it in either of two settings.
+  const named = (await git(directory, ['config', '--get', 'extensions.partialClone']).catch(() => '')).trim();
+  const flagged = (await git(directory, ['config', '--get-regexp', '^remote\\..+\\.promisor$']).catch(() => ''))
+    .split('\n').map(line => /^remote\.(.+)\.promisor true$/.exec(line.trim())?.[1]).find(Boolean);
+  const promisor = named || flagged;
+  if (!promisor || promisor.startsWith('-')) return;
   const listing = await git(directory, ['rev-list', '--objects', '--missing=print', '--no-walk', '--stdin'], commits.join('\n') + '\n');
   const missing = listing.split('\n').filter(line => line.startsWith('?')).map(line => line.slice(1));
   if (!missing.length) return;
   process.stderr.write(`Fetching ${missing.length} objects for ${commits.length} commits.\n`);
-  await git(directory, ['-c', 'fetch.negotiationAlgorithm=noop', 'fetch', 'origin', '--no-tags', '--no-write-fetch-head',
-    '--recurse-submodules=no', '--filter=blob:none', '--stdin'], missing.join('\n') + '\n');
+  // Git prints why a fetch failed; the analysis still fetches what it reads one object at a time.
+  await git(directory, ['-c', 'fetch.negotiationAlgorithm=noop', 'fetch', promisor, '--no-tags', '--no-write-fetch-head',
+    '--recurse-submodules=no', '--filter=blob:none', '--stdin'], missing.join('\n') + '\n').catch(() => '');
 }
 
 export function withCachedRepository<T>(cache: string, remote: RemoteRepository, operation: (directory: string) => Promise<T>,

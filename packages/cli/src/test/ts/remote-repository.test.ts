@@ -226,8 +226,11 @@ test('a range in a blobless clone fetches every missing object in one request', 
     return stdout;
   };
   await prefetchCommits(clone, commits, git);
-  assert.deepEqual(calls, ['rev-list', 'fetch']);
+  assert.deepEqual(calls, ['config', 'config', 'rev-list', 'fetch']);
   assert.equal(await missing(), 0);
   await prefetchCommits(clone, commits, git);
-  assert.deepEqual(calls, ['rev-list', 'fetch', 'rev-list']);
+  assert.deepEqual(calls, ['config', 'config', 'rev-list', 'fetch', 'config', 'config', 'rev-list']);
+  // A full clone has nothing to fetch and is not even listed.
+  await prefetchCommits(source, commits, git);
+  assert.deepEqual(calls.slice(7), ['config', 'config']);
 });

@@ -126,6 +126,15 @@ export class LocalReportStore implements ReportStore {
     return subjects;
   }
 
+  /** The analysis profile of a saved commit, read without rebuilding its report; undefined for older stored forms. */
+  async savedProfile(id: string): Promise<string | undefined> {
+    const stored: unknown = JSON.parse(await this.text({ kind: 'commit', id }));
+    if (!isRecord(stored) || typeof stored.profile !== 'string') return undefined;
+    const [profile] = await this.objects.source(this.cache).read([stored.profile]);
+    const config = isRecord(profile) ? profile.appliedConfig : undefined;
+    return isRecord(config) && typeof config.profile === 'string' ? config.profile : undefined;
+  }
+
   /** The saved report file of a subject. */
   async text(subject: Subject): Promise<string> {
     const folder = this.folder(subject);

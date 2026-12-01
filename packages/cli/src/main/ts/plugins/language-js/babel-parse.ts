@@ -19,8 +19,9 @@ export function parseBabel(path: string, source: SourceLines) {
     plugins.push(['typescript', { dts: /\.d\.[cm]?ts$/.test(path), disallowAmbiguousJSXLike: ext === '.mts' || ext === '.cts' }]);
   }
   if (ext === '.jsx' || ext === '.tsx') plugins.push('jsx');
-  const sourceType = ext === '.mjs' || ext === '.mts' ? 'module'
-    : ext === '.cjs' || ext === '.cts' ? 'commonjs' : parserDefaults.sourceType;
+  // TypeScript compiles import and export in .cts files to CommonJS, so only plain .cjs parses as CommonJS.
+  const sourceType = ext === '.mjs' || ext === '.mts' || ext === '.cts' ? 'module'
+    : ext === '.cjs' ? 'commonjs' : parserDefaults.sourceType;
   try {
     return parse(source.text, { ...parserDefaults, sourceType, plugins });
   } catch (error) {

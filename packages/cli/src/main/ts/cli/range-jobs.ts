@@ -4,6 +4,7 @@ import type { ChildProcess } from 'node:child_process';
 import { lstat, realpath } from 'node:fs/promises';
 import { availableParallelism } from 'node:os';
 import { join } from 'node:path';
+import { analysisProfile } from '../compose/analysis-report.js';
 import { LocalReportStore } from '../report/json/store/local-store.js';
 import { inspectCommits, rangeInspector } from './range-inspection.js';
 import type { CommitOutcome, RangeConfiguration, RangeInspection, RangeMessage } from './range-inspection.js';
@@ -82,9 +83,11 @@ async function pendingCommits(commits: readonly string[], store: string, skipSav
   return pending;
 }
 
+/** A commit counts as saved when its inspection used this analysis profile; an older one is inspected again. */
 export async function isSaved(store: string, id: string): Promise<boolean> {
   try {
-    return (await lstat(join(store, 'commits', id, 'report.json'))).isFile();
+    if (!(await lstat(join(store, 'commits', id, 'report.json'))).isFile()) return false;
+    return await new LocalReportStore(store).savedProfile(id) === analysisProfile;
   } catch (error) {
     if (error instanceof Error && 'code' in error && (error.code === 'ENOENT' || error.code === 'ENOTDIR')) return false;
     throw error;

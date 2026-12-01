@@ -38,16 +38,23 @@ export function normalizeExclusions(value: unknown, field = 'Profile exclude'): 
 
 export function exclusionMatcher(patterns: readonly string[]): (path: string) => boolean {
   if (patterns.length === 0) return () => false;
+  // Folders repeat across thousands of paths and matchesGlob compiles its pattern on every call, so remember each answer.
+  const known = new Map<string, boolean>();
+  const matches = (candidate: string): boolean => {
+    let matched = known.get(candidate);
+    if (matched === undefined) {
+      matched = patterns.some(pattern => candidate === pattern || posix.matchesGlob(candidate, pattern));
+      known.set(candidate, matched);
+    }
+    return matched;
+  };
   return path => {
     if (!isRelativePath(path)) return false;
-    // A rule that matches a directory excludes its entire subtree.
-    let candidate = path;
-    for (;;) {
-      if (patterns.some(pattern => candidate === pattern || posix.matchesGlob(candidate, pattern))) return true;
-      const slash = candidate.lastIndexOf('/');
-      if (slash === -1) return false;
-      candidate = candidate.slice(0, slash);
+    // A rule that matches a directory excludes its entire subtree; the outermost folders are checked first.
+    for (let slash = path.indexOf('/'); slash !== -1; slash = path.indexOf('/', slash + 1)) {
+      if (matches(path.slice(0, slash))) return true;
     }
+    return matches(path);
   };
 }
 

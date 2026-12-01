@@ -205,10 +205,10 @@ async function analyze(input: Invocation, distribution?: Distribution, emit = pr
   const findingRoot = importRoot ? await fileOption(input, root, directory, importRoot, 'imports') : undefined;
   const savedId = input.flag('skip-saved') ? await resolveGitCommit(root, revision) : undefined;
   const skipped = savedId !== undefined && await isSaved(output, savedId);
-  if (input.remote && !workingTree && !skipped) {
+  if (!workingTree && !skipped) {
     const commit = savedId ?? await resolveGitCommit(root, revision);
     await prefetchCommits(root, [commit]);
-    process.stderr.write(`Analyzing ${commit.slice(0, 7)}.\n`);
+    if (input.remote) process.stderr.write(`Analyzing ${commit.slice(0, 7)}.\n`);
   }
   const inventory = detectMissingLanguages(config.plugins);
   const report = skipped ? await store.reader.read({ kind: 'commit', id: savedId })
@@ -236,7 +236,7 @@ async function analyzeRange(input: Invocation, range: RevisionRange, distributio
   if (config.imports.length) process.stderr.write('Imports from the config describe one checkout and are skipped for a range.\n');
   const { base, head, commits } = await firstParentRange(root, range.base, range.head);
   if (!commits.length) process.stderr.write(`No commits in ${range.base}..${range.head}.\n`);
-  if (remote) await prefetchCommits(root, commits);
+  await prefetchCommits(root, commits);
   if (commits.length) process.stderr.write(`Analyzing ${commits.length} commits.\n`);
   const inspection = { directory, output, exclude: listOption(input, 'exclude', config.exclude) };
   const { interrupted, missingLanguagePlugins, ...results } = await analyzeCommits(commits, {
@@ -345,8 +345,16 @@ function port(value: string): number {
 }
 
 function announce(server: { url: string; close: () => void; label?: string }): void {
-  process.once('SIGINT', () => { process.exitCode = 130; server.close(); });
-  process.once('SIGTERM', server.close);
+  // The first signal stops the server; a second one leaves at once, even while a request is still being built.
+  let stopping = false;
+  const stop = (code: number) => () => {
+    if (stopping) process.exit(code);
+    stopping = true;
+    process.exitCode = code;
+    server.close();
+  };
+  process.on('SIGINT', stop(130));
+  process.on('SIGTERM', stop(143));
   process.stderr.write(`Serving${server.label ? ' ' + diagnosticLine(server.label) : ''} at ${server.url}\n`);
 }
 

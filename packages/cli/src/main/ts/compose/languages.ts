@@ -30,6 +30,8 @@ export const defaultLanguages = languageRegistry([]);
 export type LanguageRegistry = ReturnType<typeof languageRegistry>;
 
 export function languageRegistry(plugins: readonly Plugin[], parsers?: ParserOrder, label = 'parsers') {
+  // Every commit of a range asks again about the same paths, several times each.
+  const known = new Map<string, ReturnType<typeof matchOnce>>();
   const registered: readonly ParserPlugin[] = registeredPlugins(plugins);
   if (plugins.length) validateRegistrations(plugins, registered);
   const { selection, competing } = selectParsers(registered, parsers, label);
@@ -58,6 +60,13 @@ export function languageRegistry(plugins: readonly Plugin[], parsers?: ParserOrd
   }
 
   function match(path: string) {
+    if (known.has(path)) return known.get(path);
+    const matched = matchOnce(path);
+    known.set(path, matched);
+    return matched;
+  }
+
+  function matchOnce(path: string) {
     let matched: (typeof entries)[number] | undefined;
     const cppHeader = cpp !== undefined && extname(path) === '.h' && cpp.matches(path);
     for (const entry of entries) {

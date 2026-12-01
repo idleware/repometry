@@ -53,7 +53,9 @@ export async function serveAssets(port: number, asset: (name: string) => Promise
     server.close();
     throw error;
   });
-  return { url: `http://127.0.0.1:${address.port}/`, close: () => { cleanup?.(); server.close(); ipv6?.close(); } };
+  // Open browser connections would otherwise keep a stopped server alive.
+  const stop = (listener: typeof server) => { listener.close(); listener.closeAllConnections(); };
+  return { url: `http://127.0.0.1:${address.port}/`, close: () => { cleanup?.(); stop(server); if (ipv6) stop(ipv6); } };
 }
 
 async function listen(host: string, port: number, handle: RequestListener) {
