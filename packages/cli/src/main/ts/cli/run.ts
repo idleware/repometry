@@ -37,7 +37,7 @@ import { parseRange } from './revisions.js';
 import type { RevisionRange } from './revisions.js';
 import { findRepository, invocationDirectory, selectStore, writableStore } from './store.js';
 
-const configOptions = { config: option('FILE', 'Read a different JSON configuration.'), 'no-config': flag('Skip configuration.') };
+const configOptions = { config: option('FILE|JSON', 'Read a different JSON configuration, or take it inline.'), 'no-config': flag('Skip configuration.') };
 const importOption = option('FORMAT=PATH', 'Import a report produced by another tool. Repeatable.', { multiple: true });
 const excludeOption = option('PATTERN', 'Exclude a path or glob. Repeatable.', { multiple: true });
 const ciOption = option('PROVIDER', 'Send CI output to github or none.');

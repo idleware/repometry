@@ -144,6 +144,16 @@ test('typed exclusions replace configured exclusions and apply to source files a
   const configured = invoke(dir, ['analyze', '--working-tree', '--config', 'profile.json']);
   assert.equal(configured.status, 0, configured.stderr);
   assert.deepEqual(JSON.parse(configured.stdout).scope, { files: 1, parsed: 1 });
+  // The same configuration given as JSON instead of a path.
+  const inline = invoke(dir, ['analyze', '--working-tree', '--config', await readFile(join(dir, 'profile.json'), 'utf8')]);
+  assert.equal(inline.status, 0, inline.stderr);
+  assert.deepEqual(JSON.parse(inline.stdout).scope, { files: 1, parsed: 1 });
+  const broken = invoke(dir, ['analyze', '--working-tree', '--config', ' { "exclude": [42] }']);
+  assert.equal(broken.status, 1);
+  assert.match(broken.stderr, /^repometry: --config: Profile exclude\/0 must be a string/m);
+  const unparsable = invoke(dir, ['analyze', '--working-tree', '--config', '{ "exclude": ']);
+  assert.equal(unparsable.status, 1);
+  assert.match(unparsable.stderr, /^repometry: --config: /m);
   const result = invoke(dir, ['analyze', '--working-tree', '--config', 'profile.json',
     '--exclude', '.yarn/releases', '--exclude', '**/vendor', '--exclude', 'extra bundle.js', '--import', 'lcov=coverage.info']);
   assert.equal(result.status, 0, result.stderr);

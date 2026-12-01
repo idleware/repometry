@@ -1,5 +1,5 @@
 import { readFile } from 'node:fs/promises';
-import { isAbsolute, resolve } from 'node:path';
+import { basename, isAbsolute, resolve } from 'node:path';
 import { isRecord } from '@repometry/core/internal/engine/plugin.js';
 import { normalizeProfile } from '@repometry/core/internal/profile/profile.js';
 import type { Component } from '../report/json/wire/component-model.js';
@@ -16,6 +16,10 @@ import { configuredPath } from './config-path.js';
 import { GitBlobReader } from '../api/git/git.js';
 
 const defaultConfigName = 'repometry.config.json';
+// --config takes a path or the configuration itself as JSON. Inline JSON acts as a file in the folder a path would be read
+// from, so relative plugin paths resolve there and never inside a cloned repository.
+const inlineConfigName = '(--config)';
+const isInlineConfig = (value: string) => value.trimStart().startsWith('{');
 
 const keys = new Set(['$schema', 'exclude', 'ignore', 'imports', 'reports', 'source', 'branch',
   'minCoverage', 'minLines', 'maxNewIssues', 'plugins', 'components', 'parsers']);
@@ -46,7 +50,8 @@ export function configFile(root: string, input: Invocation): string | undefined 
     if (explicit !== undefined) throw new Error('Choose --config or --no-config');
     return undefined;
   }
-  return explicit === undefined ? resolve(root, defaultConfigName) : resolve(input.remote ? '.' : invocationDirectory(input), explicit);
+  if (explicit === undefined) return resolve(root, defaultConfigName);
+  return resolve(input.remote ? '.' : invocationDirectory(input), isInlineConfig(explicit) ? inlineConfigName : explicit);
 }
 
 export async function readConfig(root: string, input: Invocation, metadataOnly = false, distribution?: Distribution) {
@@ -103,13 +108,15 @@ function requireInstalledPlugins(references: ReturnType<typeof readPluginReferen
 function configurationError(file: string | undefined, error: unknown): unknown {
   if (file === undefined) return error;
   const message = error instanceof Error ? error.message : String(error);
-  return new Error(file + ': ' + message.replace(/^Config /, ''), { cause: error });
+  const source = basename(file) === inlineConfigName ? '--config' : file;
+  return new Error(source + ': ' + message.replace(/^Config /, ''), { cause: error });
 }
 
 export async function readConfigValue(root: string, input: Invocation): Promise<unknown> {
   const explicit = input.text('config');
   const file = configFile(root, input);
   if (file === undefined) return {};
+  if (explicit !== undefined && isInlineConfig(explicit)) return parseConfigJson(explicit, file);
   let json: string;
   try {
     const path = input.remote && explicit === undefined ? await configuredPath(root, file, 'configuration', true) : file;

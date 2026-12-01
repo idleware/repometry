@@ -21,7 +21,7 @@ A listed plugin that is not installed is an error. Repometry never downloads or 
 | Command | Options |
 | --- | --- |
 | `TARGET [REVISION \| BASE..[HEAD]]` | `--store`, `--config`, `--no-config`, `--port`, `--branch`, `--title`, `--concurrency`, `--exclude` |
-| `analyze [REVISION \| BASE..[HEAD]]` | `--working-tree`, `--skip-saved`, `--concurrency N`, `--import FORMAT=PATH`, `--import-root DIR`, `--exclude PATTERN`, `--config FILE`, `--no-config`, `--repo DIR\|URL`, `--store PATH\|git:REF` |
+| `analyze [REVISION \| BASE..[HEAD]]` | `--working-tree`, `--skip-saved`, `--concurrency N`, `--import FORMAT=PATH`, `--import-root DIR`, `--exclude PATTERN`, `--config FILE\|JSON`, `--no-config`, `--repo DIR\|URL`, `--store PATH\|git:REF` |
 | `show REVISION\|DIGEST` | `--files`, `--repo`, `--store` |
 | `history` | `--repo`, `--store` |
 | `review BASE [HEAD]` | `--import`, `--exclude`, `--ci github\|none`, `--pull NUMBER`, `--markdown PATH`, `--config`, `--no-config`, `--repo` |
@@ -49,7 +49,7 @@ A cloned configuration can use bundled and installed plugins. To run a local plu
 - A range rejects `--import`, because an import describes one checkout. It skips the config's `imports` and says so on stderr.
 - `--branch NAME` and `branch` only name the branch the report shows; they never select a commit. `--title NAME` sets the report title; the default is the repository folder name.
 - A command-line option replaces its config key; the two never merge. This holds for `--import` and `imports`, `--exclude` and `exclude`, `--branch` and `branch`, `--source` and `source`, and the formats after `report` and `reports`.
-- `--config FILE` reads another config file, and `--no-config` skips it; giving both is an error. Otherwise commands read `repometry.config.json` at the repository root, and `review` reads it from the merge base. A missing file means the defaults.
+- `--config FILE` reads another config file, and `--no-config` skips it; giving both is an error. A value that starts with `{` is the configuration itself, for example `--config '{"plugins": ["@repometry/advisories"]}'`; its relative plugin paths resolve against the current folder. Otherwise commands read `repometry.config.json` at the repository root, and `review` reads it from the merge base. A missing file means the defaults.
 - A path on the command line (`--import`, `--store`, `--config`, `report FORMAT=PATH`) resolves against the current folder, or against `--repo DIR`. A path in the config resolves against the repository root. Paths in `imports` and `reports` must stay in the repository, symlinks resolved.
 
 `--import FORMAT=PATH` and `imports` take these formats; repeat `--import` for each file. `--import-root DIR` resolves the paths inside scanner reports.

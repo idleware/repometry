@@ -47,7 +47,7 @@ const globals = {
 };
 
 export async function dispatch(commands: Readonly<Record<string, Command>>, input: readonly string[], version: string, shortcut?: Shortcut): Promise<number> {
-  const [name, ...rest] = placeLeadingOptions(input);
+  const [name, ...rest] = placeLeadingOptions(input, [...Object.values(commands), ...(shortcut ? [shortcut] : [])]);
   if (name === '--version' || name === '-V') {
     process.stdout.write(version + '\n');
     return 0;
@@ -95,16 +95,20 @@ export async function dispatch(commands: Readonly<Record<string, Command>>, inpu
   return result ?? 0;
 }
 
-function placeLeadingOptions(input: readonly string[]): readonly string[] {
+/** Options may come before the command or the target: they move after it, where the command reads them. */
+function placeLeadingOptions(input: readonly string[], commands: readonly Command[]): readonly string[] {
+  const valued = new Set(commands.flatMap(({ options = {} }) => Object.entries(options)
+    .flatMap(([key, { type, short }]) => type === 'string' ? ['--' + key, ...(short === undefined ? [] : ['-' + short])] : [])));
   const leading: string[] = [];
   let index = 0;
   while (index < input.length) {
     const next = input[index]!;
-    if (/^(?:--repo|--store)=/.test(next)) leading.push(next);
-    else if (next === '-C' || next === '--repo' || next === '--store') {
+    // Help and version keep their place: they are answered before any command.
+    if (!next.startsWith('-') || next === '-' || next === '--' || ['--help', '-h', '--version', '-V'].includes(next)) break;
+    if (valued.has(next)) {
       if (input[index + 1] === undefined) throw new Error(`${next} needs a value`);
       leading.push(next, input[++index]!);
-    } else break;
+    } else leading.push(next);
     index++;
   }
   return input[index] === undefined ? [] : [input[index]!, ...leading, ...input.slice(index + 1)];
