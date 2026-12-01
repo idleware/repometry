@@ -1,5 +1,6 @@
 import { diagnosticLine } from '@repometry/core/internal/model/diagnostic-text.js';
 import type { Distribution } from '../compose/distribution.js';
+import { withRemoteGit } from '../api/git/remote-environment.js';
 import { loadConfig } from './config.js';
 import { inspectCommits, rangeInspector } from './range-inspection.js';
 import type { CommitOutcome, RangeMessage } from './range-inspection.js';
@@ -13,16 +14,16 @@ process.on('message', (message: RangeMessage) => {
   if (message.kind === 'stop') stop();
   else if (!started) {
     started = true;
-    void run(message);
+    void withRemoteGit(message.configuration.remote === true, () => run(message));
   }
 });
 
 async function run({ commits, inspection, configuration }: Extract<RangeMessage, { kind: 'start' }>): Promise<void> {
   try {
-    const { value, root, file, distributionModule } = configuration;
+    const { value, root, file, distributionModule, untrusted } = configuration;
     const distribution = distributionModule === undefined ? undefined
       : (await import(distributionModule) as { default: Distribution }).default;
-    const config = await loadConfig(value, root, file, false, distribution);
+    const config = await loadConfig(value, root, file, false, distribution, { remote: untrusted });
     await inspectCommits(commits, rangeInspector(inspection, config), () => stopped, send);
   } catch (error) {
     process.stderr.write('repometry: ' + diagnosticLine(error instanceof Error ? error.message : String(error)) + '\n');

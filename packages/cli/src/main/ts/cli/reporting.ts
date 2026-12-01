@@ -38,15 +38,15 @@ export async function outputReports(root: string, store: Store, input: Invocatio
     if (!Object.hasOwn(reporters, format)) throw new Error(`Unknown reporter: ${format}. Choose ${reporterIds.join(', ')}.`);
     if (path === '') throw new Error('Expected an output path after FORMAT=');
     const name = format as keyof typeof reporters;
-    const destination = typed ? resolve(path === undefined ? root : base, path ?? reporters[name])
-      : await configuredPath(root, path ?? reporters[name], 'reports');
+    const destination = typed && !input.remote ? resolve(path === undefined ? root : base, path ?? reporters[name])
+      : await configuredPath(root, path ?? reporters[name], 'reports', input.remote);
     return { format: name, path: destination };
   }));
   if (new Set(requests.map(request => request.path)).size !== requests.length) throw new Error('Each report requires a separate output');
   const repository = await findRepository(root);
   const readCommitMetadata = repository === undefined ? undefined : commitMetadataReader(repository);
   const sourceOption = input.text('source') ?? config.source;
-  const sources = resolveSourceLocator(sourceOption, { remotes: await sourceRemotes(root), env: process.env });
+  const sources = resolveSourceLocator(sourceOption, { remotes: await sourceRemotes(root), env: input.remote ? {} : process.env });
   const pulls = store.path ? await listPullReviews(store.path) : [];
   const options = { languages: displayLanguages(distribution), sources,
     components: config.components, pulls, readCommitMetadata, branch: input.text('branch') ?? config.branch,
@@ -74,9 +74,9 @@ async function writeSummary(path: string, data: Buffer): Promise<void> {
 }
 
 export async function viewTarget(input: Invocation, port: number, distribution?: Distribution) {
-  const target = resolve(input.args[0] ?? '.');
+  const target = input.directory ?? resolve(input.args[0] ?? '.');
   const storeOption = input.text('store');
-  const exported = storeOption === undefined ? await readExportedSummary(target) : undefined;
+  const exported = input.directory === undefined && storeOption === undefined ? await readExportedSummary(target) : undefined;
   const repository = await findRepository(target);
   if (exported) {
     const local = exported.sources?.provider === 'local' && repository ? readLocalSources(repository) : undefined;
@@ -86,16 +86,18 @@ export async function viewTarget(input: Invocation, port: number, distribution?:
   const store = await liveStore(root, target, storeOption, input, repository !== undefined);
   const [pulls, config] = await Promise.all([store.path ? listPullReviews(store.path) : [], readDisplayConfig(root, input, distribution)]);
   const local = repository ? readLocalSources(repository) : undefined;
+  const source = input.remote ? resolveSourceLocator(config.source, { remotes: await sourceRemotes(root), env: {} })
+    : local ? resolveSourceLocator('local', { remotes: [], env: {} }) : undefined;
   const server = await serveSite(store.reader, port, { languages: displayLanguages(distribution), title: input.text('title') ?? basename(root), components: config.components, pulls,
     branch: input.text('branch') ?? config.branch, readCommitMetadata: repository ? commitMetadataReader(repository) : undefined,
-    sources: local ? resolveSourceLocator('local', { remotes: [], env: {} }) : undefined }, local);
+    sources: source }, local);
   return { ...server, label: `${basename(root)} (live from ${store.path ?? storeOption})` };
 }
 
 async function liveStore(root: string, target: string, storeOption: string | undefined, input: Invocation, inRepository: boolean) {
   const data = resolve(target, 'data');
-  const dataStore = basename(target) === '.repometry' && await isDirectory(data);
-  const directStore = await isDirectory(resolve(target, 'commits'));
+  const dataStore = input.directory === undefined && basename(target) === '.repometry' && await isDirectory(data);
+  const directStore = input.directory === undefined && await isDirectory(resolve(target, 'commits'));
   if (!inRepository && !dataStore && !directStore && storeOption === undefined) {
     throw new Error(`No report at ${target}: expected a repository, a .repometry folder or an exported report`);
   }

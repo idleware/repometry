@@ -1,3 +1,5 @@
+export type SourceColumns = 'bytes' | 'codepoints' | 'utf16';
+
 export interface Span {
   readonly start: number;
   readonly end: number;
@@ -31,12 +33,14 @@ export class SourceLines {
     return { line: this.line(span.start), endLine: this.line(Math.max(span.start, span.end - 1)) };
   }
 
-  column(offset: number, columns: 'bytes' | 'codepoints'): number {
-    const prefix = this.text.slice(this.starts[this.line(offset) - 1], offset);
-    return 1 + (columns === 'bytes' ? Buffer.byteLength(prefix) : [...prefix].length);
+  column(offset: number, columns: SourceColumns): number {
+    const start = this.starts[this.line(offset) - 1]!;
+    if (columns === 'utf16') return offset - start + 1;
+    const prefix = this.text.slice(start, offset);
+    return (columns === 'bytes' ? Buffer.byteLength(prefix) : [...prefix].length) + 1;
   }
 
-  location(offset: number, columns: 'bytes' | 'codepoints'): string {
+  location(offset: number, columns: SourceColumns): string {
     const index = Math.min(offset, this.text.length);
     return 'line ' + this.line(index) + ', column ' + this.column(index, columns);
   }

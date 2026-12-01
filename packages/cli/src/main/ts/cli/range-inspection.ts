@@ -20,6 +20,8 @@ export interface RangeConfiguration {
   readonly root: string;
   readonly file: string | undefined;
   readonly distributionModule?: string;
+  readonly remote?: boolean;
+  readonly untrusted?: boolean;
 }
 
 export type RangeMessage =

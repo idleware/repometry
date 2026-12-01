@@ -14,7 +14,7 @@ export async function findRepository(directory: string): Promise<string | undefi
 
 /** Where relative paths typed on the command line resolve: --repo/-C, like git -C, or else the current directory. */
 export function invocationDirectory(input: Invocation): string {
-  return resolve(input.text('repo') ?? '.');
+  return input.directory ?? resolve(input.text('repo') ?? '.');
 }
 
 /** A typed path resolves against `base`; the default store resolves against the repository root. */

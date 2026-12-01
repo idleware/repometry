@@ -21,10 +21,10 @@ export function readInputs(base: string, inputs: readonly string[]) {
   }));
 }
 
-export async function readConfiguredInputs(root: string, inputs: readonly string[]) {
+export async function readConfiguredInputs(root: string, inputs: readonly string[], remote = false) {
   return classifyInputs(await Promise.all(inputs.map(async value => {
     const { format, file } = importInput(value);
-    return { format, file: await configuredPath(root, file, 'imports') };
+    return { format, file: await configuredPath(root, file, 'imports', remote) };
   })));
 }
 

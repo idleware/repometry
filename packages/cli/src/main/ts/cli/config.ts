@@ -12,6 +12,7 @@ import { languageRegistry } from '../compose/languages.js';
 import { registeredPlugins } from '../compose/built-ins.js';
 import { readParserOrder, selectParsers } from '../compose/parser-order.js';
 import { invocationDirectory } from './store.js';
+import { configuredPath } from './config-path.js';
 import { GitBlobReader } from '../api/git/git.js';
 
 const defaultConfigName = 'repometry.config.json';
@@ -45,11 +46,11 @@ export function configFile(root: string, input: Invocation): string | undefined 
     if (explicit !== undefined) throw new Error('Choose --config or --no-config');
     return undefined;
   }
-  return explicit === undefined ? resolve(root, defaultConfigName) : resolve(invocationDirectory(input), explicit);
+  return explicit === undefined ? resolve(root, defaultConfigName) : resolve(input.remote ? '.' : invocationDirectory(input), explicit);
 }
 
 export async function readConfig(root: string, input: Invocation, metadataOnly = false, distribution?: Distribution) {
-  return loadConfig(await readConfigValue(root, input), root, configFile(root, input), metadataOnly, distribution);
+  return loadConfig(await readConfigValue(root, input), root, configFile(root, input), metadataOnly, distribution, { remote: input.remote && input.text('config') === undefined });
 }
 
 export async function readReviewConfig(root: string, input: Invocation, mergeBase: string, distribution?: Distribution) {
@@ -59,7 +60,7 @@ export async function readReviewConfig(root: string, input: Invocation, mergeBas
   }
   const [data] = await new GitBlobReader(root).read([mergeBase + ':' + defaultConfigName]);
   const value = data === undefined ? {} : parseConfigJson(data.toString('utf8'), file);
-  const config = await loadConfig(value, root, file, false, distribution, { fromMergeBase: true });
+  const config = await loadConfig(value, root, file, false, distribution, { fromMergeBase: true, remote: input.remote });
   return { config, file, fromMergeBase: true };
 }
 
@@ -73,10 +74,10 @@ export async function readDisplayConfig(root: string, input: Invocation, distrib
 }
 
 export async function loadConfig(value: unknown, root: string, file: string | undefined, metadataOnly = false,
-  distribution?: Distribution, { fromMergeBase = false } = {}) {
+  distribution?: Distribution, { fromMergeBase = false, remote = false } = {}) {
   try {
     const { plugins: references, ...config } = parseConfig(value, distribution);
-    if (fromMergeBase) requireInstalledReviewPlugins(references);
+    if (fromMergeBase || remote) requireInstalledPlugins(references, remote);
     const plugins = await loadPlugins(references, root, file, metadataOnly, distribution);
     const parsers = distributionParsers(distribution, config.parsers);
     if (metadataOnly) selectParsers(registeredPlugins(plugins), parsers, 'Config parsers');
@@ -87,9 +88,13 @@ export async function loadConfig(value: unknown, root: string, file: string | un
   }
 }
 
-function requireInstalledReviewPlugins(references: ReturnType<typeof readPluginReferences>): void {
+function requireInstalledPlugins(references: ReturnType<typeof readPluginReferences>, remote: boolean): void {
   for (const [index, { use }] of references.entries()) {
-    if (isAbsolute(use) || use.startsWith('./') || use.startsWith('../')) {
+    const local = isAbsolute(use) || use.startsWith('./') || use.startsWith('../');
+    if (remote && (local || use.startsWith('docker:'))) {
+      throw new Error('Config plugins/' + index + ' requires an installed plugin or a trusted --config for a remote repository.');
+    }
+    if (local) {
       throw new Error('Config plugins/' + index + ' references a checkout file. Review requires an installed plugin or a trusted --config.');
     }
   }
@@ -107,7 +112,8 @@ export async function readConfigValue(root: string, input: Invocation): Promise<
   if (file === undefined) return {};
   let json: string;
   try {
-    json = await readFile(file, 'utf8');
+    const path = input.remote && explicit === undefined ? await configuredPath(root, file, 'configuration', true) : file;
+    json = await readFile(path, 'utf8');
   } catch (error) {
     if (explicit === undefined && error instanceof Error && 'code' in error && error.code === 'ENOENT') return {};
     throw configurationError(file, error);

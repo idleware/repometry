@@ -127,7 +127,8 @@ export const cpp: Grammar = {
     for_range_loop: blockRule,
     while_statement: blockRule,
     do_statement: blockRule,
-    conditional_expression: blockRule,
+    conditional_expression: { select: node => node.childForFieldName('consequence')
+      ? blockRule : { decision: true } },
     catch_clause: blockRule,
     switch_statement: { flow: 'nest' },
     case_statement: { decision: node => Number(node.firstChild?.type === 'case') },

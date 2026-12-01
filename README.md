@@ -37,6 +37,7 @@ npm install --global repometry   # or run any command with npx
 
 | Command | What it does |
 | --- | --- |
+| `npx repometry https://github.com/OWNER/REPO.git` | Analyze a remote repository and open its report |
 | `repometry analyze` | Inspect HEAD and save it under `.repometry/` |
 | `repometry analyze HEAD~50..HEAD --skip-saved` | Inspect the last 50 commits |
 | `repometry analyze --import lcov=coverage/lcov.info` | Add coverage or scanner results |

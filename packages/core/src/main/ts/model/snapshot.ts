@@ -32,7 +32,7 @@ export function utf8(bytes: Uint8Array): string {
 
 export function physicalLines(text: string): number {
   if (text === '') return 0;
-  return text.split(/\r\n|[\n\r\u2028\u2029]/).length - Number(/[\n\r\u2028\u2029]$/.test(text));
+  return text.split('\n').length - Number(text.endsWith('\n'));
 }
 
 export function sourceLineCounts(files: readonly SourceFile[]): ReadonlyMap<string, number> {

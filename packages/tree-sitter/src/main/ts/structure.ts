@@ -6,8 +6,8 @@ import { Flow, Traversal } from './flow.js';
 import type { Visit } from './flow.js';
 import type { Grammar } from './language.js';
 import type { RecoveredScope } from './recovery.js';
-import { lowerBound } from './source-lines.js';
-import type { SourceLines } from './source-lines.js';
+import { lowerBound } from '@repometry/core/internal/model/source-lines.js';
+import type { SourceLines } from '@repometry/core/internal/model/source-lines.js';
 
 export class Structure {
   private readonly cyclomaticFunctions: FunctionComplexity[] = [];

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { addedRanges, rawChanges } from '../../main/ts/api/git/changes.js';
+import { addedRanges, hasGitLineCoordinates, rawChanges } from '../../main/ts/api/git/changes.js';
 import type { GitChanges } from '../../main/ts/api/git/changes.js';
 import { assessDiffCoverage } from '@repometry/core/internal/usecases/diff-coverage-policy.js';
 import { execute } from '@repometry/core/internal/engine/execute.js';
@@ -22,6 +22,15 @@ test('Git changes preserve paths and use only the added side of hunks', () => {
   assert.deepEqual(rawChanges(raw), [{ path: second, mode: '100644', oid: next, previous: { path: first, oid: old } }]);
   const patch = '@@ -2,2 +1,0 @@\n-a\u2028@@ -5 +6 @@\n-b\n@@ -9 +7 @@\n-old\n+new\n@@ -14,0 +13,2 @@ function f()\n+next\n+next\n';
   assert.deepEqual(addedRanges(patch), [{ first: 7, last: 7 }, { first: 13, last: 14 }]);
+});
+
+test('Git line coordinates allow Unicode separators in JS/TS while guarding legacy line breaks', () => {
+  const separators = 'const value = "a\u2028b\u2029c";\r\nnext();';
+  assert.equal(hasGitLineCoordinates('src/a.ts', separators), true);
+  assert.equal(hasGitLineCoordinates('src/a.mjs', separators), true);
+  assert.equal(hasGitLineCoordinates('src/a.go', separators), false);
+  assert.equal(hasGitLineCoordinates('src/a.ts', 'before\rafter'), false);
+  assert.equal(hasGitLineCoordinates('src/a.ts', 'before\0after'), false);
 });
 
 test('diff coverage counts distinct LCOV lines within added ranges and reports missing files', async () => {

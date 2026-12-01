@@ -1,8 +1,10 @@
 import { diagnosticLine } from '@repometry/core/internal/model/diagnostic-text.js';
 import { legalSummary } from '@repometry/core/internal/model/quality-summary.js';
+import { statSync } from 'node:fs';
 import { readFile, writeFile } from 'node:fs/promises';
 import { relative, resolve, sep } from 'node:path';
 import { firstParentRange, gitRoot, gitTreeFiles, resolveGitCommit } from '../api/git/git.js';
+import { isRepositoryUrl, parseRepositoryUrl, withCachedRepository } from '../api/git/remote-repository.js';
 import { gitReportObjects } from '../api/git/git-reader.js';
 import { cacheRoot, clearCaches } from '../api/cache/root.js';
 import { gitHubPullRequest, writeGitHubReview } from '../api/gh/github.js';
@@ -23,7 +25,8 @@ import { LocalObjectStore } from '../report/json/store/object-store.js';
 import { checkStore } from '../report/json/store/store-check.js';
 import type { ReportReader } from '../report/json/validation/report.js';
 import { dispatch, flag, option } from './arguments.js';
-import type { Command, Invocation } from './arguments.js';
+import type { Command, Invocation, Shortcut } from './arguments.js';
+import { configuredPath } from './config-path.js';
 import { configFile, listOption, loadConfig, readConfig, readConfigValue, readDisplayConfig, readReviewConfig } from './config.js';
 import { installedDistribution } from './distribution.js';
 import type { CliDistribution } from './distribution.js';
@@ -38,20 +41,22 @@ const configOptions = { config: option('FILE', 'Read a different JSON configurat
 const importOption = option('FORMAT=PATH', 'Import a report produced by another tool. Repeatable.', { multiple: true });
 const excludeOption = option('PATTERN', 'Exclude a path or glob. Repeatable.', { multiple: true });
 const ciOption = option('PROVIDER', 'Send CI output to github or none.');
-const repoOption = option('DIR', 'Run in the given repository.', { short: 'C' });
+const repoOption = option('DIR|URL', 'Run in the given repository.', { short: 'C' });
 const storeOption = option('PATH|git:REF', 'Select a report store.');
 const storageOptions = { repo: repoOption, store: storeOption };
+const concurrencyOption = option('N', 'Maximum local analysis workers for a range. Defaults to the available cores.');
+const portOption = option('PORT', 'Listen on this localhost port.');
 const displayOptions = {
   ...configOptions, branch: option('NAME', 'Name the branch shown in the report.'), title: option('NAME', 'Set the report title.'),
 };
 
 function commands({ distribution, name }: CliDistribution): Readonly<Record<string, Command>> {
-  return {
+  const entries: Record<string, Command> = {
     analyze: {
       description: 'Analyze and save one revision or a range of commits.', parameters: '[REVISION | BASE..[HEAD]]', max: 1,
       options: { ...configOptions, ...storageOptions, 'working-tree': flag('Analyze the working directory.'),
         'skip-saved': flag('Keep commits that already have a saved inspection.'),
-        concurrency: option('N', 'Maximum local analysis workers for a range. Defaults to the available cores.'),
+        concurrency: concurrencyOption,
         import: importOption,
         exclude: excludeOption, 'import-root': option('DIR', 'Resolve scanner locations relative to this directory.') },
       run: input => runAnalysis(input, distribution),
@@ -81,8 +86,11 @@ function commands({ distribution, name }: CliDistribution): Readonly<Record<stri
     },
     view: {
       description: 'Open a repository, store or exported site locally.', parameters: '[TARGET]', max: 1,
-      options: { ...displayOptions, store: storeOption, port: option('PORT', 'Listen on this localhost port.') },
-      async run(input) { announce(await viewTarget(input, port(input.text('port') ?? '0'), distribution)); },
+      options: { ...displayOptions, store: storeOption, port: portOption },
+      async run(input) {
+        const listen = port(input.text('port') ?? '0');
+        await useRepository(input, input.args[0], async resolved => announce(await viewTarget(resolved, listen, distribution)));
+      },
     },
     projects: {
       description: 'Generate a projects index.', parameters: '[DIR]', max: 1,
@@ -130,6 +138,38 @@ function commands({ distribution, name }: CliDistribution): Readonly<Record<stri
       },
     },
   };
+  return Object.fromEntries(Object.entries(entries).map(([name, entry]) => [name, entry.options?.repo === undefined ? entry : {
+    ...entry, run: (input: Invocation) => useRepository(input, input.text('repo'), entry.run),
+  }]));
+}
+
+function analyzeAndView(distribution?: Distribution): Shortcut {
+  return {
+    description: 'Analyze a repository and show its report locally.',
+    parameters: '[REVISION | BASE..[HEAD]]', min: 1, max: 2,
+    options: { ...displayOptions, store: storeOption, port: portOption, concurrency: concurrencyOption, exclude: excludeOption },
+    matches(target) {
+      return isRepositoryUrl(target) || target === '.' || target === '..' || /^\.\.?[/\\]|^[/\\]|^[a-z]:[/\\]/i.test(target)
+        || statSync(target, { throwIfNoEntry: false })?.isDirectory() === true;
+    },
+    async run(input) {
+      const [target, ...args] = input.args;
+      const listen = port(input.text('port') ?? '0');
+      const run = { ...input, args, flag: (name: string) => name === 'skip-saved' || input.flag(name) };
+      return useRepository(run, target, async repository => {
+        const resolved = repository.directory === undefined ? { ...repository, directory: resolve(target!) } : repository;
+        const code = await runAnalysis(resolved, distribution);
+        if (code !== 130) announce(await viewTarget(resolved, listen, distribution));
+        return code;
+      });
+    },
+  };
+}
+
+async function useRepository<T>(input: Invocation, target: string | undefined, run: (invocation: Invocation) => T | Promise<T>): Promise<T> {
+  const remote = target === undefined ? undefined : parseRepositoryUrl(target);
+  if (remote === undefined) return run(input);
+  return withCachedRepository(cacheRoot(), remote, async directory => run({ ...input, directory, remote: true }));
 }
 
 async function repositoryContext(input: Invocation) {
@@ -158,17 +198,17 @@ async function analyze(input: Invocation, distribution?: Distribution): Promise<
   if (workingTree && input.flag('skip-saved')) throw new Error('--skip-saved applies to commits, not --working-tree');
   const config = await readConfig(root, input, false, distribution);
   const revision = input.args[0] ?? 'HEAD';
-  const imports = input.many('import');
-  const { findings, licenseInputs, ...coverage } = imports.length ? readInputs(directory, imports) : await readConfiguredInputs(root, config.imports);
+  const { findings, licenseInputs, ...coverage } = await inspectionInputs(input, root, directory, config.imports);
   const importRoot = input.text('import-root');
   if (importRoot && findings.length === 0) throw new Error('--import-root requires a scanner report');
+  const findingRoot = importRoot ? await fileOption(input, root, directory, importRoot, 'imports') : undefined;
   const savedId = input.flag('skip-saved') ? await resolveGitCommit(root, revision) : undefined;
   const skipped = savedId !== undefined && await isSaved(output, savedId);
   const inventory = detectMissingLanguages(config.plugins);
   const report = skipped ? await store.reader.read({ kind: 'commit', id: savedId })
     : await inspectWithOptions({ directory, output, source: workingTree ? { workingTree: true } : { revision },
       ...coverage, exclude: listOption(input, 'exclude', config.exclude), ignore: config.ignore, plugins: config.plugins, parsers: config.parsers,
-      licenseInputs, findingInputs: findings, findingRoot: importRoot ? resolve(directory, importRoot) : undefined }, { inventory });
+      licenseInputs, findingInputs: findings, findingRoot }, { inventory });
   announceMissingLanguages(inventory.results());
   print({ schema: 'urn:repometry:schema:analysis-result:1', ...inspectionSummary(report), ...(skipped ? { skipped: true } : {}),
     store: output });
@@ -184,13 +224,15 @@ async function analyzeRange(input: Invocation, range: RevisionRange, distributio
   const concurrency = count(input.text('concurrency'), '--concurrency', 1);
   const configValue = await readConfigValue(root, input);
   const settingsFile = configFile(root, input);
-  const config = await loadConfig(configValue, root, settingsFile, false, distribution);
+  const remote = input.remote === true;
+  const untrusted = remote && input.text('config') === undefined;
+  const config = await loadConfig(configValue, root, settingsFile, false, distribution, { remote: untrusted });
   if (config.imports.length) process.stderr.write('Imports from the config describe one checkout and are skipped for a range.\n');
   const { base, head, commits } = await firstParentRange(root, range.base, range.head);
   if (!commits.length) process.stderr.write(`No commits in ${range.base}..${range.head}.\n`);
   const inspection = { directory, output, exclude: listOption(input, 'exclude', config.exclude) };
   const { interrupted, missingLanguagePlugins, ...results } = await analyzeCommits(commits, {
-    inspection, config, configuration: { value: configValue, root, file: settingsFile, distributionModule: distribution?.moduleUrl },
+    inspection, config, configuration: { value: configValue, root, file: settingsFile, distributionModule: distribution?.moduleUrl, remote, untrusted },
     // Workers need the distribution module to recreate its executable plugins.
     concurrency: distribution !== undefined && distribution.moduleUrl === undefined ? 1 : concurrency,
     skipSaved: input.flag('skip-saved'),
@@ -238,7 +280,7 @@ async function review(input: Invocation, distribution?: Distribution): Promise<n
   const revisions = await resolveReviewRevisions(root, base, input.args[1]);
   const { config, file: profileFile, fromMergeBase } = await readReviewConfig(root, input, revisions.mergeBase, distribution);
   const imports = input.many('import');
-  const { findings, licenseInputs = [], ...coverage } = imports.length ? readInputs(directory, imports) : await readConfiguredInputs(root, config.imports);
+  const { findings, licenseInputs = [], ...coverage } = await inspectionInputs(input, root, directory, config.imports);
   if (licenseInputs.length && imports.length) throw new Error('review compares both sides of a change; SBOM imports apply to full inspections only');
   if (licenseInputs.length) process.stderr.write('SBOM imports from the config are skipped: review compares both sides of a change.\n');
   if (findings.length && imports.length) throw new Error('review compares both sides of a change; scanner imports apply to full inspections only');
@@ -252,11 +294,23 @@ async function review(input: Invocation, distribution?: Distribution): Promise<n
   const markdown = pullReviewMarkdown(report);
   if (github) await writeGitHubReview(report, markdown, await gitRoot(root));
   const markdownPath = input.text('markdown');
-  if (markdownPath !== undefined) await writeFile(resolve(directory, markdownPath), markdown);
+  if (markdownPath !== undefined) await writeFile(await fileOption(input, root, directory, markdownPath, 'reports'), markdown);
   print(report);
   const code = reviewExitCode(report);
   if (code !== 0) process.stderr.write(`${reviewReason(report)}\n`);
   return code;
+}
+
+function inspectionInputs(input: Invocation, root: string, directory: string, configured: readonly string[]) {
+  const imports = input.many('import');
+  if (imports.length && !input.remote) return readInputs(directory, imports);
+  return readConfiguredInputs(root, imports.length ? imports : configured, input.remote);
+}
+
+function fileOption(input: Invocation, root: string, directory: string, file: string, kind: 'imports' | 'reports') {
+  if (!input.remote) return resolve(directory, file);
+  if (kind === 'imports' && resolve(root, file) === root) return root;
+  return configuredPath(root, file, kind, true);
 }
 
 function commitId(root: string, revision: string): Promise<string> {
@@ -304,7 +358,7 @@ export async function runCli(explicit?: CliDistribution): Promise<void> {
     const { distribution, name } = selection;
     const packageUrl = new URL(distribution?.packageUrl ?? '../../../../package.json', import.meta.url);
     const manifest = JSON.parse(await readFile(packageUrl, 'utf8')) as { version: string };
-    process.exitCode = await dispatch(commands(selection), process.argv.slice(2), `${manifest.version} ${name}`);
+    process.exitCode = await dispatch(commands(selection), process.argv.slice(2), `${manifest.version} ${name}`, analyzeAndView(distribution));
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     const lines = process.env.REPOMETRY_DEBUG === '1' ? message.trimEnd().split(/\r\n|\r|\n/) : [diagnosticLine(message)];

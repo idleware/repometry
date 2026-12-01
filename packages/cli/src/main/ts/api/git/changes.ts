@@ -1,9 +1,13 @@
+import { posix } from 'node:path';
 import { gitText, gitUtf8 } from './git.js';
+import { javascriptType, typescriptType } from '@repometry/core/internal/model/file-types.js';
 import { physicalLines, utf8 } from '@repometry/core/internal/model/snapshot.js';
 import type { SourceSnapshot } from '@repometry/core/internal/model/snapshot.js';
 
 import type { GitChanges, LineHunk, LineRange } from '@repometry/core/internal/model/changes.js';
 export type { GitChanges, LineRange } from '@repometry/core/internal/model/changes.js';
+
+const babelExtensions = new Set<string>([...javascriptType.extensions, ...typescriptType.extensions]);
 
 export const oid = /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/;
 export const regularFile = /^100(?:644|755)$/;
@@ -50,7 +54,7 @@ export async function readChanges(repository: string, base: string, head: Source
       gaps.set(change.path, 'Changed source is not valid UTF-8');
       continue;
     }
-    if (/\0|\r(?!\n)|[\u2028\u2029]/.test(source)) {
+    if (!hasGitLineCoordinates(change.path, source)) {
       gaps.set(change.path, 'Git and LCOV line coordinates may differ for this file');
       continue;
     }
@@ -62,6 +66,13 @@ export async function readChanges(repository: string, base: string, head: Source
     if (ranges.length > 0) files.set(change.path, ranges);
   }
   return { files, gaps };
+}
+
+/** The JS/TS provider uses Git's LF offsets even when Babel recognizes Unicode separators. */
+export function hasGitLineCoordinates(path: string, text: string): boolean {
+  if (/\0|\r(?!\n)/.test(text)) return false;
+  if (!/[\u2028\u2029]/.test(text)) return true;
+  return babelExtensions.has(posix.extname(path));
 }
 
 interface RawChange {

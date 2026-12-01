@@ -9,6 +9,15 @@ import {
 
 const parse = parser(plugin, 'example.c');
 
+test('C shorthand fallback keeps the path without scoring a conditional', async () => {
+  const result = await parse(`int fallback(int a, int b) { return a ?: b; }
+int choose(int a, int b, int c) { return a ? b : c; }`);
+  assert.deepEqual(result.cognitiveFunctions?.map(row => row.value), [0, 1]);
+  assert.deepEqual(result.cyclomaticFunctions?.map(row => row.value), [2, 2]);
+  assert.deepEqual(result.observations?.filter(row => row.check === 'nested-control-flow').map(row => row.anchor), ['choose']);
+});
+
+
 const declarations = lines(
   'struct Forward;',
   'enum Tag { TAG };',

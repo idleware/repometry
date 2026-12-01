@@ -9,6 +9,7 @@ import type { SupplementalFileSelection } from '@repometry/core/internal/model/s
 import { rootManifestPriority } from '@repometry/core/internal/model/project-metadata.js';
 import { isGeneratedSource } from '@repometry/core/internal/profile/exclusions.js';
 import { gitExecutable } from './git-executable.js';
+import { remoteGitReadEnvironment } from './remote-environment.js';
 import { GitBlobHistory, gitBlobBatchBytes } from './blob-history.js';
 import { foreignCodeInventory, hasVendorLicenseBanner, vendorBannerCandidate, withLicensedHeaders } from './foreign-code.js';
 import type { BlobRequest } from './blob-history.js';
@@ -19,7 +20,7 @@ const oidPattern = /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/;
 const baseEnv = { ...process.env, GIT_NO_LAZY_FETCH: '1' };
 
 function gitEnvironment(): NodeJS.ProcessEnv {
-  return { ...baseEnv, PATH: process.env.PATH };
+  return remoteGitReadEnvironment() ?? { ...baseEnv, PATH: process.env.PATH };
 }
 
 export async function gitRoot(directory: string): Promise<string> {

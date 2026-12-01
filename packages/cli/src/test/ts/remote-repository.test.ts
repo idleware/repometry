@@ -1,0 +1,199 @@
+import assert from 'node:assert/strict';
+import { execFile, execFileSync, spawn } from 'node:child_process';
+import { once } from 'node:events';
+import { mkdir, mkdtemp, readFile, realpath, rm, symlink, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { delimiter, join, resolve } from 'node:path';
+import { test } from 'node:test';
+import type { TestContext } from 'node:test';
+import { promisify } from 'node:util';
+import { clearCaches } from '../../main/ts/api/cache/root.js';
+import { gitExecutable } from '../../main/ts/api/git/git-executable.js';
+import { parseRepositoryUrl, withCachedRepository } from '../../main/ts/api/git/remote-repository.js';
+import type { RemoteGit } from '../../main/ts/api/git/remote-repository.js';
+import type { Invocation } from '../../main/ts/cli/arguments.js';
+import { loadConfig, readConfig } from '../../main/ts/cli/config.js';
+import { configuredPath } from '../../main/ts/cli/config-path.js';
+
+const url = 'https://github.com/google/zx.git';
+const address = parseRepositoryUrl(url)!;
+const exec = promisify(execFile);
+
+async function fixture(t: TestContext) {
+  const root = await realpath(await mkdtemp(join(tmpdir(), 'repometry-remotes-')));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  return root;
+}
+
+test('repository targets distinguish folders from supported Git URLs', () => {
+  for (const folder of ['.', './analyze', '../repo', '/tmp/has space', 'C:\\repos\\thing']) {
+    assert.equal(parseRepositoryUrl(folder), undefined);
+  }
+  assert.deepEqual(address, { url, cacheKey: ['github.com', 'google', 'zx'] });
+  assert.deepEqual(parseRepositoryUrl('ssh://git@git.example:2222/group/tools/project.git')?.cacheKey,
+    ['git.example-2222', 'group', 'tools', 'project']);
+  assert.deepEqual(parseRepositoryUrl('git@git.example:/group/project.git')?.cacheKey, ['git.example', 'group', 'project']);
+  for (const unsupported of [
+    'http://github.com/google/zx.git', 'file:///tmp/zx', 'file:/tmp/zx', 'ext::foo', '-opt',
+    'https://github.com', 'https://github.com/owner/..', 'https://github.com/owner/%2e%2e/zx',
+    'https://github.com/owner/z%2fx', 'https://github.com/owner/.git/zx', 'https://github.com/owner/.git',
+    'https://user:token@github.com/owner/repo', 'https://github.com/owner/repo?x=1', 'git@-:repo.git',
+  ]) assert.throws(() => parseRepositoryUrl(unsupported), /Use a folder or an HTTPS or SSH Git URL/);
+});
+
+test('the cache clones once, updates the default branch and keeps its store', async t => {
+  const root = await fixture(t);
+  const calls: string[][] = [];
+  const git: RemoteGit = async (_cwd, args) => {
+    calls.push([...args]);
+    if (args[0] === 'clone') await mkdir(join(args.at(-1)!, '.git'), { recursive: true });
+    if (args[0] === 'config' && args[1] === '--local') return url + '\n';
+    if (args[0] === 'symbolic-ref') return 'refs/remotes/origin/main\n';
+    return '';
+  };
+  const expected = join(root, 'repos', 'github.com', 'google', 'zx');
+  await withCachedRepository(root, address, async path => {
+    assert.equal(path, expected);
+    await mkdir(join(path, '.repometry'));
+    await writeFile(join(path, '.repometry', 'example'), 'saved');
+    await assert.rejects(withCachedRepository(root, address, async () => {}, git), /already in use/);
+    await assert.rejects(clearCaches(root), /repository is in use/);
+  }, git);
+  await withCachedRepository(root, address, async path => {
+    assert.equal(path, expected);
+    assert.equal(await readFile(join(path, '.repometry', 'example'), 'utf8'), 'saved');
+  }, git);
+  assert.equal(calls.filter(args => args[0] === 'clone').length, 1);
+  assert.deepEqual(calls[0]?.slice(0, -1), ['clone', '--filter=blob:none', '--no-recurse-submodules', '--template=', '--no-checkout', '--', url]);
+  assert.ok(calls.some(args => args.join(' ') === 'fetch --prune --no-recurse-submodules origin'));
+  assert.ok(calls.some(args => args.join(' ') === 'remote set-head origin --auto'));
+  assert.equal(calls.filter(args => args.includes('checkout') && args.includes('refs/remotes/origin/HEAD')).length, 2);
+  await assert.rejects(withCachedRepository(root, parseRepositoryUrl('git@github.com:google/zx.git')!, async () => {}, git), /different Git URL/);
+  await clearCaches(root);
+  await assert.rejects(readFile(join(expected, '.repometry', 'example')), { code: 'ENOENT' });
+});
+
+test('a remote cannot occupy its report store and a failed clone is retryable', async t => {
+  const root = await fixture(t);
+  let entries = '.repometry\0';
+  const git: RemoteGit = async (_cwd, args) => {
+    if (args[0] === 'clone') await mkdir(join(args.at(-1)!, '.git'), { recursive: true });
+    if (args[0] === 'symbolic-ref') return 'refs/remotes/origin/main\n';
+    return args[0] === 'ls-tree' ? entries : '';
+  };
+  await assert.rejects(withCachedRepository(root, address, async () => assert.fail('Unexpected checkout'), git), /tracked .repometry/);
+  entries = 'index.js\0';
+  await withCachedRepository(root, address, async path => {
+    assert.equal(path, join(root, 'repos', 'github.com', 'google', 'zx'));
+  }, git);
+});
+
+test('a remote config uses installed plugins and cannot follow paths into external or Git metadata files', async t => {
+  const parent = await fixture(t);
+  const root = join(parent, 'repo');
+  await mkdir(join(root, '.git'), { recursive: true });
+  const input: Invocation = { args: [], remote: true, directory: root, text: () => undefined, flag: () => false, many: () => [] };
+  const file = join(root, 'repometry.config.json');
+  await writeFile(file, JSON.stringify({ plugins: ['./plugin.mjs'] }));
+  await writeFile(join(root, 'plugin.mjs'), 'throw new Error("local module loaded");\n');
+  await assert.rejects(readConfig(root, input), /installed plugin or a trusted --config/);
+  await assert.rejects(loadConfig({ plugins: ['docker:example'] }, root, file, false, undefined, { remote: true }), /installed plugin/);
+  const config = await readConfig(root, { ...input, flag: key => key === 'no-config' });
+  assert.deepEqual(config.exclude, []);
+  const trusted = { ...input, text: (name: string) => name === 'config' ? file : undefined };
+  await assert.rejects(readConfig(root, trusted), /local module loaded/);
+  await assert.rejects(configuredPath(root, '.git/config', 'reports', true), /Git metadata/);
+  if (process.platform !== 'win32') {
+    const outside = join(parent, 'outside.json');
+    await writeFile(outside, '{}');
+    await rm(file);
+    await symlink(outside, file);
+    await assert.rejects(readConfig(root, input), /configuration paths must stay inside the repository/);
+    await symlink('.git', join(root, 'metadata'));
+    await assert.rejects(configuredPath(root, 'metadata/config', 'imports', true), /Git metadata/);
+  }
+});
+
+test('the remote shortcut analyzes then serves the report with one resolution, and view only reads it',
+  { skip: process.platform === 'win32' }, async t => {
+    const root = await fixture(t);
+    const repository = execFileSync(gitExecutable(), ['rev-parse', '--show-toplevel'], { encoding: 'utf8' }).trim();
+    const cache = join(root, 'cache');
+    const gitLog = join(root, 'git.log');
+    const shim = join(root, 'git');
+    await writeFile(shim, [
+      '#!/usr/bin/env node',
+      'const { appendFileSync } = require("node:fs");',
+      'const { spawnSync } = require("node:child_process");',
+      'const args = process.argv.slice(2);',
+      'let actual = args;',
+      'if (args.includes("clone")) {',
+      '  if (process.env.GIT_LFS_SKIP_SMUDGE !== "1" || process.env.GIT_TERMINAL_PROMPT !== "0" || process.env.GIT_ALLOW_PROTOCOL !== "https:ssh") process.exit(83);',
+      '  appendFileSync(process.env.TEST_GIT_LOG, "clone\\n");',
+      '  actual = ["clone", "--shared", "--no-checkout", "--template=", "--", process.env.TEST_REPOSITORY, args.at(-1)];',
+      '} else if (args.includes("fetch") || args.includes("set-head")) {',
+      '  appendFileSync(process.env.TEST_GIT_LOG, args.includes("fetch") ? "fetch\\n" : "set-head\\n");',
+      '  process.exit(0);',
+      '}',
+      'const env = { ...process.env };',
+      'if (args.includes("clone")) delete env.GIT_ALLOW_PROTOCOL;',
+      'const result = spawnSync(process.env.TEST_REAL_GIT, actual, { env, stdio: "inherit" });',
+      'if (result.status === 0 && args.includes("clone")) {',
+      '  const commands = [["remote", "set-url", "origin", args.at(-2)], ["update-ref", "refs/remotes/origin/test-default", "HEAD"],',
+      '    ["symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/test-default"]];',
+      '  for (const command of commands) {',
+      '    const setup = spawnSync(process.env.TEST_REAL_GIT, ["-C", args.at(-1), ...command], { stdio: "inherit" });',
+      '    if (setup.status !== 0) process.exit(setup.status ?? 1);',
+      '  }',
+      '}',
+      'process.exit(result.status ?? 1);',
+      '',
+    ].join('\n'), { mode: 0o755 });
+    const main = resolve('target/main/ts/cli/main.js');
+    const env = { ...process.env, PATH: root + delimiter + process.env.PATH, REPOMETRY_CACHE_DIR: cache,
+      TEST_GIT_LOG: gitLog, TEST_REPOSITORY: repository, TEST_REAL_GIT: gitExecutable() };
+
+    async function view(args: readonly string[], remote = true) {
+      const child = spawn(process.execPath, [main, ...args], { cwd: root, env });
+      let stdout = '', stderr = '';
+      child.stdout.setEncoding('utf8').on('data', data => { stdout += data; });
+      child.stderr.setEncoding('utf8');
+      const closed = once(child, 'close');
+      try {
+        const ready = new Promise<string>(resolve => child.stderr.on('data', chunk => {
+          stderr += chunk;
+          const address = /Serving [^\n]+ at (http:\/\/[^\s]+)/.exec(stderr)?.[1];
+          if (address) resolve(address);
+        }));
+        const address = await Promise.race([ready, closed.then(() => { throw new Error(stderr); })]);
+        const response = await fetch(new URL('summary.json', address));
+        assert.equal(response.status, 200);
+        const summary = await response.text();
+        if (remote) assert.match(summary, /raw\.githubusercontent\.com.*google.*zx/);
+        else assert.match(summary, /\.\/sources\//);
+        return stdout;
+      } finally {
+        child.kill('SIGTERM');
+        await closed;
+      }
+    }
+
+    const first = JSON.parse(await view([url, '--no-config', '--exclude', '**']));
+    assert.equal(first.subject.kind, 'commit');
+    assert.equal(first.store, join(cache, 'repos', 'github.com', 'google', 'zx', '.repometry'));
+    assert.equal(await readFile(gitLog, 'utf8'), 'clone\n');
+    const second = JSON.parse(await view([url, '--no-config', '--exclude', '**']));
+    assert.equal(second.skipped, true);
+    assert.deepEqual(second.subject, first.subject);
+    assert.equal(await view(['view', url, '--no-config']), '');
+    const { stdout } = await exec(process.execPath, [main, '-C', url, 'history'], { cwd: root, env });
+    assert.equal(JSON.parse(stdout).inspections.length, 1);
+    assert.equal(await readFile(gitLog, 'utf8'), 'clone\nfetch\nset-head\nfetch\nset-head\nfetch\nset-head\n');
+    await assert.rejects(exec(process.execPath, [main, url, '--working-tree'], { cwd: root, env }), /not an option of TARGET/);
+    await assert.rejects(exec(process.execPath, [main, 'report', '--repo', url, 'json=../outside.json'], { cwd: root, env }),
+      /paths must stay inside the repository/);
+    await symlink(join(cache, 'repos', 'github.com', 'google', 'zx'), join(root, 'analyze'));
+    const local = JSON.parse(await view(['./analyze', '--no-config'], false));
+    assert.equal(local.skipped, true);
+    assert.deepEqual(local.subject, first.subject);
+  });

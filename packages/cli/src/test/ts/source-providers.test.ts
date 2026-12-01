@@ -93,10 +93,10 @@ test('the blob cache reuses a Git object until the cache is cleared', async t =>
   assert.equal(loads, 2);
 });
 
-test('cache clear removes leftover Go parsers and source blobs', async t => {
+test('cache clear removes leftover Go parsers, source blobs and cached clones', async t => {
   const cache = await mkdtemp(join(tmpdir(), 'repometry-clear-cache-'));
   t.after(() => rm(cache, { recursive: true, force: true }));
-  const names = ['sources', 'go-parsers-v1'];
+  const names = ['sources', 'go-parsers-v1', 'repos'];
   await Promise.all(names.map(name => mkdir(join(cache, name))));
   const result = execFileSync(process.execPath, [resolve('target/main/ts/cli/main.js'), 'cache', 'clear'],
     { env: { ...process.env, REPOMETRY_CACHE_DIR: cache }, encoding: 'utf8' });

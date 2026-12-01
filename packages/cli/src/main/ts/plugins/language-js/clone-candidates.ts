@@ -2,9 +2,11 @@ import { NODE_FIELDS, VISITOR_KEYS, isFunction, isStatement } from '@babel/types
 import type { Node } from '@babel/types';
 import { createHash } from 'node:crypto';
 import type { Candidate, CloneSource } from '@repometry/core/internal/model/clone-source.js';
+import { lowerBound } from '@repometry/core/internal/model/source-lines.js';
+import type { SourceLines } from '@repometry/core/internal/model/source-lines.js';
 import { duplicationSettings } from '@repometry/core/internal/profile/maintainability.js';
 
-export function cloneCandidates(path: string, ast: Node, codeLines: readonly number[]): CloneSource {
+export function cloneCandidates(path: string, ast: Node, codeLines: readonly number[], source: SourceLines): CloneSource {
   const candidates: Candidate[] = [];
   if (codeLines.length >= duplicationSettings.minCodeLines) walk(ast);
   return { path, codeLines, candidates };
@@ -29,13 +31,13 @@ export function cloneCandidates(path: string, ast: Node, codeLines: readonly num
       similar.push(normalized(node.type, key) ? null : value);
     }
     const fingerprint = { exact: hash(exact), similar: hash(similar), nodes };
-    const { start, end, loc } = node;
+    const { start, end } = node;
     const eligible = (isFunction(node) || isStatement(node) || node.type === 'SwitchCase') && node.type !== 'EmptyStatement';
-    if (eligible && nodes >= duplicationSettings.minNodes && loc && start != null && end != null) {
-      const endLine = loc.end.line - Number(loc.end.column === 0);
-      const codeCount = firstAtLeast(codeLines, endLine + 1) - firstAtLeast(codeLines, loc.start.line);
+    if (eligible && nodes >= duplicationSettings.minNodes && start != null && end != null) {
+      const { line, endLine } = source.position({ start, end });
+      const codeCount = lowerBound(codeLines, endLine + 1) - lowerBound(codeLines, line);
       if (codeCount >= duplicationSettings.minCodeLines) {
-        candidates.push({ ...fingerprint, start, end, line: loc.start.line, endLine, codeLines: codeCount });
+        candidates.push({ ...fingerprint, start, end, line, endLine, codeLines: codeCount });
       }
     }
     return fingerprint;
@@ -50,15 +52,4 @@ function normalized(type: Node['type'], property: string): boolean {
 
 function hash(parts: readonly unknown[]): string {
   return createHash('sha256').update(JSON.stringify(parts)).digest('base64url');
-}
-
-function firstAtLeast(numbers: readonly number[], number: number): number {
-  let left = 0;
-  let right = numbers.length;
-  while (left < right) {
-    const middle = Math.floor((left + right) / 2);
-    if (numbers[middle]! < number) left = middle + 1;
-    else right = middle;
-  }
-  return left;
 }

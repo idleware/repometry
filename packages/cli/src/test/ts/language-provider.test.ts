@@ -16,7 +16,7 @@ import { codeStructure, codeStructures } from '@repometry/core/internal/model/co
 import { babelProvider } from '../../main/ts/plugins/language-js/babel-provider.js';
 import type { CodeStructure } from '@repometry/core/internal/model/code-structure.js';
 import { definitions, measurements } from '@repometry/core/internal/model/measurement.js';
-import { sourceFile, sourceFiles, workingSnapshot } from '@repometry/core/internal/model/snapshot.js';
+import { sourceFile, sourceFiles, sourceLineCounts, workingSnapshot } from '@repometry/core/internal/model/snapshot.js';
 import type { ToolRunner } from '@repometry/core/internal/ports/tool-runner.js';
 import { maintainability } from '../../main/ts/plugins/maintainability/maintainability.js';
 import { findingResult } from '@repometry/core/internal/model/finding.js';
@@ -216,6 +216,80 @@ test('a partial language provider omits unsupported measures and keeps LCOV data
   assert.equal(file?.values?.[detailCognitive], null);
   assert.equal(details.metrics.directories.find(item => item.path === '')?.quality?.cognitiveComplexity, undefined);
   assert.ok(report.ruleSkips?.some(skip => skip.path === path && skip.plugin === 'maintainability' && skip.reason === 'unmeasured'));
+});
+
+test('JS/TS metrics, findings and LCOV share Git coordinates across Unicode separators', async () => {
+  const path = 'unit.ts';
+  const prefix = 'const value = "😀\u2028b\u2029c"; ';
+  const source = [
+    '#!/usr/bin/env node',
+    prefix + 'function choose(a, b, c, d, e, f) {',
+    '  // comment\u2028  console.log(value);',
+    '  if (a && b && c && d && e) return f;',
+    '  return "http://www.npmjs.com";',
+    '}',
+    '// comment\u2029// another comment',
+  ].join('\r\n');
+  const bytes = Buffer.from(source);
+  const operation = babelProvider.operations[0]!;
+  const facts = await operation.execute({ read: () => ({ path, bytes }) } as never) as CodeStructure;
+  assert.equal(facts.lines, 7);
+  assert.equal(sourceLineCounts([{ path, bytes }]).get(path), 7);
+  assert.equal(facts.commentLines, 2);
+  assert.deepEqual(facts.clones?.codeLines, [2, 3, 4, 5, 6]);
+  const position = { line: 2, column: prefix.length + 1, name: 'choose' };
+  assert.deepEqual(facts.cyclomaticFunctions, [{ ...position, value: 6 }]);
+  assert.deepEqual(facts.cognitiveFunctions?.map(({ value: _value, ...location }) => location), [position]);
+  assert.deepEqual(facts.functionBodies, [[3, 5]]);
+  const observation = facts.observations?.find(row => row.rule === 'function-parameters');
+  assert.deepEqual([observation?.line, observation?.endLine], [2, 6]);
+  const report = await analyzeSnapshot({
+    snapshot: workingSnapshot([{ path, bytes }]),
+    excludedOutput: null,
+    coverage: { text: 'SF:unit.ts\nDA:3,2\nDA:4,0\nDA:5,3\nFN:2,choose\nFNDA:2,choose\nend_of_record', sourceRoot: '/repo' },
+  });
+  assert.equal(report.status, 'complete');
+  const details = inspectionDetails(report);
+  const finding = report.findings?.find(row => row.rule === 'http-url');
+  assert.deepEqual([finding?.line, finding?.endLine], [5, 5]);
+  assert.equal(details.functions.find(row => row.path === path && row.name === 'choose')?.line, 2);
+  assert.deepEqual(details.lineCoverage?.[path]?.covered, [[3, 3], [5, 5]]);
+  assert.deepEqual(details.lineCoverage?.[path]?.uncovered, [[4, 4]]);
+});
+
+test('Babel syntax diagnostics use Git lines and UTF-16 columns', async () => {
+  const prefix = 'const value = "😀\u2028b\u2029c"; ';
+  const bytes = Buffer.from(prefix + 'const =');
+  const operation = babelProvider.operations[0]!;
+  await assert.rejects(async () => operation.execute({ read: () => ({ path: 'broken.js', bytes }) } as never),
+    new RegExp(`Unexpected token \\(1:${prefix.length + 6}\\)`));
+});
+
+test('JS coalescing contributes paths without cognitive complexity or boolean operators', async () => {
+  const sources = [
+    ['function compare(a, b) { return Number(Boolean(b.time)) - Number(Boolean(a.time))'
+      + ' || (b.time ?? b.created).localeCompare(a.time ?? a.created); }', 1, 4, [1]],
+    ['async function read(size, info, limit, claimed) {'
+      + ' if ((size ?? (await info()).size) > limit) return { oversized: claimed && !await large() };'
+      + ' const bytes = await file();'
+      + ' return bytes.length <= limit ? { bytes } : { oversized: claimed && !binary(bytes) }; }', 4, 6, [1, 1]],
+    ['function badges(report, quality, security) {'
+      + ' const lines = report?.coverage;'
+      + ' const ratio = lines && lines.total > 0 ? lines.covered / lines.total : null;'
+      + ' const coverage = lines && lines.total > 0 ? "done" : "-";'
+      + ' const grade = ratio === null ? null : letter(ratio);'
+      + ' const severity = security ? gradeOf(security) : null;'
+      + ' return [quality?.maintainability ?? null, coverage, grade ?? "-", severity ?? "-"]; }', 6, 10, [1, 1]],
+    ['function fallback(a, b, c, d) { a ??= b; return (a && b) ?? (c && d); }', 1, 4, [2]],
+    ['function defaults(a, b, c) { return a ?? b ?? c; }', 0, 3, []],
+  ] as const;
+  const operation = babelProvider.operations[0]!;
+  for (const [source, cognitive, cyclomatic, boolean] of sources) {
+    const facts = await operation.execute({ read: () => ({ path: 'fallback.ts', bytes: Buffer.from(source) }) } as never) as CodeStructure;
+    assert.equal(facts.cognitiveFunctions?.[0]?.value, cognitive, source);
+    assert.equal(facts.cyclomaticFunctions?.[0]?.value, cyclomatic, source);
+    assert.deepEqual(facts.observations?.filter(row => row.rule === 'boolean-logic').map(row => row.value), boolean, source);
+  }
 });
 
 test('JS observations carry qualified anchors', async () => {

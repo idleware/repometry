@@ -20,7 +20,8 @@ A listed plugin that is not installed is an error. Repometry never downloads or 
 
 | Command | Options |
 | --- | --- |
-| `analyze [REVISION \| BASE..[HEAD]]` | `--working-tree`, `--skip-saved`, `--concurrency N`, `--import FORMAT=PATH`, `--import-root DIR`, `--exclude PATTERN`, `--config FILE`, `--no-config`, `--repo DIR`, `--store PATH\|git:REF` |
+| `TARGET [REVISION \| BASE..[HEAD]]` | `--store`, `--config`, `--no-config`, `--port`, `--branch`, `--title`, `--concurrency`, `--exclude` |
+| `analyze [REVISION \| BASE..[HEAD]]` | `--working-tree`, `--skip-saved`, `--concurrency N`, `--import FORMAT=PATH`, `--import-root DIR`, `--exclude PATTERN`, `--config FILE`, `--no-config`, `--repo DIR\|URL`, `--store PATH\|git:REF` |
 | `show REVISION\|DIGEST` | `--files`, `--repo`, `--store` |
 | `history` | `--repo`, `--store` |
 | `review BASE [HEAD]` | `--import`, `--exclude`, `--ci github\|none`, `--pull NUMBER`, `--markdown PATH`, `--config`, `--no-config`, `--repo` |
@@ -32,6 +33,14 @@ A listed plugin that is not installed is an error. Repometry never downloads or 
 | `store check` | `--repair`, `--from PATH\|git:REF`, `--repo`, `--store` |
 
 `-C` is short for `--repo`. Every command takes `--help` (`-h`), and `repometry help COMMAND` prints the same. A command rejects an option it does not list. [Reading inspections](store.md#reading-inspections) covers `history` and `show`; [Checking a store](store.md#checking-a-store) covers `store check`.
+
+## Repository targets
+
+`--repo` (`-C`) and `view TARGET` accept a folder or a Git URL using HTTPS, SSH, or `user@host:path`. Git uses your configured credentials. Repometry updates a cached clone to the remote default branch and keeps its store in the clone's `.repometry/` by default. `--store` overrides that location. `cache clear` deletes the clones and their default stores.
+
+`repometry TARGET [REVISION | BASE..[HEAD]]` analyzes missing inspections and serves the live report. It defaults to `HEAD`. Use `./analyze` if a folder has the same name as a command. `view TARGET` serves saved inspections.
+
+A cloned configuration can use bundled and installed plugins. To run a local plugin, pass a trusted `--config` path relative to your current folder. Import and report paths stay inside the clone.
 
 ## Analysis options
 

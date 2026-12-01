@@ -1,18 +1,19 @@
 import { VISITOR_KEYS, isBlockStatement, isFunction } from '@babel/types';
 import type { Function as BabelFunction, Node } from '@babel/types';
 import type { FunctionComplexity } from '@repometry/core/internal/model/code-structure.js';
+import type { SourceLines } from '@repometry/core/internal/model/source-lines.js';
 import type { FunctionNaming } from './qualified-names.js';
 
 const decisionNodes = new Set(['IfStatement', 'ConditionalExpression', 'ForStatement', 'ForInStatement', 'ForOfStatement',
   'WhileStatement', 'DoWhileStatement', 'CatchClause', 'LogicalExpression']);
 
-export function functionFacts(ast: Node, names: ReadonlyMap<Node, FunctionNaming>) {
+export function functionFacts(ast: Node, names: ReadonlyMap<Node, FunctionNaming>, source: SourceLines) {
   let functions = 0;
   const bodyRanges: [number, number][] = [];
   walk(ast, node => {
     if (!isFunction(node) || !node.body) return;
     functions++;
-    const range = bodyRange(node.body);
+    const range = bodyRange(node.body, source);
     if (range) bodyRanges.push(range);
   });
   const cyclomaticFunctions: FunctionComplexity[] = [];
@@ -25,9 +26,9 @@ export function functionFacts(ast: Node, names: ReadonlyMap<Node, FunctionNaming
       // The body defines this method's decision scope. Nested functions get separate frames.
       visit(node.body, own);
       for (const parameter of node.params) visit(parameter, undefined);
-      const start = node.loc?.start;
-      cyclomaticFunctions.push({ line: start?.line,
-        column: start === undefined ? undefined : start.column + 1, name: names.get(node)?.name, value: own.value });
+      const { start } = node;
+      cyclomaticFunctions.push({ line: start == null ? undefined : source.line(start),
+        column: start == null ? undefined : source.column(start, 'utf16'), name: names.get(node)?.name, value: own.value });
       return;
     }
     if (frame && (decisionNodes.has(node.type) || (node.type === 'SwitchCase' && node.test !== null))) frame.value++;
@@ -35,11 +36,10 @@ export function functionFacts(ast: Node, names: ReadonlyMap<Node, FunctionNaming
   }
 }
 
-function bodyRange(body: NonNullable<BabelFunction['body']>): [number, number] | undefined {
-  if (!isBlockStatement(body)) return body.loc ? [body.loc.start.line, body.loc.end.line] : undefined;
-  const first = body.directives[0] ?? body.body[0];
-  const last = body.body.at(-1) ?? body.directives.at(-1);
-  if (first?.loc && last?.loc) return [first.loc.start.line, last.loc.end.line];
+function bodyRange(body: NonNullable<BabelFunction['body']>, source: SourceLines): [number, number] | undefined {
+  const first = isBlockStatement(body) ? body.directives[0] ?? body.body[0] : body;
+  const last = isBlockStatement(body) ? body.body.at(-1) ?? body.directives.at(-1) : body;
+  if (first?.start != null && last?.end != null) return [source.line(first.start), source.line(last.end)];
 }
 
 function mergeBodyRanges(ranges: [number, number][]): [number, number][] {

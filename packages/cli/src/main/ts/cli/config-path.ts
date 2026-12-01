@@ -1,8 +1,10 @@
 import { lstat, realpath } from 'node:fs/promises';
-import { dirname, resolve } from 'node:path';
+import { dirname, relative, resolve } from 'node:path';
 import { repositoryPath } from '../api/import/repository-path.js';
 
-export async function configuredPath(root: string, path: string, key: 'imports' | 'reports'): Promise<string> {
+type ConfigPath = 'imports' | 'reports' | 'configuration';
+
+export async function configuredPath(root: string, path: string, key: ConfigPath, remote = false): Promise<string> {
   const contained = repositoryPath(root, path);
   if (contained === null) throw outsideRepository(key);
   const physicalRoot = await realpath(root);
@@ -10,6 +12,9 @@ export async function configuredPath(root: string, path: string, key: 'imports' 
   const ancestor = await existingAncestor(target);
   const physical = await realpath(ancestor).catch(() => { throw outsideRepository(key); });
   if (physical !== physicalRoot && repositoryPath(physicalRoot, physical) === null) throw outsideRepository(key);
+  if (remote && [contained, relative(physicalRoot, physical)].some(path => path.split(/[/\\]/)[0]?.toLowerCase() === '.git')) {
+    throw new Error('Config ' + key + ' paths may not enter Git metadata');
+  }
   return resolve(root, contained);
 }
 

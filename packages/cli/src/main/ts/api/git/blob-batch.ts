@@ -2,6 +2,7 @@ import { spawn } from 'node:child_process';
 import type { ChildProcessWithoutNullStreams } from 'node:child_process';
 import { validSubjectId } from '@repometry/core/internal/model/report.js';
 import { gitExecutable } from './git-executable.js';
+import { remoteGitReadEnvironment } from './remote-environment.js';
 
 const idleTimeout = 10_000;
 const maxBlobBytes = 64 * 1024 * 1024;
@@ -50,7 +51,7 @@ class BlobSession {
   private buffer: Buffer = Buffer.alloc(0);
 
   constructor(directory: string) {
-    this.child = spawn(gitExecutable(), ['--no-replace-objects', 'cat-file', '--batch'], { cwd: directory });
+    this.child = spawn(gitExecutable(), ['--no-replace-objects', 'cat-file', '--batch'], { cwd: directory, env: remoteGitReadEnvironment() });
     this.child.stderr.resume();
     this.child.stdin.on('error', () => {});
     this.child.on('error', error => this.child.stdout.destroy(error));

@@ -10,7 +10,7 @@ import type { SourceFile } from '@repometry/core/internal/model/source.js';
 import { sourceFile } from '@repometry/core/internal/model/snapshot.js';
 import type { Grammar } from './language.js';
 import { extractRecovered } from './recovered-file.js';
-import { SourceLines } from './source-lines.js';
+import { SourceLines } from '@repometry/core/internal/model/source-lines.js';
 import { Structure } from './structure.js';
 import { firstSyntaxIssue } from './syntax-issue.js';
 import { scanClones } from './tokens.js';

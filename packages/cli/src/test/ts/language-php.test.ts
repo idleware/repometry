@@ -6,6 +6,15 @@ import { cases, parser } from './helpers/language.js';
 
 const parse = parser(manifest, 'fixture.php');
 
+test('PHP shorthand fallback keeps the path without scoring a conditional', async () => {
+  const result = await parse(`<?php function fallback($a, $b, $c) { return ($a ?: $b) ?? $c; }
+function choose($a, $b, $c) { return $a ? $b : $c; }`);
+  assert.deepEqual(result.cognitiveFunctions?.map(row => row.value), [0, 1]);
+  assert.deepEqual(result.cyclomaticFunctions?.map(row => row.value), [3, 2]);
+  assert.deepEqual(result.observations?.filter(row => row.check === 'nested-control-flow').map(row => row.anchor), ['choose']);
+});
+
+
 const branch = (alternative: string) => `<?php
 function branch($first, $second) {
     if ($first) {
@@ -138,7 +147,7 @@ function dispatch($value) {
 `,
   expect: {
     cyclomaticFunctions: [{ name: 'dispatch', line: 2, column: 1, value: 12 }],
-    cognitiveFunctions: [{ name: 'dispatch', line: 2, column: 1, value: 8 }],
+    cognitiveFunctions: [{ name: 'dispatch', line: 2, column: 1, value: 6 }],
     'nested-control-flow:*': [{
       check: 'nested-control-flow', anchor: 'dispatch', line: 14, endLine: 14, label: 'dispatch · Control-flow depth', value: 2,
     }],

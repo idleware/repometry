@@ -2,6 +2,7 @@ import { isClass, isFunction } from '@babel/types';
 import type { Node } from '@babel/types';
 import type { StructuralObservation } from '@repometry/core/internal/engine/author-contracts.js';
 import type { FunctionComplexity, StructuralCheck } from '@repometry/core/internal/model/code-structure.js';
+import type { SourceLines } from '@repometry/core/internal/model/source-lines.js';
 import { children } from './function-facts.js';
 import type { FunctionNaming } from './qualified-names.js';
 
@@ -18,7 +19,7 @@ interface Frame {
   readonly anchor?: string;
 }
 
-export function structuralObservations(ast: Node, names: ReadonlyMap<Node, FunctionNaming>) {
+export function structuralObservations(ast: Node, names: ReadonlyMap<Node, FunctionNaming>, source: SourceLines) {
   const observations: StructuralObservation[] = [];
   const cognitiveFunctions: FunctionComplexity[] = [];
   let cognitive = 0;
@@ -38,9 +39,9 @@ export function structuralObservations(ast: Node, names: ReadonlyMap<Node, Funct
       visit(node.body, own, 0, node);
       for (const parameter of node.params) visit(parameter, own, 0, node);
       const name = naming?.name;
-      const start = node.loc?.start;
-      cognitiveFunctions.push({ line: start?.line,
-        column: start === undefined ? undefined : start.column + 1, name, value: own.cognitive });
+      const { start } = node;
+      cognitiveFunctions.push({ line: start == null ? undefined : source.line(start),
+        column: start == null ? undefined : source.column(start, 'utf16'), name, value: own.cognitive });
       const label = name ?? '(anonymous)';
       cognitive += own.cognitive;
       observe('function-parameters', node.params.length, `${label} · Parameters`, node, own.anchor);
@@ -53,11 +54,10 @@ export function structuralObservations(ast: Node, names: ReadonlyMap<Node, Funct
     }
     if (node.type === 'ReturnStatement') frame.returns++;
     if ((node.type === 'BreakStatement' || node.type === 'ContinueStatement') && node.label) frame.cognitive++;
-    if (node.type === 'LogicalExpression') {
-      if (parent?.type !== 'LogicalExpression' || parent.operator !== node.operator) frame.cognitive++;
-      if (parent?.type !== 'LogicalExpression') {
-        observe('boolean-logic', countLogicalOperators(node), 'Logical operators in one expression', node, frame.anchor);
-      }
+    if (node.type === 'LogicalExpression' && parent?.type !== 'LogicalExpression') {
+      const { cognitive, operators } = logicalFacts(node);
+      frame.cognitive += cognitive;
+      if (operators > 0) observe('boolean-logic', operators, 'Logical operators in one expression', node, frame.anchor);
     }
 
     const block = complexityBlocks.has(node.type);
@@ -83,12 +83,31 @@ export function structuralObservations(ast: Node, names: ReadonlyMap<Node, Funct
   }
 
   function observe(check: StructuralCheck, value: number, label: string, location?: Node, anchor?: string): void {
-    observations.push({ check, value, label, line: location?.loc?.start.line, endLine: location?.loc?.end.line,
+    observations.push({ check, value, label, line: location?.start == null ? undefined : source.line(location.start),
+      endLine: location?.end == null ? undefined : source.line(location.end),
       ...(anchor === undefined ? {} : { anchor }) });
   }
 }
 
-function countLogicalOperators(node: Node): number {
-  if (node.type !== 'LogicalExpression') return 0;
-  return 1 + countLogicalOperators(node.left) + countLogicalOperators(node.right);
+function logicalFacts(root: Node) {
+  const boolean: ('&&' | '||')[] = [];
+  let cognitive = 0;
+  let hasCoalescing = false;
+  visit(root);
+  // Retain parent-based scoring of existing boolean-only expressions. In a mixed expression, compare
+  // adjacent boolean operators in source order after skipping every coalescing operator.
+  if (hasCoalescing) cognitive = boolean.filter((operator, index) => operator !== boolean[index - 1]).length;
+  return { cognitive, operators: boolean.length };
+
+  function visit(node: Node, parent?: string): void {
+    if (node.type !== 'LogicalExpression') return;
+    const { operator } = node;
+    visit(node.left, operator);
+    if (operator === '??') hasCoalescing = true;
+    else {
+      boolean.push(operator);
+      cognitive += Number(operator !== parent);
+    }
+    visit(node.right, operator);
+  }
 }

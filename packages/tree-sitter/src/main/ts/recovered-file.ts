@@ -1,7 +1,7 @@
 import type { Tree } from 'web-tree-sitter';
 import type { Grammar } from './language.js';
 import { damagedSyntax, recoveredScopes } from './recovery.js';
-import type { SourceLines } from './source-lines.js';
+import type { SourceLines } from '@repometry/core/internal/model/source-lines.js';
 import { Structure } from './structure.js';
 import { firstSyntaxIssue } from './syntax-issue.js';
 import { scanClones } from './tokens.js';

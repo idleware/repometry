@@ -1,21 +1,16 @@
-import { createRequire } from 'node:module';
-import { extname } from 'node:path';
-import { parse } from '@babel/parser';
-import type { ParserOptions } from '@babel/parser';
 import type { Node } from '@babel/types';
 import { findingResult } from '@repometry/core/internal/engine/author-contracts.js';
 import type { Finding, FindingResult } from '@repometry/core/internal/engine/author-contracts.js';
 import { bundledPlugin, pluginManifestSchema } from '@repometry/core/internal/engine/plugin-manifest.js';
 import { sourceFile, utf8 } from '@repometry/core/internal/model/snapshot.js';
+import { SourceLines } from '@repometry/core/internal/model/source-lines.js';
 import { jsTsExtensions } from './extensions.js';
-import { babelTypes, parserDefaults } from './babel-provider.js';
+import { babelTools, parseBabel } from './babel-parse.js';
 import { collectBindings, memberName, propertyKey, resolveImport, unwrap, walk } from './js-security-bindings.js';
 import type { Bindings, Imported } from './js-security-bindings.js';
 import { isPublicHost, isSecretName, sinkName } from './js-security-values.js';
 
 export { isSecretName } from './js-security-values.js';
-
-const require = createRequire(import.meta.url);
 
 type Level = Finding['level'];
 type RuleId = 'eval' | 'child-process-injection' | 'vm-code-execution' | 'dom-xss' | 'tls-verification-disabled'
@@ -45,9 +40,9 @@ const jsSecurityRules = Object.entries(catalog).map(([id, { description }]) => (
 
 export const jsSecurity = {
   ...bundledPlugin({
-    schema: pluginManifestSchema, id: 'js-security', version: '1.0.0', category: 'security',
+    schema: pluginManifestSchema, id: 'js-security', version: '1.0.1', category: 'security',
     include: jsTsExtensions.map(extension => '**/*' + extension),
-    tools: { '@babel/parser': require('@babel/parser/package.json').version as string, ...babelTypes },
+    tools: babelTools,
     checks: jsSecurityRules,
     create: () => ({
       produces: [{ contract: findingResult.id, persistence: 'report' }],
@@ -58,8 +53,7 @@ export const jsSecurity = {
         output: findingResult,
         execute(inputs): FindingResult {
           const file = inputs.read('source', sourceFile);
-          const ast = parseSource(file.path, file.bytes);
-          return { measurements: [], findings: ast === undefined ? [] : scan(file.path, ast) };
+          return { measurements: [], findings: fileFindings(file.path, file.bytes) };
         },
       }],
     }),
@@ -67,32 +61,28 @@ export const jsSecurity = {
   claims: { extensions: jsTsExtensions },
 };
 
-/** Parses like the babel-syntax provider; a file it rejects is that plugin's diagnostic, not a security finding. */
-function parseSource(path: string, bytes: Uint8Array): Node | undefined {
-  const ext = extname(path);
-  const plugins: NonNullable<ParserOptions['plugins']> = [];
-  if (['.ts', '.mts', '.cts', '.tsx'].includes(ext)) {
-    plugins.push(['typescript', { dts: /\.d\.[cm]?ts$/.test(path), disallowAmbiguousJSXLike: ext === '.mts' || ext === '.cts' }]);
-  }
-  if (ext === '.jsx' || ext === '.tsx') plugins.push('jsx');
-  const sourceType = ext === '.mjs' || ext === '.mts' ? 'module'
-    : ext === '.cjs' || ext === '.cts' ? 'commonjs' : parserDefaults.sourceType;
+/** Syntax failures are reported by the language provider. */
+function fileFindings(path: string, bytes: Uint8Array): Finding[] {
+  let source: SourceLines;
+  let ast: Node;
   try {
-    return parse(utf8(bytes), { ...parserDefaults, sourceType, plugins });
+    source = new SourceLines(utf8(bytes), /\n/g);
+    ast = parseBabel(path, source);
   } catch {
-    return undefined;
+    return [];
   }
+  return scan(path, ast, source);
 }
 
 type Report = (rule: RuleId, node: Node, message: string) => void;
 
-function scan(path: string, ast: Node): Finding[] {
+function scan(path: string, ast: Node, source: SourceLines): Finding[] {
   const bindings = collectBindings(ast);
   const findings: Finding[] = [];
   const report: Report = (rule, node, message) => {
-    const line = node.loc?.start.line ?? 1;
+    const line = node.start == null ? 1 : source.line(node.start);
     findings.push({ check: rule, level: catalog[rule].level, message, path,
-      line, endLine: Math.max(line, node.loc?.end.line ?? line) });
+      line, endLine: node.end == null ? line : source.line(node.end) });
   };
   walk(ast, [], (node, ancestors) => inspectNode(node, ancestors, bindings, report));
   return findings.sort((left, right) => (left.line ?? 0) - (right.line ?? 0));

@@ -3,8 +3,8 @@ import type { Tree, TreeCursor } from 'web-tree-sitter';
 import type { Candidate, CloneSource } from '@repometry/core/internal/model/clone-source.js';
 import { duplicationSettings as limits } from '@repometry/core/internal/profile/maintainability.js';
 import type { Grammar } from './language.js';
-import { lowerBound } from './source-lines.js';
-import type { SourceLines, Span } from './source-lines.js';
+import { lowerBound } from '@repometry/core/internal/model/source-lines.js';
+import type { SourceLines, Span } from '@repometry/core/internal/model/source-lines.js';
 
 export function scanClones(path: string, tree: Tree, source: SourceLines, grammar: Grammar, damaged?: false | ((span: Span) => boolean)) {
   const cursor = tree.walk();

@@ -32,7 +32,7 @@ async function hits(source: string, path?: string): Promise<string[]> {
 
 test('the manifest declares a security inspection over the JS/TS extensions with one described rule per check', () => {
   assert.equal(jsSecurity.id, 'js-security');
-  assert.equal(jsSecurity.version, '1.0.0');
+  assert.equal(jsSecurity.version, '1.0.1');
   assert.equal(jsSecurity.api, pluginApi);
   assert.deepEqual(jsSecurity.kinds, ['security']);
   assert.deepEqual(jsSecurity.claims, { extensions: jsTsExtensions });

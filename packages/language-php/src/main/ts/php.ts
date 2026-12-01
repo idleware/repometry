@@ -36,7 +36,9 @@ export const php: Grammar = {
     else_clause: { flow: 'else', chainedAlternative: true },
     for_statement: { flow: 'nest', decision: true }, foreach_statement: { flow: 'nest', decision: true },
     while_statement: { flow: 'nest', decision: true }, do_statement: { flow: 'nest', decision: true },
-    catch_clause: { flow: 'nest', decision: true }, conditional_expression: { flow: 'nest', decision: true },
+    catch_clause: { flow: 'nest', decision: true },
+    conditional_expression: { select: node => node.childForFieldName('body')
+      ? { flow: 'nest', decision: true } : { decision: true } },
     switch_statement: { flow: 'nest' }, case_statement: { decision: true },
     match_expression: { flow: 'nest' }, match_conditional_expression: { decision: true },
     binary_expression: { decision: node => Number(node.childForFieldName('operator')?.type === '??') },

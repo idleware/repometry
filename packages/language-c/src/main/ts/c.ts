@@ -70,7 +70,8 @@ export const c: Grammar = {
     for_statement: executableBlock,
     while_statement: executableBlock,
     do_statement: executableBlock,
-    conditional_expression: executableBlock,
+    conditional_expression: { select: node => node.childForFieldName('consequence')
+      ? executableBlock : { decision: true } },
     switch_statement: { flow: 'nest' },
     case_statement: { decision: node => Number(node.firstChild?.type === 'case') },
     goto_statement: { exit: 'label' },

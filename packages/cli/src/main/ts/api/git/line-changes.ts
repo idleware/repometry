@@ -1,4 +1,4 @@
-import { addedRanges, diffMethod, oid, patchHunks, rawChanges, regularFile, removedRanges, stableDiff } from './changes.js';
+import { addedRanges, diffMethod, hasGitLineCoordinates, oid, patchHunks, rawChanges, regularFile, removedRanges, stableDiff } from './changes.js';
 import { GitBlobReader, gitText, gitUtf8 } from './git.js';
 import type { FileLineChange, LineChanges, LineRange } from '@repometry/core/internal/model/changes.js';
 
@@ -26,8 +26,9 @@ async function fileChange(repository: string, blobs: GitBlobReader, change: Retu
   const path = regularFile.test(change.mode) ? change.path : null;
   const { previous } = change;
   if (path === null && previous === undefined) return undefined;
-  const text = (id: string | undefined) => id === undefined ? Promise.resolve('') : blobs.read([id]).then(([bytes]) => lineText(bytes));
-  const [headText, baseText] = await Promise.all([text(path === null ? undefined : change.oid), text(previous?.oid)]);
+  const text = (subject: { path: string; oid: string } | undefined) => subject === undefined
+    ? Promise.resolve('') : blobs.read([subject.oid]).then(([bytes]) => lineText(subject.path, bytes));
+  const [headText, baseText] = await Promise.all([text(path === null ? undefined : { path, oid: change.oid }), text(previous)]);
   const file = { path, previous: previous?.path ?? null };
   if (headText === undefined || baseText === undefined) return { ...file, added: [], removed: [], whole: true, hunks: [] };
   if (path === null || previous === undefined) {
@@ -38,7 +39,7 @@ async function fileChange(repository: string, blobs: GitBlobReader, change: Retu
 }
 
 /** Text whose lines Git numbers the same way parsers do, or undefined. */
-function lineText(bytes: Buffer | undefined): string | undefined {
+function lineText(path: string, bytes: Buffer | undefined): string | undefined {
   if (bytes === undefined) return undefined;
   let text: string;
   try {
@@ -46,7 +47,7 @@ function lineText(bytes: Buffer | undefined): string | undefined {
   } catch {
     return undefined;
   }
-  return /\0|\r(?!\n)|[\u2028\u2029]/.test(text) ? undefined : text;
+  return hasGitLineCoordinates(path, text) ? text : undefined;
 }
 
 function wholeRange(text: string): readonly LineRange[] {

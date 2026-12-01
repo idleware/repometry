@@ -13,6 +13,8 @@ type Value = string | string[] | boolean | undefined;
 
 export interface Invocation {
   readonly args: readonly string[];
+  readonly directory?: string;
+  readonly remote?: boolean;
   text(name: string): string | undefined;
   flag(name: string): boolean;
   many(name: string): readonly string[];
@@ -25,6 +27,10 @@ export interface Command {
   readonly max?: number;
   readonly options?: Readonly<Record<string, Option>>;
   run(input: Invocation): Promise<number | void> | number | void;
+}
+
+export interface Shortcut extends Command {
+  matches(target: string): boolean;
 }
 
 export function option(value: string, description: string, props: { short?: string; multiple?: boolean } = {}): Option {
@@ -40,18 +46,20 @@ const globals = {
   version: flag('Show the installed version.', 'V'),
 };
 
-export async function dispatch(commands: Readonly<Record<string, Command>>, input: readonly string[], version: string): Promise<number> {
+export async function dispatch(commands: Readonly<Record<string, Command>>, input: readonly string[], version: string, shortcut?: Shortcut): Promise<number> {
   const [name, ...rest] = placeLeadingOptions(input);
   if (name === '--version' || name === '-V') {
     process.stdout.write(version + '\n');
     return 0;
   }
   if (name === undefined || name === '--help' || name === '-h' || name === 'help') {
-    showHelp(commands, name === 'help' ? rest[0] : undefined);
+    showHelp(commands, name === 'help' ? rest[0] : undefined, shortcut);
     return 0;
   }
-  const command = Object.hasOwn(commands, name) ? commands[name] : undefined;
+  const named = Object.hasOwn(commands, name) ? commands[name] : undefined;
+  const command = named ?? (shortcut?.matches(name) ? shortcut : undefined);
   if (!command) throw new Error(`Unknown command: ${name}.${suggest(name, Object.keys(commands))}`);
+  const label = named === undefined ? 'TARGET' : name;
   const options = { ...globals, ...command.options };
   const config = Object.fromEntries(Object.entries(options).map(([key, { type, short, multiple }]) => [key,
     { type, ...(short === undefined ? {} : { short }), ...(multiple === undefined ? {} : { multiple }) }]));
@@ -62,7 +70,7 @@ export async function dispatch(commands: Readonly<Record<string, Command>>, inpu
     if (error instanceof Error && 'code' in error && error.code === 'ERR_PARSE_ARGS_UNKNOWN_OPTION') {
       const unknown = /'([^']+)'/.exec(error.message)?.[1] ?? '';
       const choices = Object.keys(options).map(value => '--' + value);
-      throw new Error(`${unknown || 'Unknown option'} is not an option of ${name}.${suggest(unknown, choices)}`);
+      throw new Error(`${unknown || 'Unknown option'} is not an option of ${label}.${suggest(unknown, choices)}`);
     }
     throw error;
   }
@@ -71,12 +79,12 @@ export async function dispatch(commands: Readonly<Record<string, Command>>, inpu
     return 0;
   }
   if (parsed.values.help) {
-    showHelp(commands, name);
+    showHelp(commands, label, shortcut);
     return 0;
   }
-  const args = parsed.positionals;
+  const args = named === undefined ? [name, ...parsed.positionals] : parsed.positionals;
   if (args.length < (command.min ?? 0) || args.length > (command.max ?? 0)) {
-    throw new Error(`Usage: repometry ${name}${command.parameters ? ' ' + command.parameters : ''}`);
+    throw new Error(usage(label, command));
   }
   const result = await command.run({
     args,
@@ -102,20 +110,23 @@ function placeLeadingOptions(input: readonly string[]): readonly string[] {
   return input[index] === undefined ? [] : [input[index]!, ...leading, ...input.slice(index + 1)];
 }
 
-function showHelp(commands: Readonly<Record<string, Command>>, name?: string): void {
+function showHelp(commands: Readonly<Record<string, Command>>, name?: string, shortcut?: Shortcut): void {
   if (name === undefined) {
-    process.stdout.write(['Usage: repometry <command> [options]', '', ...Object.entries(commands)
+    process.stdout.write(['Usage: repometry <command> [options]', ...(shortcut ? [usage('TARGET', shortcut)] : []), '', ...Object.entries(commands)
       .map(([id, command]) => `  ${id.padEnd(15)} ${command.description}`), '  help            Show help for any command.', ''].join('\n'));
     return;
   }
-  const command = Object.hasOwn(commands, name) ? commands[name] : undefined;
+  const command = name === 'TARGET' ? shortcut : Object.hasOwn(commands, name) ? commands[name] : undefined;
   if (!command) throw new Error(`Unknown command: ${name}.${suggest(name, Object.keys(commands))}`);
-  const usage = `Usage: repometry ${name}${command.parameters ? ' ' + command.parameters : ''}`;
   const help = Object.entries({ ...globals, ...command.options }).map(([key, setting]) => {
     const flags = (setting.short ? `-${setting.short}, ` : '') + `--${key}` + (setting.value ? ' ' + setting.value : '');
     return `  ${flags.padEnd(28)} ${setting.description}`;
   });
-  process.stdout.write([usage, '', command.description, '', ...help, ''].join('\n'));
+  process.stdout.write([usage(name, command), '', command.description, '', ...help, ''].join('\n'));
+}
+
+function usage(name: string, command: Command): string {
+  return `Usage: repometry ${name}${command.parameters ? ' ' + command.parameters : ''}`;
 }
 
 function suggest(name: string, candidates: readonly string[]): string {

@@ -144,7 +144,7 @@ This is the contract of a language provider; see [Languages](plugins.md#language
 
 | Field | Meaning |
 | --- | --- |
-| `path`, `lines` | Always present. `lines` counts physical lines, blank and comment lines included; a final line terminator adds none. |
+| `path`, `lines` | Always present. `lines` counts physical lines, blank and comment lines included; a final line terminator adds none. JavaScript and TypeScript use Git’s LF line numbering, with CRLF counted once and Unicode separators kept within their line. |
 | `commentLines` | Lines with only a comment or interpreter directive. |
 | `codeLines`, `clones.codeLines` | Distinct code lines, ascending. A line with code and a comment is code. |
 | `functions`, `classes` | Declarations and expressions the language recognizes. |
