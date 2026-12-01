@@ -86,10 +86,21 @@ export async function resolveGitCommit(directory: string, revision: string): Pro
 /** Commits on the first-parent line of `head` after `base`, oldest first. */
 export async function firstParentRange(directory: string, base: string, head: string)
   : Promise<{ readonly base: string; readonly head: string; readonly commits: readonly string[] }> {
-  const [from, to] = await Promise.all([resolveGitCommit(directory, base), resolveGitCommit(directory, head)]);
-  const commits = (await gitText(directory, ['rev-list', '--first-parent', '--reverse', `${from}..${to}`])).split('\n').filter(Boolean);
+  const [from, to] = await Promise.all([startOf(directory, base), resolveGitCommit(directory, head)]);
+  const commits = (await gitText(directory, ['rev-list', '--first-parent', '--reverse', from ? `${from}..${to}` : to])).split('\n').filter(Boolean);
   if (!commits.every(id => oidPattern.test(id))) throw new Error('Git returned an invalid commit ID');
   return { base: from, head: to, commits };
+}
+
+/** Resolve a range base; a first-parent walk such as HEAD~50 that runs past the first commit starts at the beginning, as ''. */
+async function startOf(directory: string, base: string): Promise<string> {
+  try {
+    return await resolveGitCommit(directory, base);
+  } catch (error) {
+    const walk = /^(.+?)(?:~\d*|\^)+$/.exec(base);
+    if (!walk || !await resolveGitCommit(directory, walk[1]!).catch(() => undefined)) throw error;
+    return '';
+  }
 }
 
 interface GitFile { readonly path: string; readonly oid: string; readonly size?: number }

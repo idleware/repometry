@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { test } from 'node:test';
 import { parseRange } from '../../main/ts/cli/revisions.js';
+import { firstParentRange } from '../../main/ts/api/git/git.js';
 
 const cli = resolve('target/main/ts/cli/main.js');
 
@@ -62,6 +63,25 @@ test('a range rejects options that describe one checkout, and an empty range suc
   for (const key of ['analyzed', 'partial', 'skipped', 'failed']) assert.deepEqual(output[key], [], key);
   assert.ok(!Object.hasOwn(output, 'reports'));
   assert.match(empty.stderr, /No commits in HEAD\.\.HEAD/);
+});
+
+test('a base before the first commit starts the range at the beginning of history', async t => {
+  const repository = await mkdtemp(join(tmpdir(), 'repometry-range-'));
+  t.after(() => rm(repository, { recursive: true, force: true }));
+  const git = (...args: string[]) => spawnSync('git', ['-c', 'user.name=Test', '-c', 'user.email=test@example.com', ...args],
+    { cwd: repository, encoding: 'utf8' }).stdout.trim();
+  git('init', '--quiet');
+  for (const message of ['one', 'two', 'three']) git('commit', '--quiet', '--allow-empty', '-m', message);
+  const history = git('rev-list', '--first-parent', '--reverse', 'HEAD').split('\n');
+  const head = history.at(-1)!;
+  assert.deepEqual(await firstParentRange(repository, 'HEAD~50', 'HEAD'), { base: '', head, commits: history });
+  assert.deepEqual(await firstParentRange(repository, 'HEAD~3', 'HEAD'), { base: '', head, commits: history });
+  assert.deepEqual(await firstParentRange(repository, 'HEAD^^^', 'HEAD'), { base: '', head, commits: history });
+  assert.deepEqual((await firstParentRange(repository, 'HEAD~2', 'HEAD')).commits, history.slice(1));
+  // Only a walk along first parents runs out of history; another missing revision stays an error.
+  for (const base of ['HEAD^2', 'no-such-revision~3', 'HEAD~50:file']) {
+    await assert.rejects(firstParentRange(repository, base, 'HEAD'), /is not a commit in/, base);
+  }
 });
 
 test('help for analyze shows the range form and --skip-saved', () => {

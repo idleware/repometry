@@ -237,7 +237,8 @@ async function analyzeRange(input: Invocation, range: RevisionRange, distributio
   const { base, head, commits } = await firstParentRange(root, range.base, range.head);
   if (!commits.length) process.stderr.write(`No commits in ${range.base}..${range.head}.\n`);
   await prefetchCommits(root, commits);
-  if (commits.length) process.stderr.write(`Analyzing ${commits.length} commits.\n`);
+  if (commits.length) process.stderr.write(base ? `Analyzing ${commits.length} commits.\n`
+    : `${range.base} is before the first commit; analyzing all ${commits.length} commits.\n`);
   const inspection = { directory, output, exclude: listOption(input, 'exclude', config.exclude) };
   const { interrupted, missingLanguagePlugins, ...results } = await analyzeCommits(commits, {
     inspection, config, configuration: { value: configValue, root, file: settingsFile, distributionModule: distribution?.moduleUrl, remote, untrusted },
@@ -246,7 +247,7 @@ async function analyzeRange(input: Invocation, range: RevisionRange, distributio
     skipSaved: input.flag('skip-saved'),
   });
   announceMissingLanguages(missingLanguagePlugins);
-  emit({ schema: 'urn:repometry:schema:analyze-range:1', range: `${base}..${head}`,
+  emit({ schema: 'urn:repometry:schema:analyze-range:1', range: base ? `${base}..${head}` : head,
     ...results, store: output });
   return interrupted ? 130 : results.failed.length || results.partial.length ? 2 : 0;
 }
