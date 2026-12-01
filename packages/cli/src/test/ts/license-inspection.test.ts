@@ -365,6 +365,20 @@ test('a pnpm lockfile lists its packages, links and dev split, and asks for lice
     [['unverified-dependencies', 'pnpm-lock.yaml', 'No license data for 3 npm dependencies in this lockfile. Import an SBOM to check the licenses.']]);
 });
 
+test('lockfiles in test fixture folders are not the project dependencies', async t => {
+  const { cleanup, ...workspace } = await prepare();
+  t.after(cleanup);
+  const lock = '# yarn lockfile v1\n\n"dep@^1.0.0":\n  version "1.0.0"\n  resolved "https://registry.yarnpkg.com/dep/-/dep-1.0.0.tgz"\n';
+  const folders = ['test/fixtures/app', 'src/__fixtures__', 'internal/testdata'];
+  await Promise.all(folders.map(async folder => {
+    await mkdir(join(workspace.directory, folder), { recursive: true });
+    await writeFile(join(workspace.directory, folder, 'yarn.lock'), lock);
+  }));
+  const report = await inspect(workspace);
+  assert.equal(dependencyDetails(report)?.inputs.length ?? 0, 0);
+  assert.equal(report.findings?.some(({ category }) => category === 'legal'), false);
+});
+
 test('root entries and metadata alone do not imply unverified dependencies', async t => {
   const { cleanup, ...workspace } = await prepare();
   t.after(cleanup);

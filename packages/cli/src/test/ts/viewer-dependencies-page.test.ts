@@ -464,7 +464,7 @@ test('the package panel says a direct requirement, an advisory with its fix, and
   const advisory = aside.querySelector('.deps-advisories li')!;
   const anchor = advisory.querySelector<HTMLAnchorElement>('.deps-advisory-link')!;
   assert.equal(text(anchor), 'CVE-2026-1');
-  assert.equal(anchor.getAttribute('href'), 'https://osv.dev/GHSA-1');
+  assert.equal(anchor.getAttribute('href'), 'https://www.cve.org/CVERecord?id=CVE-2026-1');
   assert.equal(anchor.target, '_blank');
   assert.equal(text(advisory.querySelector('.fx-state')), 'High');
   assert.equal(text(advisory.querySelector('.deps-advisory-summary')), 'Dev server reads any file');

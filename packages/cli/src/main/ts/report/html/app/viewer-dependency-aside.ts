@@ -1,4 +1,5 @@
 // The Dependencies page's side panel: totals over the packages in view, or the details of the package chosen.
+import { advisoryLink, withAdvisoryLinks } from './viewer-advisory-links.js';
 import { checksumValue, groupsValue, kindNames, levelState, licenseValue, notRecorded, quiet, sourceValue } from './viewer-dependency-cells.js';
 import { count, element, externalLink, fact, facts, link, parentPath } from './viewer-dom.js';
 import { asidePanel, asideSection } from './viewer-file-aside.js';
@@ -87,9 +88,13 @@ function advisoriesSection(row: DependencyRow): HTMLElement[] {
   list.append(...row.advisories.map(advisory => {
     const item = element('li');
     const head = element('div', 'deps-advisory-head');
-    head.append(externalLink(advisory.url, advisoryLabel(advisory), 'deps-advisory-link'), levelState(advisory));
+    head.append(advisoryLink(advisoryLabel(advisory), 'deps-advisory-link'), levelState(advisory));
     item.append(head);
-    if (advisory.summary) item.append(element('p', 'deps-advisory-summary', advisory.summary));
+    if (advisory.summary) {
+      const summary = element('p', 'deps-advisory-summary');
+      summary.append(...withAdvisoryLinks(advisory.summary));
+      item.append(summary);
+    }
     if (advisory.fixed.length) item.append(element('p', 'fx-note deps-advisory-fixed', `Fixed in ${advisory.fixed.join(', ')}`));
     return item;
   }));

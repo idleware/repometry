@@ -1,4 +1,5 @@
 import type { Finding } from '../../json/wire/domain-types.js';
+import { withAdvisoryLinks } from './viewer-advisory-links.js';
 import { copyIcon, copyOnClick } from './viewer-copy.js';
 import { element, externalLink, link, quantity } from './viewer-dom.js';
 import { fileHref } from './viewer-file-figures.js';
@@ -33,11 +34,34 @@ export function literalPath(path: string | undefined): path is string {
   return path.split('/').every(part => part && part !== '.' && part !== '..');
 }
 
-/** The profile entry that ignores a finding: in its file where the path can be matched literally, else everywhere. */
-export function ignoreRecord(finding: Pick<Finding, 'tool' | 'rule' | 'path'>): { tool: string; rule: string; path?: string } | undefined {
-  const { tool, rule, path } = finding;
+/** What an entry asks the user to replace: the profile requires a reason for every ignored finding. */
+export const ignoreReason = 'Why this finding is accepted';
+
+export interface IgnoreRecord {
+  readonly plugin: string;
+  readonly check: string;
+  readonly path?: string;
+  readonly anchor?: string;
+  readonly reason: string;
+}
+
+/**
+ * The profile entry that ignores a finding: in its file where the path can be matched literally, else everywhere, and
+ * only what the finding is about, such as one advisory, where it names something narrower than its whole file.
+ */
+export function ignoreRecord(finding: Pick<Finding, 'tool' | 'rule' | 'path' | 'anchor'>): IgnoreRecord | undefined {
+  const { tool, rule, path, anchor } = finding;
   if (!plain(tool) || !plain(rule)) return undefined;
-  return { tool, rule, ...(literalPath(path) ? { path } : {}) };
+  return { plugin: tool, check: rule, ...(literalPath(path) ? { path } : {}),
+    ...(anchor !== undefined && anchor !== '(file)' && plain(anchor) ? { anchor } : {}), reason: ignoreReason };
+}
+
+/** What the entry matches: one advisory or finding where it has an anchor, else the rule; in the file shown or everywhere. */
+function ignoreScope(finding: Pick<Finding, 'tool' | 'rule'>, record: IgnoreRecord): string {
+  const subject = record.anchor === undefined ? 'this rule'
+    : finding.tool === 'advisories' && finding.rule === 'vulnerable-dependency' ? 'this advisory' : 'this finding';
+  const scope = `It matches ${subject} ${record.path ? 'in the file shown' : 'across the repository'}.`;
+  return record.path && record.anchor ? `${scope} Remove path to match it in every file.` : scope;
 }
 
 function ignoreSnippet(finding: Finding): HTMLDetailsElement | undefined {
@@ -45,8 +69,8 @@ function ignoreSnippet(finding: Finding): HTMLDetailsElement | undefined {
   if (!record) return undefined;
   const details = element('details', 'fx-ignore');
   const title = element('summary', '', 'Ignore rule');
-  const hint = element('p', 'fx-note', 'Add this entry to the profile’s ignore array and rerun the inspection. '
-    + (record.path ? 'It matches this rule in the file shown.' : 'It matches this rule across the repository.'));
+  const hint = element('p', 'fx-note', 'Add this entry to the profile’s ignore array, give your reason, and rerun the inspection. '
+    + ignoreScope(finding, record));
   const input = element('textarea', 'fx-ignore-code');
   input.readOnly = true;
   input.rows = Object.keys(record).length + 2;
@@ -122,7 +146,7 @@ function excerpt(finding: Finding, place: Location & { readonly line: number }, 
     if (!snippet || !finding.message.startsWith('(anonymous)')) return;
     const name = element('code', 'fx-occurrence-name');
     name.append(...highlighter(place.path)(snippet));
-    message.replaceChildren(name, finding.message.slice('(anonymous)'.length));
+    message.replaceChildren(name, ...withAdvisoryLinks(finding.message.slice('(anonymous)'.length)));
   });
   return slot;
 }
@@ -150,7 +174,9 @@ function occurrence(finding: Finding, context: GroupContext): HTMLLIElement {
   if (component) head.append(element('code', 'fx-component', component));
   if (primary) head.append(placeLink(primary, context, formatLocation(primary), 'fx-location'));
   if (finding.effortMinutes !== undefined) head.append(element('span', 'fx-occurrence-effort', duration(finding.effortMinutes)));
-  const message = element('p', 'fx-occurrence-message', finding.message);
+  // A message is plain text: only the advisory IDs it names become links.
+  const message = element('p', 'fx-occurrence-message');
+  message.append(...withAdvisoryLinks(finding.message));
   row.append(head, message);
   const source = context.navigation.source;
   const line = primary?.line;

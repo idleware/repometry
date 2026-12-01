@@ -436,10 +436,12 @@
 @media (max-width: 42rem) { .fx-source-tools { justify-content: flex-start; } }
 .fx-source-wait, .fx-source-missing { margin: 0; padding: 1.25rem 1rem; }
 .src { overflow-x: auto; padding: .375rem 0 .75rem; font-family: var(--mono); font-size: .8125rem; line-height: 1.6; tab-size: 2; }
-.src-line { display: grid; grid-template-columns: 2.25rem 3rem max-content; min-width: 100%; width: max-content; }
+/* The number column keeps its width for short files and grows by a digit's width for every digit past it. */
+.src { --number: max(var(--number-min, 3rem), calc(var(--digits, 3) * 1ch + .875rem)); }
+.src-line { display: grid; grid-template-columns: 2.25rem var(--number) max-content; min-width: 100%; width: max-content; }
 .src-line:hover { background: var(--band); }
 .src-mark { display: flex; align-items: center; justify-content: center; }
-.src-number { padding-right: .875rem; color: var(--muted); text-align: right; text-decoration: none; user-select: none; }
+.src-number { padding-right: .875rem; color: var(--muted); text-align: right; text-decoration: none; white-space: nowrap; user-select: none; }
 .src-number:hover { color: var(--ink); }
 .src-code { padding-right: 1.5rem; font: inherit; white-space: pre; color: var(--ink); }
 .src-flagged { background: var(--warn-bg); }
@@ -450,7 +452,7 @@
 .src-cov { display: none; }
 .src[data-layer="coverage"] .src-complexity, .src[data-layer="coverage"] .src-note { display: none; }
 .src[data-layer="coverage"] .src-flagged { background: none; }
-.src[data-layer="coverage"] .src-line { grid-template-columns: 3.25rem 3rem max-content; }
+.src[data-layer="coverage"] .src-line { grid-template-columns: 3.25rem var(--number) max-content; }
 .src[data-layer="coverage"] .src-cov { display: flex; flex: 1; align-self: stretch; align-items: center; justify-content: flex-end;
   padding-right: .5rem; font-family: var(--sans); font-size: .6875rem; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .src-cov-mark-covered { --cov-bg: var(--cov-hit-bg); color: var(--cov-hit-ink); background: var(--cov-bg); }
@@ -492,8 +494,8 @@ code.fx-function-name { font-size: .75rem; color: var(--secondary); }
 .fx-occurrence-effort::before { content: "Effort "; }
 .fx-occurrence-message { margin: 0; font-size: .875rem; }
 .fx-occurrence-name { margin-right: .125rem; padding: .0625rem .3125rem; font-size: .8125rem; background: var(--surface-2); border-radius: 4px; }
-.src-excerpt { padding: .3125rem 0; background: var(--surface); border: 1px solid var(--rule); border-radius: 8px; }
-.src-excerpt .src-line { grid-template-columns: .375rem 2.75rem max-content; }
+.src-excerpt { --number-min: 2.75rem; padding: .3125rem 0; background: var(--surface); border: 1px solid var(--rule); border-radius: 8px; }
+.src-excerpt .src-line { grid-template-columns: .375rem var(--number) max-content; }
 .src-excerpt .src-line:hover { background: transparent; }
 .src-range, .src-excerpt .src-range:hover { background: var(--warn-bg); box-shadow: inset 3px 0 0 var(--grade-c); }
 /* A finding's excerpt follows its severity badge: amber for medium (above), red for high, grey for low and unknown. */

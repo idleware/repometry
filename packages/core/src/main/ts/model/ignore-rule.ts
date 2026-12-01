@@ -8,6 +8,8 @@ export interface FindingIgnoreRule {
   readonly plugin?: string;
   readonly check?: string;
   readonly path?: string | readonly string[];
+  /** What a finding is about, matched exactly: an advisory ID, a dependency or a function name. */
+  readonly anchor?: string | readonly string[];
   readonly reason: string;
 }
 
@@ -17,6 +19,7 @@ export interface RecordedFindingIgnore {
   readonly tool?: string;
   readonly rule?: string;
   readonly path?: string | readonly string[];
+  readonly anchor?: string | readonly string[];
   readonly reason?: string;
 }
 

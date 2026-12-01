@@ -54,7 +54,10 @@ test('old config fields explain their replacements and ignore errors identify th
     [{ ignore: [{ category: 'coverage', reason: 'fixture' }] },
       'Config ignore/0/path is required for coverage to identify the files to exclude'],
     [{ ignore: [{ check: 'complexity' }] }, 'Config ignore/0/reason is required'],
-    [{ ignore: [{ reason: 'fixture' }] }, 'Config ignore/0 needs at least one of category, plugin, check or path'],
+    [{ ignore: [{ reason: 'fixture' }] }, 'Config ignore/0 needs at least one of category, plugin, check, path or anchor'],
+    [{ ignore: [{ anchor: [], reason: 'fixture' }] }, 'Config ignore/0/anchor must name what a finding is about, or list several'],
+    [{ ignore: [{ category: 'coverage', path: 'a.ts', anchor: 'x', reason: 'fixture' }] },
+      'Config ignore/0/anchor is unavailable for coverage because coverage has no findings'],
   ] as const;
   const validate = new Ajv2020().compile(config);
   for (const [value, message] of errors) {

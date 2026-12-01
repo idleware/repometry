@@ -22,7 +22,7 @@ import { fileTypeId } from '@repometry/core/internal/model/file-types.js';
 import { dependencyAdvisories, reportAdvisories } from '@repometry/core/internal/model/dependency-advisory.js';
 
 // v5: testdata folders are excluded, and grades and totals cover the files that parse.
-// v6: Yarn, pnpm, Bun and Deno lockfiles list their packages.
+// v6: Yarn, pnpm, Bun and Deno lockfiles list their packages, and test fixture folders are excluded.
 export const analysisProfile = 'repository/v6';
 
 const measurementDefinitions = {

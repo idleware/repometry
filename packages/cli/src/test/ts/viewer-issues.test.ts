@@ -256,6 +256,46 @@ test('a long range shows its head and links to the rest; a named function keeps 
   assert.equal(group.querySelector('.fx-occurrence-message')?.textContent, 'long broken');
 });
 
+test('an advisory or another anchored finding is ignored on its own, in its file, with a way to widen it', () => {
+  const advisory = open(issueGroup([finding('vulnerable-dependency', { tool: 'advisories', category: 'dependency', path: 'package-lock.json',
+    anchor: 'CVE-2026-13149' })], navigation(), new Set()));
+  assert.deepEqual(JSON.parse(advisory.querySelector('textarea')!.value), { plugin: 'advisories', check: 'vulnerable-dependency',
+    path: 'package-lock.json', anchor: 'CVE-2026-13149', reason: 'Why this finding is accepted' });
+  assert.match(advisory.querySelector('.fx-ignore .fx-note')!.textContent!,
+    /It matches this advisory in the file shown\. Remove path to match it in every file\.$/);
+  const named = open(issueGroup([finding('function-complexity', { tool: 'repometry', anchor: 'run' })], navigation(), new Set()));
+  assert.equal(JSON.parse(named.querySelector('textarea')!.value).anchor, 'run');
+  assert.match(named.querySelector('.fx-ignore .fx-note')!.textContent!, /It matches this finding in the file shown\./);
+  const whole = open(issueGroup([finding('license', { anchor: '(file)' })], navigation(), new Set()));
+  assert.equal(JSON.parse(whole.querySelector('textarea')!.value).anchor, undefined);
+  assert.match(whole.querySelector('.fx-ignore .fx-note')!.textContent!, /It matches this rule in the file shown\.$/);
+});
+
+test('an excerpt deep in a long file widens its gutter to the widest line number, so no number wraps', async () => {
+  const text = Array.from({ length: 12_000 }, (_, index) => `line${index + 1}();`).join('\n');
+  const deep = open(issueGroup([finding('deep', { line: 4527, endLine: 4530 })], navigation({ source: async () => text }), new Set(['src/a.ts'])));
+  await settle();
+  const excerpt = deep.querySelector<HTMLElement>('.src-excerpt')!;
+  assert.deepEqual(texts(excerpt, '.src-number'), ['4526', '4527', '4528', '4529', '4530']);
+  assert.equal(excerpt.style.getPropertyValue('--digits'), '4');
+  const deeper = open(issueGroup([finding('deeper', { line: 10_001 })], navigation({ source: async () => text }), new Set(['src/a.ts'])));
+  await settle();
+  assert.equal(deeper.querySelector<HTMLElement>('.src-excerpt')!.style.getPropertyValue('--digits'), '5');
+});
+
+test('an advisory ID in a message is a link to its record, and the message is never read as markup', () => {
+  const message = 'brace-expansion 1.1.12 is affected by CVE-2026-13149: <b>ReDoS</b>, also GHSA-v6h2-p8h4-qcjw. Fixed in 5.0.7.';
+  const group = open(issueGroup([finding('vulnerable-dependency', { category: 'dependency', message })], navigation(), new Set()));
+  const paragraph = group.querySelector('.fx-occurrence-message')!;
+  assert.equal(paragraph.textContent, message);
+  assert.equal(paragraph.querySelector('b'), null);
+  const anchors = [...paragraph.querySelectorAll('a')];
+  assert.deepEqual(anchors.map(anchor => [anchor.textContent, anchor.getAttribute('href'), anchor.target, anchor.rel]), [
+    ['CVE-2026-13149', 'https://www.cve.org/CVERecord?id=CVE-2026-13149', '_blank', 'noopener noreferrer'],
+    ['GHSA-v6h2-p8h4-qcjw', 'https://github.com/advisories/GHSA-v6h2-p8h4-qcjw', '_blank', 'noopener noreferrer'],
+  ]);
+});
+
 test('a source that cannot load leaves a link to the forge, or nothing at all', async () => {
   const sourcePage = (path: string, line?: number) => ({ href: `https://example.test/${path}#L${line}`, provider: 'GitHub' });
   const linked = open(issueGroup([finding('x')], navigation({ source: async () => null, sourcePage }), new Set(['src/a.ts'])));
@@ -276,11 +316,12 @@ test('each occurrence offers the profile entry that ignores it, in its file or a
     navigation(), new Set()));
   const [inFile, everywhere, none] = [...group.querySelectorAll('.fx-occurrence')];
   const code = inFile!.querySelector<HTMLTextAreaElement>('textarea[aria-label="Profile ignore rule JSON"]')!;
-  assert.deepEqual(JSON.parse(code.value), { tool: 'eslint', rule: 'no-var', path: 'src/a.ts' });
+  assert.deepEqual(JSON.parse(code.value), { plugin: 'eslint', check: 'no-var', path: 'src/a.ts', reason: 'Why this finding is accepted' });
   assert.equal(code.readOnly, true);
-  assert.equal(String(code.rows), '5');
-  assert.match(inFile!.querySelector('.fx-ignore .fx-note')!.textContent!, /matches this rule in the file shown/);
-  assert.deepEqual(JSON.parse(everywhere!.querySelector('textarea')!.value), { tool: 'eslint', rule: 'no-var' });
+  assert.equal(String(code.rows), '6');
+  assert.equal(inFile!.querySelector('.fx-ignore .fx-note')!.textContent, 'Add this entry to the profile’s ignore array, give your reason, '
+    + 'and rerun the inspection. It matches this rule in the file shown.');
+  assert.deepEqual(JSON.parse(everywhere!.querySelector('textarea')!.value), { plugin: 'eslint', check: 'no-var', reason: 'Why this finding is accepted' });
   assert.match(everywhere!.querySelector('.fx-ignore .fx-note')!.textContent!, /across the repository/);
   // A blank tool would make an entry the profile cannot read back: no snippet is offered.
   assert.equal(none!.querySelector('.fx-ignore'), null);
@@ -298,7 +339,7 @@ test('the ignore entry copies to the clipboard, or is selected for the reader’
   try {
     copy.click();
     for (let round = 0; round < 5; round++) await Promise.resolve();
-    assert.deepEqual(written.map(text => JSON.parse(text)), [{ tool: 'eslint', rule: 'no-var', path: 'src/a.ts' }]);
+    assert.deepEqual(written.map(text => JSON.parse(text)), [{ plugin: 'eslint', check: 'no-var', path: 'src/a.ts', reason: 'Why this finding is accepted' }]);
     assert.equal(copy.title, 'Copied');
     assert.equal(feedback.textContent, 'Copied.');
     assert.ok(feedback.classList.contains('visually-hidden'));

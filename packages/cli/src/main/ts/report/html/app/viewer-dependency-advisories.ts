@@ -1,4 +1,5 @@
 // The Dependencies page's Advisories view: the known advisories as a table, each with the packages it affects, and their totals.
+import { advisoryLink, withAdvisoryLinks } from './viewer-advisory-links.js';
 import { advisoryColumns, advisoryRows, chainText, filterAdvisories, packageVersion, sortAdvisories } from './viewer-advisory-rows.js';
 import type { AdvisoryColumnId, AdvisoryColumnSpec, AdvisoryRow } from './viewer-advisory-rows.js';
 import { pager, searchField, segmented } from './viewer-controls.js';
@@ -7,7 +8,7 @@ import type { Links } from './viewer-dependency-aside.js';
 import { levelState } from './viewer-dependency-cells.js';
 import { packageRoute } from './viewer-dependency-rows.js';
 import type { DependencyCounts, DependencyInventory, DependencyRow } from './viewer-dependency-rows.js';
-import { element, externalLink, link, scrollableTable } from './viewer-dom.js';
+import { element, link, scrollableTable } from './viewer-dom.js';
 import { pageSize } from './viewer-inspection.js';
 import { tableSummary } from './viewer-profile-table.js';
 import { splitView } from './viewer-layout.js';
@@ -37,7 +38,7 @@ function cell(column: AdvisoryColumnSpec, row: AdvisoryRow, packageLink: (item: 
   if (column.id === 'advisory') {
     const head = element('th', 'fx-path-column');
     head.scope = 'row';
-    head.append(externalLink(advisory.url, row.label, 'deps-advisory-link'));
+    head.append(advisoryLink(row.label, 'deps-advisory-link'));
     return head;
   }
   const result = element('td', column.numeric ? 'numeric' : '');
@@ -58,7 +59,11 @@ function cell(column: AdvisoryColumnSpec, row: AdvisoryRow, packageLink: (item: 
       if (text) chain.title = text;
       return chain;
     }));
-  } else result.append(element('span', 'deps-advisory-text', advisory.summary));
+  } else {
+    const summary = element('span', 'deps-advisory-text');
+    summary.append(...withAdvisoryLinks(advisory.summary));
+    result.append(summary);
+  }
   return result;
 }
 

@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import { detect, parse } from '../../main/ts/index.js';
 import type { LockGraph, LockInput } from '../../main/ts/index.js';
 
-const resources = new URL('../../../../src/test/resources/pnpm/', import.meta.url);
+const resources = new URL('../../../../src/test/fixtures/pnpm/', import.meta.url);
 const resource = (name: string) => readFileSync(new URL(name, resources), 'utf8');
 const sha = 'sha512-' + 'A'.repeat(86) + '==';
 const commit = '0123456789abcdef0123456789abcdef01234567';
@@ -519,12 +519,13 @@ test('pnpm 9 real-world workspace lockfile with catalogs and member manifests', 
     for (const name of readdirSync(new URL(directory, folder))) {
       const path = directory + name;
       if (statSync(new URL(path, folder)).isDirectory()) collect(path + '/');
-      else if (name === 'package.json') manifests['vuejs-core/' + path] = readFileSync(new URL(path, folder), 'utf8');
+      // Fixture manifests and lockfiles carry a .txt suffix, so no tool mistakes them for this repository's own.
+      else if (name === 'package.json.txt') manifests['vuejs-core/' + path.slice(0, -4)] = readFileSync(new URL(path, folder), 'utf8');
     }
   };
   collect('');
   assert.equal(Object.keys(manifests).length, 18);
-  const graph = read({ path: 'vuejs-core/pnpm-lock.yaml', text: readFileSync(new URL('pnpm-lock.yaml', folder), 'utf8'), manifests });
+  const graph = read({ path: 'vuejs-core/pnpm-lock.yaml', text: readFileSync(new URL('pnpm-lock.yaml.txt', folder), 'utf8'), manifests });
   assert.equal(graph.packages.length, 696);
   assert.equal(graph.edges.length, 1058);
   assert.equal(graph.roots.length, 18);

@@ -71,7 +71,7 @@ test('the Advisories view lists each advisory once, the most severe first, with 
 
   const glob = rowOf(view, 'CVE-2026-1');
   const anchor = glob.querySelector<HTMLAnchorElement>('th a.deps-advisory-link')!;
-  assert.equal(anchor.getAttribute('href'), 'https://osv.dev/vulnerability/GHSA-A');
+  assert.equal(anchor.getAttribute('href'), 'https://www.cve.org/CVERecord?id=CVE-2026-1');
   assert.equal(anchor.target, '_blank');
   const cells = [...glob.querySelectorAll('td')];
   assert.equal(text(cells[0]), 'High');

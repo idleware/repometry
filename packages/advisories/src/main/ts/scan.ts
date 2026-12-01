@@ -96,7 +96,8 @@ function findingFor(target: Target, advisory: AdvisoryRecord): AdvisoryFinding {
   const fixed = affected?.fixed.join(', ');
   const summary = advisory.summary.replace(/[.!?]$/, '');
   return { check: advisoryRule, level: affected?.cvss === undefined ? advisory.level : advisoryLevel(affected.cvss.score),
-    path: target.path, anchor: name, line, endLine,
+    // The advisory is what the issue is about, so an ignore entry can name it: { "anchor": "CVE-2026-1234" }.
+    path: target.path, anchor: advisoryLabel(advisory), line, endLine,
     message: `${name} ${version} is affected by ${advisoryLabel(advisory)}: ${summary}.${fixed ? ' Fixed in ' + fixed + '.' : ''}` };
 }
 

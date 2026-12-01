@@ -142,8 +142,15 @@ test('advisories is opt-in and persists shared records, finding locations and an
   const finding = findings![0]!;
   assert.equal(finding.category, 'security');
   assert.equal(finding.level, 'critical');
-  assert.equal(finding.anchor, 'public-fixture');
+  // One advisory is what the issue is about, so an ignore entry can name it.
+  assert.equal(finding.anchor, 'CVE-2099-23456');
   assert.equal(finding.path, 'package-lock.json');
+  const ignored = await inspectWithOptions({ ...input, plugins: existingPlugin,
+    ignore: [{ check: 'vulnerable-dependency', anchor: 'CVE-2099-23456', reason: 'Not reachable from our code.' }] }, { recordChurn: false });
+  assert.equal(ignored.findings?.some(row => row.tool === 'advisories'), false);
+  const other = await inspectWithOptions({ ...input, plugins: existingPlugin,
+    ignore: [{ check: 'vulnerable-dependency', anchor: ['CVE-2099-1', 'GHSA-none'], reason: 'Other advisories.' }] }, { recordChurn: false });
+  assert.equal(other.findings?.filter(row => row.tool === 'advisories').length, 1);
   assert.ok(finding.line! > 1);
   assert.equal(finding.message, 'public-fixture 1.0.0 is affected by CVE-2099-23456: Test advisory. Fixed in 2.0.0.');
   assert.equal(downloads, 1);

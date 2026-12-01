@@ -4,10 +4,13 @@ import { test } from 'node:test';
 import { detect, formats, parse } from '../../main/ts/index.js';
 import type { LockGraph, LockInput, LockPackage } from '../../main/ts/index.js';
 
-const resources = new URL('../../../../src/test/resources/yarn/', import.meta.url);
+const resources = new URL('../../../../src/test/fixtures/yarn/', import.meta.url);
+
+// Fixtures named like a real lockfile or manifest carry a .txt suffix, so no tool mistakes them for this repository's own.
+const disguised = /(?:^|\/)(?:yarn\.lock|package\.json)$/;
 
 function resource(path: string): string {
-  return readFileSync(new URL(path, resources), 'utf8');
+  return readFileSync(new URL(disguised.test(path) ? path + '.txt' : path, resources), 'utf8');
 }
 
 /** Read every package.json below a resource folder, keyed by its path relative to that folder. */
@@ -17,7 +20,7 @@ function manifestsIn(folder: string): Record<string, string> {
     for (const name of readdirSync(new URL(folder + relative, resources))) {
       const path = relative + name;
       if (statSync(new URL(folder + path, resources)).isDirectory()) walk(path + '/');
-      else if (name === 'package.json') manifests[path] = resource(folder + path);
+      else if (name === 'package.json.txt') manifests[path.slice(0, -4)] = resource(folder + path.slice(0, -4));
     }
   };
   walk('');

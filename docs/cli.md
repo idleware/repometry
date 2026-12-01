@@ -267,6 +267,7 @@ An `ignore` rule keeps findings out of the counts, or files out of the coverage 
   "ignore": [
     { "category": "security", "path": ["**/test/**", "fixtures/**"], "reason": "Fixtures are insecure on purpose." },
     { "plugin": "js-security", "check": "weak-hash", "path": "tools/**", "reason": "Git object IDs are SHA-1." },
+    { "check": "vulnerable-dependency", "anchor": "CVE-2026-13149", "reason": "Only reached by the build script." },
     { "category": "coverage", "path": "generated/**", "reason": "Generated code has no tests." }
   ]
 }
@@ -278,9 +279,10 @@ An `ignore` rule keeps findings out of the counts, or files out of the coverage 
 | `plugin` | The reporting plugin's ID; for an imported finding, the scanner that wrote the report. |
 | `check` | A check ID, in any plugin unless `plugin` is given. |
 | `path` | One glob, or a nonempty list of globs. |
+| `anchor` | What a finding is about, matched exactly, or a nonempty list: an advisory's CVE or OSV ID, a dependency name for a license finding, a function name. The issue's Ignore rule panel shows it. |
 | `reason` | Required. Not a selector; saved with the ignored findings. |
 
-Give at least one of `category`, `plugin`, `check` and `path`.
+Give at least one of `category`, `plugin`, `check`, `path` and `anchor`.
 
 An ignored finding leaves the active findings, the technical debt and the `review` gate. The report keeps it under `ignoredFindings`, with the rule's zero-based index as `matchedRule`; the applied configuration keeps every rule as `findingIgnore`.
 
@@ -463,9 +465,9 @@ An error from the config file starts with `repometry: <file>: `, omitted below. 
 | `ignore/<n> must be an object` | |
 | `ignore/<n>/tool is renamed. Write plugin.` | |
 | `ignore/<n>/rule is renamed. Write check.` | |
-| `ignore/<n> accepts category, plugin, check, path and reason` | |
+| `ignore/<n> accepts category, plugin, check, path, anchor and reason` | |
 | `ignore/<n>/reason is required` | |
-| `ignore/<n> needs at least one of category, plugin, check or path` | |
+| `ignore/<n> needs at least one of category, plugin, check, path or anchor` | |
 | `ignore/<n>/category must be maintainability, coverage, security or legal` | |
 | `ignore/<n>/plugin must name a plugin or the reporter named in an imported finding` | Not a nonblank one-line string. |
 | `ignore/<n>/check must name a check` | Not a nonblank one-line string. |

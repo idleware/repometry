@@ -15,25 +15,27 @@ function readIgnore(value: unknown, index: number): FindingIgnoreRule {
   if (!isRecord(value)) throw new Error(base + ' must be an object');
   if (Object.hasOwn(value, 'tool')) throw new Error(base + '/tool is renamed. Write plugin.');
   if (Object.hasOwn(value, 'rule')) throw new Error(base + '/rule is renamed. Write check.');
-  const unknown = Object.keys(value).find(key => !['category', 'plugin', 'check', 'path', 'reason'].includes(key));
-  if (unknown !== undefined) throw new Error(base + ' accepts category, plugin, check, path and reason');
+  const unknown = Object.keys(value).find(key => !['category', 'plugin', 'check', 'path', 'anchor', 'reason'].includes(key));
+  if (unknown !== undefined) throw new Error(base + ' accepts category, plugin, check, path, anchor and reason');
   const category = readCategory(value.category, base);
   const plugin = readText(value.plugin, base + '/plugin', 'must name a plugin or the reporter named in an imported finding');
   const check = readText(value.check, base + '/check', 'must name a check');
   const path = readPaths(value.path, base + '/path');
+  const anchor = readAnchors(value.anchor, base + '/anchor');
   const reason = readText(value.reason, base + '/reason', 'must give a reason');
   if (reason === undefined) throw new Error(base + '/reason is required');
-  if ([category, plugin, check, path].every(selector => selector === undefined)) {
-    throw new Error(base + ' needs at least one of category, plugin, check or path');
+  if ([category, plugin, check, path, anchor].every(selector => selector === undefined)) {
+    throw new Error(base + ' needs at least one of category, plugin, check, path or anchor');
   }
-  if (category === 'coverage') validateCoverage(plugin, check, path, base);
+  if (category === 'coverage') validateCoverage(plugin, check, path, anchor, base);
   return { ...(category === undefined ? {} : { category }), ...(plugin === undefined ? {} : { plugin }),
-    ...(check === undefined ? {} : { check }), ...(path === undefined ? {} : { path }), reason };
+    ...(check === undefined ? {} : { check }), ...(path === undefined ? {} : { path }), ...(anchor === undefined ? {} : { anchor }), reason };
 }
 
 function validateCoverage(plugin: string | undefined, check: string | undefined,
-  path: string | readonly string[] | undefined, base: string): void {
+  path: string | readonly string[] | undefined, anchor: string | readonly string[] | undefined, base: string): void {
   if (check !== undefined) throw new Error(base + '/check is unavailable for coverage because coverage has no findings');
+  if (anchor !== undefined) throw new Error(base + '/anchor is unavailable for coverage because coverage has no findings');
   if (plugin !== undefined && plugin !== coveragePlugin) throw new Error(base + '/plugin must be lcov for coverage');
   if (path === undefined) throw new Error(base + '/path is required for coverage to identify the files to exclude');
 }
@@ -64,10 +66,19 @@ function readPaths(value: unknown, field: string): string | readonly string[] | 
   return typeof value === 'string' ? paths[0] : paths;
 }
 
+function readAnchors(value: unknown, field: string): string | readonly string[] | undefined {
+  if (value === undefined) return undefined;
+  const list = typeof value === 'string' ? [value] : value;
+  if (!Array.isArray(list) || list.length === 0 || list.some(anchor => typeof anchor !== 'string' || !anchor.trim() || /[\0\r\n]/.test(anchor))) {
+    throw new Error(field + ' must name what a finding is about, or list several');
+  }
+  return value as string | readonly string[];
+}
+
 export function recordIgnoreRules(entries: readonly FindingIgnoreRule[]): readonly RecordedFindingIgnore[] {
-  return entries.map(({ category, plugin, check, path, reason }) => ({
+  return entries.map(({ category, plugin, check, path, anchor, reason }) => ({
     ...(plugin === undefined ? {} : { tool: plugin }), ...(check === undefined ? {} : { rule: check }),
-    ...(path === undefined ? {} : { path }), reason, ...(category === undefined ? {} : { category }),
+    ...(path === undefined ? {} : { path }), ...(anchor === undefined ? {} : { anchor }), reason, ...(category === undefined ? {} : { category }),
   }));
 }
 

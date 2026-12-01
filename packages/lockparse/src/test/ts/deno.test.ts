@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import { detect, parse } from '../../main/ts/index.js';
 import type { LockGraph, LockInput } from '../../main/ts/index.js';
 
-const resource = (name: string): string => readFileSync(new URL('../../../../src/test/resources/deno/' + name, import.meta.url), 'utf8');
+const resource = (name: string): string => readFileSync(new URL('../../../../src/test/fixtures/deno/' + name, import.meta.url), 'utf8');
 
 function read(text: string, extra: Partial<LockInput> = {}): LockGraph {
   const graph = parse({ path: 'deno.lock', text, ...extra });

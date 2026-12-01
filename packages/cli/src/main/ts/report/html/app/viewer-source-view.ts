@@ -1,5 +1,6 @@
 // A file's source as numbered lines, lightly highlighted, with the inspection's findings and function complexity laid
 // on the lines they describe, or the tests' coverage in the gutter; and the short excerpt a finding shows.
+import { withAdvisoryLinks } from './viewer-advisory-links.js';
 import { element } from './viewer-dom.js';
 import { bridgeStates, hitLabel } from './viewer-line-coverage.js';
 import type { LineReading, LineState, SourceLayer } from './viewer-line-coverage.js';
@@ -65,7 +66,9 @@ function coverageCell(own: LineReading | undefined, bridged: LineState | undefin
 
 function noteBox(note: SourceNote): HTMLElement {
   const box = element('div', `src-note src-note-${note.level}`);
-  box.append(element('strong', '', note.title), element('span', '', note.message));
+  const message = element('span');
+  message.append(...withAdvisoryLinks(note.message));
+  box.append(element('strong', '', note.title), message);
   return box;
 }
 
@@ -81,6 +84,7 @@ export function renderSource(container: HTMLElement, text: string, options: Sour
   for (const note of options.notes) notes.set(note.line, [...notes.get(note.line) ?? [], note]);
   const code = element('div', 'src');
   code.dataset.layer = options.layer ?? 'issues';
+  digits(code, lines.length);
   code.setAttribute('role', 'region');
   code.setAttribute('aria-label', `Source of ${options.path}`);
   const rows: HTMLElement[] = [];
@@ -126,6 +130,11 @@ export function renderSource(container: HTMLElement, text: string, options: Sour
   return reveal;
 }
 
+/** The gutter fits the widest line number shown, a 5-digit one too, rather than wrapping it. */
+function digits(box: HTMLElement, last: number): void {
+  box.style.setProperty('--digits', String(String(last).length));
+}
+
 export interface ExcerptOptions {
   readonly path: string;
   /** The flagged range; the excerpt shows its head with a line of context before it. */
@@ -161,6 +170,7 @@ export function renderExcerpt(text: string, options: ExcerptOptions): HTMLElemen
   const { from, to, end } = excerptRange(lines.length, options);
   const highlight = highlighter(options.path);
   const box = element('div', 'src src-excerpt');
+  digits(box, to);
   // Highlighting runs from the top so a comment or template opened above the excerpt keeps its colour.
   for (const [index, line] of lines.slice(0, to).entries()) {
     const nodes = highlight(line);

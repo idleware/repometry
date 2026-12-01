@@ -6,7 +6,7 @@ import type { Finding } from './finding.js';
 import type { RecordedFindingIgnore, IgnoredFinding } from './ignore-rule.js';
 export type { FindingIgnoreRule, IgnoredFinding } from './ignore-rule.js';
 
-const fields = new Set(['tool', 'rule', 'path', 'reason', 'category']);
+const fields = new Set(['tool', 'rule', 'path', 'anchor', 'reason', 'category']);
 const inspectionCategory = {
   structure: inspection.maintainability, duplication: inspection.maintainability, lint: inspection.maintainability,
   security: 'security', dependency: 'security', secret: 'security', infrastructure: 'security', legal: inspection.legal,
@@ -16,18 +16,19 @@ export function normalizeFindingIgnore(value: unknown): readonly RecordedFinding
   if (!Array.isArray(value)) throw new Error('Recorded finding ignores must be an array');
   return value.map((item: unknown) => {
     if (!isRecord(item) || Object.entries(item).some(([key, value]) =>
-      !fields.has(key) || (key === 'path' && Array.isArray(value) ? !value.length || !value.every(validText) : !validText(value)))) {
+      !fields.has(key) || ((key === 'path' || key === 'anchor') && Array.isArray(value) ? !value.length || !value.every(validText) : !validText(value)))) {
       throw new Error('Invalid recorded ignore entry');
     }
-    const { tool, rule, path, reason, category } = item as RecordedFindingIgnore;
+    const { tool, rule, path, anchor, reason, category } = item as RecordedFindingIgnore;
     if (category !== undefined && ![inspection.maintainability, inspection.coverage, inspection.security, inspection.legal].includes(category)) {
       throw new Error('Invalid recorded ignore category');
     }
-    if (tool === undefined && rule === undefined && path === undefined && category === undefined) {
-      throw new Error('A recorded finding ignore needs at least one plugin, check, path or category selector');
+    if (tool === undefined && rule === undefined && path === undefined && anchor === undefined && category === undefined) {
+      throw new Error('A recorded finding ignore needs at least one plugin, check, path, anchor or category selector');
     }
     return { ...(tool !== undefined && { tool }), ...(rule !== undefined && { rule }),
-      ...(path !== undefined && { path: typeof path === 'string' ? normalizeExclusions([path])[0]! : normalizeExclusions(path) }), ...(reason !== undefined && { reason }), ...(category !== undefined && { category }) };
+      ...(path !== undefined && { path: typeof path === 'string' ? normalizeExclusions([path])[0]! : normalizeExclusions(path) }),
+      ...(anchor !== undefined && { anchor }), ...(reason !== undefined && { reason }), ...(category !== undefined && { category }) };
   });
 }
 
@@ -39,9 +40,11 @@ export function partitionFindings(items: readonly Finding[], ignore: readonly Re
   { findings: readonly Finding[]; ignoredFindings: readonly IgnoredFinding[] } {
   const findings: Finding[] = [];
   const ignoredFindings: IgnoredFinding[] = [];
-  const matches = ignore.map(({ tool, rule, path, category }) => {
+  const matches = ignore.map(({ tool, rule, path, anchor, category }) => {
     const matchesPath = path === undefined ? undefined : exclusionMatcher(typeof path === 'string' ? [path] : path);
+    const anchors = anchor === undefined ? undefined : new Set(typeof anchor === 'string' ? [anchor] : anchor);
     return (item: Finding) => (tool === undefined || tool === item.tool) && (rule === undefined || rule === item.rule)
+      && (anchors === undefined || (item.anchor !== undefined && anchors.has(item.anchor)))
       && (category === undefined || inspectionCategory[item.category] === category)
       && (matchesPath === undefined || (item.path !== undefined && matchesPath(item.path)));
   });

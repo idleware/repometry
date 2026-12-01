@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { pickerStatus } from '../../main/ts/report/html/app/viewer-commit-picker.js';
 import { chosenLabel } from '../../main/ts/report/html/app/viewer-controls.js';
-import { ignoreRecord, literalPath } from '../../main/ts/report/html/app/viewer-issue-group.js';
+import { ignoreReason, ignoreRecord, literalPath } from '../../main/ts/report/html/app/viewer-issue-group.js';
 import { shareText, toggleLanguage } from '../../main/ts/report/html/app/viewer-language-bar.js';
 import { coverageGrade, gradeScope } from '../../main/ts/report/html/app/viewer-metrics.js';
 import { tableSummary } from '../../main/ts/report/html/app/viewer-profile-table.js';
@@ -59,10 +59,15 @@ test('a language share too small to round to 0.1% reads as below it, never as 0%
   assert.equal(shareText(0.299), percent(0.299));
 });
 
-test('an ignore entry names the file only where its path can be matched literally', () => {
+test('an ignore entry names the plugin and check, the file only where its path can be matched literally, and the anchor', () => {
   assert.deepEqual(ignoreRecord({ tool: 'repometry', rule: 'function-complexity', path: 'src/a.ts' }),
-    { tool: 'repometry', rule: 'function-complexity', path: 'src/a.ts' });
-  assert.deepEqual(ignoreRecord({ tool: 'eslint', rule: 'no-eval', path: 'src/*.ts' }), { tool: 'eslint', rule: 'no-eval' });
+    { plugin: 'repometry', check: 'function-complexity', path: 'src/a.ts', reason: ignoreReason });
+  assert.deepEqual(ignoreRecord({ tool: 'eslint', rule: 'no-eval', path: 'src/*.ts' }), { plugin: 'eslint', check: 'no-eval', reason: ignoreReason });
+  assert.deepEqual(ignoreRecord({ tool: 'advisories', rule: 'vulnerable-dependency', path: 'package-lock.json', anchor: 'CVE-2026-13149' }),
+    { plugin: 'advisories', check: 'vulnerable-dependency', path: 'package-lock.json', anchor: 'CVE-2026-13149', reason: ignoreReason });
+  // A whole-file finding has nothing narrower than the path to name; an anchor the profile cannot read back is left out.
+  assert.equal(ignoreRecord({ tool: 'legal', rule: 'license', path: 'package-lock.json', anchor: '(file)' })?.anchor, undefined);
+  assert.equal(ignoreRecord({ tool: 'legal', rule: 'license', anchor: 'a\nb' })?.anchor, undefined);
   assert.equal(ignoreRecord({ tool: ' ', rule: 'x' }), undefined);
   assert.equal(ignoreRecord({ tool: 'a', rule: 'line\nbreak' }), undefined);
   for (const path of ['../a.ts', 'a//b.ts', '!a.ts', 'C:/a.ts', './a.ts', 'a\\b.ts']) assert.equal(literalPath(path), false, path);

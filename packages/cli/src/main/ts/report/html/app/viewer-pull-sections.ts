@@ -1,5 +1,6 @@
 // A saved review's changed files with their coverage, and the issues the change introduced.
 import type { PullReview } from '../../json/wire/pull-review-model.js';
+import { withAdvisoryLinks } from './viewer-advisory-links.js';
 import { element } from './viewer-dom.js';
 import { lineCount } from './viewer-pull-trend.js';
 
@@ -66,7 +67,8 @@ export function reviewIssues({ findings }: PullReview): HTMLElement {
   }
   const rows = findings.added.map(finding => {
     const row = element('tr');
-    const message = element('th', '', finding.message);
+    const message = element('th');
+    message.append(...withAdvisoryLinks(finding.message));
     message.scope = 'row';
     message.append(element('p', 'detail', [finding.tool, finding.rule].join(' · ')));
     const location = finding.path ? `${finding.path}${finding.line ? `:${finding.line}` : ''}` : '—';
