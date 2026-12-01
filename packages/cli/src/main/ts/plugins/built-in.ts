@@ -6,8 +6,6 @@ import { bundledPlugin } from '@repometry/core/internal/engine/plugin-manifest.j
 import { coverage } from './coverage/coverage.js';
 import { diffCoverage } from './coverage/diff-coverage.js';
 import { duplication } from './duplication/duplication.js';
-import { babelProvider } from './language-js/babel-provider.js';
-import { jsSecurity } from './language-js/js-security.js';
 import { maintainability } from './maintainability/maintainability.js';
 import { actionsSecurity } from './security/actions-security.js';
 import { dockerfile } from './security/dockerfile.js';
@@ -23,9 +21,14 @@ export const builtInConfigurations = new Map<string, (options: JsonValue) => Plu
 
 const lcov: Plugin = { ...bundledPlugin(coverage), kinds: ['coverage', 'import'] };
 
-/** The built-in plugins in run order. The first language plugin is the default provider. */
-export const builtInPlugins: readonly Plugin[] = [babelProvider, bundledPlugin(structure), maintainability, duplication, lcov, bundledPlugin(diffCoverage),
-  secrets, jsSecurity, actionsSecurity, npmSupplyChain, dockerfile, licensePlugin, notices, githubSource, gitlabSource, localSource];
+/** The built-in plugins in run order. They include no language: distributions bundle language plugins. */
+export const builtInPlugins: readonly Plugin[] = [bundledPlugin(structure), maintainability, duplication, lcov, bundledPlugin(diffCoverage),
+  secrets, actionsSecurity, npmSupplyChain, dockerfile, licensePlugin, notices, githubSource, gitlabSource, localSource];
+/**
+ * The JavaScript plugins were built in. Wherever they come from, they run before the plugin they used to precede, so
+ * reports and inspection profiles keep their plugin order.
+ */
+export const formerBuiltInPlaces: ReadonlyMap<string, string> = new Map([['babel-syntax', 'structure'], ['js-security', 'actions-security']]);
 export { inspectionLicenseMetadata } from './legal/licenses.js';
 export { readProjectManifest } from './legal/project-manifest.js';
 export { withLicenseChanges } from './legal/review-license.js';

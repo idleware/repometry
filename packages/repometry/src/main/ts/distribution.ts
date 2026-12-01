@@ -1,6 +1,7 @@
 import { findPackageJSON } from 'node:module';
 import { bundleLanguage } from '@repometry/cli/internal/distribution';
 import type { Distribution } from '@repometry/cli/internal/distribution';
+import { babelProvider, jsSecurity } from '@repometry/language-js';
 import goManifest, { go } from '@repometry/language-go';
 import pythonManifest, { python } from '@repometry/language-python';
 import javaManifest, { java } from '@repometry/language-java';
@@ -8,6 +9,8 @@ import phpManifest, { php } from '@repometry/language-php';
 
 const distribution: Distribution = {
   bundled: [
+    babelProvider,
+    jsSecurity,
     bundleLanguage(goManifest, go.language),
     bundleLanguage(pythonManifest, python.language),
     bundleLanguage(javaManifest, java.language, true),

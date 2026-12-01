@@ -6,14 +6,14 @@ import { test } from 'node:test';
 import type { TestContext } from 'node:test';
 import { DockerToolRunner } from '../../main/ts/api/process/docker-tool-runner.js';
 import { processPlugin } from '../../main/ts/api/process/plugin.js';
-import { analyzeSnapshot } from './helpers/analysis.js';
+import { analyzeSnapshot, withLanguageJs } from './helpers/analysis.js';
 import { inspect } from '../../main/ts/compose/inspect.js';
 import { execute } from '@repometry/core/internal/engine/execute.js';
 import { plan } from '@repometry/core/internal/engine/plan.js';
 import { pluginApi } from '@repometry/core/internal/engine/plugin.js';
 import type { Plugin } from '@repometry/core/internal/engine/plugin.js';
 import { codeStructure, codeStructures } from '@repometry/core/internal/model/code-structure.js';
-import { babelProvider } from '../../main/ts/plugins/language-js/babel-provider.js';
+import { babelProvider } from '@repometry/language-js';
 import type { CodeStructure } from '@repometry/core/internal/model/code-structure.js';
 import { definitions, measurements } from '@repometry/core/internal/model/measurement.js';
 import { sourceFile, sourceFiles, sourceLineCounts, workingSnapshot } from '@repometry/core/internal/model/snapshot.js';
@@ -87,7 +87,7 @@ test('an inspection uses the provider that claims the current file', async t => 
   };
 
   const report = await inspect({ directory, output: join(directory, '.repometry'), source: { workingTree: true },
-    plugins: [provider, inspection] });
+    plugins: withLanguageJs([provider, inspection]) });
   assert.equal(report.status, 'complete');
   assert.deepEqual(report.scope, { files: 2, parsed: 2 });
   assert.equal(report.measurements.find(row => row.path === 'b.fixture' && row.definition === definitions.complexity)?.value, 4);
@@ -141,7 +141,7 @@ async function inspectFixtureLanguage(t: TestContext, docker?: ToolRunner) {
     return { exitCode: 0, stdout: Buffer.from(JSON.stringify({ kind: 'product', contract: codeStructures.id, value })), stderr: Buffer.alloc(0) };
   } });
   const report = await inspect({ directory, output: join(directory, '.repometry'), source: { workingTree: true },
-    exclude: ['excluded.fixture'], plugins: [provider] });
+    exclude: ['excluded.fixture'], plugins: withLanguageJs([provider]) });
   assert.equal(calls, 1);
   assert.equal(report.status, 'complete');
   assert.deepEqual(report.scope, { files: 3, parsed: 3 });
@@ -372,11 +372,10 @@ test('JS try adds no nesting level; only catch is a decision that nests its body
 });
 
 test('TypeScript modules with CommonJS output still parse import and export, while .cjs stays CommonJS', async () => {
-  const { parseBabel } = await import('../../main/ts/plugins/language-js/babel-parse.js');
-  const { SourceLines } = await import('@repometry/core/internal/model/source-lines.js');
-  const lines = (text: string) => new SourceLines(text);
-  assert.doesNotThrow(() => parseBabel('lib/version.d.cts', lines('export declare const version: string;\n')));
-  assert.doesNotThrow(() => parseBabel('lib/index.cts', lines('import fs = require("fs");\nexport const read = fs.readFileSync;\n')));
-  assert.doesNotThrow(() => parseBabel('lib/index.cjs', lines('return module.exports;\n')));
-  assert.throws(() => parseBabel('lib/index.cjs', lines('export const value = 1;\n')), /sourceType/);
+  const operation = babelProvider.operations[0]!;
+  const parse = async (path: string, text: string) => operation.execute({ read: () => ({ path, bytes: Buffer.from(text) }) } as never);
+  await parse('lib/version.d.cts', 'export declare const version: string;\n');
+  await parse('lib/index.cts', 'import fs = require("fs");\nexport const read = fs.readFileSync;\n');
+  await parse('lib/index.cjs', 'return module.exports;\n');
+  await assert.rejects(parse('lib/index.cjs', 'export const value = 1;\n'), /sourceType/);
 });

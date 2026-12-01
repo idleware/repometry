@@ -29,8 +29,8 @@ npm install --global repometry   # or run any command with npx
 
 | Package | Languages | Size |
 | --- | --- | --- |
-| `@repometry/cli` | JavaScript, TypeScript | 8 MB |
-| `repometry` | + Go, Python, Java, PHP | 15 MB |
+| `@repometry/cli` | None; add [language packages](docs/native-languages.md) | 3 MB |
+| `repometry` | JavaScript, TypeScript, Go, Python, Java, PHP | 15 MB |
 | `@repometry/all` | + Ruby, Kotlin, HCL, Lua, Scala, Elixir, Rust, R, Zig, OCaml, Perl, C#, C, C++, Swift, Bash, Dart; dependency advisories | 50 MB |
 
 ## Usage

@@ -1,6 +1,6 @@
 {
   "name": "@repometry/tree-sitter",
-  "version": "0.1.0",
+  "version": "0.0.0",
   "description": "The tree-sitter language plugin engine for Repometry",
   "license": "MIT",
   "repository": {
@@ -37,7 +37,7 @@
     "build": "node -e \"require('node:fs').rmSync('target/main', { recursive: true, force: true })\" && tsc -p tsconfig.json && node -e \"require('node:fs').cpSync('../../LICENSE', 'LICENSE')\""
   },
   "dependencies": {
-    "@repometry/core": "0.1.0",
+    "@repometry/core": "0.0.0",
     "web-tree-sitter": "0.27.2"
   }
 }

@@ -1,13 +1,15 @@
 # Languages
 
-Repometry parses the languages below with tree-sitter grammars compiled to WebAssembly, inside Node.js: no compiler, interpreter, download or cache. JavaScript and TypeScript use the built-in `babel-syntax` plugin and ship in every package.
+Repometry parses the languages below inside Node.js: no compiler, interpreter, download or cache. JavaScript and TypeScript use Babel, the others tree-sitter grammars compiled to WebAssembly. `@repometry/cli` parses no language by itself.
 
-Each language is plugin `language-<id>` in package `@repometry/language-<id>`, with operation `language-<id>/parse`. A grammar loads with the first file of its language. Another plugin that provides one of these languages competes with it, and a [`parsers`](cli.md#parsers) entry chooses; [Languages](plugins.md#languages) lists the fields of a language.
+Each tree-sitter language is plugin `language-<id>` in package `@repometry/language-<id>`, with operation `language-<id>/parse`. JavaScript and TypeScript are plugin `babel-syntax` in package `@repometry/language-js`, with operation `babel-syntax/parse`; the package also holds the `js-security` checks. A grammar loads with the first file of its language. Another plugin that provides one of these languages competes with it, and a [`parsers`](cli.md#parsers) entry chooses; [Languages](plugins.md#languages) lists the fields of a language.
 
 ## Supported languages
 
 | Language | ID | Files | Built into | Notes |
 | --- | --- | --- | --- | --- |
+| JavaScript | `javascript` | `.js`, `.mjs`, `.cjs`, `.jsx` | `repometry` | |
+| TypeScript | `typescript` | `.ts`, `.mts`, `.cts`, `.tsx` | `repometry` | |
 | Go | `go` | `.go` | `repometry` | |
 | Python | `python` | `.py` | `repometry` | |
 | Java | `java` | `.java` | `repometry` | |
@@ -44,7 +46,7 @@ npm install @repometry/language-kotlin
 { "plugins": ["@repometry/language-kotlin"] }
 ```
 
-A built-in language needs no entry; `"plugins": ["language-java"]` configures it by ID. See [References](cli.md#references).
+A built-in language needs no entry; `"plugins": ["language-java"]` configures it by ID or by package name. With `@repometry/cli` alone, `@repometry/language-js` adds the parser only: the `js-security` checks come with `repometry` and `@repometry/all`. See [References](cli.md#references).
 
 ## Measurements
 

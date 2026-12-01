@@ -4,14 +4,14 @@
 
 The [README](../README.md#install) lists the packages. Each installs the `repometry` command; with several installed, the command runs the largest. `repometry --version` prints the active one.
 
-`repometry` and `@repometry/all` have their languages built in, so those need no `plugins` entry. `@repometry/all` also carries `@repometry/advisories`, off until listed in `plugins`. To add a language to a smaller package, install its plugin next to Repometry and list it:
+`repometry` and `@repometry/all` have their languages built in, so those need no `plugins` entry; `@repometry/cli` has none. `@repometry/all` also carries `@repometry/advisories`, off until listed in `plugins`. To add a language to a smaller package, install its plugin next to Repometry and list it:
 
 ```sh
-npm install --save-dev @repometry/cli @repometry/language-ruby
+npm install --save-dev @repometry/cli @repometry/language-js @repometry/language-ruby
 ```
 
 ```json
-{ "plugins": ["@repometry/language-ruby"] }
+{ "plugins": ["@repometry/language-js", "@repometry/language-ruby"] }
 ```
 
 A listed plugin that is not installed is an error. Repometry never downloads or installs a plugin. See [Languages](native-languages.md).
@@ -401,7 +401,7 @@ Components apply when `report` or `view` runs, so changing them needs no new ana
 - When no listed plugin is available, the files stay in scope unparsed, and the report records why.
 - The chosen plugin's language definition applies: `include` globs, label, colour, syntax and measures.
 
-This keeps the built-in JavaScript parser over a plugin that also provides it, and prefers `my-parser` for Go with the built-in one as fallback:
+This keeps the bundled JavaScript parser over a plugin that also provides it, and prefers `my-parser` for Go with the built-in one as fallback:
 
 ```json
 { "parsers": { "javascript": ["babel-syntax"], "go": ["my-parser", "language-go"] } }

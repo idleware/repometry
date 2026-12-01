@@ -85,6 +85,17 @@
     ]
   },
   {
+    "language": "javascript",
+    "label": "JavaScript",
+    "package": "@repometry/language-js",
+    "extensions": [
+      ".js",
+      ".mjs",
+      ".cjs",
+      ".jsx"
+    ]
+  },
+  {
     "language": "kotlin",
     "label": "Kotlin",
     "package": "@repometry/language-kotlin",
@@ -175,6 +186,17 @@
     "experimental": true,
     "extensions": [
       ".swift"
+    ]
+  },
+  {
+    "language": "typescript",
+    "label": "TypeScript",
+    "package": "@repometry/language-js",
+    "extensions": [
+      ".ts",
+      ".mts",
+      ".cts",
+      ".tsx"
     ]
   },
   {

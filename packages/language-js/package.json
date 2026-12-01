@@ -1,0 +1,45 @@
+{
+  "name": "@repometry/language-js",
+  "version": "0.0.0",
+  "description": "JavaScript and TypeScript for Repometry, parsed with Babel",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/idleware/repometry.git"
+  },
+  "homepage": "https://github.com/idleware/repometry#readme",
+  "bugs": {
+    "url": "https://github.com/idleware/repometry/issues"
+  },
+  "keywords": [
+    "repometry",
+    "babel",
+    "javascript",
+    "typescript"
+  ],
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "exports": {
+    ".": {
+      "types": "./target/main/ts/index.d.ts",
+      "default": "./target/main/ts/index.js"
+    }
+  },
+  "files": [
+    "target/main",
+    "!target/main/**/*.map"
+  ],
+  "publishConfig": {
+    "access": "public"
+  },
+  "scripts": {
+    "build": "node -e \"require('node:fs').rmSync('target/main', { recursive: true, force: true })\" && tsc -p tsconfig.json && node -e \"require('node:fs').cpSync('../../LICENSE', 'LICENSE')\""
+  },
+  "dependencies": {
+    "@babel/parser": "7.29.15",
+    "@babel/types": "7.29.15",
+    "@repometry/core": "0.0.0"
+  }
+}

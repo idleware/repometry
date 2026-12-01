@@ -90,9 +90,9 @@
     {
       "name": "language-js",
       "include": [
-        "packages/cli/src/main/ts/plugins/language-js/*"
+        "packages/language-js/*"
       ],
-      "description": "Built-in plugin: babel-syntax, with js-security"
+      "description": "Language plugin @repometry/language-js: babel-syntax, with js-security"
     },
     {
       "name": "security",

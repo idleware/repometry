@@ -73,19 +73,25 @@ async function resolvePlugin(input: PluginInput, entry: PluginReference, folder:
     return resolvePluginFile(resolve(folder, use), entry, context);
   }
   const pkg = use.startsWith('npm:') ? use.slice(4) : use;
-  const alias = pkg.startsWith('@repometry/language-') ? builtIns.get(pkg.slice('@repometry/'.length)) : undefined;
+  const official = pkg.startsWith('@repometry/language-');
+  const alias = official ? builtIns.get(pkg.slice('@repometry/'.length)) : undefined;
   const builtIn = builtIns.get(use) ?? alias;
-  if (builtIn !== undefined) {
-    builtInOptionChecks.get(builtIn.id)?.(entry.options);
-    validatePluginOptions(builtIn.config, entry.options, base);
-    const configure = builtInConfigurations.get(builtIn.id);
-    const plugin = configure && entry.options !== undefined ? configure(entry.options) : builtIn;
-    return { plugin, versionSource: 'built-in', builtIn: true, include: undefined, exclude: undefined, requires: undefined };
-  }
+  if (builtIn !== undefined) return configuredBuiltIn(builtIn, entry, base);
   const installed = await installedModule(pkg, entry, context);
-  const plugin = pkg.startsWith('@repometry/language-') && pkg === '@repometry/' + installed.plugin.id
+  // An official package whose plugin ID differs from its name, as @repometry/language-js, configures the bundled copy too.
+  const bundled = official ? builtIns.get(installed.plugin.id) : undefined;
+  if (bundled !== undefined) return configuredBuiltIn(bundled, entry, base);
+  const plugin = official && pkg === '@repometry/' + installed.plugin.id
     ? { ...installed.plugin, languageProvenanceRequiresSource: true as const } : installed.plugin;
   return { ...installed, plugin, builtIn: false };
+}
+
+function configuredBuiltIn(builtIn: ParserPlugin, entry: PluginReference, base: string): ResolvedPlugin {
+  builtInOptionChecks.get(builtIn.id)?.(entry.options);
+  validatePluginOptions(builtIn.config, entry.options, base);
+  const configure = builtInConfigurations.get(builtIn.id);
+  const plugin = configure && entry.options !== undefined ? configure(entry.options) : builtIn;
+  return { plugin, versionSource: 'built-in', builtIn: true, include: undefined, exclude: undefined, requires: undefined };
 }
 
 async function resolvePluginFile(path: string, entry: PluginReference, context: PluginContext): Promise<ResolvedPlugin> {

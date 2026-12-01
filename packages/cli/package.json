@@ -64,14 +64,14 @@
     "test": "npm run build:test && node --test 'target/verification/test/ts/*.test.js'"
   },
   "dependencies": {
-    "@babel/parser": "7.29.15",
-    "@babel/types": "7.29.15",
-    "@repometry/core": "0.1.0",
+    "@repometry/core": "0.0.0",
     "@repometry/lockparse": "0.0.0",
     "ajv": "8.20.0",
     "semver": "7.8.6"
   },
   "devDependencies": {
+    "@babel/parser": "7.29.15",
+    "@babel/types": "7.29.15",
     "@types/semver": "7.8.0"
   }
 }

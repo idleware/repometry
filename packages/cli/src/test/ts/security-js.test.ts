@@ -6,8 +6,10 @@ import type { DataContract } from '@repometry/core/internal/engine/plugin.js';
 import { findingResult } from '@repometry/core/internal/model/finding.js';
 import type { Finding } from '@repometry/core/internal/model/finding.js';
 import { sourceFile, workingSnapshot } from '@repometry/core/internal/model/snapshot.js';
-import { jsTsExtensions } from '../../main/ts/plugins/language-js/extensions.js';
-import { isSecretName, jsSecurity } from '../../main/ts/plugins/language-js/js-security.js';
+import { javascriptType, typescriptType } from '@repometry/core/internal/model/file-types.js';
+import { jsSecurity } from '@repometry/language-js';
+
+const jsTsExtensions = [...javascriptType.extensions, ...typescriptType.extensions];
 
 async function scanBytes(path: string, bytes: Uint8Array): Promise<readonly Finding[]> {
   const file = { path, bytes };
@@ -232,12 +234,10 @@ export function PasswordList({ items }: { items: string[] }) {
   return <ul>{items.map(item => <li key={Math.random()}>{item}</li>)}</ul>;
 }
 `, 'web/list.tsx'), []);
-  assert.equal(isSecretName('csrfToken'), true);
-  assert.equal(isSecretName('API_KEY'), true);
-  assert.equal(isSecretName('accessKeys'), true);
-  assert.equal(isSecretName('cacheKey'), false);
-  assert.equal(isSecretName('keyboard'), false);
-  assert.equal(isSecretName('tokenizer'), false);
+  for (const [name, secret] of [['csrfToken', true], ['API_KEY', true], ['accessKeys', true], ['cacheKey', false], ['keyboard', false],
+    ['tokenizer', false]] as const) {
+    assert.deepEqual(await hits(`const ${name} = Math.random();`), secret ? ['insecure-random:1'] : [], name);
+  }
 });
 
 test('http-url flags plain HTTP to public hosts and skips local, example, namespace and partial URLs', async () => {

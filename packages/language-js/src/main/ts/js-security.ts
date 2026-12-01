@@ -10,8 +10,6 @@ import { collectBindings, memberName, propertyKey, resolveImport, unwrap, walk }
 import type { Bindings, Imported } from './js-security-bindings.js';
 import { isPublicHost, isSecretName, sinkName } from './js-security-values.js';
 
-export { isSecretName } from './js-security-values.js';
-
 type Level = Finding['level'];
 type RuleId = 'eval' | 'child-process-injection' | 'vm-code-execution' | 'dom-xss' | 'tls-verification-disabled'
   | 'weak-hash' | 'insecure-random' | 'http-url';

@@ -6,11 +6,15 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import type { TestContext } from 'node:test';
-import { inspect } from '@repometry/cli';
+import { createRepometry } from '../../../main/ts/runtime.js';
 import { codeStructure } from '@repometry/core';
 import type { Candidate, CodeStructure, PluginManifest, StructuralCheck } from '@repometry/core';
 import { recoveredSyntax } from '@repometry/core/internal/model/code-structure.js';
 import type { RecoveryDetails } from '@repometry/core/internal/model/code-structure.js';
+import { languageJs } from './analysis.js';
+
+/** The CLI with the JavaScript and TypeScript plugins that distributions bundle. */
+const { inspect } = createRepometry(languageJs);
 
 export type Facts = CodeStructure & { readonly [recoveredSyntax]?: RecoveryDetails };
 export type Parse = (source: string | Uint8Array, path?: string) => Promise<Facts>;

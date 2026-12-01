@@ -10,6 +10,7 @@ import { structureMeasures } from '@repometry/core/internal/model/code-structure
 import { fileTypes } from '@repometry/core/internal/model/file-types.js';
 import { findingCategories } from '@repometry/core/internal/model/finding.js';
 import { builtInPlugins } from '../../main/ts/plugins/built-in.js';
+import { babelProvider, jsSecurity } from '@repometry/language-js';
 import summarySchema from '../../main/resources/report/json/repository-summary-v1.schema.json' with { type: 'json' };
 
 /**
@@ -53,10 +54,10 @@ const sourceFiles = packages.flatMap(({ source, prefix }) => readdirSync(source,
 const readSource = (file: string) => { const owner = packageOf(file); return readFileSync(join(owner.source, file.slice(owner.prefix.length)), 'utf8'); };
 const exceptions = resolve('src/test/resources/architecture/legacy-edges.txt');
 
-test('the CLI keeps the built-in Babel provider and leaves other language packages to distributions', () => {
+test('the CLI has no built-in language and leaves every language package to distributions', () => {
   const cli = packages.find(entry => entry.name === '@repometry/cli')!;
-  assert.deepEqual(cli.dependencies.filter(name => /^@repometry\/(?:tree-sitter|language-)/.test(name)), []);
-  assert.deepEqual(builtInPlugins.filter(plugin => plugin.kinds.includes('language')).map(plugin => plugin.id), ['babel-syntax']);
+  assert.deepEqual(cli.dependencies.filter(name => /^@repometry\/(?:tree-sitter|language-)|^@babel\//.test(name)), []);
+  assert.deepEqual(builtInPlugins.filter(plugin => plugin.kinds.includes('language')).map(plugin => plugin.id), []);
 });
 
 test('the CLI resolves official distribution packages only through its bin resolver', () => {
@@ -131,7 +132,7 @@ function imports(files: readonly string[]): Edge[] {
         assert.ok(!/^(?:node:)?(?:fs|child_process|http|https|net|tls|dgram|dns|worker_threads)(?:\/|$)/.test(specifier),
           `Platform I/O in ${from}: ${specifier}`);
       }
-      if (from.startsWith('plugins/') && !from.startsWith('plugins/language-js/')) {
+      if (!from.startsWith('plugins/language-js/')) {
         assert.ok(!specifier.startsWith('@babel/'), `Babel dependency outside the language provider: ${from}`);
       }
       const named = /^(@repometry\/[^/]+|repometry)(\/.*)?$/.exec(specifier);
@@ -231,8 +232,9 @@ test('module imports match their declared boundaries and runtime imports are acy
   assertAcyclic(files, edges);
 });
 
-// Core and compose name no plugin: ids come from the composition root, never from a list kept here.
-const pluginIds = new Set(builtInPlugins.map(({ id }) => id));
+// Core and compose name no plugin: ids come from the composition root, never from a list kept here. The JavaScript
+// plugins left the built-ins for a package and stay off limits too.
+const pluginIds = new Set([...builtInPlugins, babelProvider, jsSecurity].map(({ id }) => id));
 const compositionRoot = { from: 'compose/built-ins.ts', to: 'plugins/built-in.ts' };
 
 // Core's own words that happen to equal a plugin id. Each is allowed everywhere in core and compose, for its reason.
@@ -371,6 +373,8 @@ function languagePackages() {
   return languagePaths.map(workspace => {
     const name = workspace.slice('packages/'.length);
     const id = name.slice('language-'.length);
-    return { name: '@repometry/' + name, dir: '../' + name, prefix: 'plugins/language-treesitter/languages/' + id + '/', rank: 2 };
+    // The Babel provider had its own folder before it became a package.
+    const prefix = id === 'js' ? 'plugins/language-js/' : 'plugins/language-treesitter/languages/' + id + '/';
+    return { name: '@repometry/' + name, dir: '../' + name, prefix, rank: 2 };
   });
 }

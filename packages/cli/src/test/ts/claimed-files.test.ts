@@ -6,6 +6,7 @@ import { test } from 'node:test';
 import { gitText } from '../../main/ts/api/git/git.js';
 import { inspect } from '../../main/ts/compose/inspect.js';
 import type { InspectRequest } from '../../main/ts/compose/inspect.js';
+import { withLanguageJs } from './helpers/analysis.js';
 import { commitSummary } from '../../main/ts/report/json/projections/commit-summary.js';
 
 test('claimed text reaches the matching inspections without attempting language analysis', async t => {
@@ -19,7 +20,7 @@ test('claimed text reaches the matching inspections without attempting language 
   await writeFile(join(workflows, 'large.yaml'), Buffer.alloc(1024 * 1024 + 1, 'x'));
   await writeFile(join(directory, 'source.js'), 'export const value = 1;\n');
 
-  const report = await inspect({ directory, output: join(directory, '.repometry'), source: { workingTree: true } });
+  const report = await inspect({ directory, output: join(directory, '.repometry'), source: { workingTree: true }, plugins: withLanguageJs() });
   assert.deepEqual(report.scope, { files: 1, parsed: 1 });
   assert.ok(report.findings?.some(finding => finding.path === '.github/workflows/ci.yaml' && finding.tool === 'actions-security'));
   assert.ok(report.pluginData?.inventory?.some(file => file.path === '.github/workflows/ci.yaml' && file.analysed));
@@ -64,7 +65,8 @@ test('working trees include tracked and unignored files and skip symlinks', asyn
   await symlink(outside, join(repo, 'replaced'), 'junction');
   await symlink(join(outside, 'tracked.js'), join(repo, 'linked.js'), 'file');
 
-  const report = await inspect({ directory: repo, output: join(repo, '.repometry'), source: { workingTree: true } });
+  const report = await inspect({ directory: repo, output: join(repo, '.repometry'), source: { workingTree: true },
+    plugins: withLanguageJs() });
 
   assert.deepEqual(report.pluginData?.inventory?.map(file => file.path), ['.gitignore', 'new.js', 'new.txt', 'tracked.ignored.js']);
   assert.deepEqual(report.scope, { files: 2, parsed: 2 });

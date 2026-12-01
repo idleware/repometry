@@ -6,6 +6,7 @@ import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promis
 import { tmpdir } from 'node:os';
 import { basename, join, posix, resolve } from 'node:path';
 import { test } from 'node:test';
+import { fileURLToPath } from 'node:url';
 import { parse } from '@babel/parser';
 import { traverseFast } from '@babel/types';
 import { Ajv2020 } from 'ajv/dist/2020.js';
@@ -20,7 +21,7 @@ import { dockerfileSyntax } from '@repometry/core/internal/model/file-type-synta
 import { definitions } from '@repometry/core/internal/model/measurement.js';
 import { qualitySummary } from '@repometry/core/internal/model/quality-summary.js';
 import { defaultSourceExclusions, generatedSourcePolicy } from '@repometry/core/internal/profile/exclusions.js';
-import { jsSyntax } from '../../main/ts/plugins/language-js/syntax.js';
+import { babelProvider } from '@repometry/language-js';
 import { reportSchema } from '../../main/ts/report/json/validation/report.js';
 import type { Report } from '../../main/ts/report/json/validation/report.js';
 import { LocalReportStore } from '../../main/ts/report/json/store/local-store.js';
@@ -28,6 +29,8 @@ import { unpackJson } from '../../main/ts/report/json/wire/compact-json.js';
 import type { RepositorySummary } from '../../main/ts/report/json/wire/summary-model.js';
 import { inspectionDecoder } from '../../main/ts/report/json/wire/inspection-delta.js';
 import { defaultCli as cli } from './helpers/wasm-plugin.js';
+
+const jsSyntax = babelProvider.providesLanguages[0]!.syntax;
 
 test('local profile ignores findings without dropping their evidence or modifying source metrics', async t => {
   const dir = await mkdtemp(join(tmpdir(), 'repometry-ignore-'));
@@ -468,6 +471,25 @@ test('working-tree discovery counts only unconfigured official languages in scop
   assert.equal(both.status, 0, both.stderr);
   assert.equal(both.stderr, '');
   assert.deepEqual(JSON.parse(both.stdout).scope, { files: 4, parsed: 4 });
+});
+
+test('the CLI alone lists JavaScript and TypeScript files unparsed and names the package that parses them', async t => {
+  const dir = await mkdtemp(join(tmpdir(), 'repometry-cli-alone-'));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  await Promise.all([writeFile(join(dir, 'index.js'), 'export const x = 1;\n'), writeFile(join(dir, 'util.ts'), 'export const y = 2;\n')]);
+  const slim = fileURLToPath(new URL('helpers/slim-cli.js', import.meta.url));
+  const run = (args: string[]) => spawnSync(process.execPath, [slim, ...args], { cwd: dir, encoding: 'utf8' });
+  const scan = run(['analyze', '--working-tree']);
+  assert.equal(scan.status, 0, scan.stderr);
+  assert.deepEqual(scan.stderr.trim().split('\n'), ['JavaScript', 'TypeScript'].map(label =>
+    `${label}: 1 file has no configured parser. Install @repometry/language-js next to Repometry ` +
+    '(npm install -D @repometry/language-js) and add it to plugins in repometry.config.json.'));
+  const result = JSON.parse(scan.stdout) as { subject: { id: string }; scope: unknown; diagnostics: number };
+  assert.deepEqual([result.scope, result.diagnostics], [{ files: 0, parsed: 0 }, 0]);
+  const shown = run(['show', result.subject.id, '--files']);
+  assert.equal(shown.status, 0, shown.stderr);
+  assert.deepEqual((JSON.parse(shown.stdout) as { files: { path: string; analysed: boolean }[] }).files
+    .map(({ path, analysed }) => [path, analysed]), [['index.js', false], ['util.ts', false]]);
 });
 
 test('working-tree discovery marks only experimental parser hints', async t => {

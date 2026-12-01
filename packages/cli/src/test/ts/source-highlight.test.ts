@@ -16,11 +16,12 @@ import zig from '@repometry/language-zig';
 import { python } from '@repometry/language-python';
 import { bundledLanguages } from './helpers/wasm-plugin.js';
 import { languageRegistry } from '../../main/ts/compose/languages.js';
-import { jsSyntax } from '../../main/ts/plugins/language-js/syntax.js';
+import { babelProvider } from '@repometry/language-js';
 import { languageIdOf, syntaxOf, useLanguages } from '../../main/ts/report/html/app/viewer-languages.js';
 import { sourceTokenizer, tokenizer } from '../../main/ts/report/html/app/viewer-tokenizer.js';
 import type { LanguageSyntax } from '../../main/ts/report/json/wire/file-metrics-model.js';
 
+const jsSyntax = babelProvider.providesLanguages[0]!.syntax;
 const [goSyntax, pythonSyntax] = [go.language.syntax!, python.language.syntax!];
 
 const kinds = (runs: readonly (readonly [string, string])[], kind: string) => runs.filter(([run]) => run === kind).map(([, value]) => value);

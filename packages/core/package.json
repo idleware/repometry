@@ -1,6 +1,6 @@
 {
   "name": "@repometry/core",
-  "version": "0.1.0",
+  "version": "0.0.0",
   "description": "The Repometry plugin API and inspection engine",
   "license": "MIT",
   "repository": {
