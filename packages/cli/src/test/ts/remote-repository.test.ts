@@ -164,7 +164,7 @@ test('the remote shortcut analyzes then serves the report with one resolution, a
       try {
         const ready = new Promise<string>(resolve => child.stderr.on('data', chunk => {
           stderr += chunk;
-          const address = /Serving [^\n]+ at (http:\/\/[^\s]+)/.exec(stderr)?.[1];
+          const address = /^Serving [^\n]+\n(http:\/\/\S+)\n/m.exec(stderr)?.[1];
           if (address) resolve(address);
         }));
         const address = await Promise.race([ready, closed.then(() => { throw new Error(stderr); })]);

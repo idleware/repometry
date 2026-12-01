@@ -355,7 +355,8 @@ function announce(server: { url: string; close: () => void; label?: string }): v
   };
   process.on('SIGINT', stop(130));
   process.on('SIGTERM', stop(143));
-  process.stderr.write(`Serving${server.label ? ' ' + diagnosticLine(server.label) : ''} at ${server.url}\n`);
+  // The address gets a line of its own, so a terminal never splits it at a wrap and can still detect it as a link.
+  process.stderr.write(`Serving ${server.label ? diagnosticLine(server.label) : 'the report'}\n${server.url}\n`);
 }
 
 function inspectionSummary(report: Report) {
