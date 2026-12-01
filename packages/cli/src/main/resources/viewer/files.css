@@ -216,7 +216,7 @@
 .fx-issue + .fx-issue { border-top: 1px solid var(--rule); }
 .fx-issue-summary {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto 11rem;
+  grid-template-columns: minmax(0, 1fr) auto 12.5rem;
   align-items: center;
   gap: .25rem 1rem;
   min-height: 3rem;
@@ -228,7 +228,15 @@
 .fx-issue-summary > span:first-of-type { display: flex; align-items: baseline; gap: .625rem; min-width: 0; }
 .fx-issue-summary strong { font-size: .9375rem; overflow-wrap: anywhere; }
 .fx-issue-summary .fx-state { justify-self: start; }
-.fx-issue-count { justify-self: end; color: var(--secondary); font-size: .8125rem; white-space: nowrap; font-variant-numeric: tabular-nums; }
+/*
+ * The count fills its column and never leaves it: a long count and effort wrap to two lines, ending at the column's edge,
+ * so the badge beside them is never drawn over.
+ */
+.fx-issue-count { overflow: clip; color: var(--secondary); font-size: .8125rem; text-align: end; font-variant-numeric: tabular-nums; }
+.fx-issue-count > span { display: inline-block; white-space: nowrap; }
+.fx-issue-count > span + span { margin-left: .75em; }
+.fx-issue-count > span:first-child { position: relative; }
+.fx-issue-separator { position: absolute; left: 100%; width: .75em; text-align: center; }
 .fx-issue .fx-event-list { margin: 0; padding: 0 1rem .25rem 2.125rem; }
 .fx-issue .fx-event-list > li:first-child { border-top: 0; }
 .fx-ignore { margin-top: .125rem; }
@@ -403,7 +411,7 @@
   .fx-ranking li { grid-template-columns: minmax(0, 1.35fr) minmax(0, .75fr) 4.5ch; }
   .fx-page-buttons { justify-content: start; }
   .fx-issue-summary { grid-template-columns: .75rem auto minmax(0, 1fr); }
-  .fx-issue-summary > span:first-of-type { grid-column: span 2; }
+  .fx-issue-summary > span:first-of-type { grid-column: 1 / -1; }
   .fx-issue-summary > .fx-state { grid-column: 2; }
   .fx-issue-summary .fx-note { display: block; margin: 0; }
   .fx-metrics-tools .qf { flex-basis: 100%; }

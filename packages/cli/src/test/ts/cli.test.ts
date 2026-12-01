@@ -183,10 +183,10 @@ test('default vendor and generated-source exclusions also filter LCOV', async t 
   t.after(() => rm(dir, { recursive: true, force: true }));
   const excluded = { '.yarn/releases/yarn.cjs': 'unparseable(', '.pnp.cjs': 'unparseable(', 'third_party/lib.ts': 'unparseable(',
     'packages/app/vendor/runtime.js': 'unparseable(', 'runtime.min.js': 'unparseable(', 'runtime.bundle.js': 'unparseable(',
-    'packages/app/runtime-bundle.cjs': 'unparseable(',
+    'packages/app/runtime-bundle.cjs': 'unparseable(', 'compiler/testdata/invalid.ts': 'unparseable(',
     'dense.js': `export const dense = "${'x'.repeat(1200)}";`,
     'mapped.js': 'export const mapped = 1;\n//# sourceMappingURL=mapped.js.map\n' };
-  for (const path of ['.yarn/releases', 'third_party', 'packages/app/vendor']) await mkdir(join(dir, path), { recursive: true });
+  for (const path of ['.yarn/releases', 'third_party', 'packages/app/vendor', 'compiler/testdata']) await mkdir(join(dir, path), { recursive: true });
   await Promise.all(Object.entries(excluded).map(([path, content]) => writeFile(join(dir, path), content)));
   await writeFile(join(dir, 'index.js'), 'export const source = 1;\n');
   await writeFile(join(dir, 'coverage.info'), ['SF:index.js\nDA:1,1\nend_of_record\n',

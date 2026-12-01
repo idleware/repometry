@@ -1,7 +1,7 @@
 import { posix } from 'node:path';
 
 export const defaultSourceExclusions = [
-  '**/.yarn', '**/.pnp.{js,cjs,loader.mjs}', '**/vendor', '**/third_party',
+  '**/.yarn', '**/.pnp.{js,cjs,loader.mjs}', '**/vendor', '**/third_party', '**/testdata',
   '**/*.min.{js,cjs,mjs}', '**/*{.,-}bundle.{js,cjs,mjs}',
 ] as const;
 

@@ -158,7 +158,8 @@ function analyzeAndView(distribution?: Distribution): Shortcut {
       const run = { ...input, args, flag: (name: string) => name === 'skip-saved' || input.flag(name) };
       return useRepository(run, target, async repository => {
         const resolved = repository.directory === undefined ? { ...repository, directory: resolve(target!) } : repository;
-        const code = await runAnalysis(resolved, distribution);
+        // The report shows the result; stderr has the progress, so stdout stays quiet.
+        const code = await runAnalysis(resolved, distribution, () => {});
         if (code !== 130) announce(await viewTarget(resolved, listen, distribution));
         return code;
       });
@@ -183,14 +184,14 @@ async function context(input: Invocation) {
   return { directory, root, store: selectStore(root, input.text('store'), directory) };
 }
 
-function runAnalysis(input: Invocation, distribution?: Distribution): Promise<number> {
+function runAnalysis(input: Invocation, distribution?: Distribution, emit = print): Promise<number> {
   const range = input.args[0] === undefined ? undefined : parseRange(input.args[0]);
-  if (range) return analyzeRange(input, range, distribution);
+  if (range) return analyzeRange(input, range, distribution, emit);
   if (input.text('concurrency') !== undefined) throw new Error('--concurrency requires a revision range');
-  return analyze(input, distribution);
+  return analyze(input, distribution, emit);
 }
 
-async function analyze(input: Invocation, distribution?: Distribution): Promise<number> {
+async function analyze(input: Invocation, distribution?: Distribution, emit = print): Promise<number> {
   const { directory, root, store } = await context(input);
   const output = writableStore(store);
   const workingTree = input.flag('working-tree');
@@ -204,19 +205,23 @@ async function analyze(input: Invocation, distribution?: Distribution): Promise<
   const findingRoot = importRoot ? await fileOption(input, root, directory, importRoot, 'imports') : undefined;
   const savedId = input.flag('skip-saved') ? await resolveGitCommit(root, revision) : undefined;
   const skipped = savedId !== undefined && await isSaved(output, savedId);
-  if (input.remote && !workingTree && !skipped) await prefetchCommits(root, [savedId ?? await resolveGitCommit(root, revision)]);
+  if (input.remote && !workingTree && !skipped) {
+    const commit = savedId ?? await resolveGitCommit(root, revision);
+    await prefetchCommits(root, [commit]);
+    process.stderr.write(`Analyzing ${commit.slice(0, 7)}.\n`);
+  }
   const inventory = detectMissingLanguages(config.plugins);
   const report = skipped ? await store.reader.read({ kind: 'commit', id: savedId })
     : await inspectWithOptions({ directory, output, source: workingTree ? { workingTree: true } : { revision },
       ...coverage, exclude: listOption(input, 'exclude', config.exclude), ignore: config.ignore, plugins: config.plugins, parsers: config.parsers,
       licenseInputs, findingInputs: findings, findingRoot }, { inventory });
   announceMissingLanguages(inventory.results());
-  print({ schema: 'urn:repometry:schema:analysis-result:1', ...inspectionSummary(report), ...(skipped ? { skipped: true } : {}),
+  emit({ schema: 'urn:repometry:schema:analysis-result:1', ...inspectionSummary(report), ...(skipped ? { skipped: true } : {}),
     store: output });
   return report.status === 'partial' ? 2 : 0;
 }
 
-async function analyzeRange(input: Invocation, range: RevisionRange, distribution?: Distribution): Promise<number> {
+async function analyzeRange(input: Invocation, range: RevisionRange, distribution?: Distribution, emit = print): Promise<number> {
   const { directory, root, store } = await context(input);
   const output = writableStore(store);
   if (input.flag('working-tree')) throw new Error('Choose a range or --working-tree');
@@ -232,6 +237,7 @@ async function analyzeRange(input: Invocation, range: RevisionRange, distributio
   const { base, head, commits } = await firstParentRange(root, range.base, range.head);
   if (!commits.length) process.stderr.write(`No commits in ${range.base}..${range.head}.\n`);
   if (remote) await prefetchCommits(root, commits);
+  if (commits.length) process.stderr.write(`Analyzing ${commits.length} commits.\n`);
   const inspection = { directory, output, exclude: listOption(input, 'exclude', config.exclude) };
   const { interrupted, missingLanguagePlugins, ...results } = await analyzeCommits(commits, {
     inspection, config, configuration: { value: configValue, root, file: settingsFile, distributionModule: distribution?.moduleUrl, remote, untrusted },
@@ -240,7 +246,7 @@ async function analyzeRange(input: Invocation, range: RevisionRange, distributio
     skipSaved: input.flag('skip-saved'),
   });
   announceMissingLanguages(missingLanguagePlugins);
-  print({ schema: 'urn:repometry:schema:analyze-range:1', range: `${base}..${head}`,
+  emit({ schema: 'urn:repometry:schema:analyze-range:1', range: `${base}..${head}`,
     ...results, store: output });
   return interrupted ? 130 : results.failed.length || results.partial.length ? 2 : 0;
 }

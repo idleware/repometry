@@ -40,7 +40,7 @@ test('duplicate groups retain the largest subtrees and count only distinct code 
   assert.equal(qualitySummary(minimal).maintainability, null);
 });
 
-test('nested functions have separate return counts and cognitive scores, and parse gaps suppress the project grade', async () => {
+test('nested functions have separate return counts and cognitive scores, and a file that does not parse leaves the grade to the rest', async () => {
   const report = await scan({
     'valid.js': `function parent(a,b,c,d,e,f) {
   function nested(x) {
@@ -70,7 +70,10 @@ test('nested functions have separate return counts and cognitive scores, and par
   ]);
   const functions = report.measurements.filter(row => row.target === 'function' && row.definition === definitions.cognitiveComplexity);
   assert.deepEqual(functions.map(({ name, value }) => [name, value]), [['parent.nested', 6], ['parent', 4]]);
-  assert.equal(qualitySummary(report).maintainability?.grade, null);
+  const quality = qualitySummary(report);
+  assert.equal(quality.maintainability?.grade, 'B');
+  assert.deepEqual(quality.maintainability?.gradeCoverage, { measuredFiles: 1, totalFiles: 2 });
+  assert.equal(quality.codeLines, report.measurements.find(row => row.definition === definitions.codeLines && row.path === 'valid.js')?.value);
 });
 
 test('file complexity does not re-charge excess already attributed to one function', async () => {

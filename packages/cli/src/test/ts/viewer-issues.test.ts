@@ -87,6 +87,8 @@ test('findings group by rule, the most severe first, then the most frequent, the
   assert.deepEqual(texts(view, '.fx-issue-summary strong'), ['eval', 'long-function', 'alpha', 'no-var', 'no-var']);
   assert.deepEqual(texts(view, '.fx-issue-summary .fx-note'), ['semgrep · Security', 'repometry · Structure', 'eslint · Lint', 'eslint · Lint', 'other · Lint']);
   assert.deepEqual(texts(view, '.fx-issue-count'), ['1 occurrence · 30 min', '1 occurrence', '2 occurrences', '2 occurrences · 5 min', '1 occurrence']);
+  // The count and the effort are separate parts, so a long pair wraps inside its column instead of over the badge.
+  assert.deepEqual(texts(view, '.fx-issue-count > span'), ['1 occurrence ·', '30 min', '1 occurrence', '2 occurrences', '2 occurrences ·', '5 min', '1 occurrence']);
   assert.deepEqual([...view.querySelectorAll<HTMLElement>('.fx-issue-summary .fx-state')].map(badge => badge.dataset.state),
     ['critical', 'high', 'medium', 'medium', 'medium']);
   // The status line speaks to screen readers only while something matches.

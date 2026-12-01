@@ -35,7 +35,7 @@ The development cost is the basic COCOMO organic estimate at 9,600 minutes (160 
 Effort and code lines cover the same files: every source file a language selects, tests included. Repometry leaves out:
 
 - the `.git`, `.repometry`, `node_modules` and `target` folders;
-- `**/.yarn`, `**/.pnp.{js,cjs,loader.mjs}`, `**/vendor`, `**/third_party`, `**/*.min.{js,cjs,mjs}` and `**/*{.,-}bundle.{js,cjs,mjs}`;
+- `**/.yarn`, `**/.pnp.{js,cjs,loader.mjs}`, `**/vendor`, `**/third_party`, `**/testdata`, `**/*.min.{js,cjs,mjs}` and `**/*{.,-}bundle.{js,cjs,mjs}`;
 - the paths in `exclude`;
 - generated files: those ending with a source map comment, or of at least 1,024 bytes whose nonblank lines average over 300 characters.
 
@@ -51,7 +51,7 @@ Effort and code lines cover the same files: every source file a language selects
 - Legal grades `legal` findings and needs license evidence. Its summary, `quality.legal`, records the grade, finding counts, dependencies `checked` and dependency inputs; inputs are zero when only project licenses or vendored code were checked. With inputs, `unknownLicenses` and `deniedLicenses` split the dependency findings, and `licenseKinds` counts `osi`, `other` and `unknown`, which add up to `checked`. See [License checks](cli.md#license-checks).
 - Maintainability's summary, `quality.maintainability`, records `smells`, `effortMinutes`, `debtRatio` and `grade`.
 
-When some files lack check inputs, maintainability grades the measured subset, effort and code lines alike, and `gradeCoverage` records the graded and total file counts. With no inputs at all, or after a parse failure, maintainability is unknown.
+When some files lack check inputs or do not parse, maintainability grades the measured subset, effort and code lines alike, and `gradeCoverage` records the graded and total file counts; repository totals cover the parsed files. With no inputs at all, maintainability is unknown.
 
 A report records its limits, costs and debt model under `appliedConfig.maintainability`, and each finding its `effortMinutes`. A saved report keeps the numbers of the version that made it.
 

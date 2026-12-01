@@ -172,7 +172,16 @@ export function issueGroup(group: readonly Finding[], navigation: Navigation, fi
   severity.dataset.state = item.level;
   const effort = effortOf(group);
   const occurrences = quantity(group.length, 'occurrence');
-  summary.append(identity, severity, element('span', 'fx-issue-count', effort === undefined ? occurrences : `${occurrences} · ${duration(effort)}`));
+  // The count and the effort are two unbreakable parts: when both do not fit the column the effort takes a second line,
+  // and the separator, hung after the count, falls outside the column there.
+  const amount = element('span', 'fx-issue-count');
+  const total = element('span', '', occurrences);
+  amount.append(total);
+  if (effort !== undefined) {
+    total.append(element('span', 'fx-issue-separator', ' · '));
+    amount.append(element('span', '', duration(effort)));
+  }
+  summary.append(identity, severity, amount);
   const locations = element('ul', 'fx-event-list fx-occurrences');
   // The excerpts mark their lines in the finding's own colour, as its severity badge does.
   locations.dataset.level = item.level;

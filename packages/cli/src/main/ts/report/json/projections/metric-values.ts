@@ -24,38 +24,62 @@ export function metricProjection(report: Report) {
     else rows.set(id, [row]);
   }
 
-  const unavailable = new Map<string, Set<string>>();
+  // Files and the folders that contain them, so a file or folder lookup does not scan every file.
+  const unavailable = new Map<string, { files: Set<string>; directories: Set<string> }>();
   for (const file of metadata.inventory ?? []) {
     for (const id of unavailableStructureMetrics(file)) {
-      let files = unavailable.get(id);
-      if (!files) unavailable.set(id, files = new Set());
-      files.add(file.path);
+      let paths = unavailable.get(id);
+      if (!paths) unavailable.set(id, paths = { files: new Set(), directories: new Set() });
+      paths.files.add(file.path);
+      for (const directory of ancestors(file.path)) paths.directories.add(directory);
     }
   }
 
   function isAvailable(id: string, path?: string, directory = false): boolean {
-    const files = unavailable.get(id);
-    if (!files) return true;
-    if (path === undefined || (directory && path === '')) return false;
-    if (!directory) return !files.has(path);
-    for (const file of files) if (file.startsWith(path + '/')) return false;
-    return true;
+    const paths = unavailable.get(id);
+    if (!paths) return true;
+    if (path === undefined) return false;
+    return !(directory ? paths.directories : paths.files).has(path);
+  }
+
+  // Rows by file and by every folder above it, built once per metric on first use.
+  const indexes = new Map<string, { files: Map<string, Measurement[]>; directories: Map<string, Measurement[]> }>();
+  function located(id: string, path: string, directory: boolean): readonly Measurement[] {
+    let index = indexes.get(id);
+    if (!index) {
+      indexes.set(id, index = { files: new Map(), directories: new Map() });
+      for (const row of rows.get(id) ?? []) {
+        if (row.path === undefined) continue;
+        append(index.files, row.path, row);
+        for (const folder of ancestors(row.path)) append(index.directories, folder, row);
+      }
+    }
+    return (directory ? index.directories : index.files).get(path) ?? [];
+  }
+
+  function rollup(id: string, aggregate: MetricDescriptor['aggregate'], path: string | undefined, directory: boolean): number | null {
+    const all = rows.get(id) ?? [];
+    if (path === undefined) {
+      const explicit = all.find(row => row.target === 'repository');
+      if (explicit) return explicit.value;
+    }
+    return aggregateRows(path === undefined ? all.filter(row => row.path !== undefined) : located(id, path, directory),
+      aggregate, path, directory);
   }
 
   function values(path?: string, directory = false): MetricValues {
     const result: Record<number, number | null> = {};
     for (const [index, metric] of metrics.entries()) {
       if (path !== undefined && metric.scope === 'repository') continue;
-      const rowValues = (id: string) => rows.get(id) ?? [];
       let value: number | null;
       if (!isAvailable(metric.id, path, directory)) {
         value = null;
       } else if (metric.ratio) {
-        const numerator = rollup(rowValues(metric.ratio.of), 'sum', path, directory);
-        const denominator = rollup(rowValues(metric.ratio.over), 'sum', path, directory);
+        const numerator = rollup(metric.ratio.of, 'sum', path, directory);
+        const denominator = rollup(metric.ratio.over, 'sum', path, directory);
         value = denominator && numerator !== null ? numerator / denominator : null;
       } else {
-        value = rollup(rowValues(metric.id), metric.aggregate, path, directory);
+        value = rollup(metric.id, metric.aggregate, path, directory);
       }
       if (path === undefined || value !== 0) result[index] = value;
     }
@@ -81,13 +105,21 @@ export function canonicalMetricDescriptor(metric: MetricDescriptor): MetricDescr
   return metric.id === id && ratio.of === of && ratio.over === over ? metric : { ...metric, id, ratio };
 }
 
-function rollup(rows: readonly Measurement[], aggregate: MetricDescriptor['aggregate'], path: string | undefined, directory: boolean): number | null {
-  if (path === undefined) {
-    const explicit = rows.find(row => row.target === 'repository');
-    if (explicit) return explicit.value;
-  }
-  const candidates = rows.filter(row => row.path !== undefined && (path === undefined || (directory
-    ? path === '' || row.path.startsWith(path + '/') : row.path === path)));
+/** The folders above a path, the repository root ('') first. */
+function ancestors(path: string): string[] {
+  const folders = [''];
+  for (let slash = path.indexOf('/'); slash !== -1; slash = path.indexOf('/', slash + 1)) folders.push(path.slice(0, slash));
+  return folders;
+}
+
+function append<T>(map: Map<string, T[]>, key: string, value: T): void {
+  const list = map.get(key);
+  if (list) list.push(value);
+  else map.set(key, [value]);
+}
+
+function aggregateRows(candidates: readonly Measurement[], aggregate: MetricDescriptor['aggregate'], path: string | undefined,
+  directory: boolean): number | null {
   // A file-level measurement already represents the function rows for that file.
   const fileTotals = new Set(candidates.filter(row => row.target === 'file').map(row => row.path));
   const selected = candidates.filter(row => row.target === 'file' || !fileTotals.has(row.path));

@@ -35,8 +35,8 @@ export const debtModel: DebtModel = { name: 'basic-cocomo-organic', scale: 2.4, 
 
 export function qualitySummary(report: Report): QualitySummary {
   const files = collectFileMeasures(report);
-  const totalFiles = report.scope.files;
-  const completeTotal = (id: string) => totalMeasured(files.get(id), totalFiles);
+  // Totals cover the files that parsed; a file that does not parse is a diagnostic, not a gap in every total.
+  const completeTotal = (id: string) => totalMeasured(files.get(id), report.scope.parsed);
   const codeLines = completeTotal(definitions.codeLines);
   const duplicatedLines = completeTotal(definitions.duplicatedLines);
   const legal = legalSummary(report);
@@ -137,8 +137,8 @@ function gradeMeasuredFiles(report: Report, code: ReadonlyMap<string, number> | 
   const config = report.appliedConfig.maintainability;
   const model = isRecord(config) ? readDebtModel(config.debtModel) : null;
   const sized = totalMeasured(measured, measured.size);
-  const canGrade = complete || (report.scope.parsed === totalFiles
-    && measured.size + skipped.size === totalFiles);
+  // The grade covers every parsed file it can measure and says how many files that is.
+  const canGrade = complete || measured.size + skipped.size === report.scope.parsed;
   const debtRatio = !canGrade || !sized || model === null || eligible.some(finding => finding.effortMinutes === undefined)
     ? null : technicalDebtRatio(effortMinutes, sized, model);
   return { smells: smells.length, effortMinutes, debtRatio, grade: debtRatio === null ? null : maintainabilityGrade(debtRatio),

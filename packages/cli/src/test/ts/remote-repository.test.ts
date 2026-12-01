@@ -173,21 +173,18 @@ test('the remote shortcut analyzes then serves the report with one resolution, a
         const summary = await response.text();
         if (remote) assert.match(summary, /raw\.githubusercontent\.com.*google.*zx/);
         else assert.match(summary, /\.\/sources\//);
-        return stdout;
+        assert.equal(stdout, '');
+        return stderr;
       } finally {
         child.kill('SIGTERM');
         await closed;
       }
     }
 
-    const first = JSON.parse(await view([url, '--no-config', '--exclude', '**']));
-    assert.equal(first.subject.kind, 'commit');
-    assert.equal(first.store, join(cache, 'repos', 'github.com', 'google', 'zx', '.repometry'));
+    assert.match(await view([url, '--no-config', '--exclude', '**']), /^Cloning https:[^]*^Analyzing [a-f0-9]{7}\.$/m);
     assert.equal(await readFile(gitLog, 'utf8'), 'clone\n');
-    const second = JSON.parse(await view([url, '--no-config', '--exclude', '**']));
-    assert.equal(second.skipped, true);
-    assert.deepEqual(second.subject, first.subject);
-    assert.equal(await view(['view', url, '--no-config']), '');
+    assert.doesNotMatch(await view([url, '--no-config', '--exclude', '**']), /Analyzing/);
+    assert.doesNotMatch(await view(['view', url, '--no-config']), /Analyzing/);
     const { stdout } = await exec(process.execPath, [main, '-C', url, 'history'], { cwd: root, env });
     assert.equal(JSON.parse(stdout).inspections.length, 1);
     assert.equal(await readFile(gitLog, 'utf8'), 'clone\nfetch\nset-head\nfetch\nset-head\nfetch\nset-head\n');
@@ -195,9 +192,7 @@ test('the remote shortcut analyzes then serves the report with one resolution, a
     await assert.rejects(exec(process.execPath, [main, 'report', '--repo', url, 'json=../outside.json'], { cwd: root, env }),
       /paths must stay inside the repository/);
     await symlink(join(cache, 'repos', 'github.com', 'google', 'zx'), join(root, 'analyze'));
-    const local = JSON.parse(await view(['./analyze', '--no-config'], false));
-    assert.equal(local.skipped, true);
-    assert.deepEqual(local.subject, first.subject);
+    assert.match(await view(['./analyze', '--no-config'], false), /^Serving /m);
   });
 
 test('a range in a blobless clone fetches every missing object in one request', async t => {

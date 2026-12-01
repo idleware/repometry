@@ -1,7 +1,6 @@
-import { execFile } from 'node:child_process';
+import { spawn } from 'node:child_process';
 import { lstat, mkdir, mkdtemp, rename, rm } from 'node:fs/promises';
 import { dirname, join, relative } from 'node:path';
-import { promisify } from 'node:util';
 import { withRepositoryLock } from '../cache/repositories.js';
 import { gitExecutable } from './git-executable.js';
 import { remoteGitEnvironment, withRemoteGit } from './remote-environment.js';
@@ -15,7 +14,6 @@ const scheme = /^[a-z][a-z\d+.-]*:\/\//i;
 const scp = /^([a-z0-9._-]+)@([a-z0-9.-]+|\[[a-f0-9:]+\]):([^\s]+)$/i;
 const pathPart = /^[\p{L}\p{M}\p{N}_.~-]+$/u;
 const reserved = /^(?:\.git|con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\.|$)/i;
-const runFile = promisify(execFile);
 
 export function isRepositoryUrl(value: string): boolean {
   return scheme.test(value) || /^(?:https?|ssh|file|git|ftp):/i.test(value) || /^[^/\\:]+::/.test(value) || /^[^/\\:@]+@[^/\\:]+:/.test(value);
@@ -64,11 +62,19 @@ function invalidUrl(): Error {
 
 export type RemoteGit = (cwd: string, args: readonly string[], input?: string) => Promise<string>;
 
-async function runGit(cwd: string, args: readonly string[], input?: string): Promise<string> {
-  const run = runFile(gitExecutable(), ['--no-replace-objects', '-c', 'core.hooksPath=/dev/null',
-    '-c', 'core.fsmonitor=false', '-c', 'maintenance.auto=false', ...args], { cwd, env: remoteGitEnvironment(), maxBuffer: 1 << 29 });
-  run.child.stdin?.end(input);
-  return (await run).stdout;
+// Git writes its own progress and errors to the terminal, so a long clone or fetch shows that it is alive.
+function runGit(cwd: string, args: readonly string[], input?: string): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const child = spawn(gitExecutable(), ['--no-replace-objects', '-c', 'core.hooksPath=/dev/null',
+      '-c', 'core.fsmonitor=false', '-c', 'maintenance.auto=false', ...args],
+    { cwd, env: remoteGitEnvironment(), stdio: ['pipe', 'pipe', 'inherit'] });
+    let stdout = '';
+    child.stdout.setEncoding('utf8').on('data', chunk => { stdout += chunk; });
+    child.on('error', reject);
+    child.on('close', code => code === 0 ? resolve(stdout)
+      : reject(Object.assign(new Error(`git ${args.join(' ')} exited with ${code}`), { cmd: 'git', code })));
+    child.stdin.end(input);
+  });
 }
 
 /** Fetch the objects these commits read in one request; a blobless clone would otherwise fetch each one separately. */
@@ -91,9 +97,12 @@ export function withCachedRepository<T>(cache: string, remote: RemoteRepository,
       await checkCacheParents(repos, remote.cacheKey);
       if (await exists(directory)) {
         if (!await exists(join(directory, '.git'))) throw new Error('The cache path is a parent of another repository.');
+        process.stderr.write(`Updating ${remote.url}\n`);
         await update(directory, remote.url, git);
+      } else {
+        process.stderr.write(`Cloning ${remote.url} into ${directory}\n`);
+        await clone(directory, remote.url, git);
       }
-      else await clone(directory, remote.url, git);
     } catch (error) {
       if (error instanceof Error && 'cmd' in error) {
         throw new Error('Git could not prepare ' + remote.cacheKey.join('/') + '. Check access and the remote default branch.', { cause: error });
