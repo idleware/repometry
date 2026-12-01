@@ -138,9 +138,10 @@ export function packagePanel(row: DependencyRow, links: Links, close: string): H
 /**
  * The page at a commit without a package list: what is missing, and where the supported inputs are listed. Only the
  * summary's counts with no lockfile say the commit has none; without counts the inspection may predate the inventory.
+ * Inputs found without packages bring their own reason.
  */
-export function emptyDependencies(counts?: DependencyCounts): HTMLElement {
-  const empty = element('p', 'deps-empty', counts?.inputs === 0
+export function emptyDependencies(counts?: DependencyCounts, reason?: string): HTMLElement {
+  const empty = element('p', 'deps-empty', reason ? `${reason} ` : counts?.inputs === 0
     ? 'No dependency inventory for this commit: it has no lockfile and imports no SBOM. '
     : 'This inspection has no dependency data. Inspections made with an earlier Repometry version did not record it. ');
   empty.append(externalLink('https://github.com/idleware/repometry/blob/master/docs/cli.md#license-checks', 'Supported lockfiles'));

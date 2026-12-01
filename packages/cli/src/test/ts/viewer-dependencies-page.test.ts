@@ -111,6 +111,25 @@ test('a commit without a package list says whether it has no lockfile or an olde
   assert.match(text(older.querySelector('.deps-empty')), /^This inspection has no dependency data\. Inspections made with an earlier Repometry version/);
 });
 
+const unread: DependencyInput = { path: 'yarn.lock', facts: [], unverified: true, packages: [] };
+
+test('lockfiles without a package say Repometry cannot read them yet, in the table\'s place and without the controls', () => {
+  const view = render({ inputs: [unread] }, {}, { total: 0, inputs: 1, withFindings: 0 });
+  assert.equal(text(view.querySelector('.deps-empty')), 'Repometry does not read yarn.lock yet, so its packages are not listed. Supported lockfiles');
+  // Nothing to filter, show, sort or open: no field, no switch, no Columns menu, no table, no pager, no totals.
+  for (const selector of ['input', '.fx-segmented', 'details', 'table', '.fx-pager', '.fx-results', 'aside']) assert.equal(view.querySelector(selector), null, selector);
+
+  const several = render({ inputs: [unread, { ...unread, path: 'bun.lockb' }, { path: 'empty/package-lock.json', facts: ['edges'], packages: [] }] });
+  assert.equal(text(several.querySelector('.deps-empty')), 'Repometry does not read yarn.lock and bun.lockb yet, so their packages are not listed. '
+    + 'empty/package-lock.json lists no packages. Supported lockfiles');
+});
+
+test('beside a lockfile with packages, an unread one is named under the table and not as a lockfile without links', () => {
+  const view = render({ inputs: [composer, unread] });
+  assert.ok(view.querySelector('table'));
+  assert.equal(text(view.querySelector('.fx-pager + .fx-note')), 'Repometry does not read yarn.lock yet, so its packages are not listed.');
+});
+
 test('the table lists every package by name, each linked to its details, with the lockfile under the name where there are several', () => {
   const view = render(both, {}, { total: 9, inputs: 2, withFindings: 1 });
   assert.deepEqual(names(view), ['@scope/util', 'esbuild', 'fsevents', 'left-pad', 'psr/log', 'psr/log', 'symfony/console',

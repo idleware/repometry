@@ -344,6 +344,27 @@ test('lockfile companions remain available outside declared project-license work
   assert.match(JSON.stringify(inventory), /"id":"pkg:pypi\/dep@1\.0","direct":true/);
 });
 
+test('a pnpm lockfile lists its packages, links and dev split, and asks for license evidence', async t => {
+  const { cleanup, ...workspace } = await prepare();
+  t.after(cleanup);
+  await Promise.all([
+    writeFile(join(workspace.directory, 'package.json'), JSON.stringify({ name: 'app', dependencies: { a: '^1' }, devDependencies: { d: '^1' } })),
+    writeFile(join(workspace.directory, 'pnpm-lock.yaml'), [
+      "lockfileVersion: '9.0'", '', 'importers:', '', '  .:', '    dependencies:', '      a:', '        specifier: ^1', '        version: 1.0.0',
+      '    devDependencies:', '      d:', '        specifier: ^1', '        version: 1.0.0', '', 'packages:', '',
+      '  a@1.0.0:', '    resolution: {integrity: sha512-aaaa}', '', '  b@2.0.0:', '    resolution: {integrity: sha512-bbbb}', '',
+      '  d@1.0.0:', '    resolution: {integrity: sha512-dddd}', '', 'snapshots:', '', '  a@1.0.0:', '    dependencies:', '      b: 2.0.0', '',
+      '  b@2.0.0: {}', '', '  d@1.0.0: {}', ''].join('\n')),
+  ]);
+  const report = await inspect(workspace);
+  const pnpm = dependencyDetails(report)?.inputs.find(input => input.path === 'pnpm-lock.yaml');
+  assert.deepEqual(pnpm?.packages.map(({ name, version, direct, groups }) => [name, version, direct, groups]),
+    [['a', '1.0.0', true, []], ['b', '2.0.0', false, []], ['d', '1.0.0', true, ['dev']]]);
+  assert.ok(pnpm?.facts.includes('edges') && pnpm.facts.includes('direct') && !pnpm.facts.includes('license'));
+  assert.deepEqual(report.findings?.filter(row => row.rule === 'unverified-dependencies').map(({ rule, path, message }) => [rule, path, message]),
+    [['unverified-dependencies', 'pnpm-lock.yaml', 'No license data for 3 npm dependencies in this lockfile. Import an SBOM to check the licenses.']]);
+});
+
 test('root entries and metadata alone do not imply unverified dependencies', async t => {
   const { cleanup, ...workspace } = await prepare();
   t.after(cleanup);

@@ -65,6 +65,8 @@ const legacyLockfiles = {
   'Pipfile.lock': ['native', 'pypi'], 'pnpm-lock.yaml': ['unverified', 'npm'], 'yarn.lock': ['unverified', 'npm'], 'uv.lock': ['native', 'pypi'],
 } as const;
 const lockfiles = Object.freeze({ ...legacyLockfiles,
+  // JavaScript lockfiles beside npm's are read by @repometry/lockparse; an unreadable one still counts as unverified.
+  'yarn.lock': ['native', 'npm'], 'pnpm-lock.yaml': ['native', 'npm'], 'bun.lock': ['native', 'npm'], 'deno.lock': ['native', 'deno'],
   'go.mod': ['native', 'go'], 'gradle.lockfile': ['native', 'maven'], 'buildscript-gradle.lockfile': ['native', 'maven'],
   'packages.lock.json': ['native', 'nuget'], 'Package.resolved': ['native', 'swift'], 'pubspec.lock': ['native', 'pub'],
   'mix.lock': ['native', 'hex'], '.terraform.lock.hcl': ['native', 'terraform'], 'renv.lock': ['native', 'cran'],
@@ -73,6 +75,7 @@ const lockfiles = Object.freeze({ ...legacyLockfiles,
 const ecosystemLabels: Readonly<Record<string, string>> = {
   npm: 'npm', composer: 'Composer', cargo: 'Cargo', go: 'Go', rubygems: 'RubyGems', pypi: 'PyPI', maven: 'Maven',
   nuget: 'NuGet', swift: 'Swift', pub: 'Pub', hex: 'Hex', terraform: 'Terraform', cran: 'CRAN', cpan: 'CPAN', conan: 'Conan',
+  deno: 'Deno',
 };
 
 export const licenseLockNames = Object.keys(lockfiles);

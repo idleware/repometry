@@ -1,4 +1,7 @@
 import { bundler, readBundler } from './formats/bundler.js';
+import { bun, readBun } from './formats/bun.js';
+import { deno, readDeno } from './formats/deno.js';
+import { yarn, readYarn } from './formats/yarn.js';
 import { carton, readCarton } from './formats/carton.js';
 import { cargo, readCargo } from './formats/cargo.js';
 import { conan, readConan } from './formats/conan.js';
@@ -14,6 +17,7 @@ import { renv, readRenv } from './formats/renv.js';
 import { pdm, readPdm } from './formats/pdm.js';
 import { pipenv, readPipenv } from './formats/pipenv.js';
 import { poetry, readPoetry } from './formats/poetry.js';
+import { pnpm, readPnpm } from './formats/pnpm.js';
 import { uv, readUv } from './formats/uv.js';
 import type { FormatId, LockError, LockFormat, LockGraph, LockInput } from './model.js';
 
@@ -41,6 +45,10 @@ const registry: readonly (readonly [LockFormat, Reader])[] = [
   [carton, readCarton],
   [pdm, readPdm],
   [conan, readConan],
+  [pnpm, readPnpm],
+  [bun, readBun],
+  [deno, readDeno],
+  [yarn, readYarn],
 ];
 const readers = new Map(registry.map(([format, reader]) => [format.id, reader]));
 export const formats = Object.freeze(registry.map(([format]) => Object.freeze({

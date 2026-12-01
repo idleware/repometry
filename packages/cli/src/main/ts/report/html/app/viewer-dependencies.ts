@@ -108,8 +108,22 @@ function groupFilter(inventory: DependencyInventory, change: () => void) {
  * the format, since an inspection made before the links were read looks the same as a lockfile without them.
  */
 function linksNote(inventory: DependencyInventory): string {
-  const unlinked = inventory.inputs.filter(input => !input.facts.includes('edges')).map(input => input.path);
+  const unlinked = inventory.inputs.filter(input => input.packages.length && !input.facts.includes('edges')).map(input => input.path);
   return unlinked.length ? `This inspection has no dependency links for ${spokenList(unlinked)}.` : '';
+}
+
+/**
+ * What the inputs without packages say: a lockfile Repometry found but cannot read lists nothing, which is not the same
+ * as a lockfile that lists no packages.
+ */
+function unlistedNote(inventory: DependencyInventory): string {
+  const empty = inventory.inputs.filter(input => !input.packages.length);
+  const unread = empty.filter(input => input.unverified).map(input => input.path);
+  const none = empty.filter(input => !input.unverified).map(input => input.path);
+  return [
+    unread.length ? `Repometry does not read ${spokenList(unread)} yet, so ${unread.length > 1 ? 'their' : 'its'} packages are not listed.` : '',
+    none.length ? `${spokenList(none)} ${none.length > 1 ? 'list' : 'lists'} no packages.` : '',
+  ].filter(Boolean).join(' ');
 }
 
 /**
@@ -124,6 +138,11 @@ export function dependenciesView(details: InspectionDetails, inventory: Dependen
     return view;
   }
   const rows = rowsOf(details, inventory);
+  // Without a package there is nothing to filter, sort or open: the page says why the list is empty instead.
+  if (!rows.length) {
+    view.append(emptyDependencies(counts, unlistedNote(inventory)));
+    return view;
+  }
   // The Advisories view exists only where the advisories were checked and some package has one.
   const advisories = offersAdvisories(counts, inventory);
   if (advisories && route.view === 'advisories') {
@@ -170,7 +189,7 @@ export function dependenciesView(details: InspectionDetails, inventory: Dependen
     });
   const tableWrap = scrollableTable(table.table, 'Dependencies');
   const pages = pager('Package pages', refresh);
-  const note = element('p', 'fx-note', linksNote(inventory));
+  const note = element('p', 'fx-note', [unlistedNote(inventory), linksNote(inventory)].filter(Boolean).join(' '));
   note.hidden = !note.textContent;
   main.append(tools, tableWrap, pages.footer(), note);
 

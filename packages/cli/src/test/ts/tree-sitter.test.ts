@@ -39,7 +39,7 @@ test('only parsers and grammars used by the inspection appear in the applied pro
     snapshot: workingSnapshot(entries.map(([path, text]) => ({ path, bytes: Buffer.from(text) }))), excludedOutput: null,
   }, languagePlugins);
   const scripts = await analyze([['main.js', 'const n = 1;']]);
-  assert.equal(scripts.appliedConfig.profile, 'repository/v5');
+  assert.equal(scripts.appliedConfig.profile, 'repository/v6');
   const onlyGo = await analyze([['unit.go', go], ['bad.py', 'def f(:']]);
   const mixed = await analyze([['unit.go', go], ['unit.py', python]]);
   const parserList = (config: unknown) => (config as readonly { id: string; kinds: readonly string[];

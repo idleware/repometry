@@ -178,6 +178,7 @@ The report's Dependencies page has a Packages view and an Advisories view. An ad
 The built-in `licenses` plugin reads dependency inventories from lockfiles.
 
 - npm (lockfile v2 or v3), Composer and R `renv` record license declarations. Where a lockfile records relationships, a denied license shows the chain that brought the package in.
+- Yarn (classic and Berry), pnpm, Bun (`bun.lock`) and Deno supply the inventory, the dependency links and, from the lockfile or its `package.json` files, npm's `dev`, `optional` and `peer` groups. They record no licenses; import an SBOM to check them.
 - Cargo, Go, Bundler, Poetry, uv, Pipenv, Gradle, NuGet, SwiftPM, Pub, Mix, Terraform, Carton, PDM and Conan supply the inventory and native group names. Go needs both `go.mod` and `go.sum`; source lines come from `go.mod`.
 - For those ecosystems, Repometry reads licenses from locally installed packages. It never runs a package manager or downloads. Without evidence, the report gives one finding per lockfile, with a count and how to supply it.
 
