@@ -10,7 +10,7 @@ import { structureMeasures } from '@repometry/core/internal/model/code-structure
 import { fileTypes } from '@repometry/core/internal/model/file-types.js';
 import { findingCategories } from '@repometry/core/internal/model/finding.js';
 import { builtInPlugins } from '../../main/ts/plugins/built-in.js';
-import { babelProvider, jsSecurity } from '@repometry/language-js';
+import { babelProvider, jsSecurity } from '@repometry/language-javascript';
 import summarySchema from '../../main/resources/report/json/repository-summary-v1.schema.json' with { type: 'json' };
 
 /**
@@ -374,7 +374,7 @@ function languagePackages() {
     const name = workspace.slice('packages/'.length);
     const id = name.slice('language-'.length);
     // The Babel provider had its own folder before it became a package.
-    const prefix = id === 'js' ? 'plugins/language-js/' : 'plugins/language-treesitter/languages/' + id + '/';
+    const prefix = id === 'javascript' ? 'plugins/language-js/' : 'plugins/language-treesitter/languages/' + id + '/';
     return { name: '@repometry/' + name, dir: '../' + name, prefix, rank: 2 };
   });
 }

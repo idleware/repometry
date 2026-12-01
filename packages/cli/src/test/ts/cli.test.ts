@@ -21,7 +21,7 @@ import { dockerfileSyntax } from '@repometry/core/internal/model/file-type-synta
 import { definitions } from '@repometry/core/internal/model/measurement.js';
 import { qualitySummary } from '@repometry/core/internal/model/quality-summary.js';
 import { defaultSourceExclusions, generatedSourcePolicy } from '@repometry/core/internal/profile/exclusions.js';
-import { babelProvider } from '@repometry/language-js';
+import { babelProvider } from '@repometry/language-javascript';
 import { reportSchema } from '../../main/ts/report/json/validation/report.js';
 import type { Report } from '../../main/ts/report/json/validation/report.js';
 import { LocalReportStore } from '../../main/ts/report/json/store/local-store.js';
@@ -482,8 +482,8 @@ test('the CLI alone lists JavaScript and TypeScript files unparsed and names the
   const scan = run(['analyze', '--working-tree']);
   assert.equal(scan.status, 0, scan.stderr);
   assert.deepEqual(scan.stderr.trim().split('\n'), ['JavaScript', 'TypeScript'].map(label =>
-    `${label}: 1 file has no configured parser. Install @repometry/language-js next to Repometry ` +
-    '(npm install -D @repometry/language-js) and add it to plugins in repometry.config.json.'));
+    `${label}: 1 file has no configured parser. Install @repometry/language-javascript next to Repometry ` +
+    '(npm install -D @repometry/language-javascript) and add it to plugins in repometry.config.json.'));
   const result = JSON.parse(scan.stdout) as { subject: { id: string }; scope: unknown; diagnostics: number };
   assert.deepEqual([result.scope, result.diagnostics], [{ files: 0, parsed: 0 }, 0]);
   const shown = run(['show', result.subject.id, '--files']);

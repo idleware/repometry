@@ -281,7 +281,7 @@ test('a default language package reference configures its existing parser', asyn
     assert.equal(entry.use, use);
     assert.deepEqual(entry.exclude, ['testdata/**']);
   }
-  for (const use of ['@repometry/language-js', 'npm:@repometry/language-js']) {
+  for (const use of ['@repometry/language-javascript', 'npm:@repometry/language-javascript']) {
     await setup.config([{ use, exclude: ['fixtures/**'] }]);
     const entry = listed(setup.run('plugins'), 'babel-syntax') as { use?: string; version?: string; exclude?: readonly string[] };
     assert.deepEqual([entry.use, entry.version, entry.exclude], [use, '1.2.0', ['fixtures/**']]);

@@ -13,7 +13,7 @@ import { plan } from '@repometry/core/internal/engine/plan.js';
 import { pluginApi } from '@repometry/core/internal/engine/plugin.js';
 import type { Plugin } from '@repometry/core/internal/engine/plugin.js';
 import { codeStructure, codeStructures } from '@repometry/core/internal/model/code-structure.js';
-import { babelProvider } from '@repometry/language-js';
+import { babelProvider } from '@repometry/language-javascript';
 import type { CodeStructure } from '@repometry/core/internal/model/code-structure.js';
 import { definitions, measurements } from '@repometry/core/internal/model/measurement.js';
 import { sourceFile, sourceFiles, sourceLineCounts, workingSnapshot } from '@repometry/core/internal/model/snapshot.js';

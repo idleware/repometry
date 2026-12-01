@@ -78,7 +78,7 @@ async function resolvePlugin(input: PluginInput, entry: PluginReference, folder:
   const builtIn = builtIns.get(use) ?? alias;
   if (builtIn !== undefined) return configuredBuiltIn(builtIn, entry, base);
   const installed = await installedModule(pkg, entry, context);
-  // An official package whose plugin ID differs from its name, as @repometry/language-js, configures the bundled copy too.
+  // An official package whose plugin ID differs from its name, as @repometry/language-javascript, configures the bundled copy too.
   const bundled = official ? builtIns.get(installed.plugin.id) : undefined;
   if (bundled !== undefined) return configuredBuiltIn(bundled, entry, base);
   const plugin = official && pkg === '@repometry/' + installed.plugin.id

@@ -7,7 +7,7 @@ import { findingResult } from '@repometry/core/internal/model/finding.js';
 import type { Finding } from '@repometry/core/internal/model/finding.js';
 import { sourceFile, workingSnapshot } from '@repometry/core/internal/model/snapshot.js';
 import { javascriptType, typescriptType } from '@repometry/core/internal/model/file-types.js';
-import { jsSecurity } from '@repometry/language-js';
+import { jsSecurity } from '@repometry/language-javascript';
 
 const jsTsExtensions = [...javascriptType.extensions, ...typescriptType.extensions];
 

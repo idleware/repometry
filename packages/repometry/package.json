@@ -55,7 +55,7 @@
   },
   "dependencies": {
     "@repometry/cli": "0.0.0",
-    "@repometry/language-js": "0.0.0",
+    "@repometry/language-javascript": "0.0.0",
     "@repometry/language-go": "0.0.0",
     "@repometry/language-python": "0.0.0",
     "@repometry/language-java": "0.0.0",

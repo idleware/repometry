@@ -1,4 +1,4 @@
-import { babelProvider, jsSecurity } from '@repometry/language-js';
+import { babelProvider, jsSecurity } from '@repometry/language-javascript';
 import { analyzeSnapshot as analyze } from '../../../main/ts/compose/analyze-snapshot.js';
 import type { Distribution } from '../../../main/ts/compose/distribution.js';
 import type { HistoryCache } from '../../../main/ts/compose/history-cache.js';

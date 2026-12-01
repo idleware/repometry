@@ -87,7 +87,7 @@
   {
     "language": "javascript",
     "label": "JavaScript",
-    "package": "@repometry/language-js",
+    "package": "@repometry/language-javascript",
     "extensions": [
       ".js",
       ".mjs",
@@ -191,7 +191,7 @@
   {
     "language": "typescript",
     "label": "TypeScript",
-    "package": "@repometry/language-js",
+    "package": "@repometry/language-javascript",
     "extensions": [
       ".ts",
       ".mts",

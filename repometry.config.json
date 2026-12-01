@@ -88,11 +88,11 @@
       "description": "Built-in plugins: coverage and diff-coverage"
     },
     {
-      "name": "language-js",
+      "name": "language-javascript",
       "include": [
-        "packages/language-js/*"
+        "packages/language-javascript/*"
       ],
-      "description": "Language plugin @repometry/language-js: babel-syntax, with js-security"
+      "description": "Language plugin @repometry/language-javascript: babel-syntax, with js-security"
     },
     {
       "name": "security",

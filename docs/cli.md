@@ -7,11 +7,11 @@ The [README](../README.md#install) lists the packages. Each installs the `repome
 `repometry` and `@repometry/all` have their languages built in, so those need no `plugins` entry; `@repometry/cli` has none. `@repometry/all` also carries `@repometry/advisories`, off until listed in `plugins`. To add a language to a smaller package, install its plugin next to Repometry and list it:
 
 ```sh
-npm install --save-dev @repometry/cli @repometry/language-js @repometry/language-ruby
+npm install --save-dev @repometry/cli @repometry/language-javascript @repometry/language-ruby
 ```
 
 ```json
-{ "plugins": ["@repometry/language-js", "@repometry/language-ruby"] }
+{ "plugins": ["@repometry/language-javascript", "@repometry/language-ruby"] }
 ```
 
 A listed plugin that is not installed is an error. Repometry never downloads or installs a plugin. See [Languages](native-languages.md).

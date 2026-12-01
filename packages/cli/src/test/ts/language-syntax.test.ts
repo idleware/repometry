@@ -22,7 +22,7 @@ import type { LanguageSyntax } from '@repometry/core';
 import { isLanguageSyntax } from '@repometry/core/internal/model/language.js';
 import { reportSchema } from '@repometry/core/internal/model/report.js';
 import type { Report } from '@repometry/core/internal/model/report.js';
-import { babelProvider } from '@repometry/language-js';
+import { babelProvider } from '@repometry/language-javascript';
 import { inspectionAsset } from '../../main/ts/report/json/projections/inspection-details.js';
 import { LocalReportStore } from '../../main/ts/report/json/store/local-store.js';
 
