@@ -7,8 +7,6 @@ export interface MeasurementRun {
   readonly path: string | undefined;
   readonly start: number;
   readonly end: number;
-  /** The original JSON without its array brackets, used by the report revision. */
-  readonly original: string | Buffer;
   /** The same rows with the existing numeric path placeholder, including the brackets. */
   readonly packed?: string;
   readonly rows: readonly Measurement[];
@@ -81,8 +79,7 @@ function serializeRun(rows: readonly Measurement[], start: number, path: string 
     });
     if (replacements !== end - start) return undefined;
   }
-  const json = original.slice(1, -1);
-  return { path, start, end, original: immutable ? Buffer.from(json) : json, packed, rows: group, summary: summaryRows(group), immutable };
+  return { path, start, end, packed, rows: group, summary: summaryRows(group), immutable };
 }
 
 /** Remove detail that the existing repository-wide projection would discard. */

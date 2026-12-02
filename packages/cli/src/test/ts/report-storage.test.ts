@@ -9,7 +9,7 @@ import { recoveredSourceOperation } from '@repometry/core/internal/model/report.
 import { GitReportReader } from '../../main/ts/api/git/git-reader.js';
 import { LocalReportStore, rangeSaveSession } from '../../main/ts/report/json/store/local-store.js';
 import { commitSummary } from '../../main/ts/report/json/projections/commit-summary.js';
-import { ObjectError, objectPath } from '../../main/ts/report/json/store/report-tree.js';
+import { legacyStoredReportSchema, ObjectError, objectPath, storedReportSchema } from '../../main/ts/report/json/store/report-tree.js';
 import { checkStore } from '../../main/ts/report/json/store/store-check.js';
 import { readStoredReport, reportSchema } from '../../main/ts/report/json/validation/report.js';
 import { validateSummaryIndex, validateSummaryRow } from '../../main/ts/report/json/validation/summary-validation.js';
@@ -156,7 +156,7 @@ test('recovered scope survives compact and stored reports and is available in co
   await store.save(original);
   const reopened = new LocalReportStore(output);
   assert.equal(JSON.stringify(await reopened.read(original.subject)), JSON.stringify(original));
-  const row = commitSummary(original);
+  const row = { ...commitSummary(original), revision: (await reopened.exportReader().read(original.subject)).revision };
   assert.equal(row.recovered, 1);
   assert.deepEqual(await reopened.listSummaries(), [row]);
   const index: unknown = JSON.parse(await readFile(join(output, 'summary.json'), 'utf8'));
@@ -181,6 +181,41 @@ test('stored reports reject an edit that moves rows between files', async t => {
   assert.match(text, /"measurements":\[\[0,2\]\]/);
   await writeFile(file, text.replace('"measurements":[[0,2]]', '"measurements":[[1,1],[0,1]]'));
   await assert.rejects(store.read(original.subject), /Report revision mismatch/);
+});
+
+test('legacy and versioned revisions coexist and versioned reads verify cached objects', async t => {
+  const output = await mkdtemp(join(tmpdir(), 'repometry-store-versions-'));
+  t.after(() => rm(output, { recursive: true, force: true }));
+  const store = new LocalReportStore(output);
+  const current = detailed('a', 20);
+  const older = { ...current, subject: { kind: 'commit' as const, id: 'b'.repeat(40) } };
+  await store.save(current);
+  await store.save(older);
+  const currentText = await store.text(current.subject);
+  const currentEnvelope = JSON.parse(currentText);
+  assert.equal(currentEnvelope.schema, storedReportSchema);
+  const legacyEnvelope = JSON.parse(await store.text(older.subject));
+  legacyEnvelope.schema = legacyStoredReportSchema;
+  legacyEnvelope.summary.revision = commitSummary(older).revision;
+  const legacyText = `${JSON.stringify(legacyEnvelope)}\n`;
+  await writeFile(join(output, 'commits', older.subject.id, 'report.json'), legacyText);
+  await store.refreshSummary();
+  assert.equal(await store.text(older.subject), legacyText);
+  const revisions = new Map((await store.listSummaries()).map(row => [row.sha, row.revision]));
+  assert.equal(revisions.get(current.subject.id), currentEnvelope.summary.revision);
+  assert.equal(revisions.get(older.subject.id), legacyEnvelope.summary.revision);
+  assert.deepEqual(await store.read(older.subject), older);
+  assert.deepEqual(await store.read(current.subject), current);
+  await store.save(current);
+  assert.equal(await store.text(current.subject), currentText);
+
+  // The legacy digest covers the decoded report and tolerates whitespace in objects. The new digest authenticates
+  // referenced object bytes, even if a legacy read has put those bytes into the reader's cache.
+  const path = join(output, objectPath(currentEnvelope.profile));
+  await writeFile(path, `${await readFile(path, 'utf8')}\n`);
+  const reopened = new LocalReportStore(output);
+  assert.deepEqual(await reopened.read(older.subject), older);
+  await assert.rejects(reopened.read(current.subject), new RegExp(`Report object ${currentEnvelope.profile} is corrupt`));
 });
 
 test('store check finds missing and corrupt objects and repairs them from a copy or a new save', async t => {

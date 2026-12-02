@@ -16,6 +16,7 @@ import { serveExportedSite } from '../../main/ts/report/html/site/exported-serve
 import { dependencyDetails } from '../../main/ts/report/json/projections/dependencies.js';
 import { commitSummary } from '../../main/ts/report/json/projections/commit-summary.js';
 import { LocalReportStore } from '../../main/ts/report/json/store/local-store.js';
+import { legacyStoredReportSchema } from '../../main/ts/report/json/store/report-tree.js';
 import { validateSummaryIndex } from '../../main/ts/report/json/validation/summary-validation.js';
 import { inspectionDecoder } from '../../main/ts/report/json/wire/inspection-delta.js';
 import { decodeDependencyAsset, dependencyParts } from '../../main/ts/report/json/wire/dependency-table.js';
@@ -233,6 +234,8 @@ test('shared repository products are stored once and older inline inventories st
   const inline = reports[0];
   delete inline.products[product];
   inline.report.pluginData.products[licenseDependencyInventory] = report.pluginData!.products[licenseDependencyInventory];
+  inline.schema = legacyStoredReportSchema;
+  inline.summary.revision = commitSummary(report).revision;
   inline.summary.dependencies.direct = 0;
   const { schema, summary, ...body } = inline;
   const output = join(directory, '.repometry', 'data');

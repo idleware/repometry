@@ -11,15 +11,21 @@ import { comparePaths, digest } from '@repometry/core/internal/model/snapshot.js
  * however many commits share it. Shared repository-level products also get their own objects. The commit file keeps
  * the rest of the report and the row order.
  */
-export const storedReportSchema = 'urn:repometry:schema:report-store:1';
+export const legacyStoredReportSchema = 'urn:repometry:schema:report-store:1';
+export const storedReportSchema = 'urn:repometry:schema:report-store:2';
+
+/** Hash the stored report and its references. The directory objects cover every path and descendant object ID. */
+export function storedReportRevision(body: string): string {
+  return digest(`${storedReportSchema}\n${body}`);
+}
 
 type Row = Readonly<Record<string, unknown>>;
 type FileNode = Record<string, Row[][]>;
 type Directory = Map<string, Directory | FileNode>;
 
-/** Reads verified, parsed objects in the order of `ids`. */
+/** Reads parsed objects in the order of `ids`. Versioned reports request content verification. */
 export interface ObjectSource {
-  read(ids: readonly string[]): Promise<readonly unknown[]>;
+  read(ids: readonly string[], verify?: boolean): Promise<readonly unknown[]>;
   rowsWithPath?(rows: readonly Row[], path: string): readonly Row[];
 }
 
@@ -64,9 +70,9 @@ export class ObjectError extends Error {
 
 /** Reads an object and checks its content against its ID. */
 export function objectText(id: string, bytes: Uint8Array | undefined): string {
-  const text = present(id, bytes);
-  if (objectId(text) !== id.slice(0, 32)) throw new ObjectError(id, 'corrupt');
-  return text;
+  if (bytes === undefined) throw new ObjectError(id, 'missing');
+  if (digest(bytes).slice(0, 32) !== id.slice(0, 32)) throw new ObjectError(id, 'corrupt');
+  return present(id, bytes);
 }
 
 function present(id: string, bytes: Uint8Array | undefined): string {
@@ -82,9 +88,15 @@ function parsed(id: string, text: string): unknown {
   }
 }
 
+interface CachedObject {
+  readonly text: string;
+  readonly value: unknown;
+  readonly verified: boolean;
+}
+
 /** Object texts read recently, up to `limit` characters; the oldest go first. Objects never change, so any reader may share it. */
 export class ObjectCache {
-  private readonly entries = new Map<string, { readonly text: string; readonly value: unknown }>();
+  private readonly entries = new Map<string, CachedObject>();
   private size = 0;
 
   constructor(private readonly limit = 64 * 1024 * 1024, readonly shareParsed = false) {}
@@ -93,10 +105,14 @@ export class ObjectCache {
     return this.entries.get(id);
   }
 
-  set(id: string, text: string, value: unknown): void {
-    if (this.entries.has(id)) return;
-    this.entries.set(id, { text, value: this.shareParsed ? value : undefined });
-    this.size += text.length;
+  set(id: string, entry: CachedObject): void {
+    const previous = this.entries.get(id);
+    if (previous !== undefined) {
+      if (previous.verified || !entry.verified) return;
+      this.size -= previous.text.length;
+    }
+    this.entries.set(id, entry);
+    this.size += entry.text.length;
     for (const [oldest, entry] of this.entries) {
       if (this.size <= this.limit) break;
       this.entries.delete(oldest);
@@ -106,8 +122,8 @@ export class ObjectCache {
 }
 
 /**
- * An object source over stored bytes, for reading reports: each report's revision check covers the content of its
- * objects, so reads skip hashing them. Values are shared only in a read-only export session.
+ * An object source over stored bytes. Version 1 hashes the rebuilt report. Version 2 verifies the referenced objects.
+ * Values are shared only in a read-only export session.
  */
 export function storedObjects(load: (ids: readonly string[]) => Promise<readonly (Uint8Array | undefined)[]>,
   cache = new ObjectCache(0)): ObjectSource {
@@ -120,20 +136,21 @@ export function storedObjects(load: (ids: readonly string[]) => Promise<readonly
       projected.set(rows, { path, rows: expanded });
       return expanded;
     } }),
-    async read(ids) {
-      const entries = new Map<string, { readonly text: string; readonly value: unknown } | undefined>();
+    async read(ids, verify = false) {
+      const entries = new Map<string, CachedObject | undefined>();
       const wanted: string[] = [];
       for (const id of ids) {
         if (entries.has(id)) continue;
-        const entry = cache.get(id);
+        const cached = cache.get(id);
+        const entry = verify && !cached?.verified ? undefined : cached;
         entries.set(id, entry);
         if (entry === undefined) wanted.push(id);
       }
       if (wanted.length) {
         const bytes = await load(wanted);
         for (const [position, id] of wanted.entries()) {
-          const text = present(id, bytes[position]);
-          entries.set(id, { text, value: cache.shareParsed ? parsed(id, text) : undefined });
+          const text = verify ? objectText(id, bytes[position]) : present(id, bytes[position]);
+          entries.set(id, { text, value: cache.shareParsed ? parsed(id, text) : undefined, verified: verify });
         }
       }
       const values = ids.map(id => {
@@ -143,8 +160,7 @@ export function storedObjects(load: (ids: readonly string[]) => Promise<readonly
       });
       // Only texts that parsed are kept, so a damaged object can be read afresh once repaired.
       for (const id of wanted) {
-        const { text, value } = entries.get(id)!;
-        cache.set(id, text, value);
+        cache.set(id, entries.get(id)!);
       }
       return values;
     },
@@ -266,7 +282,7 @@ function stableJson(value: unknown, depth: number): boolean {
 }
 
 /** Rebuilds the exact report a commit record was split from. */
-export async function rebuildReport(stored: unknown, source: ObjectSource): Promise<Readonly<Record<string, unknown>>> {
+export async function rebuildReport(stored: unknown, source: ObjectSource, verify = false): Promise<Readonly<Record<string, unknown>>> {
   if (!isRecord(stored) || typeof stored.profile !== 'string' || typeof stored.tree !== 'string' || !isRecord(stored.report)) {
     throw new Error('Invalid stored report');
   }
@@ -276,7 +292,7 @@ export async function rebuildReport(stored: unknown, source: ObjectSource): Prom
     if (!slot.startsWith('products/') || typeof id !== 'string') throw new Error('Invalid stored report product');
     return id;
   });
-  const [[profile, ...rows], files] = await Promise.all([source.read([stored.profile, ...ids]), readTree(stored.tree, source)]);
+  const [[profile, ...rows], files] = await Promise.all([source.read([stored.profile, ...ids], verify), readTree(stored.tree, source, verify)]);
   const shared = new Map(products.map(([slot], index) => [slot, rows[index]]));
   const config = isRecord(profile) ? profile.appliedConfig : undefined;
   if (!isRecord(profile) || !isRecord(config)) throw new Error('Invalid stored report profile');
@@ -419,12 +435,12 @@ function writeDirectory(directory: Directory, put: (value: unknown, path: string
   }), path);
 }
 
-async function readTree(root: string, source: ObjectSource): Promise<Map<string, FileNode>> {
+async function readTree(root: string, source: ObjectSource, verify: boolean): Promise<Map<string, FileNode>> {
   const files = new Map<string, FileNode>();
   const data: [string, string][] = [];
   let level: [string, string][] = [['', root]];
   while (level.length) {
-    const directories = await source.read(level.map(([, id]) => id));
+    const directories = await source.read(level.map(([, id]) => id), verify);
     const next: [string, string][] = [];
     level.forEach(([prefix], position) => {
       const entries = directories[position];
@@ -442,7 +458,7 @@ async function readTree(root: string, source: ObjectSource): Promise<Map<string,
     });
     level = next;
   }
-  const loaded = await source.read(data.map(([, id]) => id));
+  const loaded = await source.read(data.map(([, id]) => id), verify);
   data.forEach(([path], position) => {
     const rows = loaded[position];
     if (!isRecord(rows)) throw new Error('Invalid stored report file');

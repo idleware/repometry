@@ -1,5 +1,4 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
-import { createHash, randomUUID } from 'node:crypto';
 import { lstat, mkdir, open, readFile, readdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { isDeepStrictEqual, types } from 'node:util';
@@ -24,17 +23,16 @@ import { writeLocalRegistryRecord } from './registry-files.js';
 import { reportRegistryRecords } from '@repometry/core/internal/model/dependency-registry.js';
 import { reportAdvisoryRecords } from '@repometry/core/internal/model/dependency-advisory.js';
 import type { AdvisoryRecord } from '@repometry/core/internal/model/dependency-advisory.js';
-import { ObjectCache, objectBucket, hasStableReportParts, rebuildReport, splitReport, storedReportSchema } from './report-tree.js';
+import { ObjectCache, objectBucket, hasStableReportParts, legacyStoredReportSchema, rebuildReport, splitReport, storedReportRevision, storedReportSchema } from './report-tree.js';
 import type { ObjectSource, ObjectsByPath } from './report-tree.js';
 import { measurementsForSummary, saveMeasurementRuns } from './saved-measurements.js';
 import type { MeasurementRun, PreviousRuns } from './saved-measurements.js';
 
 const headerStart = `{"schema":"${storedReportSchema}"`;
 // Reports saved before objects carried the same summary header under the compact JSON schema.
-const summaryHeaders = [headerStart, `{"schema":"${compactJsonSchema}"`].map(start => `${start},"summary":`);
+const summaryHeaders = [storedReportSchema, legacyStoredReportSchema, compactJsonSchema].map(schema => `{"schema":"${schema}","summary":`);
 
 interface CheckedReport extends ReturnType<typeof splitReport> {
-  readonly revision?: string;
   readonly runs?: PreviousRuns;
 }
 
@@ -44,15 +42,12 @@ async function checkedReportObjects(report: Report, measured?: ReturnType<typeof
     const checked = await checkedMeasurementRuns(report, measured.runs, previous);
     if (checked !== undefined) return { ...checked, runs: measured.byPath };
   }
-  const packed = splitReport({ ...report }, undefined, previous);
-  const revision = compareReport(report, await restore(packed));
-  if (revision !== undefined) return { ...packed, revision: report.subject.kind === 'commit' ? revision : undefined };
-  // A custom JSON representation can change how a value is split.
   const expected = JSON.stringify(report);
+  const packed = splitReport({ ...report }, undefined, previous);
+  if (JSON.stringify(await restore(packed)) === expected) return packed;
+  // A custom JSON representation can change how a value is split.
   const normalized = splitReport(JSON.parse(expected) as Record<string, unknown>, undefined, previous);
-  if (JSON.stringify(await restore(normalized)) === expected) {
-    return { ...normalized, revision: report.subject.kind === 'commit' ? digest(expected) : undefined };
-  }
+  if (JSON.stringify(await restore(normalized)) === expected) return normalized;
   throw new Error(`The store cannot keep report ${report.subject.id} exactly`);
 }
 
@@ -61,62 +56,21 @@ async function checkedMeasurementRuns(report: Report, runs: readonly Measurement
   const input = { ...report };
   const verifyObjects = !hasStableReportParts(input);
   const packed = splitReport(input, runs, previous, verifyObjects);
-  let restored: Readonly<Record<string, unknown>> | undefined;
-  if (verifyObjects) {
-    const { stored, objects, verificationObjects } = packed;
-    const empty = Object.freeze({});
-    const source: ObjectSource = { read: async ids => ids.map(id => {
-      const text = verificationObjects.get(id) ?? objects.get(id)!;
-      return text === '{}' ? empty : JSON.parse(text) as unknown;
-    }) };
-    // The lifted measurements were generated from the same JSON that goes into the hash.
-    restored = await rebuildReport({ ...stored, report: { ...stored.report, measurements: [] } }, source);
-  }
-  const envelope = reportEnvelope(report, restored);
-  if (envelope === undefined) return undefined;
-  if (report.subject.kind !== 'commit') return packed;
-  const hash = createHash('sha256').update(envelope.before).update('[');
-  for (const run of runs) {
-    if (run.start) hash.update(',');
-    hash.update(run.original);
-  }
-  return { ...packed, revision: hash.update(']').update(envelope.after).digest('hex') };
+  if (!verifyObjects) return packed;
+  // The lifted measurements were obtained from the same JSON as the input rows.
+  const { stored, objects, verificationObjects } = packed;
+  const empty = Object.freeze({});
+  const source: ObjectSource = { read: async ids => ids.map(id => {
+    const text = verificationObjects.get(id) ?? objects.get(id)!;
+    return text === '{}' ? empty : JSON.parse(text) as unknown;
+  }) };
+  const restored = await rebuildReport({ ...stored, report: { ...stored.report, measurements: [] } }, source);
+  return JSON.stringify(restored) === JSON.stringify({ ...input, measurements: [] }) ? packed : undefined;
 }
 
 function restore({ stored, objects }: ReturnType<typeof splitReport>) {
   const source: ObjectSource = { read: async ids => ids.map(id => JSON.parse(objects.get(id)!) as unknown) };
   return rebuildReport(stored, source);
-}
-
-/** Checks the round trip, hashing the same JSON as reportRevision without serializing the rows a third time. */
-function compareReport(report: Report, restored: Readonly<Record<string, unknown>>): string | undefined {
-  const rows = report.measurements;
-  const restoredRows = restored.measurements;
-  const customJson = (value: object): boolean => typeof (value as { toJSON?: unknown }).toJSON === 'function';
-  if (customJson(report) || customJson(rows) || rows.some(customJson)) return undefined;
-  if (!Array.isArray(restoredRows) || restoredRows.length !== rows.length) return undefined;
-  const envelope = reportEnvelope(report, restored);
-  if (envelope === undefined) return undefined;
-  const hash = report.subject.kind === 'commit' ? createHash('sha256') : undefined;
-  hash?.update(envelope.before).update('[');
-  const chunk = 4096;
-  for (let start = 0; start < rows.length; start += chunk) {
-    const text = JSON.stringify(rows.slice(start, start + chunk));
-    if (text !== JSON.stringify(restoredRows.slice(start, start + chunk))) return undefined;
-    if (start) hash?.update(',');
-    hash?.update(text.slice(1, -1));
-  }
-  return hash?.update(']').update(envelope.after).digest('hex') ?? '';
-}
-
-function reportEnvelope(report: Report, restored?: Readonly<Record<string, unknown>>) {
-  const marker = randomUUID();
-  const envelope = JSON.stringify({ ...report, measurements: marker });
-  if (restored !== undefined && envelope !== JSON.stringify({ ...restored, measurements: marker })) return undefined;
-  const token = JSON.stringify(marker);
-  const position = envelope.indexOf(token);
-  if (position === -1 || envelope.indexOf(token, position + token.length) !== -1) return undefined;
-  return { before: envelope.slice(0, position), after: envelope.slice(position + token.length) };
 }
 
 function ordinaryReport(report: Report): boolean {
@@ -193,8 +147,10 @@ export class LocalReportStore implements ReportStore {
     await mkdir(this.directory, { mode: 0o700, recursive: true });
     await ensureDirectory(base);
     await ensureDirectory(folder);
-    const { stored, objects, revision, runs, byPath } = await checkedReportObjects(report, measured,
+    const { stored, objects, runs, byPath } = await checkedReportObjects(report, measured,
       session === undefined ? undefined : previous?.objects ?? new Map());
+    const body = JSON.stringify(stored);
+    const revision = report.subject.kind === 'commit' ? storedReportRevision(body) : undefined;
     const summaryInput = measured === undefined || runs === undefined ? report : measurementsForSummary(report, measured.runs);
     const row = revision === undefined ? undefined : projectCommitSummary(summaryInput, revision, metricProjection(summaryInput));
     if (row && !validateSummaryRow(row)) throw new Error(`Invalid report summary: ${report.subject.id}`);
@@ -208,8 +164,7 @@ export class LocalReportStore implements ReportStore {
       await writeLocalRegistryRecord(this.directory, record);
     }
     // Keep the small index row on the first line of the same atomic file as the report.
-    const body = JSON.stringify(stored).slice(1);
-    await replaceFile(folder, 'report.json', row ? `${headerStart},"summary":${JSON.stringify(row)},\n${body}\n` : `${headerStart},${body}\n`);
+    await replaceFile(folder, 'report.json', row ? `${headerStart},"summary":${JSON.stringify(row)},\n${body.slice(1)}\n` : `${headerStart},${body.slice(1)}\n`);
     if (session !== undefined) {
       const ids = new Set(objects.keys());
       session.previous = { directory: this.directory, buckets: await objectBuckets(this.directory, new Set([...ids].map(objectBucket))),
@@ -309,7 +264,7 @@ export class LocalReportStore implements ReportStore {
       return (await readStoredReport(text, subject, objects)).appliedConfig;
     }
     if (typeof stored.profile !== 'string') return undefined;
-    const [profile] = await objects.read([stored.profile]);
+    const [profile] = await objects.read([stored.profile], stored.schema === storedReportSchema);
     return isRecord(profile) && isRecord(profile.appliedConfig) ? profile.appliedConfig : undefined;
   }
 

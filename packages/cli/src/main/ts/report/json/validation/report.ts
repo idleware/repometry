@@ -12,7 +12,7 @@ import { lcovLines } from '@repometry/core/internal/model/line-coverage.js';
 import { digest } from '@repometry/core/internal/model/snapshot.js';
 import type { Subject } from '@repometry/core/internal/model/source.js';
 import { unpackJson } from '../wire/compact-json.js';
-import { rebuildReport, storedReportSchema } from '../store/report-tree.js';
+import { legacyStoredReportSchema, rebuildReport, storedReportRevision, storedReportSchema } from '../store/report-tree.js';
 import type { ObjectSource } from '../store/report-tree.js';
 import type { CommitSummary } from '../wire/summary-model.js';
 import { reportSchema } from '@repometry/core/internal/model/report.js';
@@ -40,6 +40,9 @@ export interface ExportReportReader {
   matches(subject: Subject, contents: string): Promise<boolean>;
 }
 
+// Readonly report snapshots keep the revision of the envelope they were read from. In-memory reports have no envelope.
+const storedRevisions = new WeakMap<Report, string>();
+
 /**
  * Reads a saved report file: a commit file whose rows live in `objects`, or a single-file report saved before
  * objects existed, which is read as it is. Both give the same report.
@@ -47,9 +50,19 @@ export interface ExportReportReader {
 export async function readStoredReport(text: string, subject: Subject, objects: ObjectSource,
   onRevision?: (revision: string) => void): Promise<Report> {
   const envelope: unknown = JSON.parse(text);
-  const value = isRecord(envelope) && envelope.schema === storedReportSchema ? await rebuildReport(envelope, objects) : unpackJson(envelope);
-  const report = readReport(value);
-  if (report.subject.kind !== subject.kind || report.subject.id !== subject.id) throw new Error(`Report subject mismatch: ${subject.id}`);
+  if (isRecord(envelope) && envelope.schema === storedReportSchema) {
+    const { schema: _schema, summary, ...body } = envelope;
+    const revision = storedReportRevision(JSON.stringify(body));
+    if (subject.kind === 'commit' && (!isRecord(summary) || summary.revision !== revision)) {
+      throw new Error(`Report revision mismatch: ${subject.id}`);
+    }
+    const report = checkedSubject(await rebuildReport(body, objects, true), subject);
+    storedRevisions.set(report, revision);
+    onRevision?.(revision);
+    return report;
+  }
+  const value = isRecord(envelope) && envelope.schema === legacyStoredReportSchema ? await rebuildReport(envelope, objects) : unpackJson(envelope);
+  const report = checkedSubject(value, subject);
   const expected = isRecord(envelope) && isRecord(envelope.summary) ? envelope.summary.revision : undefined;
   if (expected !== undefined || onRevision !== undefined) {
     const revision = reportRevision(report);
@@ -59,8 +72,15 @@ export async function readStoredReport(text: string, subject: Subject, objects: 
   return report;
 }
 
+function checkedSubject(value: unknown, subject: Subject): Report {
+  const report = readReport(value);
+  if (report.subject.kind !== subject.kind || report.subject.id !== subject.id) throw new Error(`Report subject mismatch: ${subject.id}`);
+  return report;
+}
+
+/** The verified identity of a stored snapshot, or the digest of a standalone report. */
 export function reportRevision(report: Report): string {
-  return digest(JSON.stringify(report));
+  return storedRevisions.get(report) ?? digest(JSON.stringify(report));
 }
 
 export function compareReports(a: Report, b: Report): number {
