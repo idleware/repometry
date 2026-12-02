@@ -1,3 +1,4 @@
+import { spdxLicenses } from '@repometry/core/internal/model/license-names.js';
 import { conventionalLicense } from './package-store-fs.js';
 import { isSpdxLicenseExpression } from './policy.js';
 
@@ -6,9 +7,13 @@ export interface PackageLicenseEvidence {
   readonly license?: string;
 }
 
-/** An unordered package license list carries no choice operator. Require every term under policy. */
+/**
+ * An unordered package license list carries no choice operator. Require every term under policy. Known license names
+ * become SPDX when every term is an SPDX expression or a known name.
+ */
 export function allDeclaredLicenses(values: readonly string[]): string | undefined {
-  const licenses = [...new Set(values.map(value => value.trim()).filter(Boolean))].sort();
+  const declared = values.map(value => value.trim()).filter(Boolean);
+  const licenses = [...new Set(spdxLicenses(declared) ?? declared)].sort();
   if (licenses.length < 2) return licenses[0];
   return licenses.map(license => /\s/.test(license) ? '(' + license + ')' : license).join(' AND ');
 }

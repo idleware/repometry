@@ -297,7 +297,7 @@ test('plugins lists each enabled language grammar and its version', async t => {
   await setup.config(['@repometry/language-ruby', '@repometry/language-kotlin']);
   const output = setup.run('plugins');
   const expected = {
-    'language-go': { 'tree-sitter-go': '0.25.0' },
+    'language-go': { 'tree-sitter-go': '0.25.0+repometry.1' },
     'language-python': { 'tree-sitter-python': '0.25.0' },
     'language-java': { 'tree-sitter-java': '0.23.5' },
     'language-ruby': { 'tree-sitter-ruby': '0.23.1' },

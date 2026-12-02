@@ -37,7 +37,7 @@ test('the CLI resolves offline package licenses without adding packages to a loc
   const pythonMetadata = (name: string, ...headers: string[]) =>
     ['Metadata-Version: 2.4', 'Name: ' + name, 'Version: 1.0.0', ...headers, '', 'License-Expression: BSD-2-Clause'].join('\n');
   const python = join(directory, 'py', '.venv', 'lib', 'python3.12', 'site-packages');
-  const pipenvLock = { _meta: { 'pipfile-spec': 6 }, default: Object.fromEntries(['sample-pkg', 'packaged', 'legacy', 'guess', 'missing'].map(name =>
+  const pipenvLock = { _meta: { 'pipfile-spec': 6 }, default: Object.fromEntries(['sample-pkg', 'packaged', 'legacy', 'guess', 'named', 'classified', 'missing'].map(name =>
     [name, { version: '==1.0.0', hashes: ['sha256:' + checksum] }])) };
   const pom = (artifact: string, licenses: string) => '<project xmlns="http://maven.apache.org/POM/4.0.0"><modelVersion>4.0.0</modelVersion>'
     + '<groupId>example.test</groupId><artifactId>' + artifact + '</artifactId><version>1.0.0</version>'
@@ -57,10 +57,14 @@ test('the CLI resolves offline package licenses without adding packages to a loc
     put(join(python, 'packaged-1.0.0.dist-info', 'licenses', 'docs', 'COPYING'), mit),
     put(join(python, 'legacy-1.0.0.dist-info', 'METADATA'), pythonMetadata('legacy', 'License: MIT')),
     put(join(python, 'guess-1.0.0.dist-info', 'METADATA'), pythonMetadata('guess', 'License: misleading', 'Classifier: License :: OSI Approved :: ISC License (ISCL)')),
+    // Known license names and classifiers are declarations in SPDX.
+    put(join(python, 'named-1.0.0.dist-info', 'METADATA'), pythonMetadata('named', 'License: MIT License')),
+    put(join(python, 'classified-1.0.0.dist-info', 'METADATA'), pythonMetadata('classified',
+      'Classifier: License :: OSI Approved :: GNU General Public License v2 or later (GPLv2+)')),
     put(join(python, 'missing-2.0.0.dist-info', 'METADATA'), pythonMetadata('missing', 'License-Expression: MIT').replace('1.0.0', '2.0.0')),
     put(join(directory, 'gradle.lockfile'), 'example.test:local:1.0.0=runtimeClasspath\nexample.test:gradle:1.0.0=testRuntimeClasspath\n'),
     put(join(home, '.m2', 'repository', 'example', 'test', 'local', '1.0.0', 'local-1.0.0.pom'),
-      pom('local', '<license><name>The Apache License, Version 2.0</name></license>')),
+      pom('local', '<license><name>The Apache Software License, Version 2.0</name><url>https://www.apache.org/licenses/LICENSE-2.0.txt</url></license>')),
     put(join(gradle, 'caches', 'modules-2', 'files-2.1', 'example.test', 'gradle', '1.0.0', 'd1', 'gradle-1.0.0.pom'),
       pom('gradle', '<license><url>https://spdx.org/licenses/MIT.html</url></license><license><name>BSD-2-Clause</name></license>')),
     put(join(directory, 'packages.lock.json'), JSON.stringify({ version: 1, dependencies: { net8: { Example: nugetEntry, Unverified: nugetEntry } } })),
@@ -88,8 +92,9 @@ test('the CLI resolves offline package licenses without adding packages to a loc
     ['Cargo.lock', true, [['file', 'MIT', 'package-store-fingerprint'], ['valid', 'MIT OR Apache-2.0', 'package-store-declaration'], ['wrong', undefined, undefined]]],
     ['gradle.lockfile', true, [['gradle', 'BSD-2-Clause OR MIT', 'package-store-declaration'], ['local', 'Apache-2.0', 'package-store-declaration']]],
     ['packages.lock.json', true, [['Example', 'MIT', 'package-store-fingerprint'], ['Unverified', undefined, undefined]]],
-    ['py/Pipfile.lock', true, [['guess', 'ISC', 'package-store-declaration'], ['legacy', 'MIT', 'package-store-declaration'],
-      ['missing', undefined, undefined], ['packaged', 'MIT', 'package-store-fingerprint'], ['sample-pkg', 'MIT', 'package-store-declaration']]],
+    ['py/Pipfile.lock', true, [['classified', 'GPL-2.0-or-later', 'package-store-declaration'], ['guess', 'ISC', 'package-store-declaration'],
+      ['legacy', 'MIT', 'package-store-declaration'], ['missing', undefined, undefined], ['named', 'MIT', 'package-store-declaration'],
+      ['packaged', 'MIT', 'package-store-fingerprint'], ['sample-pkg', 'MIT', 'package-store-declaration']]],
   ]);
   assert.ok(!wire.includes(fixture));
   assert.ok(!JSON.stringify(saved).includes(fixture));
@@ -152,7 +157,7 @@ test('Ruby, Pub, Hex and Swift use locked versions, sources and revisions from l
   await Promise.all([
     put(join(directory, 'ruby', 'Gemfile.lock'), bundler),
     put(join(directory, 'ruby', 'vendor', 'bundle', 'ruby', '3.3.0', 'specifications', 'platform_gem-1.0.0.gemspec'),
-      gemspec('platform_gem', "package.licenses = ['MIT',\n    %q{Apache-2.0}.freeze]")),
+      gemspec('platform_gem', "package.licenses = ['MIT License',\n    %q{Apache-2.0}.freeze]")),
     put(join(gem, 'specifications', 'platform_gem-1.0.0-x86_64-linux.gemspec'), gemspec('platform_gem', 'package.license = "ISC"')),
     put(join(gem, 'cache', 'platform_gem-1.0.0-x86_64-linux.gem'), archive),
     put(join(gem, 'specifications', 'unknown_gem-1.0.0.gemspec'), gemspec('unknown_gem', 'package.license = ENV.fetch("LICENSE")')),
@@ -163,7 +168,7 @@ test('Ruby, Pub, Hex and Swift use locked versions, sources and revisions from l
     ]),
     put(join(directory, 'elixir', 'mix.lock'), mix),
     put(join(directory, 'elixir', 'deps', 'alias', 'hex_metadata.config'),
-      '{<<"name">>,<<"artifact">>}.\n{<<"version">>,<<"1.0.0">>}.\n{<<"licenses">>,[<<"ISC">>]}.\n'
+      '{<<"name">>,<<"artifact">>}.\n{<<"version">>,<<"1.0.0">>}.\n{<<"licenses">>,[<<"ISC License">>]}.\n'
       + '{<<"description">>,<<"A text mentioning a fake . Erlang term">>}.\n'),
     put(join(directory, 'elixir', 'deps', 'other', 'hex_metadata.config'),
       '{"name","other"}.\n{"version","2.0.0"}.\n{"licenses",["MIT"]}.\n'),

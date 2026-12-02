@@ -1,16 +1,11 @@
 import { realpath } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
+import { spdxFromKnownName } from '@repometry/core/internal/model/license-names.js';
 import { catalog } from '@repometry/core/internal/model/spdx-catalog.js';
 import type { LockPackage } from '@repometry/lockparse';
 import { packageEntries, packageLicenseText, packageRelativePath, packageSegment, packageStoreRoot, packageText } from './package-store-fs.js';
 import type { PackageLicenseEvidence } from './package-store-evidence.js';
 
-const classifiers = new Map([
-  ['MIT License', 'MIT'], ['ISC License (ISCL)', 'ISC'], ['Mozilla Public License 2.0 (MPL 2.0)', 'MPL-2.0'],
-  ['GNU General Public License v3 (GPLv3)', 'GPL-3.0-only'],
-  ['GNU General Public License v3 or later (GPLv3+)', 'GPL-3.0-or-later'],
-  ['GNU Affero General Public License v3 or later (AGPLv3+)', 'AGPL-3.0-or-later'],
-]);
 const normalizeName = (name: string) => name.toLowerCase().replace(/[-_.]+/g, '-');
 const normalizeVersion = (version: string) => version.toLowerCase().replace(/_/g, '-');
 
@@ -94,7 +89,8 @@ async function metadataLicense(path: string, name: string, version: string): Pro
   if (normalizeName(single(fields, 'name') ?? '') !== normalizeName(name)
     || normalizeVersion(single(fields, 'version') ?? '') !== normalizeVersion(version)) return undefined;
   const legacy = single(fields, 'license');
-  const declared = single(fields, 'license-expression') ?? catalog.get(legacy?.toLowerCase() ?? '')?.id;
+  const declared = single(fields, 'license-expression')
+    ?? (legacy === undefined ? undefined : catalog.get(legacy.toLowerCase())?.id ?? spdxFromKnownName(legacy));
   if (declared !== undefined) return { licenseSource: 'package-store-declaration', license: declared };
 
   const files = fields.get('license-file');
@@ -103,7 +99,7 @@ async function metadataLicense(path: string, name: string, version: string): Pro
     if (license !== undefined) return { licenseSource: 'package-store-fingerprint', license };
   }
   const entries = (fields.get('classifier') ?? []).filter(value => value.startsWith('License :: '));
-  const licenses = new Set(entries.map(value => classifiers.get(value.split(' :: ').at(-1)!)));
+  const licenses = new Set(entries.map(value => spdxFromKnownName(value)));
   if (licenses.size === 1 && !licenses.has(undefined)) {
     return { licenseSource: 'package-store-declaration', license: [...licenses][0]! };
   }

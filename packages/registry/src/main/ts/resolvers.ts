@@ -1,5 +1,7 @@
 import { maxRegistryAuthors, maxRegistryText } from '@repometry/core/internal/model/dependency-registry.js';
 import type { RegistryEcosystem, RegistryMetadata } from '@repometry/core/internal/model/dependency-registry.js';
+import { spdxFromKnownName, spdxFromPomLicense, spdxLicenses } from '@repometry/core/internal/model/license-names.js';
+import type { LicenseVocabulary } from '@repometry/core/internal/model/license-names.js';
 import { isRecord } from '@repometry/core/internal/model/plugin-data.js';
 import { readXml } from '@repometry/core/internal/model/xml.js';
 import type { Get } from './http.js';
@@ -31,8 +33,8 @@ export const resolvers: Readonly<Record<RegistryEcosystem, Resolver>> = {
   npm: {
     url: ({ name, version }) => `https://registry.npmjs.org/${name.startsWith('@') ? '@' + enc(name.slice(1)) : enc(name)}/${enc(version)}`,
     extract: body => ({
-      license: text(isRecord(body.license) ? body.license.type : body.license)
-        ?? allOf(list(body.licenses).map(item => isRecord(item) ? item.type : item)),
+      license: declared([isRecord(body.license) ? body.license.type : body.license])[0]
+        ?? allOf(declared(list(body.licenses).map(item => isRecord(item) ? item.type : item))),
       authors: names([person(body.author)]) ?? names(list(body.maintainers).map(person)),
     }),
   },
@@ -40,12 +42,15 @@ export const resolvers: Readonly<Record<RegistryEcosystem, Resolver>> = {
     url: ({ name, version }) => `https://pypi.org/pypi/${enc(name)}/${enc(version)}/json`,
     extract: body => {
       const info = record(body.info);
-      const declared = typeof info.license === 'string' && !/[\r\n]/.test(info.license.trim()) && info.license.trim().length <= 64
-        && info.license.trim() !== 'UNKNOWN' ? text(info.license) : undefined;
+      const short = typeof info.license === 'string' && !/[\r\n]/.test(info.license.trim()) && info.license.trim().length <= 64
+        && info.license.trim() !== 'UNKNOWN' ? info.license : undefined;
       const classifiers = list(info.classifiers).flatMap(item =>
-        typeof item === 'string' && item.startsWith('License :: ') && item.split(' :: ').length > 2 ? [item.split(' :: ').at(-1)] : []);
+        typeof item === 'string' && item.startsWith('License :: ') && item.split(' :: ').length > 2 ? [item] : []);
+      // A classifier list maps whole by the full classifiers, or else stays as their last segments.
+      const known = classifiers.map(item => spdxFromKnownName(item));
       return {
-        license: text(info.license_expression) ?? declared ?? allOf(classifiers),
+        license: declared([info.license_expression])[0] ?? declared([short])[0]
+          ?? allOf(known.every(id => id !== undefined) ? known : classifiers.map(item => item.split(' :: ').at(-1))),
         authors: names(split(info.author)) ?? names(split(info.author_email).map(person)),
         publishedAt: list(body.urls).map(file => date(record(file).upload_time_iso_8601)).filter(Boolean).sort()[0],
       };
@@ -56,12 +61,12 @@ export const resolvers: Readonly<Record<RegistryEcosystem, Resolver>> = {
     extract: body => {
       const version = record(body.version);
       const publisher = record(version.published_by);
-      return { license: text(version.license), authors: names([publisher.name ?? publisher.login]), publishedAt: date(version.created_at) };
+      return { license: declared([version.license])[0], authors: names([publisher.name ?? publisher.login]), publishedAt: date(version.created_at) };
     },
   },
   rubygems: {
     url: ({ name, version }) => `https://rubygems.org/api/v2/rubygems/${enc(name)}/versions/${enc(version)}.json`,
-    extract: body => ({ license: allOf(list(body.licenses)), authors: names(split(body.authors)),
+    extract: body => ({ license: allOf(declared(list(body.licenses))), authors: names(split(body.authors)),
       publishedAt: date(body.version_created_at ?? body.created_at) }),
   },
   nuget: {
@@ -71,7 +76,7 @@ export const resolvers: Readonly<Record<RegistryEcosystem, Resolver>> = {
     extract: body => {
       const entry = isRecord(body.catalogEntry) ? body.catalogEntry : body;
       const published = date(entry.published);
-      return { license: text(entry.licenseExpression), authors: names(split(entry.authors)),
+      return { license: declared([entry.licenseExpression])[0], authors: names(split(entry.authors)),
         // NuGet dates unlisted versions to 1900.
         publishedAt: published !== undefined && published >= '1970' ? published : undefined };
     },
@@ -80,7 +85,7 @@ export const resolvers: Readonly<Record<RegistryEcosystem, Resolver>> = {
     url: ({ name }) => /^[a-z0-9][a-z0-9_.-]*\/[a-z0-9][a-z0-9_.-]*$/i.test(name) ? `https://repo.packagist.org/p2/${name.toLowerCase()}.json` : undefined,
     extract: (body, { name, version }) => {
       const entry = expandComposer(list(record(body.packages)[name.toLowerCase()])).find(item => item.version === version);
-      return entry && { license: anyOf(list(entry.license)), authors: names(list(entry.authors).map(person)), publishedAt: date(entry.time) };
+      return entry && { license: anyOf(declared(list(entry.license))), authors: names(list(entry.authors).map(person)), publishedAt: date(entry.time) };
     },
   },
   hex: {
@@ -89,7 +94,7 @@ export const resolvers: Readonly<Record<RegistryEcosystem, Resolver>> = {
     extract: (body, { version }) => {
       const release = list(body.releases).map(record).find(item => item.version === version);
       const meta = record(body.meta);
-      return release && { license: allOf(list(meta.licenses)), publishedAt: date(release.inserted_at),
+      return release && { license: allOf(declared(list(meta.licenses))), publishedAt: date(release.inserted_at),
         authors: names(list(meta.maintainers)) ?? names(list(body.owners).map(owner => record(owner).username)) };
     },
   },
@@ -109,7 +114,8 @@ export const resolvers: Readonly<Record<RegistryEcosystem, Resolver>> = {
     text: true,
     extract: body => {
       const { licenses, developers } = readPom(String(body.text));
-      return { license: anyOf(licenses), authors: names(developers) };
+      const known = licenses.map(({ name, url }) => spdxFromPomLicense(name, url));
+      return { license: anyOf(known.every(id => id !== undefined) ? known : licenses.map(({ name }) => name)), authors: names(developers) };
     },
   },
   go: {
@@ -120,7 +126,7 @@ export const resolvers: Readonly<Record<RegistryEcosystem, Resolver>> = {
     url: ({ name, version }) => `https://crandb.r-pkg.org/${enc(name)}/${enc(version)}`,
     extract: body => {
       const published = /^(\d{4}-\d\d-\d\d) (\d\d:\d\d:\d\d)(?: UTC)?$/.exec(String(body['Date/Publication'] ?? ''));
-      return { license: text(body.License), publishedAt: published ? date(`${published[1]}T${published[2]}Z`) : undefined,
+      return { license: declared([body.License])[0], publishedAt: published ? date(`${published[1]}T${published[2]}Z`) : undefined,
         // Author lists roles in brackets and ORCID links in parentheses: Jane Doe [aut, cre] (<https://orcid.org/…>).
         authors: names(split(String(body.Author ?? '').replace(/\[[^\]]*\]|\([^)]*\)|<[^>]*>/g, ''))) };
     },
@@ -134,7 +140,7 @@ export const resolvers: Readonly<Record<RegistryEcosystem, Resolver>> = {
     extract: body => {
       const release = record(body.release);
       const published = typeof release.date === 'string' && !/(Z|[+-]\d\d:\d\d)$/.test(release.date) ? release.date + 'Z' : release.date;
-      return { license: allOf(list(release.license)), authors: names(list(record(release.metadata).author).map(person)),
+      return { license: allOf(declared(list(release.license), 'cpan')), authors: names(list(record(release.metadata).author).map(person)),
         publishedAt: date(published) };
     },
   },
@@ -154,26 +160,27 @@ export function expandComposer(versions: readonly unknown[]): Json[] {
   });
 }
 
-/** The license and developer names of a POM, with no parent lookup. */
-export function readPom(pom: string): { readonly licenses: string[]; readonly developers: string[] } {
-  const licenses: string[] = [];
+/** The licenses and developer names of a POM, with no parent lookup. */
+export function readPom(pom: string): { readonly licenses: { name: string; url: string }[]; readonly developers: string[] } {
+  const licenses: { name: string; url: string }[] = [];
   const developers: string[] = [];
   const fields = new Map<string, string>();
   readXml(pom, 'project', (line, reason) => { throw new Error(`Malformed POM at line ${line}: ${reason}`); }, {
     open: () => {},
     close(name, parents) {
       const path = [...parents, name].join('/');
-      if (path === 'project/licenses/license') licenses.push(fields.get('license') ?? '');
-      if (path === 'project/developers/developer') developers.push(fields.get('developer') ?? '');
+      if (path === 'project/licenses/license') licenses.push({ name: fields.get('license')?.trim() ?? '', url: fields.get('url')?.trim() ?? '' });
+      if (path === 'project/developers/developer') developers.push(fields.get('developer')?.trim() ?? '');
       if (path === 'project/licenses/license' || path === 'project/developers/developer') fields.clear();
     },
     text(value, parents) {
       const path = parents.join('/');
       if (path === 'project/licenses/license/name') fields.set('license', (fields.get('license') ?? '') + value);
+      if (path === 'project/licenses/license/url') fields.set('url', (fields.get('url') ?? '') + value);
       if (path === 'project/developers/developer/name') fields.set('developer', (fields.get('developer') ?? '') + value);
     },
   });
-  return { licenses: licenses.map(item => item.trim()), developers: developers.map(item => item.trim()) };
+  return { licenses, developers };
 }
 
 /** Go module proxy paths write each uppercase letter as `!` and its lowercase. */
@@ -193,6 +200,15 @@ function text(value: unknown): string | undefined {
   if (typeof value !== 'string') return undefined;
   const trimmed = value.trim().replace(/\s+/g, ' ');
   return trimmed && trimmed.length <= maxRegistryText ? trimmed : undefined;
+}
+
+/**
+ * Declared licenses in SPDX when every one is an SPDX expression or a known name; otherwise as declared, so a list maps
+ * whole or not at all.
+ */
+function declared(values: readonly unknown[], vocabulary?: LicenseVocabulary): string[] {
+  const found = values.map(text).filter((value): value is string => value !== undefined);
+  return spdxLicenses(found, vocabulary) ?? found;
 }
 
 /** Composer and Maven define a license list as a choice between its licenses. */

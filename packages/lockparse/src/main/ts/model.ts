@@ -1,5 +1,5 @@
 export type FormatId = 'composer' | 'cargo' | 'go' | 'bundler' | 'poetry' | 'uv' | 'pipenv' | 'gradle' | 'nuget' | 'swift' | 'dart' | 'mix' | 'terraform' | 'renv' | 'carton' | 'pdm' | 'conan'
-  | 'pnpm' | 'bun' | 'deno' | 'yarn';
+  | 'pnpm' | 'bun' | 'deno' | 'yarn' | 'npm';
 export type Ecosystem = 'composer' | 'cargo' | 'go' | 'rubygems' | 'pypi' | 'maven' | 'nuget' | 'swift' | 'pub' | 'hex' | 'terraform' | 'cran' | 'cpan' | 'conan'
   | 'npm' | 'deno';
 export type Loss = 'edges' | 'roots' | 'direct' | 'groups' | 'licenses' | 'resolution' | 'integrity';

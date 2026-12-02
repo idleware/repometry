@@ -1,3 +1,4 @@
+import { npm, readNpm } from './formats/npm.js';
 import { bundler, readBundler } from './formats/bundler.js';
 import { bun, readBun } from './formats/bun.js';
 import { deno, readDeno } from './formats/deno.js';
@@ -49,6 +50,7 @@ const registry: readonly (readonly [LockFormat, Reader])[] = [
   [bun, readBun],
   [deno, readDeno],
   [yarn, readYarn],
+  [npm, readNpm],
 ];
 const readers = new Map(registry.map(([format, reader]) => [format.id, reader]));
 export const formats = Object.freeze(registry.map(([format]) => Object.freeze({

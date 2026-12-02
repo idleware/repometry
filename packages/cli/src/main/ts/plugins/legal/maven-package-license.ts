@@ -1,22 +1,10 @@
 import { homedir } from 'node:os';
 import { join } from 'node:path';
-import { catalog } from '@repometry/core/internal/model/spdx-catalog.js';
+import { spdxFromPomLicense } from '@repometry/core/internal/model/license-names.js';
 import { readXml } from '@repometry/core/internal/model/xml.js';
 import type { LockPackage } from '@repometry/lockparse';
 import { packageEntries, packageSegment, packageStoreRoot, packageText } from './package-store-fs.js';
 import type { PackageLicenseEvidence } from './package-store-evidence.js';
-
-const licenseNames = new Map([
-  ['apache license 2.0', 'Apache-2.0'], ['apache license, version 2.0', 'Apache-2.0'],
-  ['the apache license, version 2.0', 'Apache-2.0'], ['mit license', 'MIT'],
-  ['eclipse public license 1.0', 'EPL-1.0'], ['eclipse public license 2.0', 'EPL-2.0'],
-  ['mozilla public license 2.0', 'MPL-2.0'], ['bsd 3-clause "new" or "revised" license', 'BSD-3-Clause'],
-]);
-const licenseUrls = new Map([
-  ['apache.org/licenses/license-2.0', 'Apache-2.0'], ['apache.org/licenses/license-2.0.txt', 'Apache-2.0'],
-  ['eclipse.org/legal/epl-2.0', 'EPL-2.0'], ['eclipse.org/legal/epl-v10.html', 'EPL-1.0'],
-  ['mozilla.org/mpl/2.0', 'MPL-2.0'],
-]);
 
 export async function mavenPackageReader() {
   const [maven, gradle] = await Promise.all([
@@ -80,19 +68,7 @@ function pomLicense(text: string, group: string, name: string, version: string):
   if ((coordinates.get('groupId') ?? coordinates.get('parent:groupId'))?.trim() !== group
     || coordinates.get('artifactId')?.trim() !== name
     || (coordinates.get('version') ?? coordinates.get('parent:version'))?.trim() !== version) return undefined;
-  const ids = licenses.map(({ name, url }) => pomLicenseId(name, url));
+  const ids = licenses.map(({ name, url }) => spdxFromPomLicense(name, url));
   if (!ids.every(id => id !== undefined)) return undefined;
   return [...new Set(ids)].sort().join(' OR ') || undefined;
-}
-
-function pomLicenseId(rawName: string, rawUrl: string): string | undefined {
-  const name = rawName.toLowerCase().trim().replace(/\s+/g, ' ');
-  const byName = catalog.get(name)?.id ?? licenseNames.get(name);
-  const url = /^https?:\/\/(?:www\.)?([^?#:]+?)(?:\/)?$/i.exec(rawUrl.trim())?.[1]?.toLowerCase();
-  if (url === undefined) return byName;
-  const spdx = /^spdx\.org\/licenses\/([^/]+?)(?:\.html)?$/.exec(url)?.[1];
-  const osi = /^opensource\.org\/licenses?\/([^/]+)$/.exec(url)?.[1];
-  const byUrl = catalog.get(spdx ?? osi ?? '')?.id ?? licenseUrls.get(url);
-  if (byName !== undefined && byUrl !== undefined && byName !== byUrl) return undefined;
-  return byName ?? byUrl;
 }

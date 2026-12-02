@@ -8,7 +8,7 @@ import { commitSummary, needsMaintainabilityRefresh, orderSummaries, repositoryS
 import { summarySchema } from '../wire/summary-model.js';
 import type { CommitSummary, DependencyCounts } from '../wire/summary-model.js';
 import { compactJsonSchema } from '../wire/compact-json.js';
-import { compareReports, readReport, readStoredReport, reportRevision, validSubjectId } from '../validation/report.js';
+import { compareReports, readReport, readStoredReport, reportRevision, reportSchema, validSubjectId } from '../validation/report.js';
 import type { Report, ReportStore } from '../validation/report.js';
 import { metaManifest } from '../validation/metabranch.js';
 import { validateSummaryRow } from '../validation/summary-validation.js';
@@ -133,11 +133,23 @@ export class LocalReportStore implements ReportStore {
 
   /** The analysis profile of a saved commit, read without rebuilding its report; undefined for older stored forms. */
   async savedProfile(id: string): Promise<string | undefined> {
-    const stored: unknown = JSON.parse(await this.text({ kind: 'commit', id }));
-    if (!isRecord(stored) || typeof stored.profile !== 'string') return undefined;
-    const [profile] = await this.objects.source(this.cache).read([stored.profile]);
-    const config = isRecord(profile) ? profile.appliedConfig : undefined;
-    return isRecord(config) && typeof config.profile === 'string' ? config.profile : undefined;
+    const config = await this.savedAppliedConfig(id, false);
+    return typeof config?.profile === 'string' ? config.profile : undefined;
+  }
+
+  /** Read the applied configuration without loading the objects that hold measurements. */
+  async savedAppliedConfig(id: string, includeLegacy = true): Promise<Report['appliedConfig'] | undefined> {
+    const subject = { kind: 'commit', id } as const;
+    const text = await this.text(subject);
+    const stored: unknown = JSON.parse(text);
+    if (!isRecord(stored)) return undefined;
+    const objects = this.objects.source(this.cache);
+    if (includeLegacy && (stored.schema === compactJsonSchema || stored.schema === reportSchema)) {
+      return (await readStoredReport(text, subject, objects)).appliedConfig;
+    }
+    if (typeof stored.profile !== 'string') return undefined;
+    const [profile] = await objects.read([stored.profile]);
+    return isRecord(profile) && isRecord(profile.appliedConfig) ? profile.appliedConfig : undefined;
   }
 
   /** The saved report file of a subject. */

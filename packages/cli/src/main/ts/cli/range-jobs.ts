@@ -1,3 +1,4 @@
+import { isRecord } from '@repometry/core/internal/model/plugin-data.js';
 import { diagnosticLine } from '@repometry/core/internal/model/diagnostic-text.js';
 import { fork } from 'node:child_process';
 import type { ChildProcess } from 'node:child_process';
@@ -83,11 +84,13 @@ async function pendingCommits(commits: readonly string[], store: string, skipSav
   return pending;
 }
 
-/** A commit counts as saved when its inspection used this analysis profile; an older one is inspected again. */
+/** Keep inspections from the current profile and imports that an automatic refresh cannot reproduce. */
 export async function isSaved(store: string, id: string): Promise<boolean> {
   try {
     if (!(await lstat(join(store, 'commits', id, 'report.json'))).isFile()) return false;
-    return await new LocalReportStore(store).savedProfile(id) === analysisProfile;
+    const config = await new LocalReportStore(store).savedAppliedConfig(id);
+    return config !== undefined && (config.profile === analysisProfile || isRecord(config.coverage)
+      || [config.findingImports, config.licenseImports].some(inputs => Array.isArray(inputs) && inputs.length > 0));
   } catch (error) {
     if (error instanceof Error && 'code' in error && (error.code === 'ENOENT' || error.code === 'ENOTDIR')) return false;
     throw error;

@@ -76,8 +76,22 @@ for (const { licenseId, isOsiApproved, isFsfLibre } of licenses) {
 const catalog = licenses.map(({ licenseId, isOsiApproved, isFsfLibre }) => [licenseId, [
   isOsiApproved === true, isFsfLibre === true, assigned.get(licenseId) ?? gnuClass(licenseId),
 ].filter(entry => entry !== undefined)]);
+// Full license names, compared ignoring case, whitespace and a trailing period. A deprecated identifier keeps its
+// name only when no current identifier shares it, so GNU names resolve to the -only and -or-later forms.
+const nameKey = name => name.trim().replace(/\s+/g, ' ').replace(/\.$/, '').toLowerCase();
+const named = new Map();
+for (const { licenseId, name, isDeprecatedLicenseId } of [...licenses].sort((a, b) => a.isDeprecatedLicenseId - b.isDeprecatedLicenseId)) {
+  const key = nameKey(name);
+  const current = named.get(key);
+  if (current === undefined) named.set(key, { id: licenseId, name, deprecated: isDeprecatedLicenseId });
+  else assert.ok(isDeprecatedLicenseId && !current.deprecated, 'Ambiguous SPDX license name: ' + name);
+}
+const names = [...named.values()].map(({ name, id }) => [name.trim().replace(/\s+/g, ' '), id])
+  .sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0);
 const content = '{\n  "version": ' + JSON.stringify(version) + ',\n  "licenses": {\n'
   + catalog.map(([id, fields]) => '    ' + JSON.stringify(id) + ': ' + JSON.stringify(fields)).join(',\n')
+  + '\n  },\n  "names": {\n'
+  + names.map(([name, id]) => '    ' + JSON.stringify(name) + ': ' + JSON.stringify(id)).join(',\n')
   + '\n  },\n  "exceptions": ' + JSON.stringify(exceptions.map(entry => entry.licenseExceptionId)) + '\n}\n';
 const output = new URL('../packages/core/src/main/resources/licenses/spdx.json', import.meta.url);
 if (flag === '--check') assert.equal(await readFile(output, 'utf8'), content, 'Generated SPDX catalogue is stale');

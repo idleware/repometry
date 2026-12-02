@@ -10,6 +10,7 @@ import { loadConfig } from '../../main/ts/cli/config.js';
 import { LocalReportStore } from '../../main/ts/report/json/store/local-store.js';
 import { analyzeCommits, historyChunks, isSaved } from '../../main/ts/cli/range-jobs.js';
 import { analysisProfile } from '../../main/ts/compose/analysis-report.js';
+import { packJson } from '../../main/ts/report/json/wire/compact-json.js';
 
 const mib = 1024 * 1024;
 const commits = Array.from({ length: 126 }, (_, index) => String(index));
@@ -62,6 +63,35 @@ test('a saved report is skipped and the summary remains available when a pending
   assert.deepEqual(result.failed.map(row => row.commit), [pending, outdated]);
   assert.equal(result.interrupted, false);
   assert.match(await readFile(join(output, 'summary.json'), 'utf8'), new RegExp(saved));
+});
+
+test('skip-saved preserves older inspections with imports in both current and legacy stores', async t => {
+  const options = await rangeFixture(t);
+  const { output } = options.inspection;
+  const store = new LocalReportStore(output);
+  const importedConfigs = [{ coverage: { inputDigest: 'lcov' } }, { findingImports: [{ format: 'sarif' }] },
+    { licenseImports: ['spdx'] }, { coverage: { inputDigest: 'legacy-lcov' } }, { findingImports: [{ format: 'sarif' }] }];
+  const commits = revisions.slice(0, importedConfigs.length);
+  for (const [index, id] of commits.entries()) {
+    const report: Report = { schema: reportSchema, subject: { kind: 'commit', id },
+      generatedAt: '2026-11-30T00:00:00.000Z', status: 'complete',
+      appliedConfig: { profile: 'repository/v3', ...importedConfigs[index] },
+      definitions: {}, scope: { files: 0, parsed: 0 }, measurements: [], diagnostics: [] };
+    await store.save(report);
+    if (index >= 3) {
+      const stored = index === 3 ? packJson(report) : report;
+      await writeFile(join(output, 'commits', id, 'report.json'), JSON.stringify(stored));
+      assert.equal(await store.savedProfile(id), undefined);
+    }
+    assert.equal(await isSaved(output, id), true);
+  }
+  const result = await analyzeCommits(commits, { ...options, skipSaved: true });
+  assert.deepEqual(result.skipped, commits);
+  assert.deepEqual(result.failed, []);
+  const reports = await store.list();
+  for (const [index, report] of reports.entries()) {
+    assert.deepEqual(report.appliedConfig, { profile: 'repository/v3', ...importedConfigs[index] });
+  }
 });
 
 test('only regular report files count as saved', async t => {

@@ -36,7 +36,8 @@ async function prepare() {
 
 test('the Legal host claims every lockfile basename supported by Lockparse', () => {
   for (const { files, id } of formats) {
-    for (const file of files) assert.equal(licenseLockKind(file), id === 'composer' ? 'composer' : 'native', file);
+    // Composer and npm lockfiles still go to the CLI's own readers first.
+    for (const file of files) assert.equal(licenseLockKind(file), id === 'composer' || id === 'npm' ? id : 'native', file);
   }
 });
 

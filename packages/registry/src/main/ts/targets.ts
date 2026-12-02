@@ -28,13 +28,14 @@ export async function registryTargets(files: readonly LicenseEvidenceFile[], inc
     } catch {
       continue;
     }
-    // npm's package-lock.json records licenses and is not parsed here; the dependency reader reports unreadable files.
+    // The dependency reader reports unreadable files.
     if ('error' in graph) continue;
     const roots = new Set(graph.roots);
     // Deno marks only its npm packages as coming from the public registry.
     const ecosystem = graph.ecosystem === 'deno' ? 'npm' : graph.ecosystem;
-    for (const { id, name, version, source, publicRegistry } of graph.packages) {
-      if (roots.has(id)) continue;
+    for (const { id, name, version, source, publicRegistry, license } of graph.packages) {
+      // A license the lockfile declares wins over the registry, so there is nothing to ask.
+      if (roots.has(id) || license !== undefined) continue;
       const coordinate = { name, version: version ?? '', id };
       if (!isRegistryEcosystem(ecosystem) || source !== 'registry' || !publicRegistry || !version || version.trim() !== version
         || name.trim() !== name || resolvers[ecosystem].url(coordinate) === undefined) {

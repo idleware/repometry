@@ -47,9 +47,27 @@ test('npm takes the license and the author, or else the maintainers, and has no 
 test('PyPI prefers the license expression, then a short license, then classifiers, and takes the first upload', async () => {
   assert.deepEqual(await resolve('pypi', 'requests', '2.31.0', { 'https://pypi.org/pypi/requests/2.31.0/json': 'pypi-requests.json' }),
     { license: 'Apache 2.0', authors: ['Kenneth Reitz'], publishedAt: '2023-05-22T15:12:42.313Z' });
-  // attrs declares neither a license field nor an author: the classifier and the name in the author email remain.
+  // attrs declares neither a license field nor an author: the classifier, as SPDX, and the name in the author email remain.
   assert.deepEqual(await resolve('pypi', 'attrs', '24.2.0', { 'https://pypi.org/pypi/attrs/24.2.0/json': 'pypi-attrs.json' }),
-    { license: 'MIT License', authors: ['Hynek Schlawack'], publishedAt: '2024-08-06T14:37:36.958Z' });
+    { license: 'MIT', authors: ['Hynek Schlawack'], publishedAt: '2024-08-06T14:37:36.958Z' });
+});
+
+test('registries map known license names to SPDX, and keep a list as declared when one name is unknown', () => {
+  const pypi = (info: Record<string, unknown>) => resolvers.pypi.extract({ info }, { name: 'a', version: '1', id: '' })?.license;
+  const classifier = (name: string) => 'License :: OSI Approved :: ' + name;
+  assert.equal(pypi({ license: 'MIT License' }), 'MIT');
+  assert.equal(pypi({ classifiers: [classifier('MIT License'), classifier('GNU General Public License v2 or later (GPLv2+)')] }),
+    'GPL-2.0-or-later AND MIT');
+  assert.equal(pypi({ classifiers: [classifier('MIT License'), classifier('Apache Software License')] }),
+    '(Apache Software License) AND (MIT License)');
+  const gems = resolvers.rubygems.extract({ licenses: ['Apache License 2.0', 'MIT'] }, { name: 'a', version: '1', id: '' });
+  assert.equal(gems?.license, 'Apache-2.0 AND MIT');
+  const cpan = (license: string[]) => resolvers.cpan.extract({ release: { license } }, { name: 'a', version: '1', id: '' })?.license;
+  assert.equal(cpan(['perl_5']), 'Artistic-1.0-Perl OR GPL-1.0-or-later');
+  assert.equal(cpan(['apache_2_0', 'mit']), 'Apache-2.0 AND mit');
+  assert.equal(cpan(['bsd', 'open_source']), 'bsd AND open_source');
+  // CPAN strings mean nothing elsewhere.
+  assert.equal(resolvers.npm.extract({ license: 'bsd' }, { name: 'a', version: '1', id: '' })?.license, 'bsd');
 });
 
 test('crates.io, RubyGems, Pub, the Go proxy and CRAN read one document each', async () => {
@@ -96,7 +114,7 @@ test('Hex reads the licenses and the release date from the package document', as
 test('Maven reads licenses and developers from the POM text, without following its parent', async () => {
   const junit = 'https://repo1.maven.org/maven2/junit/junit/4.13.2/junit-4.13.2.pom';
   assert.deepEqual(await resolve('maven', 'junit:junit', '4.13.2', { [junit]: 'maven-junit.pom' }),
-    { license: 'Eclipse Public License 1.0', authors: ['David Saff', 'Kevin Cooney', 'Stefan Birkner', 'Marc Philipp'] });
+    { license: 'EPL-1.0', authors: ['David Saff', 'Kevin Cooney', 'Stefan Birkner', 'Marc Philipp'] });
   // Guava inherits its license from a parent POM, so its own POM yields nothing.
   const guava = 'https://repo1.maven.org/maven2/com/google/guava/guava/33.0.0-jre/guava-33.0.0-jre.pom';
   assert.deepEqual(await resolve('maven', 'com.google.guava:guava', '33.0.0-jre', { [guava]: 'maven-guava.pom' }), {});
@@ -105,12 +123,19 @@ test('Maven reads licenses and developers from the POM text, without following i
   const dual: Get = async () => `<?xml version="1.0"?><!-- comment --><project><licenses>
     <license><name>Apache License, Version 2.0</name></license><license><name><![CDATA[MIT]]></name></license></licenses></project>`;
   assert.deepEqual(await fetchMetadata(resolvers.maven, { name: 'a:b', version: '1', id: '' }, dual),
-    { license: '(Apache License, Version 2.0) OR MIT' });
+    { license: 'Apache-2.0 OR MIT' });
+  // A license URL identifies the license alone; a name and a URL that disagree, or an unknown name, keep the list as declared.
+  const pom = (licenses: string) => async () => `<project><licenses>${licenses}</licenses></project>`;
+  assert.deepEqual(await fetchMetadata(resolvers.maven, { name: 'a:b', version: '1', id: '' },
+    pom('<license><url>https://www.apache.org/licenses/LICENSE-2.0.txt</url></license>')), { license: 'Apache-2.0' });
+  assert.deepEqual(await fetchMetadata(resolvers.maven, { name: 'a:b', version: '1', id: '' },
+    pom('<license><name>MIT</name><url>https://www.apache.org/licenses/LICENSE-2.0</url></license><license><name>Apache 2</name></license>')),
+    { license: 'MIT OR (Apache 2)' });
 });
 
 test('CPAN names a release by the author the snapshot records', async () => {
   assert.deepEqual(await resolve('cpan', 'Moose', '2.2207', { 'https://fastapi.metacpan.org/v1/release/ETHER/Moose-2.2207': 'cpan-moose.json' },
-    'pkg:cpan/Moose@2.2207?author=ETHER'), { license: 'perl_5', authors: ['Stevan Little', 'Dave Rolsky', 'Jesse Luehrs'],
+    'pkg:cpan/Moose@2.2207?author=ETHER'), { license: 'Artistic-1.0-Perl OR GPL-1.0-or-later', authors: ['Stevan Little', 'Dave Rolsky', 'Jesse Luehrs'],
     publishedAt: '2024-01-21T01:10:45.000Z' });
   assert.equal(resolvers.cpan.url({ name: 'Moose', version: '2.2207', id: 'pkg:cpan/Moose@2.2207' }), undefined);
 });
@@ -253,30 +278,36 @@ name = "internal"
 version = "0.1.0"
 source = "sparse+https://cargo.private.example/index/"
 `;
+  // A license the lockfile declares wins, so only the bare package is asked about.
+  const npmLock = JSON.stringify({ lockfileVersion: 3, packages: { '': { name: 'app' },
+    'node_modules/licensed': { version: '1.0.0', license: 'ISC', resolved: 'https://registry.npmjs.org/licensed/-/licensed-1.0.0.tgz' },
+    'node_modules/bare': { version: '3.0.0', resolved: 'https://registry.npmjs.org/bare/-/bare-3.0.0.tgz' } } });
   const asked: string[] = [];
   respond(t, url => {
     asked.push(url.href);
+    if (url.href === 'https://registry.npmjs.org/bare/3.0.0') return Response.json({ license: 'BSD-3-Clause' });
     if (url.href === 'https://registry.npmjs.org/public/1.0.0') return Response.json({ license: 'MIT' });
     if (url.href === 'https://crates.io/api/v1/crates/serde/1.0.200') return Response.json({ version: { license: 'MIT OR Apache-2.0' } });
     return new Response('Not Found', { status: 404 });
   });
   const files = [{ path: 'web/yarn.lock', bytes: Buffer.from(yarn) }, { path: 'Cargo.lock', bytes: Buffer.from(cargo) },
-    { path: 'package-lock.json', bytes: Buffer.from('{}') }];
+    { path: 'package-lock.json', bytes: Buffer.from(npmLock) }];
   const session = new RegistrySession(() => directory);
   const scan = await scanRegistries(files, { session });
-  assert.deepEqual(asked.sort(), ['https://crates.io/api/v1/crates/serde/1.0.200', 'https://registry.npmjs.org/missing/2.0.0',
-    'https://registry.npmjs.org/public/1.0.0']);
-  assert.deepEqual(scan.summary, { resolved: 2, notFound: 1, unresolved: 0, skipped: 2 });
-  assert.deepEqual(scan.licenses.map(({ path, license }) => [path, license]).sort(), [['Cargo.lock', 'MIT OR Apache-2.0'], ['web/yarn.lock', 'MIT']]);
-  assert.deepEqual(scan.records.map(({ ecosystem, name }) => [ecosystem, name]), [['cargo', 'serde'], ['npm', 'public']]);
+  assert.deepEqual(asked.sort(), ['https://crates.io/api/v1/crates/serde/1.0.200', 'https://registry.npmjs.org/bare/3.0.0',
+    'https://registry.npmjs.org/missing/2.0.0', 'https://registry.npmjs.org/public/1.0.0']);
+  assert.deepEqual(scan.summary, { resolved: 3, notFound: 1, unresolved: 0, skipped: 2 });
+  assert.deepEqual(scan.licenses.map(({ path, license }) => [path, license]).sort(),
+    [['Cargo.lock', 'MIT OR Apache-2.0'], ['package-lock.json', 'BSD-3-Clause'], ['web/yarn.lock', 'MIT']]);
+  assert.deepEqual(scan.records.map(({ ecosystem, name }) => [ecosystem, name]), [['cargo', 'serde'], ['npm', 'bare'], ['npm', 'public']]);
   const scoped = await scanRegistries(files, { session, include: path => path === 'Cargo.lock' });
   assert.deepEqual(scoped.summary, { resolved: 1, notFound: 0, unresolved: 0, skipped: 1 });
-  assert.equal(asked.length, 3, 'the session answers again without a request');
+  assert.equal(asked.length, 4, 'the session answers again without a request');
   const timeout = AbortSignal.timeout.bind(AbortSignal);
   t.mock.method(AbortSignal, 'timeout', (ms: number) => ms === 60_000 ? AbortSignal.abort(new DOMException('Budget', 'TimeoutError')) : timeout(ms));
   const late = await scanRegistries(files, { session: new RegistrySession(() => directory) });
-  assert.deepEqual(late.summary, { resolved: 2, notFound: 1, unresolved: 0, skipped: 2 }, 'cached answers count after the budget');
+  assert.deepEqual(late.summary, { resolved: 3, notFound: 1, unresolved: 0, skipped: 2 }, 'cached answers count after the budget');
   const cold = await scanRegistries(files, { session: new RegistrySession(() => join(directory, 'cold')) });
-  assert.deepEqual(cold.summary, { resolved: 0, notFound: 0, unresolved: 3, skipped: 2, reason: 'The 60 s registry time budget ran out' });
-  assert.equal(asked.length, 3);
+  assert.deepEqual(cold.summary, { resolved: 0, notFound: 0, unresolved: 4, skipped: 2, reason: 'The 60 s registry time budget ran out' });
+  assert.equal(asked.length, 4);
 });

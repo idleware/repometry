@@ -46,9 +46,9 @@ test('only parsers and grammars used by the inspection appear in the applied pro
     tools: Record<string, string> }[]).filter(({ kinds }) => kinds.includes('language'));
   assert.deepEqual(parserList(scripts.appliedConfig.plugins).map(({ id }) => id), ['babel-syntax']);
   assert.deepEqual(parserList(onlyGo.appliedConfig.plugins).map(({ id, tools }) => [id, tools]),
-    [['language-go', { 'tree-sitter-go': '0.25.0' }]]);
+    [['language-go', { 'tree-sitter-go': '0.25.0+repometry.1' }]]);
   assert.deepEqual(inspectionDetails(mixed).profile?.analyzers.filter(({ id }) => id.startsWith('language-')), [
-    { id: 'language-go', version: '1.0.0', tools: { 'tree-sitter-go': '0.25.0' } },
+    { id: 'language-go', version: '1.0.0', tools: { 'tree-sitter-go': '0.25.0+repometry.1' } },
     { id: 'language-python', version: '1.0.0', tools: { 'tree-sitter-python': '0.25.0' } },
   ]);
 });
@@ -130,12 +130,12 @@ test('changing the extractor fixture output requires a plugin version bump', asy
 });
 
 test('vendored grammars match their recorded package provenance', async () => {
-  for (const id of ['go', 'python']) {
+  for (const [id, version] of [['go', '0.25.0+repometry.1'], ['python', '0.25.0']]) {
     const resources = new URL('../resources/', import.meta.resolve('@repometry/language-' + id));
     const grammar = new URL('tree-sitter.wasm', resources);
     const provenance = JSON.parse(await readFile(new URL('grammar.json', resources), 'utf8'));
     assert.equal(provenance.package, 'tree-sitter-' + id);
-    assert.equal(provenance.version, '0.25.0');
+    assert.equal(provenance.version, version);
     assert.equal(provenance.license, 'MIT');
     assert.match(provenance.integrity, /^sha512-/);
     assert.equal(hash('sha256', await readFile(grammar)), provenance.sha256);
@@ -153,6 +153,49 @@ test('Go WASM facts follow the packaged parser’s measures and position convent
   assert.equal(result.functionBodies, undefined);
   assert.deepEqual(result.observations?.at(-1),
     { rule: 'file-complexity', value: 2, label: 'File cognitive complexity', line: 1, endLine: 8 });
+});
+
+test('Go WASM counts a method with type parameters and its control flow', async () => {
+  const result = await parse('generic.go', [
+    'package sample',
+    'type Holder struct{}',
+    'func (h *Holder) Choose[T comparable](left, right T, enabled bool) T {',
+    '  if enabled && left != right { return left }',
+    '  return right',
+    '}',
+  ].join('\n'));
+  assert.equal(result.functions, 1);
+  assert.deepEqual(result.cyclomaticFunctions?.map(({ name, value }) => [name, value]), [['(*Holder).Choose', 3]]);
+  assert.deepEqual(result.cognitiveFunctions?.map(({ name, value }) => [name, value]), [['(*Holder).Choose', 2]]);
+});
+
+test('Go WASM accepts new with expression arguments as well as type arguments', async () => {
+  const result = await parse('allocation.go', [
+    'package sample',
+    'type Item struct{ value int }',
+    'func allocate(n int) {',
+    '  _ = new("value")',
+    '  _ = new(n + 1)',
+    '  _ = new(Item{value: n})',
+    '  _ = new([]int{n})',
+    '  _ = new([]int)',
+    '  _ = make([]int, n)',
+    '}',
+  ].join('\n'));
+  assert.equal(result.functions, 1);
+  assert.deepEqual(result.cyclomaticFunctions?.map(({ name, value }) => [name, value]), [['allocate', 1]]);
+  assert.equal(result.cognitiveComplexity, 0);
+});
+
+test('Go reports the first missing type-parameter bracket before a later syntax error', async () => {
+  const source = [
+    'package p',
+    '',
+    'func Stable() int { a := 1; return a }',
+    'func (x *R) Check[T any(d T) T { return d }',
+    'func Later() { @ }',
+  ].join('\n');
+  await assert.rejects(parse('missing-bracket.go', source), { message: 'Expected "]" at line 4, column 24' });
 });
 
 test('Python WASM facts retain class counts and qualified function names', async () => {
