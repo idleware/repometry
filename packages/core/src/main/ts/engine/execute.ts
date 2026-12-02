@@ -1,11 +1,20 @@
+import { codeStructure, codeStructures } from '../model/code-structure.js';
 import { operationCacheKey, readCachedOperation, writeCachedOperation } from './operation-cache.js';
 import type { OperationCacheOptions } from './operation-cache.js';
 import type { DataContract, InspectionInputs, Product } from './plugin.js';
 import type { PlannedOperation } from './plan.js';
 
+/**
+ * Why an operation failed. `invalid-input`: a language parser threw a `SyntaxError`, rejecting its input. The same bytes and
+ * the same parser give the same failure, so it is a fact about the input, like a result. `error`: anything else, such as a
+ * crash, a timeout or a failed process, which may not repeat.
+ */
+export type FailureKind = 'invalid-input' | 'error';
+
 export type Outcome =
   | { readonly state: 'completed'; readonly product: Product; readonly diagnostics?: readonly { message: string; path?: string }[] }
-  | { readonly state: 'failed' | 'blocked'; readonly reason: string };
+  | { readonly state: 'failed'; readonly kind: FailureKind; readonly reason: string }
+  | { readonly state: 'blocked'; readonly reason: string };
 
 export async function execute(plan: readonly PlannedOperation[], external: ReadonlyMap<string, Product>,
   cache?: OperationCacheOptions): Promise<ReadonlyMap<string, Outcome>> {
@@ -53,8 +62,14 @@ async function runTask(task: PlannedOperation, inputs: ReadonlyMap<string, Produ
     if (key && cache && diagnostics.length === 0) await writeCachedOperation(cache.store, key, product);
     return { state: 'completed', product, ...(diagnostics.length ? { diagnostics } : {}) };
   } catch (error) {
-    return { state: 'failed', reason: error instanceof Error ? error.message : String(error) };
+    return { state: 'failed', kind: failureKind(task, error), reason: error instanceof Error ? error.message : String(error) };
   }
+}
+
+/** Only a parse, a provider of code structure, reports invalid input, with a `SyntaxError`. A process plugin fails with other errors. */
+function failureKind({ operation }: PlannedOperation, error: unknown): FailureKind {
+  const parses = operation.role === 'provider' && (operation.output.id === codeStructure.id || operation.output.id === codeStructures.id);
+  return parses && error instanceof SyntaxError ? 'invalid-input' : 'error';
 }
 
 function readInput<T>(inputs: ReadonlyMap<string, Product>, port: string, contract: DataContract<T>): T {

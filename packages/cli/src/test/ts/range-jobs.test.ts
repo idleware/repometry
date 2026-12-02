@@ -2,33 +2,180 @@ import assert from 'node:assert/strict';
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { test } from 'node:test';
 import type { TestContext } from 'node:test';
 import { reportSchema } from '@repometry/core/internal/model/report.js';
 import type { Report } from '@repometry/core/internal/model/report.js';
 import { loadConfig } from '../../main/ts/cli/config.js';
 import { LocalReportStore } from '../../main/ts/report/json/store/local-store.js';
-import { analyzeCommits, historyChunks, isSaved } from '../../main/ts/cli/range-jobs.js';
+import { analyzeCommits, fitsAnotherWorker, isSaved, RangePlan, ThreadShares } from '../../main/ts/cli/range-jobs.js';
 import { analysisProfile } from '../../main/ts/compose/analysis-report.js';
 import { packJson } from '../../main/ts/report/json/wire/compact-json.js';
 
 const mib = 1024 * 1024;
-const commits = Array.from({ length: 126 }, (_, index) => String(index));
+const gib = 1024 * mib;
 
-test('range workers receive balanced contiguous chunks of at least 25 commits', () => {
-  const chunks = historyChunks(commits, 16, 16_384 * mib);
-  assert.deepEqual(chunks.map(chunk => chunk.length), [26, 25, 25, 25, 25]);
-  assert.deepEqual(chunks.flat(), commits);
-  assert.deepEqual(historyChunks(commits.slice(0, 49), 16, 16_384 * mib).map(chunk => chunk.length), [49]);
-  assert.deepEqual(historyChunks([], 16, 16_384 * mib), []);
+test('another worker fits only while every running worker can still reach the largest peak, with a quarter more to spare', () => {
+  assert.equal(fitsAnotherWorker([], 64 * gib), false);
+  assert.equal(fitsAnotherWorker([{ peak: 0, current: 0 }], 64 * gib), false);
+  assert.equal(fitsAnotherWorker([{ peak: 4 * gib, current: 3 * gib }], 6 * gib), true);
+  assert.equal(fitsAnotherWorker([{ peak: 4 * gib, current: 3 * gib }], 5.9 * gib), false);
+  // A worker that has not finished a commit yet may still grow to the largest peak.
+  assert.equal(fitsAnotherWorker([{ peak: 4 * gib, current: 4 * gib }, { peak: 0, current: 0 }], 9 * gib), true);
+  assert.equal(fitsAnotherWorker([{ peak: 4 * gib, current: 4 * gib }, { peak: 0, current: 0 }], 8.9 * gib), false);
+  assert.equal(fitsAnotherWorker([{ peak: 1 * gib, current: 1 * gib }, { peak: 4 * gib, current: 2 * gib }], 10 * gib), true);
+  assert.equal(fitsAnotherWorker([{ peak: 1 * gib, current: 1 * gib }, { peak: 4 * gib, current: 2 * gib }], 9.9 * gib), false);
 });
 
-test('available memory and an explicit serial request cap worker count', () => {
-  assert.deepEqual(historyChunks(commits, 16, 1100 * mib).map(chunk => chunk.length), [63, 63]);
-  assert.deepEqual(historyChunks(commits, 16, 0), [commits]);
-  assert.deepEqual(historyChunks(commits, 1, 16_384 * mib), [commits]);
+test('the first worker owns the range and later workers start after a measurement with the later half of the largest share', () => {
+  const plan = new RangePlan(100, 16);
+  assert.equal(plan.admit(0), 0);
+  // Nothing is measured yet, so nothing else starts.
+  assert.equal(plan.admit(64 * gib), undefined);
+  assert.equal(plan.memoryBound, false);
+  assert.equal(plan.next(0), 0);
+  assert.equal(plan.report(0, { peak: 100 * mib, current: 80 * mib }, 64 * gib), true);
+  const started = [];
+  for (let worker = plan.admit(64 * gib); worker !== undefined; worker = plan.admit(64 * gib)) started.push(worker);
+  // Shares of at least 25 commits: 1..24, 25..49, 50..74 and 75..99.
+  assert.deepEqual(started, [1, 2, 3]);
+  assert.equal(plan.memoryBound, false);
+  assert.deepEqual([0, 1, 2, 3].map(worker => plan.next(worker)), [1, 50, 75, 25]);
+  const done = new Set([0, 1, 50, 75, 25]);
+  for (let progress = true; progress;) {
+    progress = false;
+    for (const worker of [0, 1, 2, 3]) {
+      const commit = plan.next(worker);
+      if (commit !== undefined) {
+        assert.equal(done.has(commit), false);
+        done.add(commit);
+        progress = true;
+      }
+    }
+  }
+  assert.equal(done.size, 100);
 });
 
+test('a worker whose share runs out takes over the later half of the largest one, so every commit is inspected once in order', () => {
+  const plan = new RangePlan(60, 2);
+  plan.admit(0);
+  plan.next(0);
+  plan.report(0, { peak: mib, current: mib }, gib);
+  assert.equal(plan.admit(gib), 1);
+  const shares: number[][] = [[0], []];
+  // The second worker is ten times as fast as the first.
+  for (let round = 0; round < 60; round++) {
+    const slow = round % 10 === 0 ? plan.next(0) : undefined;
+    if (slow !== undefined) shares[0]!.push(slow);
+    const fast = plan.next(1);
+    if (fast !== undefined) shares[1]!.push(fast);
+  }
+  const all = shares.flat().sort((a, b) => a - b);
+  assert.deepEqual(all, Array.from({ length: 60 }, (_, index) => index));
+  // Each worker inspects ascending runs of commits; the fast one took over the rest of the slow one's share.
+  assert.deepEqual(shares[0], [0, 1, 2, 3, 4, 5, 6]);
+  assert.ok(shares[1]!.length > 50);
+});
+
+test('memory or the concurrency cap stops admissions', () => {
+  const bound = new RangePlan(1000, 16);
+  bound.admit(0);
+  bound.next(0);
+  bound.report(0, { peak: 4 * gib, current: 3 * gib }, 9 * gib);
+  assert.equal(bound.admit(9 * gib), 1);
+  // The first worker may still grow by 1 GiB and the new one by 4 GiB, so another 5 GiB worker needs 10 GiB.
+  assert.equal(bound.admit(9.9 * gib), undefined);
+  assert.equal(bound.memoryBound, true);
+  assert.equal(bound.admit(10 * gib), 2);
+
+  const capped = new RangePlan(1000, 2);
+  capped.admit(0);
+  capped.next(0);
+  capped.report(0, { peak: mib, current: mib }, 64 * gib);
+  assert.equal(capped.admit(64 * gib), 1);
+  assert.equal(capped.admit(64 * gib), undefined);
+  assert.equal(capped.memoryBound, false);
+});
+
+test('file threads of the workers\' commits never add up to more than the cores', () => {
+  const shares = new ThreadShares(16);
+  assert.equal(shares.take(0, 1), 16, 'a worker alone uses every core for its first commit');
+  shares.release(0);
+  assert.equal(shares.take(1, 2), 8);
+  assert.equal(shares.take(0, 2), 8);
+  assert.equal(shares.take(2, 3), 1, 'the others hold every core');
+  shares.release(1);
+  assert.equal(shares.take(1, 3), 5);
+  assert.equal(shares.take(0, 3), 5, 'a worker\'s own earlier share does not count against it');
+  shares.release(2);
+  assert.equal(shares.take(2, 3), 5);
+  assert.equal(shares.take(3, 17), 1, 'at least one');
+});
+
+test('a range too short for a second share runs in one worker', () => {
+  const single = new RangePlan(1, 16);
+  assert.equal(single.admit(0), 0);
+  assert.equal(single.next(0), 0);
+  assert.equal(single.report(0, { peak: mib, current: mib }, 64 * gib), true);
+  assert.equal(single.next(0), undefined);
+  assert.equal(single.admit(64 * gib), undefined);
+  assert.deepEqual(single.exit(0, true), { lost: undefined, abandoned: [] });
+
+  const short = new RangePlan(49, 16);
+  short.admit(0);
+  short.next(0);
+  short.report(0, { peak: mib, current: mib }, 64 * gib);
+  // 48 commits remain after the first one: a later half of 24 is too small for a new worker.
+  assert.equal(short.admit(64 * gib), undefined);
+  assert.equal(short.memoryBound, false);
+  assert.equal(new RangePlan(0, 16).admit(0), undefined);
+});
+
+test('a worker stops early once the available memory falls below a quarter of the largest peak', () => {
+  const plan = new RangePlan(200, 4);
+  plan.admit(0);
+  plan.next(0);
+  plan.report(0, { peak: 2 * gib, current: 2 * gib }, 16 * gib);
+  assert.equal(plan.admit(16 * gib), 1);
+  assert.equal(plan.next(1), 100);
+  assert.equal(plan.next(0), 1);
+  // A worker that has used up more than it measured, or other programs, ate the spare memory.
+  assert.equal(plan.report(1, { peak: 2 * gib, current: 2 * gib }, 0.5 * gib), true);
+  assert.equal(plan.report(1, { peak: 2 * gib, current: 2 * gib }, 0.4 * gib), false);
+  assert.equal(plan.next(1), undefined);
+  assert.deepEqual(plan.exit(1, true), { lost: undefined, abandoned: [] });
+  // The last worker with a share always continues, and takes over the stopped worker's commits.
+  assert.equal(plan.report(0, { peak: 2 * gib, current: 2 * gib }, 0), true);
+  const rest = [];
+  for (let commit = plan.next(0); commit !== undefined; commit = plan.next(0)) rest.push(commit);
+  const range = (from: number, to: number) => Array.from({ length: to - from }, (_, index) => from + index);
+  assert.deepEqual(rest, [...range(2, 100), ...range(101, 200)]);
+});
+
+test('a worker that fails loses only its current commit while another one runs, and stops further admissions', () => {
+  const plan = new RangePlan(200, 4);
+  plan.admit(0);
+  plan.next(0);
+  plan.report(0, { peak: mib, current: mib }, 64 * gib);
+  assert.equal(plan.admit(64 * gib), 1);
+  assert.equal(plan.next(1), 100);
+  assert.equal(plan.report(1, { peak: mib, current: mib }, 64 * gib), true);
+  assert.equal(plan.next(1), 101);
+  assert.deepEqual(plan.exit(1, false), { lost: 101, abandoned: [] });
+  assert.equal(plan.admit(64 * gib), undefined);
+  plan.report(0, { peak: mib, current: mib }, 64 * gib);
+  const rest = [];
+  for (let commit = plan.next(0); commit !== undefined; commit = plan.next(0)) rest.push(commit);
+  // Commit 0 and 100 were reported and 101 was lost.
+  assert.equal(rest.length, 200 - 3);
+  assert.ok(!rest.includes(100) && !rest.includes(101));
+  // When the last worker fails, the commits nobody inspected are abandoned with it.
+  const last = new RangePlan(5, 4);
+  last.admit(0);
+  last.next(0);
+  assert.deepEqual(last.exit(0, false), { lost: 0, abandoned: [1, 2, 3, 4] });
+});
 
 const revisions = Array.from({ length: 50 }, (_, index) => index.toString(16).padStart(40, '0'));
 
@@ -111,6 +258,17 @@ test('parallel workers report each failed revision in input order', async t => {
   assert.deepEqual(result.failed.map(row => row.commit), revisions);
   assert.ok(result.failed.every(row => row.error !== 'Range worker exited before reporting the remaining commits'));
   assert.deepEqual(result.analyzed, []);
+  assert.equal(result.interrupted, false);
+});
+
+test('a worker that dies fails its commit and, as the last worker, the rest of the range with the reason', async t => {
+  const options = await rangeFixture(t);
+  const crash = join(options.configuration.root, 'crash.mjs');
+  await writeFile(crash, "process.kill(process.pid, 'SIGKILL');\n");
+  const configuration = { ...options.configuration, distributionModule: pathToFileURL(crash).href };
+  const range = Array.from({ length: 60 }, (_, index) => index.toString(16).padStart(40, '0'));
+  const result = await analyzeCommits(range, { ...options, configuration, concurrency: 2 });
+  assert.deepEqual(result.failed, range.map(commit => ({ commit, error: 'Range worker exited with SIGKILL' })));
   assert.equal(result.interrupted, false);
 });
 

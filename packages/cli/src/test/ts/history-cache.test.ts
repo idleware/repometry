@@ -1,11 +1,15 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { analyzeSnapshot, withLanguageJs } from './helpers/analysis.js';
+import { threadLanguages } from './helpers/thread-plugins.js';
 import { selectAnalysisSources } from '../../main/ts/compose/phases.js';
-import { HistoryCache } from '../../main/ts/compose/history-cache.js';
+import { HistoryCache, reusableOutcomes } from '../../main/ts/compose/history-cache.js';
+import { execute } from '@repometry/core/internal/engine/execute.js';
+import type { Outcome } from '@repometry/core/internal/engine/execute.js';
+import { plan } from '@repometry/core/internal/engine/plan.js';
 import { pluginApi } from '@repometry/core/internal/engine/plugin.js';
 import type { Plugin } from '@repometry/core/internal/engine/plugin.js';
-import { codeStructures } from '@repometry/core/internal/model/code-structure.js';
+import { codeStructure, codeStructures } from '@repometry/core/internal/model/code-structure.js';
 import { definitions, measurements } from '@repometry/core/internal/model/measurement.js';
 import { digest, sourceFile, sourceFiles } from '@repometry/core/internal/model/snapshot.js';
 import type { AnalysisInput } from '@repometry/core/internal/usecases/inspect.js';
@@ -100,4 +104,41 @@ test('a range keeps one language registry and its analysis steps while plugins a
   assert.notEqual(history.languages([...plugins], { ...parsers }), reordered, 'other plugins build another registry');
   const reused = await analyzeSnapshot(snapshot, [], undefined, history, history.languages(plugins, parsers));
   assert.deepEqual({ ...reused, generatedAt: '' }, { ...await analyzeSnapshot(snapshot), generatedAt: '' });
+});
+
+test('a parse that rejects its input is reused for the same blob; a crash runs again', async () => {
+  const parses = new Map<string, number>();
+  const languages = threadLanguages(parses);
+  const cache = new HistoryCache();
+  const files = { 'ok.fx': 'a', 'rejected.fx': '! a', 'crashed.fx': '# a', 'recovered.fx': '? a' };
+  await analyzeSnapshot(input(files), [], undefined, cache, languages);
+  const next = input({ ...files, 'new.fx': 'b' });
+  const reused = await analyzeSnapshot(next, [], undefined, cache, languages);
+  assert.deepEqual(Object.fromEntries(parses), { 'ok.fx': 1, 'rejected.fx': 1, 'crashed.fx': 2, 'recovered.fx': 1, 'new.fx': 1 });
+  const fresh = await analyzeSnapshot(next, [], undefined, undefined, threadLanguages());
+  assert.deepEqual({ ...reused, generatedAt: '' }, { ...fresh, generatedAt: '' });
+  const states = (path: string) => reused.diagnostics.filter(row => row.path === path).map(({ operation, state }) => `${operation} ${state}`);
+  assert.deepEqual(states('rejected.fx').filter(row => row.startsWith('test-fx')), ['test-fx/parse failed', 'test-fx-reader/read blocked']);
+});
+
+test('only a parser\'s syntax error marks invalid input', async () => {
+  const failing = (role: 'provider' | 'inspection', error: Error): Plugin => ({ id: 'test-' + role, version: '1', api: pluginApi,
+    kinds: ['analysis'], produces: [{ contract: role === 'provider' ? codeStructure.id : measurements.id, persistence: 'transient' }],
+    operations: [{ id: 'run', role, inputs: { file: sourceFile }, output: role === 'provider' ? codeStructure : measurements,
+      execute() { throw error; } }] });
+  const kinds: string[] = [];
+  for (const [role, error] of [['provider', new SyntaxError('a')], ['provider', new TypeError('b')], ['inspection', new SyntaxError('c')]] as const) {
+    const tasks = plan({ plugins: [failing(role, error)], select: [`test-${role}/run`], inputs: new Map([['file', sourceFile.id]]) });
+    const outcomes = await execute(tasks, new Map([['file', { contract: sourceFile.id, value: { path: 'a', bytes: Buffer.from('a') } }]]));
+    const outcome = outcomes.get(`test-${role}/run`)!;
+    kinds.push(outcome.state === 'failed' ? outcome.kind : outcome.state);
+  }
+  assert.deepEqual(kinds, ['invalid-input', 'error', 'error']);
+  const rejected = { state: 'failed', kind: 'invalid-input', reason: 'a' } as const;
+  const crashed = { state: 'failed', kind: 'error', reason: 'a' } as const;
+  const blocked = { state: 'blocked', reason: 'Unavailable inputs: syntax' } as const;
+  const warned = { state: 'completed', product: { contract: 'c', value: 1 }, diagnostics: [{ message: 'm' }] } as const;
+  assert.equal(reusableOutcomes(new Map<string, Outcome>([['a', rejected], ['b', blocked]])), true);
+  assert.equal(reusableOutcomes(new Map<string, Outcome>([['a', crashed], ['b', blocked]])), false);
+  assert.equal(reusableOutcomes(new Map([['a', warned]])), false);
 });

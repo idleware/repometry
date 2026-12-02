@@ -81,6 +81,16 @@ function pluginIdentity(plugin: Plugin) {
   })) };
 }
 
+/**
+ * Whether a file's outcomes hold for the same blob in a later commit: each completed without diagnostics, failed because its
+ * parser rejected the bytes, or was blocked. An operation is blocked only by another of the same plan that did not complete,
+ * so with every failure among them a rejected input, the blocked ones repeat as well.
+ */
+export function reusableOutcomes(outcomes: ReadonlyMap<string, Outcome>): boolean {
+  return [...outcomes.values()].every(outcome => outcome.state === 'completed' ? !outcome.diagnostics?.length
+    : outcome.state === 'blocked' || outcome.kind === 'invalid-input');
+}
+
 export function canReuseBatch(provider: LanguageProvider): boolean {
   return provider.operation.fileIndependent === true
     && !provider.plugin.operations.some(operation => operation.scope === 'repository' && operation.role === 'inspection')

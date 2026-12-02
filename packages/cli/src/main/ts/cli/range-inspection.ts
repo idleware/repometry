@@ -1,4 +1,6 @@
 import { rangeSaveSession } from '../report/json/store/local-store.js';
+import type { Distribution } from '../compose/distribution.js';
+import type { FileThreads } from '../compose/file-threads.js';
 import { HistoryCache } from '../compose/history-cache.js';
 import { inspectWithOptions } from '../compose/inspect.js';
 import { detectMissingLanguages } from '../compose/language-discovery.js';
@@ -25,11 +27,35 @@ export interface RangeConfiguration {
   readonly untrusted?: boolean;
 }
 
+/**
+ * Messages to a range worker: the first commit with the setup, each next commit, the end of its work, or an interrupt. A commit
+ * comes with the most file threads it may use.
+ */
 export type RangeMessage =
-  | { readonly kind: 'start'; readonly commits: readonly string[]; readonly inspection: RangeInspection; readonly configuration: RangeConfiguration }
+  | { readonly kind: 'start'; readonly commit: string; readonly threads: number; readonly inspection: RangeInspection;
+    readonly configuration: RangeConfiguration }
+  | { readonly kind: 'commit'; readonly commit: string; readonly threads: number }
+  | { readonly kind: 'done' }
   | { readonly kind: 'stop' };
 
-export function rangeInspector(inspection: RangeInspection, config: Awaited<ReturnType<typeof loadConfig>>) {
+/** A range worker's reply after each commit, with its peak and current resident memory in bytes. */
+export interface RangeReply {
+  readonly outcome: CommitOutcome;
+  readonly peak: number;
+  readonly current: number;
+}
+
+/**
+ * Threads that inspect a commit's files, at most `count`. Each loads the plugins from the configuration, as a range worker
+ * does, so a distribution must name its module.
+ */
+export function fileThreads(configuration: RangeConfiguration, count: number, distribution?: Distribution): FileThreads | undefined {
+  if (count < 2 || (distribution !== undefined && distribution.moduleUrl === undefined)) return undefined;
+  return { count, script: new URL('./file-thread.js', import.meta.url), data: configuration };
+}
+
+export function rangeInspector(inspection: RangeInspection, config: Awaited<ReturnType<typeof loadConfig>>,
+  threads: () => FileThreads | undefined = () => undefined) {
   const { plugins, ...profile } = config;
   const history = new HistoryCache(profile);
   const save = rangeSaveSession();
@@ -37,7 +63,7 @@ export function rangeInspector(inspection: RangeInspection, config: Awaited<Retu
   return async (revision: string): Promise<ObservedCommit> => {
     const inventory = detectMissingLanguages(plugins);
     const report = await save(() => inspectWithOptions({ directory, output, source: { revision }, exclude,
-      ignore: config.ignore, plugins, parsers: config.parsers }, { history, deferSummary: true, inventory }));
+      ignore: config.ignore, plugins, parsers: config.parsers }, { history, deferSummary: true, inventory, threads: threads() }));
     return { report, missingLanguagePlugins: inventory.results() };
   };
 }
@@ -47,9 +73,10 @@ interface ObservedCommit {
   readonly missingLanguagePlugins: readonly MissingLanguagePlugin[];
 }
 
-export async function inspectCommits(commits: readonly string[], inspectCommit: (id: string) => Promise<ObservedCommit>,
-  stopped: () => boolean, report: (outcome: CommitOutcome) => void | Promise<void>): Promise<void> {
-  for (const commit of commits) {
+export async function inspectCommits(commits: Iterable<string> | AsyncIterable<string>,
+  inspectCommit: (id: string) => Promise<ObservedCommit>, stopped: () => boolean,
+  report: (outcome: CommitOutcome) => void | Promise<void>): Promise<void> {
+  for await (const commit of commits) {
     if (stopped()) break;
     const outcome = await inspectOne(commit, inspectCommit);
     if (outcome.state === 'failed' && stopped()) break;

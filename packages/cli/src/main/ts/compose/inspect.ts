@@ -25,6 +25,7 @@ import { attachChurn } from './attach-churn.js';
 import type { HistoryCache } from './history-cache.js';
 import { silentProgress } from '@repometry/core/internal/model/progress.js';
 import type { Progress } from '@repometry/core/internal/model/progress.js';
+import type { FileThreads } from './file-threads.js';
 import { languageRegistry } from './languages.js';
 import { foreignCodeSelection, supplementalLicenseSelection } from './phases.js';
 import type { ParserOrder } from './parser-order.js';
@@ -49,8 +50,8 @@ export function inspect(request: InspectRequest): Promise<Report> {
 }
 
 export async function inspectWithOptions(request: InspectRequest,
-  { history, deferSummary = false, recordChurn = true, inventory, progress = silentProgress }:
-    { history?: HistoryCache; deferSummary?: boolean; recordChurn?: boolean; inventory?: InventoryObserver; progress?: Progress } = {}): Promise<Report> {
+  { history, deferSummary = false, recordChurn = true, inventory, progress = silentProgress, threads }: { history?: HistoryCache;
+    deferSummary?: boolean; recordChurn?: boolean; inventory?: InventoryObserver; progress?: Progress; threads?: FileThreads } = {}): Promise<Report> {
   const { findingInputs = [], licenseInputs = [], plugins = [], operationCache } = request;
   const languages = history?.languages(plugins, request.parsers) ?? languageRegistry(plugins, request.parsers);
   const fromLockfiles = licenseInputs.length === 0;
@@ -65,7 +66,7 @@ export async function inspectWithOptions(request: InspectRequest,
         history: history?.blobs, supplemental, foreignCode }, deferSummary, inventory, progress);
     },
     ...(!fromLockfiles ? { readLicenseImports: source => readLicenseImports(licenseInputs, source.root) } : {}),
-    analyze: async input => withConfiguredPlugins(await analyzeSnapshot(input, languages, operationCache, history, progress), request.plugins ?? []),
+    analyze: async input => withConfiguredPlugins(await analyzeSnapshot(input, languages, operationCache, history, progress, threads), request.plugins ?? []),
     ...(hasCoverageInputs(request) ? { readCoverage: source => readInspectionCoverage(request, source) } : {}),
     ...(findingInputs.length === 0 ? {} : { importFindings: (report, root, excludes) =>
       attachFindings(report, findingInputs, root, request.findingRoot === undefined ? root : resolve(request.findingRoot), excludes) }),

@@ -1,3 +1,5 @@
+import { plan } from '@repometry/core/internal/engine/plan.js';
+import type { PlannedOperation } from '@repometry/core/internal/engine/plan.js';
 import type { DataContract, Operation, Plugin } from '@repometry/core/internal/engine/plugin.js';
 import { changesInput } from '@repometry/core/internal/model/changes.js';
 import { cloneSources } from '@repometry/core/internal/model/clone-source.js';
@@ -123,6 +125,18 @@ export type Step = Readonly<{ candidates: readonly Plugin[]; inspections: readon
   matching: (path: string, parsed: boolean) => readonly Inspection[] }>;
 
 type StepOptions = Readonly<{ coverage?: boolean; dependencyLicenses?: boolean; projectLicenses?: boolean; foreignCode?: boolean }>;
+
+/** The step that inspects each file. No optional host input changes it, since the files phase runs first and offers none. */
+export function filesStep(languages: LanguageRegistry): Step {
+  return analysisSteps(languages).files;
+}
+
+/** A file's plan: its provider's parse unless the repository syntax already read it, then the file's inspections. */
+export function filePlan(provider: LanguageProvider | undefined, inspections: readonly Inspection[], plugins: readonly Plugin[]): readonly PlannedOperation[] {
+  const parse = provider && !provider.batch ? [provider.key] : [];
+  return plan({ plugins, select: [...parse, ...inspections.map(({ key }) => key)],
+    inputs: phaseInputs(analysisPhases(false).files, provider?.batch ? undefined : codeStructure) });
+}
 
 // A registry reused across the commits of a range gets the same steps, whose claim matchers keep what they learned.
 const stepsByRegistry = new WeakMap<LanguageRegistry, Map<string, ReturnType<typeof createAnalysisSteps>>>();

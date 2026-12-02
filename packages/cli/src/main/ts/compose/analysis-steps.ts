@@ -5,31 +5,33 @@ import { plan } from '@repometry/core/internal/engine/plan.js';
 import type { PlannedOperation } from '@repometry/core/internal/engine/plan.js';
 import type { Plugin, Product } from '@repometry/core/internal/engine/plugin.js';
 import { cloneSources as cloneSourcesContract } from '@repometry/core/internal/model/clone-source.js';
-import { codeStructure, codeStructures, ruleCategoryMeasures, structureCodeLines } from '@repometry/core/internal/model/code-structure.js';
+import { codeStructures, ruleCategoryMeasures, structureCodeLines } from '@repometry/core/internal/model/code-structure.js';
 import type { CodeStructure } from '@repometry/core/internal/model/code-structure.js';
 import { licenseFiles } from '@repometry/core/internal/model/license-evidence.js';
 import { foreignCode } from '@repometry/core/internal/model/foreign-code.js';
 import { projectLicenseFiles } from '@repometry/core/internal/model/project-license.js';
 import { lcovInput } from '@repometry/core/internal/model/coverage-input.js';
-import { sourceFile, sourceFiles, sourceLineCounts } from '@repometry/core/internal/model/snapshot.js';
+import { sourceFiles, sourceLineCounts } from '@repometry/core/internal/model/snapshot.js';
 import { isClaimedText, maxClaimedFileBytes } from '@repometry/core/internal/model/source.js';
 import type { SourceFile } from '@repometry/core/internal/model/source.js';
 import { sourceExclusionMatcher } from '@repometry/core/internal/profile/exclusions.js';
 import type { AnalysisInput } from '@repometry/core/internal/usecases/inspect.js';
 import { oversizedClaim } from './analysis-results.js';
 import type { AnalysisResults } from './analysis-results.js';
-import { canReuseBatch } from './history-cache.js';
+import { executeFile, startFileThreads } from './file-threads.js';
+import type { FileJob, FileThreads } from './file-threads.js';
+import { canReuseBatch, reusableOutcomes } from './history-cache.js';
 import type { HistoryFiles } from './history-cache.js';
-import type { LanguageProvider } from './languages.js';
-import { analysisPhases, phaseInputs } from './phases.js';
+import { analysisPhases, filePlan, phaseInputs } from './phases.js';
 import type { AnalysisSources, Inspection, SelectedSource, Step } from './phases.js';
+import { pluginRegistration } from './registered-plugin.js';
 import { unmeasuredStructure } from './structure-measures.js';
 import { silentProgress } from '@repometry/core/internal/model/progress.js';
 import type { Progress } from '@repometry/core/internal/model/progress.js';
 
 // The steps of an analysis in run order. Each runs what the phases chose for it; none decides what runs where.
 
-const { files: filesPhase, repository: repositoryPhase } = analysisPhases(false);
+const { repository: repositoryPhase } = analysisPhases(false);
 
 /** A parsed file's structure, kept for the inspections after the files, and the plugin that parsed it. */
 export type ParsedFile = Readonly<{ path: string; structure: CodeStructure; parser: string }>;
@@ -59,23 +61,50 @@ export async function collectRepositorySyntax(sources: AnalysisSources, results:
   return facts;
 }
 
-/** Runs each file's inspections, with its provider's parse unless the repository syntax already read the file. */
+/** A file to inspect: its plan, the structure a repository provider read, and the outcomes a previous commit left for its blob. */
+type FileWork = FileJob & Readonly<{ source: SelectedSource; history: HistoryFiles | undefined; saved: ReadonlyMap<string, Outcome> | undefined;
+  threadable: boolean }>;
+
+/**
+ * Runs each file's inspections, with its provider's parse unless the repository syntax already read the file. Given threads,
+ * the files that need running spread over them; the outcomes are recorded in file order whichever thread runs them.
+ */
 export async function inspectFiles(sources: AnalysisSources, batchFacts: ReadonlyMap<string, CodeStructure>,
-  results: AnalysisResults, cache?: OperationCacheOptions, history?: HistoryFiles, progress: Progress = silentProgress): Promise<ParsedFile[]> {
+  results: AnalysisResults, cache?: OperationCacheOptions, history?: HistoryFiles, progress: Progress = silentProgress,
+  threads?: FileThreads): Promise<ParsedFile[]> {
   const plans = new Map<string, readonly PlannedOperation[]>();
-  const parsed: ParsedFile[] = [];
-  for (const [index, source] of sources.sources.entries()) {
-    progress.step(index, sources.sources.length, 'files inspected');
+  // A process plugin's operation stays on this thread, as do the files of an operation cache, which this thread holds.
+  const processPlugins = new Set(sources.plugins.filter(plugin => pluginRegistration(plugin)?.image !== undefined).map(({ id }) => id));
+  const files = sources.sources.map(source => {
     const { file, provider } = source;
-    const inspections = fileInspections(source, sources.steps.files, results);
-    if (!provider && !inspections.length) continue;
-    const tasks = findFilePlan(sources, source, inspections, plans, results);
+    const { inspections, oversized } = fileInspections(source, sources.steps.files);
+    if (!provider && !inspections.length) return { path: file.path, oversized };
+    const { plan, tasks, plugins } = findFilePlan(sources, source, inspections, plans, results);
     const facts = batchFacts.get(file.path);
     const reusable = provider?.batch && (!facts || !canReuseBatch(provider)) ? undefined : history;
-    const outcomes = await fileOutcomes(source, tasks, facts, cache, reusable);
-    const structure = facts ?? parsedStructure(provider && outcomes.get(provider.key));
-    if (structure) parsed.push(recordParsed({ path: file.path, structure, parser: provider!.plugin.id }, results, sources.plugins));
-    for (const task of tasks) results.record(task, outcomes.get(task.key)!, file.path);
+    const work: FileWork = { source, file, plan, tasks, facts, history: reusable, saved: reusable?.read(file.path)?.outcomes,
+      threadable: cache === undefined && !plugins.some(({ id }) => processPlugins.has(id)) };
+    return { path: file.path, oversized, work };
+  });
+  const threaded = files.flatMap(({ work }) => work !== undefined && work.saved === undefined && work.threadable ? [work] : []);
+  const run = threads && startFileThreads(threads, threaded);
+  const index = new Map(run ? threaded.map((work, position) => [work, position]) : []);
+  const parsed: ParsedFile[] = [];
+  try {
+    for (const [position, { path, oversized, work }] of files.entries()) {
+      progress.step(position, files.length, 'files inspected');
+      if (oversized) results.diagnostics.push(oversizedClaim(path));
+      if (!work) continue;
+      const { source: { provider }, tasks, facts, saved } = work;
+      const job = index.get(work);
+      const outcomes = saved ?? await (job === undefined ? executeFile(work.file, tasks, facts, cache) : run!.outcomes(job));
+      if (saved || reusableOutcomes(outcomes)) work.history?.retain(path, { outcomes });
+      const structure = facts ?? parsedStructure(provider && outcomes.get(provider.key));
+      if (structure) parsed.push(recordParsed({ path, structure, parser: provider!.plugin.id }, results, sources.plugins));
+      for (const task of tasks) results.record(task, outcomes.get(task.key)!, path);
+    }
+  } finally {
+    await run?.close();
   }
   return parsed;
 }
@@ -127,52 +156,31 @@ function parsedStructure(outcome: Outcome | undefined): CodeStructure | undefine
   return outcome?.state === 'completed' ? outcome.product.value as CodeStructure : undefined; // execute() checked the contract
 }
 
-async function fileOutcomes({ file }: SelectedSource, tasks: readonly PlannedOperation[], facts: CodeStructure | undefined,
-  cache: OperationCacheOptions | undefined, history: HistoryFiles | undefined): Promise<ReadonlyMap<string, Outcome>> {
-  const saved = history?.read(file.path)?.outcomes;
-  if (saved) {
-    history?.retain(file.path, { outcomes: saved });
-    return saved;
-  }
-  const products = new Map<string, Product>([['file', { contract: sourceFile.id, value: file }]]);
-  if (facts) products.set('syntax', { contract: codeStructure.id, value: facts });
-  const outcomes = await execute(tasks, products, cache);
-  if (history && [...outcomes.values()].every(outcome => outcome.state === 'completed' && !outcome.diagnostics?.length)) {
-    history.retain(file.path, { outcomes });
-  }
-  return outcomes;
-}
-
-/** The inspections that run on a file. Those that run because their plugin claims it need a text file under the size limit. */
-function fileInspections({ file, provider }: SelectedSource, { matching }: Step, results: AnalysisResults): readonly Inspection[] {
+/**
+ * The inspections that run on a file. Those that run because their plugin claims it need a text file under the size limit;
+ * `oversized` marks a claimed file over it.
+ */
+function fileInspections({ file, provider }: SelectedSource, { matching }: Step) {
   const matched = matching(file.path, provider !== undefined);
-  const claimed = matched.some(({ parsed }) => !parsed);
-  if (claimed && file.bytes.byteLength > maxClaimedFileBytes) results.diagnostics.push(oversizedClaim(file.path));
-  return isClaimedText(file.bytes) ? matched : matched.filter(({ parsed }) => parsed);
+  const oversized = matched.some(({ parsed }) => !parsed) && file.bytes.byteLength > maxClaimedFileBytes;
+  return { oversized, inspections: isClaimedText(file.bytes) ? matched : matched.filter(({ parsed }) => parsed) };
 }
 
-/** A file's plan, shared by the files with the same provider, inspections and claiming plugins. */
+/** A file's plan, shared by the files with the same provider, inspections and claiming plugins, which its key names. */
 function findFilePlan(sources: AnalysisSources, { file, provider }: SelectedSource, inspections: readonly Inspection[],
   plans: Map<string, readonly PlannedOperation[]>, results: AnalysisResults) {
   // A consumer runs only where its producer may: the planner chooses from the plugins that claim the file.
-  const claiming = sources.steps.claiming(file.path);
-  const key = JSON.stringify([provider?.key ?? null, inspections.map(({ key }) => key), claiming.map(({ id }) => id)]);
-  const cached = plans.get(key);
-  if (cached) return cached;
-  const tasks = filePlan(provider, inspections, claiming);
-  plans.set(key, tasks);
+  const plugins = sources.steps.claiming(file.path);
+  const plan = JSON.stringify([provider?.key ?? null, inspections.map(({ key }) => key), plugins.map(({ id }) => id)]);
+  const cached = plans.get(plan);
+  if (cached) return { plan, tasks: cached, plugins };
+  const tasks = filePlan(provider, inspections, plugins);
+  plans.set(plan, tasks);
   for (const task of tasks) {
     const consumesBatch = provider?.batch && [...task.inputs.values()].some(input => 'external' in input && input.external === 'syntax');
     results.remember(task, consumesBatch ? provider.key : undefined);
   }
-  return tasks;
-}
-
-/** A file's plan: its provider's parse unless the repository syntax already read it, then the file's inspections. */
-function filePlan(provider: LanguageProvider | undefined, inspections: readonly Inspection[], plugins: readonly Plugin[]): readonly PlannedOperation[] {
-  const parse = provider && !provider.batch ? [provider.key] : [];
-  return plan({ plugins, select: [...parse, ...inspections.map(({ key }) => key)],
-    inputs: phaseInputs(filesPhase, provider?.batch ? undefined : codeStructure) });
+  return { plan, tasks, plugins };
 }
 
 /** Records a parsed file and, for each measure it lacks, a skip of the rules that need the measure. */

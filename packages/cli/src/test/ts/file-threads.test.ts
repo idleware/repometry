@@ -1,0 +1,83 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import type { Outcome } from '@repometry/core/internal/engine/execute.js';
+import { recoveredSyntax } from '@repometry/core/internal/model/code-structure.js';
+import type { CodeStructure } from '@repometry/core/internal/model/code-structure.js';
+import { digest } from '@repometry/core/internal/model/snapshot.js';
+import type { AnalysisInput } from '@repometry/core/internal/usecases/inspect.js';
+import { minimumFilesPerThread, startFileThreads } from '../../main/ts/compose/file-threads.js';
+import type { FileJob, FileThreads } from '../../main/ts/compose/file-threads.js';
+import { filePlan, filesStep } from '../../main/ts/compose/phases.js';
+import { analyzeSnapshot } from './helpers/analysis.js';
+import { threadLanguages } from './helpers/thread-plugins.js';
+
+const threads: FileThreads = { count: 2, script: new URL('./helpers/thread-fixture.js', import.meta.url), data: undefined };
+
+function parseJobs(texts: readonly string[]): FileJob[] {
+  const languages = threadLanguages();
+  const provider = languages.providers.find(({ key }) => key === 'test-fx/parse')!;
+  const plugins = filesStep(languages).candidates.filter(({ id }) => id === 'test-fx');
+  const tasks = filePlan(provider, [], plugins);
+  const plan = JSON.stringify([provider.key, [], ['test-fx']]);
+  return texts.map((text, index) => ({ file: { path: `f${index}.fx`, bytes: Buffer.from(text) }, plan, tasks, facts: undefined }));
+}
+
+function parse(outcomes: ReadonlyMap<string, Outcome>): Outcome {
+  return outcomes.get('test-fx/parse')!;
+}
+
+test('file threads start only for enough files, two at least', () => {
+  assert.equal(startFileThreads(threads, parseJobs(Array(2 * minimumFilesPerThread - 1).fill('a'))), undefined);
+  assert.equal(startFileThreads({ ...threads, count: 1 }, parseJobs(Array(4 * minimumFilesPerThread).fill('a'))), undefined);
+});
+
+test('each job gets its own outcomes, whichever thread finishes first', async () => {
+  // The first files are slow, so later ones finish before them.
+  const texts = Array.from({ length: 2 * minimumFilesPerThread }, (_, index) => index < 4 ? `slow ${60 - index * 10}` : 'line\n'.repeat(index % 5));
+  texts[5] = '! rejected';
+  texts[6] = '# crashed';
+  texts[7] = '? recovered';
+  const jobs = parseJobs(texts);
+  const run = startFileThreads(threads, jobs);
+  assert.ok(run);
+  const finished: number[] = [];
+  try {
+    const outcomes = await Promise.all(jobs.map((_, index) => run.outcomes(index).then(result => {
+      finished.push(index);
+      return result;
+    })));
+    assert.notDeepEqual(finished, [...finished].sort((left, right) => left - right));
+    for (const [index, result] of outcomes.entries()) {
+      const outcome = parse(result);
+      if (index === 5) assert.deepEqual(outcome, { state: 'failed', kind: 'invalid-input', reason: 'Unexpected token in f5.fx at line 1, column 1' });
+      else if (index === 6) assert.deepEqual(outcome, { state: 'failed', kind: 'error', reason: 'Parser crashed on f6.fx' });
+      else {
+        assert.equal(outcome.state, 'completed');
+        const structure = outcome.product.value as CodeStructure;
+        assert.equal(structure.path, `f${index}.fx`);
+        assert.equal(structure.lines, texts[index]!.split('\n').length);
+        assert.deepEqual(structure[recoveredSyntax], index === 7 ? { reason: 'Unexpected token', location: 'line 1, column 1', omitted: 1 } : undefined);
+      }
+    }
+  } finally {
+    await run.close();
+  }
+});
+
+test('an analysis on file threads saves the report one thread saves', async () => {
+  const entries: [string, string][] = Array.from({ length: 2 * minimumFilesPerThread + 40 }, (_, index) => {
+    const delay = index % 97 === 0 ? ' 20' : '';
+    const text = index % 50 === 1 ? '!' : index % 50 === 2 ? '#' : index % 50 === 3 ? '?' : 'line\n'.repeat(index % 7);
+    return [`src/${index}.fx`, text + delay];
+  });
+  entries.push(['web/ok.js', 'export function f(a) { return a ? 1 : 2; }\n'], ['web/bad.js', 'let = ;\n'],
+    ['web/secret.js', 'const key = "AKIAIOSFODNN7EXAMPLE";\n']);
+  const files = entries.map(([path, text]) => ({ path, bytes: Buffer.from(text) }));
+  const input: AnalysisInput = { snapshot: { subject: { kind: 'commit', id: digest(JSON.stringify(entries)) }, files,
+    blobIds: new Map(files.map(({ path, bytes }) => [path, digest(bytes)])) }, excludedOutput: null };
+  const single = await analyzeSnapshot(input, [], undefined, undefined, threadLanguages());
+  const threaded = await analyzeSnapshot(input, [], undefined, undefined, threadLanguages(), threads);
+  assert.ok(single.diagnostics.some(({ message }) => message.startsWith('Unexpected token in src/1.fx')));
+  assert.ok(single.diagnostics.some(({ path, state }) => path === 'src/3.fx' && state === 'partial'));
+  assert.deepEqual({ ...threaded, generatedAt: '' }, { ...single, generatedAt: '' });
+});

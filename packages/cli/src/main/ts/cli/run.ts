@@ -1,6 +1,7 @@
 import { diagnosticLine } from '@repometry/core/internal/model/diagnostic-text.js';
 import { legalSummary } from '@repometry/core/internal/model/quality-summary.js';
 import { statSync } from 'node:fs';
+import { availableParallelism } from 'node:os';
 import { readFile, writeFile } from 'node:fs/promises';
 import { relative, resolve, sep } from 'node:path';
 import { firstParentRange, gitRoot, gitTreeFiles, resolveGitCommit } from '../api/git/git.js';
@@ -31,6 +32,8 @@ import { configFile, listOption, loadConfig, readConfig, readConfigValue, readDi
 import { installedDistribution } from './distribution.js';
 import type { CliDistribution } from './distribution.js';
 import { analyzeCommits, isSaved } from './range-jobs.js';
+import { fileThreads } from './range-inspection.js';
+import type { RangeConfiguration } from './range-inspection.js';
 import { importerIds, readConfiguredInputs, readInputs } from './imports.js';
 import { displayLanguages, outputReports, reporterIds, viewTarget } from './reporting.js';
 import { parseRange } from './revisions.js';
@@ -200,7 +203,7 @@ async function analyze(input: Invocation, distribution?: Distribution, emit = pr
   const workingTree = input.flag('working-tree');
   if (workingTree && input.args.length) throw new Error('Choose a revision or --working-tree');
   if (workingTree && input.flag('skip-saved')) throw new Error('--skip-saved applies to commits, not --working-tree');
-  const config = await readConfig(root, input, false, distribution);
+  const { config, configuration } = await analysisConfig(root, input, distribution);
   const revision = input.args[0] ?? 'HEAD';
   const { findings, licenseInputs, ...coverage } = await inspectionInputs(input, root, directory, config.imports);
   const importRoot = input.text('import-root');
@@ -217,7 +220,8 @@ async function analyze(input: Invocation, distribution?: Distribution, emit = pr
   const report = skipped ? await store.reader.read({ kind: 'commit', id: savedId })
     : await inspectWithOptions({ directory, output, source: workingTree ? { workingTree: true } : { revision },
       ...coverage, exclude: listOption(input, 'exclude', config.exclude), ignore: config.ignore, plugins: config.plugins, parsers: config.parsers,
-      licenseInputs, findingInputs: findings, findingRoot }, { inventory, progress: lineProgress(line => process.stderr.write(line + '\n')) });
+      licenseInputs, findingInputs: findings, findingRoot }, { inventory, progress: lineProgress(line => process.stderr.write(line + '\n')),
+        threads: fileThreads(configuration, availableParallelism(), distribution) });
   announceMissingLanguages(inventory.results());
   emit({ schema: 'urn:repometry:schema:analysis-result:1', ...inspectionSummary(report), ...(skipped ? { skipped: true } : {}),
     store: output });
@@ -231,11 +235,7 @@ async function analyzeRange(input: Invocation, range: RevisionRange, distributio
   if (input.many('import').length) throw new Error('--import describes one checkout and cannot be used with a range');
   if (input.text('import-root')) throw new Error('--import-root requires a scanner report');
   const concurrency = count(input.text('concurrency'), '--concurrency', 1);
-  const configValue = await readConfigValue(root, input);
-  const settingsFile = configFile(root, input);
-  const remote = input.remote === true;
-  const untrusted = remote && input.text('config') === undefined;
-  const config = await loadConfig(configValue, root, settingsFile, false, distribution, { remote: untrusted, clone: remote });
+  const { config, configuration } = await analysisConfig(root, input, distribution);
   if (config.imports.length) process.stderr.write('Imports from the config describe one checkout and are skipped for a range.\n');
   const { base, head, commits } = await firstParentRange(root, range.base, range.head);
   if (!commits.length) process.stderr.write(`No commits in ${range.base}..${range.head}.\n`);
@@ -244,15 +244,27 @@ async function analyzeRange(input: Invocation, range: RevisionRange, distributio
     : `${range.base} is before the first commit; analyzing all ${commits.length} commits.\n`);
   const inspection = { directory, output, exclude: listOption(input, 'exclude', config.exclude) };
   const { interrupted, missingLanguagePlugins, ...results } = await analyzeCommits(commits, {
-    inspection, config, configuration: { value: configValue, root, file: settingsFile, distributionModule: distribution?.moduleUrl, remote, untrusted },
+    inspection, config, configuration,
     // Workers need the distribution module to recreate its executable plugins.
     concurrency: distribution !== undefined && distribution.moduleUrl === undefined ? 1 : concurrency,
+    distribution,
     skipSaved: input.flag('skip-saved'),
   });
   announceMissingLanguages(missingLanguagePlugins);
   emit({ schema: 'urn:repometry:schema:analyze-range:1', range: base ? `${base}..${head}` : head,
     ...results, store: output });
   return interrupted ? 130 : results.failed.length || results.partial.length ? 2 : 0;
+}
+
+/** The configuration, and how a worker or thread loads the same plugins again. */
+async function analysisConfig(root: string, input: Invocation, distribution?: Distribution) {
+  const value = await readConfigValue(root, input);
+  const file = configFile(root, input);
+  const remote = input.remote === true;
+  const untrusted = remote && input.text('config') === undefined;
+  const config = await loadConfig(value, root, file, false, distribution, { remote: untrusted, clone: remote });
+  const configuration: RangeConfiguration = { value, root, file, distributionModule: distribution?.moduleUrl, remote, untrusted };
+  return { config, configuration };
 }
 
 function announceMissingLanguages(hints: readonly MissingLanguagePlugin[]): void {

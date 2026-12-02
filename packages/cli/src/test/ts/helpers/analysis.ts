@@ -1,6 +1,7 @@
 import { babelProvider, jsSecurity } from '@repometry/language-javascript';
 import { analyzeSnapshot as analyze } from '../../../main/ts/compose/analyze-snapshot.js';
 import type { Distribution } from '../../../main/ts/compose/distribution.js';
+import type { FileThreads } from '../../../main/ts/compose/file-threads.js';
 import type { HistoryCache } from '../../../main/ts/compose/history-cache.js';
 import { languageRegistry } from '../../../main/ts/compose/languages.js';
 import type { OperationCacheOptions } from '@repometry/core/internal/engine/operation-cache.js';
@@ -17,6 +18,6 @@ export function withLanguageJs(plugins: readonly Plugin[] = []): readonly Plugin
 }
 
 export async function analyzeSnapshot(input: AnalysisInput, plugins: readonly Plugin[] = [], cache?: OperationCacheOptions,
-  history?: HistoryCache, languages = languageRegistry(withLanguageJs(plugins))) {
-  return analyze(input, languages, cache, history);
+  history?: HistoryCache, languages = languageRegistry(withLanguageJs(plugins)), threads?: FileThreads) {
+  return analyze(input, languages, cache, history, undefined, threads);
 }

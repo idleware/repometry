@@ -126,7 +126,7 @@ A contract is `{ id, accepts }`, where `accepts` is a type guard applied to ever
 - `inputs.read(port, contract)` returns the input on a declared port, or throws `Undeclared input contract`.
 - `inputs.emitDiagnostic?.(message, path?)` records a warning: results stay valid and the inspection becomes partial. `path` defaults to the operation's file; a repository operation has none. Call it with `?.`, as the type marks it optional.
 
-A thrown error or rejected promise fails the operation: the report records a diagnostic, the analysis goes on, and operations reading its output are blocked.
+A thrown error or rejected promise fails the operation: the report records a diagnostic, the analysis goes on, and operations reading its output are blocked. A language parser throws a `SyntaxError` for a file it cannot parse: in a range, that failure, like a result, holds for the same file content in later commits, which do not parse it again. Any other error runs again in the next commit.
 
 ### Products
 
