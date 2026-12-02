@@ -4,7 +4,7 @@
 
 The [README](../README.md#install) lists the packages. Each installs the `repometry` command; with several installed, the command runs the largest. `repometry --version` prints the active one.
 
-`repometry` and `@repometry/all` have their languages built in, so those need no `plugins` entry; `@repometry/cli` has none. `@repometry/all` also carries `@repometry/advisories` and `@repometry/registry`, off until listed in `plugins`. To add a language to a smaller package, install its plugin next to Repometry and list it:
+`repometry` and `@repometry/all` have their languages built in, so those need no `plugins` entry; `@repometry/cli` has none. `@repometry/all` also carries `@repometry/advisories`, `@repometry/registry`, `@repometry/lint-oxlint` and `@repometry/lint-eslint`, off until listed in `plugins`. To add a language to a smaller package, install its plugin next to Repometry and list it:
 
 ```sh
 npm install --save-dev @repometry/cli @repometry/language-javascript @repometry/language-ruby
@@ -205,6 +205,32 @@ npm install --save-dev @repometry/registry
 - Only package names and versions leave the machine, and only for dependencies whose lockfile proves the public registry: Yarn classic, pnpm, Bun and Deno packages from `registry.npmjs.org` or `registry.yarnpkg.com`, Cargo packages from crates.io, Composer packages from Packagist, Mix packages from `hexpm`, uv packages from `pypi.org`, Bundler gems from `rubygems.org` alone, Pub packages from `pub.dev`, and `renv` packages from a CRAN repository on `cloud.r-project.org`, `cran.r-project.org` or `cran.rstudio.com`. Yarn Berry, Poetry, Pipenv, PDM, Go, Gradle, NuGet and Carton lockfiles do not record the origin, so their packages, like private, Git, path and workspace packages, are skipped and counted.
 - Requests carry the User-Agent `repometry`, run eight at a time, and stop after 10 seconds each and 60 seconds in all; a failed request is retried once. Versions not resolved stay unknown and are counted, the analysis is partial with `Registry metadata not resolved for N dependencies` and the reason, and the next run continues.
 - A published version's metadata does not change, so each answer is kept once per ecosystem, name and version: in the store's `registry/` folder and in `registry/` under the system cache folder that `repometry cache path` prints. A second run, a later commit or another repository on the same machine asks only about versions it has not seen. A registry's "not found" is cached for a day. `repometry cache clear` deletes the cached metadata; a damaged cache file is fetched again.
+
+### Linters
+
+`@repometry/lint-oxlint` and `@repometry/lint-eslint` run a linter during `analyze` and `review` when they are installed and listed. Neither installs or downloads the linter: each needs its executable on `PATH`, such as the project's `node_modules/.bin` under `npm exec`, and is [unavailable](plugins.md#requirements) without it while the rest of the inspection goes on.
+
+```sh
+npm install --save-dev @repometry/lint-oxlint oxlint
+npx repometry analyze --config '{"plugins": ["@repometry/lint-oxlint"]}'
+```
+
+```json
+{ "plugins": ["@repometry/lint-oxlint", "@repometry/lint-eslint"] }
+```
+
+| Package | Plugin ID | Lints | Configuration |
+| --- | --- | --- | --- |
+| `@repometry/lint-oxlint` | `oxlint` | A copy of the inspected snapshot | `.oxlintrc.json`, `.oxlintrc.jsonc` and the root `.eslintignore` of the snapshot |
+| `@repometry/lint-eslint` | `eslint` | The inspected snapshot's file contents | The ESLint configuration on disk at the repository root |
+
+- Both are category `maintainability`. Each linter message becomes a `lint` finding with `tool` set to the plugin ID, `rule` to the rule as the linter names it, such as `eslint(no-debugger)` from oxlint or `@typescript-eslint/no-unused-vars` from ESLint, and the linter's line range. An error is level `high`, a warning `medium`, anything else `unknown`, as with `--import eslint=FILE`. A file that does not parse gives one `parse-error` finding. Fixes and suggestions are not saved.
+- They take no options. They lint the `.js`, `.mjs`, `.cjs`, `.jsx`, `.ts`, `.mts`, `.cts`, `.tsx`, `.vue`, `.astro` and `.svelte` files the inspection includes, after the top-level `exclude`; an entry's `include` and `exclude` narrow that. An oxlint entry `include` replaces the configuration files too, so list them in it.
+- Each plugin saves its linter's version with the inspection, so upgrading the linter starts a new profile.
+- A commit, a range or a working tree is linted from the inspected contents, not from the files on disk. oxlint runs in a temporary folder that holds the snapshot's files at their paths, so each commit uses its own oxlint configuration. A configuration that `extends` another file, or loads JavaScript plugins or `oxlint.config.ts`, does not reach that folder.
+- ESLint's configuration is JavaScript that imports its plugins from `node_modules`, so it runs from the repository root: every commit is linted with the configuration, plugins and other files on disk now. One Node.js process loads the ESLint package that the `eslint` on `PATH` belongs to and lints each file's snapshot text, as `eslint --stdin --stdin-filename PATH` would. ESLint 8.57.0 or later is required; ESLint picks the flat or the legacy configuration as its own command does, including `ESLINT_USE_FLAT_CONFIG`. Files the configuration ignores give no finding.
+- Running ESLint runs the repository's configuration, so `@repometry/lint-eslint` is unavailable for a repository Repometry cloned from a URL. oxlint's JSON configuration is data, so `@repometry/lint-oxlint` runs on clones too.
+- A run stops after 5 minutes or 64 MiB of output. A linter that cannot start, fails, times out or prints something other than its report leaves the analysis partial with a diagnostic such as `oxlint exited with code 1: Failed to parse oxlint configuration file at .oxlintrc.json.`; ESLint failing on one file gives a diagnostic for that file only.
 
 ## License checks
 

@@ -20,10 +20,10 @@ process.on('message', (message: RangeMessage) => {
 
 async function run({ commits, inspection, configuration }: Extract<RangeMessage, { kind: 'start' }>): Promise<void> {
   try {
-    const { value, root, file, distributionModule, untrusted } = configuration;
+    const { value, root, file, distributionModule, untrusted, remote } = configuration;
     const distribution = distributionModule === undefined ? undefined
       : (await import(distributionModule) as { default: Distribution }).default;
-    const config = await loadConfig(value, root, file, false, distribution, { remote: untrusted });
+    const config = await loadConfig(value, root, file, false, distribution, { remote: untrusted, clone: remote });
     await inspectCommits(commits, rangeInspector(inspection, config), () => stopped, send);
   } catch (error) {
     process.stderr.write('repometry: ' + diagnosticLine(error instanceof Error ? error.message : String(error)) + '\n');

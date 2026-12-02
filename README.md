@@ -31,7 +31,7 @@ npm install --global repometry   # or run any command with npx
 | --- | --- | --- |
 | `@repometry/cli` | None; add [language packages](docs/native-languages.md) | 3 MB |
 | `repometry` | JavaScript, TypeScript, Go, Python, Java, PHP | 15 MB |
-| `@repometry/all` | + Ruby, Kotlin, HCL, Lua, Scala, Elixir, Rust, R, Zig, OCaml, Perl, C#, C, C++, Swift, Bash, Dart; dependency advisories and registry metadata | 50 MB |
+| `@repometry/all` | + Ruby, Kotlin, HCL, Lua, Scala, Elixir, Rust, R, Zig, OCaml, Perl, C#, C, C++, Swift, Bash, Dart; dependency advisories, registry metadata and linters | 50 MB |
 
 ## Usage
 
@@ -52,6 +52,10 @@ Shared options go in `repometry.config.json`. A report shows everything its stor
 ## Dependencies
 
 Repometry reads packages, versions and groups from lockfiles. It checks licenses against a policy, with `@repometry/registry` reads the licenses that lockfiles lack from the public registries, and with `@repometry/advisories` checks versions against [OSV](https://osv.dev/); only public package names and versions leave the machine.
+
+## Linters
+
+`@repometry/lint-oxlint` and `@repometry/lint-eslint` run the oxlint or ESLint you have installed and save its findings with each inspection, commit by commit. See [Linters](docs/cli.md#linters).
 
 ## Docs
 

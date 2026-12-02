@@ -232,7 +232,7 @@ async function analyzeRange(input: Invocation, range: RevisionRange, distributio
   const settingsFile = configFile(root, input);
   const remote = input.remote === true;
   const untrusted = remote && input.text('config') === undefined;
-  const config = await loadConfig(configValue, root, settingsFile, false, distribution, { remote: untrusted });
+  const config = await loadConfig(configValue, root, settingsFile, false, distribution, { remote: untrusted, clone: remote });
   if (config.imports.length) process.stderr.write('Imports from the config describe one checkout and are skipped for a range.\n');
   const { base, head, commits } = await firstParentRange(root, range.base, range.head);
   if (!commits.length) process.stderr.write(`No commits in ${range.base}..${range.head}.\n`);

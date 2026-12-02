@@ -15,7 +15,7 @@ import type { Distribution } from './distribution.js';
 export type PluginInput = string | PluginReference | PluginManifest;
 
 export async function loadPlugins(entries: readonly PluginInput[], root: string, configFile: string | undefined, metadataOnly = false,
-  distribution: Distribution = slimDistribution) {
+  distribution: Distribution = slimDistribution, clone = false) {
   const plugins: RegisteredPlugin[] = [];
   const configured = new Map<string, string>();
   const builtIns = new Map([...builtInPlugins, ...distribution.bundled].map(plugin => [plugin.id, plugin]));
@@ -25,7 +25,7 @@ export async function loadPlugins(entries: readonly PluginInput[], root: string,
     const entry = referenceOf(input);
     const { use, include, exclude } = entry;
     const { plugin, builtIn, versionSource, include: defaultInclude, exclude: defaultExclude, requires, image } =
-      await resolvePlugin(input, entry, folder, { root, base, metadataOnly, distribution }, builtIns);
+      await resolvePlugin(input, entry, folder, { root, base, metadataOnly, distribution, clone }, builtIns);
     const previous = configured.get(plugin.id) ?? (!builtIn && builtIns.has(plugin.id) ? plugin.id + ' (built-in)' : undefined);
     if (previous !== undefined) throw new Error(base + ' plugin ' + plugin.id + ' from ' + use + ' duplicates ' + previous);
     configured.set(plugin.id, use);
@@ -67,7 +67,7 @@ async function resolvePlugin(input: PluginInput, entry: PluginReference, folder:
     return { ...await javaScriptManifest(input, entry, context), builtIn: false };
   }
   if (use.startsWith('docker:')) {
-    return { ...await dockerPluginImage(use.slice(7), entry, { base, packageUrl: context.distribution?.packageUrl }), builtIn: false };
+    return { ...await dockerPluginImage(use.slice(7), entry, { base, packageUrl: context.distribution?.packageUrl, clone: context.clone }), builtIn: false };
   }
   if (use.startsWith('./') || use.startsWith('../') || use.startsWith('/')) {
     return resolvePluginFile(resolve(folder, use), entry, context);
@@ -96,7 +96,8 @@ function configuredBuiltIn(builtIn: ParserPlugin, entry: PluginReference, base: 
 
 async function resolvePluginFile(path: string, entry: PluginReference, context: PluginContext): Promise<ResolvedPlugin> {
   if (path.endsWith('.json')) {
-    return { ...await dockerPluginFile(path, entry, { base: context.base, packageUrl: context.distribution?.packageUrl }), builtIn: false };
+    return { ...await dockerPluginFile(path, entry, { base: context.base, packageUrl: context.distribution?.packageUrl, clone: context.clone }),
+      builtIn: false };
   }
   return { ...await localModule(path, entry, context), builtIn: false };
 }

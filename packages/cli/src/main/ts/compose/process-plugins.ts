@@ -15,7 +15,7 @@ import { validatePluginOptions } from './plugin-options.js';
 import type { PluginReference } from './plugin-reference.js';
 import { readRequirements, unmetRequirement } from './plugin-requirements.js';
 
-interface DockerPluginContext { readonly base: string; readonly packageUrl?: string }
+interface DockerPluginContext { readonly base: string; readonly packageUrl?: string; readonly clone?: boolean }
 
 export async function dockerPluginFile(path: string, entry: PluginReference, context: DockerPluginContext) {
   const { base } = context;
@@ -38,12 +38,12 @@ export async function dockerPluginImage(image: string, entry: PluginReference, c
 }
 
 async function loadDockerPlugin(value: unknown, image: string, entry: PluginReference,
-  { base, packageUrl }: DockerPluginContext, inspectTag: boolean) {
+  { base, packageUrl, clone }: DockerPluginContext, inspectTag: boolean) {
   const manifest = checkManifest(value, base);
   const transport = checkTransport(manifest, base);
   const options = validatePluginOptions(manifest.optionsSchema, entry.options, base);
   const requirements = readRequirements(manifest.requires, base + '/manifest/requires');
-  const unavailableReason = await unmetRequirement({ ...requirements, tools: [...new Set(['docker', ...(requirements.tools ?? [])])] }, packageUrl);
+  const unavailableReason = await unmetRequirement({ ...requirements, tools: [...new Set(['docker', ...(requirements.tools ?? [])])] }, packageUrl, clone);
   const resolvedImage = inspectTag && unavailableReason === undefined && !/(^|@)sha256:[a-f0-9]{64}$/.test(image)
     ? (await inspectDockerImage(image, base)).id : image;
   const plugin = configuredPlugin(transport, resolvedImage, options);

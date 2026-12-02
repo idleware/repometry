@@ -19,6 +19,8 @@ export interface PluginContext {
   readonly base: string;
   readonly metadataOnly: boolean;
   readonly distribution?: Distribution;
+  /** The repository is a clone Repometry made from a URL. */
+  readonly clone?: boolean;
 }
 
 export function localModule(path: string, entry: PluginReference, context: PluginContext) {
@@ -81,7 +83,8 @@ export async function javaScriptManifest(value: unknown, entry: PluginReference,
   if (dockerField) throw new Error(base + '/manifest/' + dockerField + ' belongs in a Docker manifest');
   const options = validatePluginOptions(manifest.optionsSchema, entry.options,
     packageFile === undefined ? base : `${base} (${entry.use})`);
-  const unavailableReason = await unmetRequirement(readRequirements(manifest.requires, base + '/manifest/requires'), context.distribution?.packageUrl);
+  const unavailableReason = await unmetRequirement(readRequirements(manifest.requires, base + '/manifest/requires'),
+    context.distribution?.packageUrl, context.clone);
   const version = packageFile === undefined ? manifest.version ?? '0.0.0' : await packageVersion(packageFile, base);
   const versionSource = packageFile === undefined ? (manifest.version === undefined ? 'default' : 'manifest') : 'package.json';
   const scope = manifestScope(manifest, base);
@@ -94,15 +97,20 @@ export async function javaScriptManifest(value: unknown, entry: PluginReference,
   return { plugin, versionSource, requires: manifest.requires, ...scope };
 }
 
-async function createPlugin(manifest: Pick<PluginManifest, 'id' | 'category'>,
+async function createPlugin(manifest: Pick<PluginManifest, 'id' | 'category' | 'tools'>,
   create: PluginManifest['create'], options: PluginReference['options'], { root, base }: PluginContext, matchesPath: (path: string) => boolean) {
   const created = await create(structuredClone(options), { root, matchesPath });
   if (!isRecord(created) || !Array.isArray(created.operations) || !Array.isArray(created.produces)
-    || Object.keys(created).some(key => !['operations', 'produces'].includes(key))
+    || Object.keys(created).some(key => !['operations', 'produces', 'tools'].includes(key))
     || created.operations.some(operation => !isRecord(operation) || typeof operation.execute !== 'function')) {
     throw new Error(base + '/manifest/create must return executable operations and declared products');
   }
-  return manifestOperations(manifest, created);
+  const { tools } = created;
+  if (tools !== undefined && (!isRecord(tools) || !Object.values(tools).every(version => typeof version === 'string' && version.trim() !== ''))) {
+    throw new Error(base + '/manifest/create must return tools as executable names and versions');
+  }
+  return { ...manifestOperations(manifest, created),
+    ...(tools === undefined ? {} : { tools: { ...manifest.tools, ...tools as Record<string, string> } }) };
 }
 
 async function packageVersion(path: string, base: string): Promise<string> {

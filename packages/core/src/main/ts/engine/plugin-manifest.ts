@@ -37,6 +37,8 @@ export interface PluginManifest<Options = JsonValue> {
     readonly node?: string;
     readonly repometry?: string;
     readonly tools?: readonly string[];
+    /** The plugin runs code from the repository, so it runs only on a local one, never on a clone Repometry made from a URL. */
+    readonly localRepository?: true;
   };
   readonly checks?: readonly Check[];
   create(options: Options | undefined, context: { readonly root: string; readonly matchesPath?: (path: string) => boolean }):
@@ -46,6 +48,8 @@ export interface PluginManifest<Options = JsonValue> {
 interface PluginOperations {
   readonly operations: readonly Operation[];
   readonly produces: readonly ProductOutput[];
+  /** Executables and their versions found when the plugin was created, saved with the inspection like the manifest's `tools`. */
+  readonly tools?: Readonly<Record<string, string>>;
 }
 
 export function manifestOperations({ id, category }: Pick<PluginManifest, 'id' | 'category'>, { operations, produces }: PluginOperations,

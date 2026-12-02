@@ -9,7 +9,9 @@ import { inspect } from 'repometry';
 import { codeStructure, findingResult, pluginManifestSchema, sourceFile } from 'repometry/plugin';
 import { inspectionProfileDigest } from '../../main/ts/report/json/projections/inspection-context.js';
 import type { Report } from 'repometry/report';
+import type { PluginManifest } from '@repometry/core';
 import { inspectionAsset } from '../../main/ts/report/json/projections/inspection-details.js';
+import { loadPlugins } from '../../main/ts/compose/load-plugins.js';
 
 import { defaultCli as cli } from './helpers/wasm-plugin.js';
 const localDefinition = {
@@ -426,4 +428,24 @@ test('inspect accepts author manifests without exposing created engine plugins',
   assert.equal(report.pluginData?.rules?.find(entry => entry.plugin === 'inspect-fixture')?.rules[0]?.category, 'lint');
   assert.deepEqual(report.findings?.filter(finding => finding.tool === 'inspect-fixture'),
     [{ tool: 'inspect-fixture', rule: 'example', category: 'lint', path: 'sample.md', level: 'low', message: 'fixture finding' }]);
+});
+
+test('create records the tool versions it finds, and a plugin that requires a local repository is unavailable on a clone', async t => {
+  const setup = await fixture(t);
+  let created = 0;
+  const manifest: PluginManifest = { schema: pluginManifestSchema, id: 'repository-code', category: 'maintainability', tools: { base: '1' },
+    requires: { localRepository: true }, create: () => {
+      created++;
+      return { operations: [], produces: [], tools: { linter: '2.0.0' } };
+    } };
+  const [local] = await loadPlugins([manifest], setup.root, undefined);
+  assert.deepEqual(local?.tools, { base: '1', linter: '2.0.0' });
+  assert.equal(local?.unavailableReason, undefined);
+  const [cloned] = await loadPlugins([manifest], setup.root, undefined, false, undefined, true);
+  assert.equal(cloned?.unavailableReason, 'runs code from the repository, so it requires a local repository, not a clone of a URL');
+  assert.equal(created, 1);
+  await assert.rejects(loadPlugins([{ ...manifest, create: () => ({ operations: [], produces: [], tools: { linter: '' } }) }], setup.root, undefined),
+    { message: 'Config plugins/0/manifest/create must return tools as executable names and versions' });
+  await assert.rejects(loadPlugins([{ ...manifest, requires: { localRepository: false } } as never], setup.root, undefined),
+    { message: /^Config plugins\/0\/manifest\/requires\/localRepository must be equal to constant/ });
 });

@@ -55,7 +55,8 @@ export function configFile(root: string, input: Invocation): string | undefined 
 }
 
 export async function readConfig(root: string, input: Invocation, metadataOnly = false, distribution?: Distribution) {
-  return loadConfig(await readConfigValue(root, input), root, configFile(root, input), metadataOnly, distribution, { remote: input.remote && input.text('config') === undefined });
+  return loadConfig(await readConfigValue(root, input), root, configFile(root, input), metadataOnly, distribution,
+    { remote: input.remote && input.text('config') === undefined, clone: input.remote });
 }
 
 export async function readReviewConfig(root: string, input: Invocation, mergeBase: string, distribution?: Distribution) {
@@ -65,7 +66,7 @@ export async function readReviewConfig(root: string, input: Invocation, mergeBas
   }
   const [data] = await new GitBlobReader(root).read([mergeBase + ':' + defaultConfigName]);
   const value = data === undefined ? {} : parseConfigJson(data.toString('utf8'), file);
-  const config = await loadConfig(value, root, file, false, distribution, { fromMergeBase: true, remote: input.remote });
+  const config = await loadConfig(value, root, file, false, distribution, { fromMergeBase: true, remote: input.remote, clone: input.remote });
   return { config, file, fromMergeBase: true };
 }
 
@@ -79,11 +80,11 @@ export async function readDisplayConfig(root: string, input: Invocation, distrib
 }
 
 export async function loadConfig(value: unknown, root: string, file: string | undefined, metadataOnly = false,
-  distribution?: Distribution, { fromMergeBase = false, remote = false } = {}) {
+  distribution?: Distribution, { fromMergeBase = false, remote = false, clone = false } = {}) {
   try {
     const { plugins: references, ...config } = parseConfig(value, distribution);
     if (fromMergeBase || remote) requireInstalledPlugins(references, remote);
-    const plugins = await loadPlugins(references, root, file, metadataOnly, distribution);
+    const plugins = await loadPlugins(references, root, file, metadataOnly, distribution, clone);
     const parsers = distributionParsers(distribution, config.parsers);
     if (metadataOnly) selectParsers(registeredPlugins(plugins), parsers, 'Config parsers');
     else if (plugins.length) languageRegistry(plugins, parsers, 'Config parsers');

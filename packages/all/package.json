@@ -66,6 +66,8 @@
     "@repometry/language-bash": "0.0.0",
     "@repometry/language-dart": "0.0.0",
     "@repometry/advisories": "0.0.0",
-    "@repometry/registry": "0.0.0"
+    "@repometry/registry": "0.0.0",
+    "@repometry/lint-oxlint": "0.0.0",
+    "@repometry/lint-eslint": "0.0.0"
   }
 }

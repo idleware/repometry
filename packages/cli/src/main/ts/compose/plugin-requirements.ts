@@ -12,9 +12,11 @@ const versionFields = ['node', 'repometry'] as const;
 
 export function readRequirements(value: unknown, field: string): Requirements {
   if (value === undefined) return {};
-  if (!isRecord(value) || Object.keys(value).some(key => !['node', 'repometry', 'tools'].includes(key))) {
-    throw new Error(field + ' must declare node, repometry or tools');
+  if (!isRecord(value) || Object.keys(value).some(key => !['node', 'repometry', 'tools', 'localRepository'].includes(key))) {
+    throw new Error(field + ' must declare node, repometry, tools or localRepository');
   }
+  if (value.localRepository !== undefined && value.localRepository !== true) throw new Error(field + '/localRepository must be true');
+  const repository = value.localRepository === undefined ? {} : { localRepository: true as const };
   const ranges = Object.fromEntries(versionFields.flatMap(key => {
     const range = value[key];
     if (range === undefined) return [];
@@ -24,20 +26,22 @@ export function readRequirements(value: unknown, field: string): Requirements {
     return [[key, range]];
   }));
   const tools = value.tools;
-  if (tools === undefined) return ranges;
+  if (tools === undefined) return { ...ranges, ...repository };
   if (!Array.isArray(tools) || !tools.every(executableName) || new Set(tools).size !== tools.length) {
     throw new Error(field + '/tools must be a list of unique executable names');
   }
-  return { ...ranges, tools };
+  return { ...ranges, ...repository, tools };
 }
 
 function executableName(value: unknown): value is string {
   return typeof value === 'string' && /^[^\s/\\\0]+$/.test(value) && !['.', '..'].includes(value);
 }
 
-export async function unmetRequirement({ node, repometry, tools = [] }: Requirements,
-  packageUrl = packageFile.href): Promise<string | undefined> {
+/** Why the requirements are not met, or undefined. `clone` tells that the repository is a clone Repometry made from a URL. */
+export async function unmetRequirement({ node, repometry, tools = [], localRepository }: Requirements,
+  packageUrl = packageFile.href, clone = false): Promise<string | undefined> {
   if (node !== undefined && !satisfies(process.version, node)) return 'requires Node.js ' + node + ', found ' + process.version;
+  if (localRepository && clone) return 'runs code from the repository, so it requires a local repository, not a clone of a URL';
   if (repometry !== undefined) {
     const version = await hostVersion(packageUrl);
     if (!satisfies(version, repometry)) return 'requires Repometry ' + repometry + ', found ' + version;

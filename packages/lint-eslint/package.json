@@ -1,0 +1,47 @@
+{
+  "name": "@repometry/lint-eslint",
+  "version": "0.0.0",
+  "description": "ESLint findings for Repometry, from the repository's own ESLint and configuration",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/idleware/repometry.git"
+  },
+  "homepage": "https://github.com/idleware/repometry#readme",
+  "bugs": {
+    "url": "https://github.com/idleware/repometry/issues"
+  },
+  "keywords": [
+    "repometry",
+    "lint",
+    "eslint"
+  ],
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "exports": {
+    ".": {
+      "types": "./target/main/ts/index.d.ts",
+      "default": "./target/main/ts/index.js"
+    }
+  },
+  "files": [
+    "target/main",
+    "!target/main/**/*.map"
+  ],
+  "publishConfig": {
+    "access": "public"
+  },
+  "scripts": {
+    "build": "node -e \"require('node:fs').rmSync('target/main', { recursive: true, force: true })\" && tsc -p tsconfig.json && node -e \"const fs = require('node:fs'); fs.cpSync('../../LICENSE', 'LICENSE')\"",
+    "build:test": "npm run build && tsc -p tsconfig.test.json",
+    "test": "npm run build:test && node --test 'target/verification/test/ts/*.test.js'"
+  },
+  "dependencies": {
+    "@repometry/core": "0.0.0"
+  },
+  "devDependencies": {
+    "@repometry/cli": "0.0.0"
+  }
+}

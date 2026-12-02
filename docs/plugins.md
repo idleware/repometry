@@ -44,7 +44,7 @@ export default {
 | `requires` | no | See [Requirements](#requirements). |
 | `checks` | no | See [Checks](#checks). |
 | `create(options, context)` | JavaScript | See [The create function](#the-create-function). |
-| `tools` | Docker | Executables and their versions, such as `{ "git": "2.45" }`, saved with the inspection. |
+| `tools` | Docker | Executables and their versions, such as `{ "git": "2.45" }`, saved with the inspection. A JavaScript plugin may also return them from `create`. |
 | `image`, `command`, `scope`, `fileIndependent`, `limits` | Docker only | See [Docker plugins](process-plugins.md#the-manifest-file). An error on a JavaScript plugin. |
 
 No other field is allowed. Repometry validates everything except `create` against the [manifest schema](../packages/core/src/main/resources/plugin-v1.schema.json), published as `@repometry/core/plugin-v1.schema.json` with `$id` `urn:repometry:schema:plugin:1`.
@@ -79,11 +79,12 @@ An invalid option names itself, such as `plugins/0/options/maxLength must be >= 
 | `node` | Semver range, such as `>=24` | The running Node.js matches. |
 | `repometry` | Semver range, such as `>=0.13` | The running Repometry matches. |
 | `tools` | Executable names, such as `["eslint"]` | Each is an executable on `PATH`. Names have no path separator. |
+| `localRepository` | `true` | The repository is a local folder, not one Repometry cloned from a URL. Declare it when the plugin runs code from the repository, such as its ESLint configuration. |
 
 A Docker plugin also requires `docker`. A plugin whose requirements are not met is unavailable:
 
 - `create` is not called and none of its operations run; the rest of the inspection goes on;
-- `repometry plugins` prints `"available": false` and a `reason`, such as `required executable eslint is not on PATH`, and the report's applied configuration records it;
+- `repometry plugins` prints `"available": false` and a `reason`, such as `required executable eslint is not on PATH` or `runs code from the repository, so it requires a local repository, not a clone of a URL`, and the report's applied configuration records it;
 - for a language, [parsers](cli.md#parsers) can fall back to the next plugin.
 
 ### Version
@@ -99,7 +100,7 @@ The version is saved in the report, and a change starts a new profile.
 
 ## The create function
 
-`create(options, context)` returns `{ operations, produces }`, or a promise of it, once per run that uses the plugin: in `analyze`, `review` and the library requests, not in `plugins`, `report` or `view`.
+`create(options, context)` returns `{ operations, produces }`, or a promise of it, once per run that uses the plugin: in `analyze`, `review` and the library requests, not in `plugins`, `report` or `view`. It may add `tools`, the executables it found and their versions, such as `{ "oxlint": "1.94.0" }`; they join the manifest's `tools`, and a change starts a new profile.
 
 - `options` is the validated options, or `undefined` without `optionsSchema`.
 - `context.root` is the absolute path of the repository root, or of the working-tree folder.
@@ -316,10 +317,12 @@ Repometry rejects an invalid plugin before the analysis. `<key>` is `<plugin>/<o
 | `plugins/<n>/manifest/<field> must match pattern "<pattern>"` | Such as an `id` with capitals or a blank `version`. |
 | `plugins/<n>/manifest/<languages or checks>/<m>/id duplicates <id>` | |
 | `plugins/<n>/manifest/create must create the plugin operations` | The default export has no `create`. |
-| `plugins/<n>/manifest/create must return executable operations and declared products` | `create` returned something other than `{ operations, produces }`. |
+| `plugins/<n>/manifest/create must return executable operations and declared products` | `create` returned something other than `{ operations, produces }`, with optional `tools`. |
+| `plugins/<n>/manifest/create must return tools as executable names and versions` | A `tools` value from `create` is not a non-empty string. |
 | `plugins/<n>/manifest/<field> belongs in a Docker manifest` | `image`, `command`, `scope`, `fileIndependent` or `limits` on a JavaScript plugin. |
 | `plugins/<n>/manifest/requires/<key> must be a semver range` | |
 | `plugins/<n>/manifest/requires/tools must be a list of unique executable names` | A repeated name, or one with a path separator. |
+| `plugins/<n>/manifest/requires/localRepository must be equal to constant` | `localRepository` takes only `true`. |
 | `plugins/<n> declares an invalid options schema: <reason>` | |
 | `plugins/<n>/manifest/include/<m> must be a repository-relative path or glob. Received "<glob>".` | See the [glob rules](cli.md#scope). |
 
