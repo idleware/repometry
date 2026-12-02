@@ -49,17 +49,9 @@ npm install --global repometry   # or run any command with npx
 
 Shared options go in `repometry.config.json`. A report shows everything its store holds; publish it only where that data may go.
 
-## Dependencies
-
-Repometry reads packages, versions and groups from lockfiles. It checks licenses against a policy, with `@repometry/registry` reads the licenses that lockfiles lack from the public registries, and with `@repometry/advisories` checks versions against [OSV](https://osv.dev/); only public package names and versions leave the machine.
-
-## Linters
-
-`@repometry/lint-oxlint`, `@repometry/lint-eslint`, `@repometry/lint-shellcheck` and `@repometry/lint-stylelint` run the oxlint, ESLint, ShellCheck or Stylelint you have installed and save its findings with each inspection, commit by commit. See [Linters](docs/cli.md#linters).
-
 ## Docs
 
-[Commands and configuration](docs/cli.md) · [CI](docs/ci.md) · [Languages](docs/native-languages.md) · [Plugins](docs/plugins.md) · [Store](docs/store.md) · [Metrics](docs/metrics.md)
+[Commands and configuration](docs/cli.md) · [CI](docs/ci.md) · [Languages](docs/native-languages.md) · [Plugins](docs/plugins.md) · [Linters](docs/cli.md#linters) · [Dependencies](docs/cli.md#license-checks) · [Store](docs/store.md) · [Metrics](docs/metrics.md)
 
 ## License
 

@@ -589,30 +589,3 @@ Bad usage, such as an unknown option, exits with 1. `view` exits with 130 when y
 repometry report html=sites/app --store .repometry
 repometry projects sites
 ```
-
-## Upgrading from 0.10
-
-Saved inspections stay readable.
-
-| 0.10 | Now |
-| --- | --- |
-| `analyze --report FORMAT[=PATH]`, or `reports` used by `analyze` | `analyze` writes no report; run `repometry report`. |
-| `analyze --worker URL`, the `worker` command | Removed; `analyze` runs locally. |
-| `analyze --ci PROVIDER` | Removed; use `review --ci github`. |
-| `analyze` on the tip of `branch` or `--branch` | `analyze` inspects `HEAD` or `REVISION`; `branch` only names the report's branch. |
-| `--exclude` added to the config's `exclude` | `--exclude` replaces it for one run. |
-| `report --sources`, key `sources` | `report --source`, key `source`. |
-| `report --output PATH`, `-o PATH` | `report html=DIR` or `report json=FILE`. |
-| `--components FILE`, `.repometry/components.json` | The `components` key; `pathGlobs` is now `include`. |
-| `--no-footer` on `report`, `view` and `projects` | Removed. |
-| `review --min-coverage`, `--min-lines`, `--max-new-issues` | Keys `minCoverage`, `minLines`, `maxNewIssues`. |
-| `compare`, `diff-coverage` | Removed; use `review`. |
-| `prepare` | Removed; analyse into a checkout of the storage branch with `analyze --store DIR`, as in [CI](ci.md). |
-| `projects --output DIR` | `projects DIR`. |
-| `cache clear --sources` | `cache clear`. |
-| `--repo` and `--store` on every command | Only where listed in [Commands](#commands). |
-| `ignore` keys `tool` and `rule` | `plugin` and `check`. |
-| An inline plugin in `plugins` with `id`, `image`, `command` | A [Docker manifest](process-plugins.md#the-manifest-file) referenced as `{ "use": "./plugin.json" }`, with new field names such as `include` for `claims` and `languages` for `providesLanguages`. |
-| `plugins` output `urn:repometry:schema:plugin-list:1` | `urn:repometry:schema:plugin-list:2`, with `distribution` and `missingLanguagePlugins`. |
-
-A removed option gives `--<option> is not an option of <command>.`, and a removed command `Unknown command: <name>.`.
