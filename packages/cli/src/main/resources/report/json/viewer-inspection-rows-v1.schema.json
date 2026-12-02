@@ -1,0 +1,26 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:repometry:schema:viewer-inspection-rows:1",
+  "title": "Repometry viewer inspection keyframe part",
+  "description": "Path records for a run of positions; a urn:repometry:schema:viewer-inspection:5 keyframe lists its parts.",
+  "type": "object",
+  "required": [
+    "schema",
+    "rows"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "schema": {
+      "const": "urn:repometry:schema:viewer-inspection-rows:1"
+    },
+    "rows": {
+      "type": "object",
+      "additionalProperties": false,
+      "patternProperties": {
+        "^(?:-1|0|[1-9][0-9]*)$": {
+          "$ref": "urn:repometry:schema:viewer-inspection:5#/$defs/pathRecord"
+        }
+      }
+    }
+  }
+}

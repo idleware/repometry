@@ -148,7 +148,8 @@ A static report's files:
 | File | Content |
 | --- | --- |
 | `summary.json` | A `urn:repometry:schema:viewer-summary:2` object in [compact JSON](#reports-saved-before-080). Commit rows reference authors by position in a shared table and point to each commit's detail file. |
-| `details/<sha>-<digest>.json` | One detail file per commit, a `urn:repometry:schema:viewer-inspection:4` object. The reader also accepts versions 2 and 3. |
+| `details/<sha>-<digest>.json` | One detail file per commit, a `urn:repometry:schema:viewer-inspection:5` object. The reader also accepts versions 2 to 4. |
+| `details/rows-<digest>.json` | A `urn:repometry:schema:viewer-inspection-rows:1` part: the path records of a keyframe for a run of positions. Keyframes share the parts whose records did not change. |
 | `details/paths-<digest>.txt` | The path index of the export. |
 | `details/sections-<digest>.json` | Sections shared by inspections with the same profile, components, metric catalog and languages. |
 | `details/strings-<digest>.json` | Optional shared string table, referenced through the `urn:repometry:schema:inspection-shared-json:1` wrapper; numeric entries in a wrapper's string table index it. |
@@ -162,10 +163,11 @@ A detail file names its commit in `sha`, the path index in `index`, and its reco
 
 | Record | Holds |
 | --- | --- |
-| `m`, `d`, `f`, `x`, `c` | File measurements, directory overrides, functions (`[name, line, complexity]`), findings, coverage. |
-| `-1` | Findings without a path. |
+| `m`, `d`, `f`, `x`, `g`, `c` | File measurements, directory overrides, functions (`[name, line, complexity]`), findings, diagnostics, coverage. |
+| `xo`, `go` | The path's runs of consecutive findings or diagnostics in list order: `[count, next]`, where `next` is the position of the next run's path; the last run is `[count]`. |
+| `-1` | Findings and diagnostics without a path. |
 | `metrics.*`, `inspection.*` | Whole sections. |
 | `sections` | The shared section bundle, when present. |
-| `findings` | The original finding order, as `[position, count]` runs. |
+| `findings`, `diagnostics` | The position of the first run, or `null` for an empty list. `findings` is absent when the report has no finding list. |
 
-The reader derives directory totals and hotspot ranks from file rows; a detail file stores only the values they cannot reproduce. Coverage keeps hit counts and omits ranges the hits reproduce. The newest inspection is a keyframe with every record. Each older one is a change against the next newer one: `chain` lists the paths from the keyframe, `set` adds or replaces, `drop` removes records, and a `null` value removes a field. A new keyframe starts when a chain would exceed 16 links or outgrow the keyframe. `view` on a local store serves self-contained keyframes.
+The original order of findings and diagnostics follows the runs from the first one; a path's runs are taken in their order. The reader derives directory totals and hotspot ranks from file rows; a detail file stores only the values they cannot reproduce. Coverage keeps hit counts and omits ranges the hits reproduce. The newest inspection is a keyframe: `parts` lists the part files that hold its path records, cut after fixed positions, and `set` holds the other records. Every eighth older one is an anchor, a change against the previous anchor or the keyframe; the ones between are changes against their nearest newer anchor. `chain` lists the paths from the keyframe through the anchors to the one a change applies to, `set` adds or replaces, `drop` removes records, and a `null` value removes a field. A new keyframe starts when a chain would exceed 16 links, or when the changes a reader fetches for one inspection would outgrow the keyframe with its parts. `view` on a local store serves self-contained keyframes without parts.

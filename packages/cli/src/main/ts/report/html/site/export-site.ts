@@ -154,10 +154,10 @@ async function siteDetails(pathIndex: string, inspections: AsyncIterable<Inspect
     detailBytes += bytes.length;
     await storage.write(name, bytes);
   };
-  const { frequency, add } = inspectionStringFrequency();
-  const refs = drafts === undefined ? await writeInspectionFiles(pathIndex, inspections!, write, add)
-    : await writeInspectionDrafts(pathIndex, drafts, write, add);
-  return shareInspectionStrings(refs, detailBytes, storage, frequency);
+  const strings = inspectionStringFrequency();
+  const refs = drafts === undefined ? await writeInspectionFiles(pathIndex, inspections!, write, strings.add)
+    : await writeInspectionDrafts(pathIndex, drafts, write, strings.add);
+  return shareInspectionStrings(refs, detailBytes, storage, strings);
 }
 
 export function siteSummary(rows: readonly CommitSummary[], { components, pulls = [], sources, branch }: SiteOptions,

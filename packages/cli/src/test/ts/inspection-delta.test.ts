@@ -11,7 +11,7 @@ import type { Report } from '../../main/ts/report/json/validation/report.js';
 import { reportSchema } from '../../main/ts/report/json/validation/report.js';
 import { inspectionAsset } from '../../main/ts/report/json/projections/inspection-details.js';
 import { packJson, unpackJson } from '../../main/ts/report/json/wire/compact-json.js';
-import { inspectionDecoder, inspectionDeltaSchema, inspectionFile } from '../../main/ts/report/json/wire/inspection-delta.js';
+import { inspectionDecoder, inspectionDeltaSchema, inspectionFile, localInspectionFile } from '../../main/ts/report/json/wire/inspection-delta.js';
 import { InspectionPaths, inspectionPathIndex } from '../../main/ts/report/json/wire/inspection-path-index.js';
 import { writeInspectionFiles } from '../../main/ts/report/html/site/inspection-assets.js';
 import { exportSite, siteFiles } from '../../main/ts/report/html/site/export-site.js';
@@ -26,12 +26,16 @@ const issue = (message: string, path?: string): Finding => ({
 });
 const stablePaths = Array.from({ length: 25 }, (_, index) => `stable/file-${index}.js`);
 const options = { components: [{ name: 'Moved', pathGlobs: ['moved/**'] }] };
-function fixture(index: number, paths: readonly string[], findings: readonly Finding[] = []): Report {
+const diagnostic = (operation: string, path?: string): Report['diagnostics'][number] => ({
+  operation, state: 'partial', message: `${operation} skipped`, ...(path === undefined ? {} : { path }),
+});
+function fixture(index: number, paths: readonly string[], findings: readonly Finding[] = [],
+  diagnostics: Report['diagnostics'] = []): Report {
   const generatedAt = new Date(Date.UTC(2026, 0, index)).toISOString();
   return { schema: reportSchema, subject: { kind: 'commit', id: String(index).repeat(40) }, generatedAt, committedAt: generatedAt,
     appliedConfig: { profile: index === 1 ? 'previous' : 'current' },
     definitions: { [definitions.lines]: 'Physical lines', [definitions.complexity]: 'Cyclomatic complexity' },
-    status: 'complete', scope: { files: paths.length, parsed: paths.length }, diagnostics: [], findings,
+    status: 'complete', scope: { files: paths.length, parsed: paths.length }, diagnostics, findings,
     measurements: [...stablePaths, ...paths].flatMap(path => [
       { definition: definitions.lines, target: 'file', path, value: 10 },
       { definition: definitions.complexity, target: 'function', path, line: 1, name: 'first', value: 5 },
@@ -40,12 +44,18 @@ function fixture(index: number, paths: readonly string[], findings: readonly Fin
   };
 }
 
-const first = fixture(1, ['before/removed.js', 'before/renamed.js', 'src/keep.js']);
+const first = fixture(1, ['before/removed.js', 'before/renamed.js', 'src/keep.js'], [], [
+  diagnostic('parse', 'before/removed.js'), diagnostic('parse', 'src/keep.js'), diagnostic('size', 'before/removed.js'),
+]);
 const second = fixture(2, ['moved/renamed.js', 'src/keep.js'], [
   issue('First', 'src/keep.js'), issue('Fileless'), { ...issue('Moved', 'moved/renamed.js'), related: [{ path: 'related.js', line: 1, endLine: 2 }] },
   issue('Again', 'src/keep.js'),
+], [
+  diagnostic('claims', 'src/keep.js'), diagnostic('parse', 'moved/renamed.js'), diagnostic('parse', 'src/keep.js'),
+  diagnostic('size', 'src/keep.js'), diagnostic('plugins'),
 ]);
-const third = fixture(3, ['moved/renamed.js', 'src/keep.js'], [issue('x'.repeat(24_000), 'moved/renamed.js')]);
+const third = fixture(3, ['moved/renamed.js', 'src/keep.js'], [issue('x'.repeat(24_000), 'moved/renamed.js')],
+  [diagnostic('plugins'), diagnostic('parse', 'moved/renamed.js')]);
 const older = { ...fixture(4, ['earliest.js'], [issue('z'.repeat(64_000), 'earliest.js')]), committedAt: '2025-01-01T00:00:00Z' };
 
 const expanded = (asset: unknown) => unpackJson(packJson(asset));
@@ -58,20 +68,35 @@ async function inspectionFiles(assets: readonly ReturnType<typeof inspectionAsse
   return { files, references };
 }
 
+/** A detail file with its keyframe parts merged into `set`, as the decoder sees it before applying changes. */
+function readWire<Row>(files: ReadonlyMap<string, Buffer>, name: string) {
+  const wire = unpackJson(JSON.parse(files.get(name)!.toString())) as {
+    set: Record<string, Row>; parts?: string[]; chain?: string[]; drop?: string[];
+  };
+  const rows = (wire.parts ?? []).map(part => (unpackJson(JSON.parse(files.get(part)!.toString())) as { rows: Record<string, Row> }).rows);
+  return { ...wire, set: Object.assign({}, wire.set, ...rows) as Record<string, Row> };
+}
+
 test('exported details round-trip keyframes, additions, removals, renames and reordered findings', async () => {
   const files = await siteFiles([third, older, first, second], options);
   assert.deepEqual(await siteFiles([older, first, second, third], options), files);
   const summary = decodeViewerSummary(JSON.parse(files.get('summary.json')!.toString())) as RepositorySummary;
   const paths = new Map<string, string>(summary.commits.map(row => [row.sha, row.detail!]));
   const read = (report: Report) => unpackJson(JSON.parse(files.get(paths.get(report.subject.id)!)!.toString())) as {
-    schema: string; index: string; chain?: string[]; drop?: string[];
+    schema: string; index: string; chain?: string[]; drop?: string[]; parts?: string[]; set: Record<string, unknown>;
   };
   assert.equal(read(first).schema, inspectionDeltaSchema);
-  assert.deepEqual(read(first).chain, [paths.get(third.subject.id), paths.get(second.subject.id)]);
+  // Both change against the keyframe, their nearest newer anchor.
+  assert.deepEqual(read(first).chain, [paths.get(third.subject.id)]);
   assert.deepEqual(read(second).chain, [paths.get(third.subject.id)]);
   assert.ok(read(first).drop?.length);
   assert.equal(read(third).chain, undefined);
   assert.equal(read(older).chain, undefined);
+  for (const report of [first, second]) assert.equal(read(report).parts, undefined);
+  const frameParts = [...read(third).parts!, ...read(older).parts!];
+  assert.ok(frameParts.every(part => /^details\/rows-[a-f0-9]{64}\.json$/.test(part) && files.has(part)));
+  assert.ok(Object.keys(read(third).set).every(key => !/^-?\d+$/.test(key)));
+  assert.equal(read(second).set['inspection.diagnostics'], undefined);
   const index = read(second).index;
   assert.equal(read(first).index, index);
   assert.equal(read(third).index, index);
@@ -89,27 +114,61 @@ test('exported details round-trip keyframes, additions, removals, renames and re
   }
   const bundles = [...files.keys()].filter(name => name.startsWith('details/sections-'));
   assert.ok(bundles.length < 4);
-  assert.equal(requests.length, 5 + bundles.length);
+  assert.equal(requests.length, 5 + bundles.length + new Set(frameParts).size);
   assert.equal(new Set(requests).size, requests.length);
   assert.equal(requests.filter(name => name === index).length, 1);
-  const frameLength = files.get(paths.get(third.subject.id)!)!.length;
+  const frameLength = [paths.get(third.subject.id)!, ...read(third).parts!].reduce((sum, name) => sum + files.get(name)!.length, 0);
   assert.ok(files.get(paths.get(first.subject.id)!)!.length + files.get(paths.get(second.subject.id)!)!.length <= frameLength);
 });
 
-test('a cold read requests the entire chain and index together and the writer caps chains at 16 links', async () => {
-  const paths = Array.from({ length: 500 }, (_, index) => `large/file-${index}.js`);
-  const assets = Array.from({ length: 18 }, (_, index) => inspectionAsset({
-    ...fixture(index + 1, paths),
-    subject: { kind: 'commit', id: index.toString(16).padStart(40, '0') },
-  }));
-  const { files, references } = await inspectionFiles(assets);
+test('anchors every eight commits keep chains within 16 links, keyframes share parts and changes carry touched paths', async () => {
+  const many = Array.from({ length: 600 }, (_, index) => `pkg/dir-${index % 20}/file-${index}.js`);
+  // Commit k changes only path k, so a change against commit p touches exactly paths p and k.
+  const assets = Array.from({ length: 130 }, (_, commit) => inspectionAsset({
+    ...fixture(commit + 1, many, many.map((path, index) => issue(index === commit ? `Changed in ${commit}` : 'Unchanged', path)), [
+      ...many.slice(0, 5).map(path => diagnostic('claims', path)),
+      ...many.map((path, index) => diagnostic(index === commit ? `parse ${commit}` : 'parse', path)),
+      diagnostic('plugins'),
+    ]),
+    subject: { kind: 'commit', id: commit.toString(16).padStart(40, '0') },
+  }, options));
+  const index = inspectionPathIndex(assets);
+  const ids = new InspectionPaths(index);
+  const files = new Map<string, Buffer>();
+  const writes: string[] = [];
+  const references = await writeInspectionFiles(index, assets, (name, bytes) => {
+    writes.push(name);
+    files.set(name, bytes);
+  });
+  assert.equal(new Set(writes).size, writes.length);
   const details = assets.map(asset => references.get(asset.sha)!);
-  const read = (name: string) => unpackJson(JSON.parse(files.get(name)!.toString())) as { index: string; chain?: string[] };
-  const deepest = details[16]!;
-  const { index, chain } = read(deepest);
-  assert.deepEqual(chain, details.slice(0, 16));
-  assert.equal(read(details[17]!).chain, undefined);
+  const wire = (commit: number) => unpackJson(JSON.parse(files.get(details[commit]!)!.toString())) as {
+    index: string; set: Record<string, unknown>; parts?: string[]; chain?: string[];
+  };
+  /** The keyframe and every anchor up to the given one. */
+  const anchorsTo = (last: number) => Array.from({ length: last / 8 + 1 }, (_, step) => details[8 * step]!);
+  for (let commit = 1; commit < 128; commit++) {
+    const change = wire(commit);
+    const parent = commit % 8 === 0 ? commit - 8 : commit - commit % 8;
+    assert.deepEqual(change.chain, anchorsTo(parent), String(commit));
+    assert.ok(change.chain!.length <= 16);
+    const touched = Object.keys(change.set).filter(key => /^-?\d+$/.test(key)).sort();
+    assert.deepEqual(touched, [String(ids.id(many[parent]!)), String(ids.id(many[commit]!))].sort(), String(commit));
+    const bytes = files.get(details[commit]!)!.length - Buffer.byteLength(JSON.stringify(change.chain));
+    assert.ok(bytes < 1_024, String(bytes));
+  }
+  // The anchor at 128 would leave its followers 17 links, so it is a keyframe; it shares every part it did not change.
+  const frame = wire(0);
+  const next = wire(128);
+  assert.equal(next.chain, undefined);
+  assert.deepEqual(wire(129).chain, [details[128]]);
+  assert.ok(frame.parts && next.parts && frame.parts.length >= 4 && frame.parts.length <= 48);
+  assert.equal(next.parts.length, frame.parts.length);
+  assert.ok(next.parts.filter(part => !frame.parts!.includes(part)).length <= 2);
 
+  const deepest = details[127]!;
+  const { chain } = wire(127);
+  assert.equal(chain!.length, 16);
   const requests: string[] = [];
   let release!: () => void;
   const held = new Promise<void>(resolve => { release = resolve; });
@@ -122,9 +181,27 @@ test('a cold read requests the entire chain and index together and the writer ca
   await new Promise<void>(resolve => setImmediate(resolve));
   const started = [...requests];
   release();
-  assert.deepEqual(await result, expanded(assets[16]));
+  assert.deepEqual(await result, expanded(assets[127]));
+  assert.deepEqual(new Set(started), new Set([deepest, ...chain!, frame.index]));
   assert.equal(started.length, 18);
-  assert.deepEqual(new Set(started), new Set([...details.slice(0, 17), index]));
+  const fresh = inspectionDecoder(async name => files.get(name)?.toString());
+  for (const commit of [0, 1, 7, 8, 9, 16, 63, 64, 120, 121, 128, 129]) {
+    assert.deepEqual(await fresh(details[commit]!), expanded(assets[commit]), String(commit));
+  }
+});
+
+test('a change outgrowing its keyframe starts a new keyframe', async () => {
+  const paths = Array.from({ length: 50 }, (_, index) => `small/file-${index}.js`);
+  const assets = [1, 2, 3].map(commit => inspectionAsset({
+    ...fixture(commit, paths, commit === 2 ? paths.map(path => issue(path + 'z'.repeat(2_000), path)) : []),
+    subject: { kind: 'commit', id: commit.toString(16).padStart(40, '0') },
+  }));
+  const { files, references } = await inspectionFiles(assets);
+  const chain = (asset: typeof assets[number]) =>
+    (unpackJson(JSON.parse(files.get(references.get(asset.sha)!)!.toString())) as { chain?: string[] }).chain;
+  assert.deepEqual(chain(assets[0]!), undefined);
+  assert.deepEqual(chain(assets[1]!), undefined);
+  assert.deepEqual(chain(assets[2]!), [references.get(assets[1]!.sha)]);
 });
 
 test('path positions survive special characters and a file which became a directory', () => {
@@ -277,7 +354,7 @@ test('directory aggregates come from file rows and empty directories retain thei
   ].sort((left, right) => left.path < right.path ? -1 : 1) } } };
   const { files, references } = await inspectionFiles([withEmpty]);
   const address = references.get(asset.sha)!;
-  const wire = unpackJson(JSON.parse(files.get(address)!.toString())) as { set: Record<string, { d?: unknown }> };
+  const wire = readWire<{ d?: unknown }>(files, address);
   const overrides = Object.values(wire.set).filter(row => row?.d !== undefined);
   assert.equal(overrides.length, 1);
   const actual = await inspectionDecoder(async name => files.get(name)?.toString())(address);
@@ -300,9 +377,7 @@ test('a change updates and removes coverage fields independently of the rest of 
     'src/keep.js': { ...one.inspection.lineCoverage['src/keep.js'], hits: [[1, 1, 8], [2, 2, 2], [3, 3, 0]] },
   } } } as const;
   const { files, references } = await inspectionFiles([one, two]);
-  const read = (sha: string) => unpackJson(JSON.parse(files.get(references.get(sha)!)!.toString())) as {
-    set: Record<string, { c?: unknown }>; chain?: string[];
-  };
+  const read = (sha: string) => readWire<{ c?: unknown }>(files, references.get(sha)!);
   const pathIndex = new InspectionPaths(inspectionPathIndex([one, two]));
   const keep = pathIndex.id('src/keep.js');
   const drop = pathIndex.id('src/drop.js');
@@ -324,7 +399,7 @@ test('large exports share repeated strings once and keep the rewritten inspectio
   const count = 36;
   const message = 'Finding text repeated across full frames. '.repeat(1000);
   const reports = Array.from({ length: count }, (_, index) => {
-    const report = fixture(index + 1, ['src/source.js'], [issue(message, 'src/source.js')]);
+    const report = fixture(index + 1, ['src/source.js'], [{ ...issue(message, 'src/source.js'), line: index + 1, endLine: index + 1 }]);
     return { ...report, subject: { kind: 'commit', id: index.toString(16).padStart(40, '0') } } as const;
   });
   const dir = await mkdtemp(join(tmpdir(), 'repometry-shared-detail-'));
@@ -354,8 +429,67 @@ test('large exports share repeated strings once and keep the rewritten inspectio
   const detail = files.get(oldest)!.toString();
   assert.ok(detail.includes(table));
   assert.ok(!detail.includes(message));
+  const parts = [...files.keys()].filter(name => name.startsWith('details/rows-'));
+  assert.ok(parts.length >= 2);
+  for (const part of parts) {
+    const text = files.get(part)!.toString();
+    assert.ok(text.includes(table) && !text.includes(message));
+    assert.deepEqual(await readFile(join(dir, part)), files.get(part));
+  }
   assert.deepEqual(await decode(oldest), expanded(inspectionAsset(report)));
   assert.deepEqual(await decode(newest), expanded(inspectionAsset(reports.at(-1)!)));
   assert.equal(fetched.filter(path => path === table).length, 1);
   assert.equal(new Set(fetched).size, fetched.length);
+});
+
+test('the reader follows diagnostic and finding runs and rejects a damaged run chain', async () => {
+  const asset = inspectionAsset(second, options);
+  const wire = unpackJson(JSON.parse(localInspectionFile(asset))) as { sha: string; index: string; set: Record<string, unknown> };
+  const paths = new InspectionPaths(wire.index);
+  const keep = String(paths.id('src/keep.js'));
+  const renamed = String(paths.id('moved/renamed.js'));
+  type Row = { g: unknown[]; go: unknown[][]; xo: unknown[][] };
+  const decode = (damage: (set: Record<string, unknown>, row: (key: string) => Row) => void) => {
+    const set = structuredClone(wire.set);
+    damage(set, key => set[key] as Row);
+    const text = inspectionFile(wire.sha, wire.index, set);
+    return inspectionDecoder(async () => text)(`inspection/${wire.sha}-${'0'.repeat(64)}.json`);
+  };
+  assert.deepEqual(await decode(() => undefined), expanded(asset));
+  assert.equal(wire.set.diagnostics, Number(keep));
+  assert.deepEqual((wire.set[keep] as Row).go, [[1, Number(renamed)], [2, -1]]);
+  assert.deepEqual((wire.set[keep] as Row).xo, [[1, -1], [1]]);
+  await assert.rejects(decode(set => { set.diagnostics = Number(renamed); }), /Invalid inspection run/);
+  await assert.rejects(decode((_, row) => { row(keep).go[1] = [2, Number(keep)]; }), /Invalid inspection run/);
+  await assert.rejects(decode((_, row) => { row(keep).g.pop(); }), /Invalid inspection run range/);
+  await assert.rejects(decode((_, row) => { row(renamed).go.push([1]); }), /Incomplete inspection run chain/);
+  await assert.rejects(decode((_, row) => { row(keep).g.push(row(keep).g[0]); }), /Incomplete inspection run chain/);
+  await assert.rejects(decode(set => { delete set.diagnostics; }), /Invalid inspection run reference/);
+  await assert.rejects(decode(set => { set.findings = null; }), /Incomplete inspection run chain/);
+});
+
+test('version 4 details with whole diagnostic and finding sections still decode', async () => {
+  const asset = inspectionAsset(second, options);
+  const wire = unpackJson(JSON.parse(localInspectionFile(asset))) as { sha: string; index: string; set: Record<string, unknown> };
+  const paths = new InspectionPaths(wire.index);
+  const position = (path: string | undefined) => path === undefined ? -1 : paths.id(path);
+  const set: Record<string, unknown> = {};
+  for (const [key, value] of Object.entries(wire.set)) {
+    if (key === 'diagnostics') continue;
+    if (!/^-?\d+$/.test(key)) set[key] = value;
+    else {
+      const { g: _g, go: _go, xo: _xo, ...row } = value as Record<string, unknown>;
+      if (Object.keys(row).length) set[key] = row;
+    }
+  }
+  set['inspection.diagnostics'] = asset.inspection.diagnostics.map(({ path, ...row }) => path === undefined ? row : { ...row, path: position(path) });
+  const runs: [number, number][] = [];
+  for (const { path } of asset.inspection.findings ?? []) {
+    const last = runs.at(-1);
+    if (last?.[0] === position(path)) last[1]++;
+    else runs.push([position(path), 1]);
+  }
+  set.findings = runs;
+  const text = JSON.stringify(packJson({ schema: 'urn:repometry:schema:viewer-inspection:4', sha: wire.sha, index: wire.index, set })) + '\n';
+  assert.deepEqual(await inspectionDecoder(async () => text)(`inspection/${wire.sha}-${'0'.repeat(64)}.json`), expanded(asset));
 });

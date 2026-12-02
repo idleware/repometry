@@ -1,15 +1,19 @@
 import { isInspectionPathKey, isInspectionRecord } from './inspection-records.js';
 import type { InspectionRecords } from './inspection-records.js';
 
-const pathFields = new Set(['m', 'd', 'f', 'x', 'c']);
+const pathFields = new Set(['m', 'd', 'f', 'x', 'c', 'g', 'go', 'xo']);
 
-/** Path rows are full records in frames. In a change, null removes just one field. */
+/**
+ * Path rows are full records in frames. In a change, null removes just one field. `candidates`, when given, holds every
+ * key whose record may differ; the others are known to be equal, and the result is the same as without it.
+ */
 export function recordChanges(previous: InspectionRecords, current: InspectionRecords,
-  stringify: (value: unknown) => string | undefined = JSON.stringify): {
+  stringify: (value: unknown) => string | undefined = JSON.stringify, candidates?: ReadonlySet<string>): {
   set: InspectionRecords; drop: readonly string[];
 } {
   const set: Record<string, unknown> = {};
   for (const [key, value] of Object.entries(current)) {
+    if (candidates !== undefined && !candidates.has(key)) continue;
     const before = previous[key];
     if (isInspectionPathKey(key) && isInspectionRecord(value) && isInspectionRecord(before)) {
       const fields: Record<string, unknown> = {};
@@ -22,7 +26,7 @@ export function recordChanges(previous: InspectionRecords, current: InspectionRe
       set[key] = value;
     }
   }
-  const drop = Object.keys(previous).filter(key => !Object.hasOwn(current, key));
+  const drop = Object.keys(previous).filter(key => (candidates === undefined || candidates.has(key)) && !Object.hasOwn(current, key));
   return { set, drop };
 }
 

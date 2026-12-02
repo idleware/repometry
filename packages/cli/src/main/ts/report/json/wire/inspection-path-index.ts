@@ -107,6 +107,11 @@ export class InspectionPaths {
     }
   }
 
+  /** How many positions the index has. */
+  get size(): number {
+    return this.entries.length;
+  }
+
   id(path: string, directory = false): number {
     const index = (directory ? this.directories : this.files).get(path);
     if (index === undefined) throw new Error('Path is missing from the inspection index');

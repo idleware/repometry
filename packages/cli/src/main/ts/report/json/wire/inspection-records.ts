@@ -15,21 +15,30 @@ import type { InspectionPaths } from './inspection-path-index.js';
 
 export type InspectionRecords = Readonly<Record<string, unknown>>;
 
+/** Detail schema versions: 3 derives directories, 4 changes single fields and compacts coverage, 5 keeps lists in path rows. */
+export type InspectionRecordVersion = 2 | 3 | 4 | 5;
+
 type FileFinding = Omit<Finding, 'path' | 'related'> & {
   readonly related?: readonly (Omit<NonNullable<Finding['related']>[number], 'path'> & { readonly path: number })[];
 };
+type DiagnosticRow = Omit<Report['diagnostics'][number], 'path'>;
 type FunctionRow = readonly [name: string, line: number | null, complexity: number];
 type DirectoryValues = Omit<DirectoryMetrics, 'path'>;
 type DirectoryOverride = {
   readonly values: Partial<DirectoryValues>;
   readonly removed?: readonly (keyof DirectoryValues)[];
 };
+/** One run of a list's consecutive rows at one path: its length, then the path of the next run unless it is the last. */
+type RunLink = [count: number] | [count: number, next: number];
 type PathRecord = {
   m?: Omit<Metrics, 'path'>;
   d?: DirectoryValues | DirectoryOverride;
   f?: FunctionRow[];
   x?: FileFinding[];
   c?: WireLineCoverage;
+  g?: DiagnosticRow[];
+  go?: RunLink[];
+  xo?: RunLink[];
 };
 type FindingRun = [position: number, count: number];
 
@@ -45,6 +54,11 @@ export function orderInspectionFunctions(left: ComplexFunction, right: ComplexFu
   return right.complexity - left.complexity || compareInspectionPaths(left.path, right.path) || (left.line ?? 0) - (right.line ?? 0);
 }
 
+/**
+ * Diagnostics and findings stay in their path's record, so a change carries only the paths it touches; position -1
+ * holds the rows without a path. Their order across paths is a chain of runs: each path lists its runs in order, each
+ * run names the path of the next one, and `diagnostics` and `findings` name the path of the first run.
+ */
 export function inspectionRecords({ context, inspection }: InspectionAsset, paths: InspectionPaths): InspectionRecords {
   const { metrics, functions, findings, diagnostics, licenseInputs, components, lineCoverage, ...rest } = inspection;
   const { files, directories, hotspots: _, ...metricSections } = metrics;
@@ -52,7 +66,6 @@ export function inspectionRecords({ context, inspection }: InspectionAsset, path
   for (const [name, value] of Object.entries(metricSections)) if (value !== undefined) records['metrics.' + name] = value;
   for (const [name, value] of Object.entries(rest)) if (value !== undefined) records['inspection.' + name] = value;
   if (context !== undefined) records.context = context;
-  records['inspection.diagnostics'] = diagnostics.map(({ path, ...row }) => path === undefined ? row : { ...row, path: paths.id(path) });
   if (licenseInputs !== undefined) records['inspection.licenseInputs'] = licenseInputs.map(({ path, ...row }) => ({ ...row, path: paths.id(path) }));
   if (components !== undefined) records['inspection.components'] = components.map(({ component, paths: members }) =>
     ({ component, paths: members.map(path => paths.id(path)) }));
@@ -73,19 +86,32 @@ export function inspectionRecords({ context, inspection }: InspectionAsset, path
   }
   for (const { path, name, line, complexity } of functions) (at(paths.id(path)).f ??= []).push([name, line, complexity]);
   for (const [path, value] of Object.entries(lineCoverage ?? {})) at(paths.id(path)).c = compactInspectionCoverage(value);
+  records.diagnostics = linkRuns(diagnostics.map(({ path, ...row }) => [path === undefined ? -1 : paths.id(path), row] as const),
+    position => at(position).g ??= [], position => at(position).go ??= []);
   if (findings !== undefined) {
-    const runs: FindingRun[] = [];
-    for (const { path, related, ...row } of findings) {
-      const position = path === undefined ? -1 : paths.id(path);
+    records.findings = linkRuns(findings.map(({ path, related, ...row }) => {
       const locations = related?.map(({ path, ...location }) => ({ ...location, path: paths.id(path) }));
-      (at(position).x ??= []).push({ ...row, ...(locations === undefined ? {} : { related: locations }) });
-      const last = runs.at(-1);
-      if (last?.[0] === position) last[1]++;
-      else runs.push([position, 1]);
-    }
-    records.findings = runs;
+      return [path === undefined ? -1 : paths.id(path), { ...row, ...(locations === undefined ? {} : { related: locations }) }] as const;
+    }), position => at(position).x ??= [], position => at(position).xo ??= []);
   }
   return records;
+}
+
+/** Files each row under its path and links the runs; returns the position of the first run, or null for no rows. */
+function linkRuns<T>(rows: readonly (readonly [number, T])[], list: (position: number) => T[],
+  links: (position: number) => RunLink[]): number | null {
+  const runs: FindingRun[] = [];
+  for (const [position, row] of rows) {
+    list(position).push(row);
+    const last = runs.at(-1);
+    if (last?.[0] === position) last[1]++;
+    else runs.push([position, 1]);
+  }
+  runs.forEach(([position, count], index) => {
+    const next = runs[index + 1];
+    links(position).push(next === undefined ? [count] : [count, next[0]]);
+  });
+  return runs[0]?.[0] ?? null;
 }
 
 function directoryDifference(row: DirectoryValues, derived: DirectoryMetrics | undefined): DirectoryOverride | undefined {
@@ -98,14 +124,20 @@ function directoryDifference(row: DirectoryValues, derived: DirectoryMetrics | u
   return Object.keys(values).length || removed.length ? { values, ...(removed.length ? { removed } : {}) } : undefined;
 }
 
-export function restoreInspection(sha: string, records: InspectionRecords, paths: InspectionPaths, derive: boolean,
-  compactCoverage: boolean): InspectionAsset {
+export function restoreInspection(sha: string, records: InspectionRecords, paths: InspectionPaths,
+  version: InspectionRecordVersion): InspectionAsset {
+  const derive = version >= 3;
+  const compactCoverage = version >= 4;
+  const linked = version >= 5;
   const files: Metrics[] = [];
   const directories: DirectoryMetrics[] = [];
   const updates = new Map<string, DirectoryOverride>();
   const functions: ComplexFunction[] = [];
   const coverage: [string, FileLineCoverage][] = [];
   const findings = new Map<number, FileFinding[]>();
+  const diagnostics = new Map<number, DiagnosticRow[]>();
+  const diagnosticRuns = new Map<number, unknown>();
+  const findingRuns = new Map<number, unknown>();
   const metricSections: [string, unknown][] = [];
   const inspectionSections: [string, unknown][] = [];
   for (const [key, value] of Object.entries(records)) {
@@ -127,6 +159,10 @@ export function restoreInspection(sha: string, records: InspectionRecords, paths
       }
       if (row.x !== undefined) findings.set(position, row.x);
       if (row.c !== undefined) coverage.push([paths.path(position), compactCoverage ? restoreInspectionCoverage(row.c) : row.c as FileLineCoverage]);
+      if (!linked && (row.g !== undefined || row.go !== undefined || row.xo !== undefined)) throw new Error('Invalid inspection path field');
+      if (row.g !== undefined) diagnostics.set(position, row.g);
+      if (row.go !== undefined) diagnosticRuns.set(position, row.go);
+      if (row.xo !== undefined) findingRuns.set(position, row.xo);
     }
   }
   files.sort((left, right) => compareInspectionPaths(left.path, right.path));
@@ -136,14 +172,21 @@ export function restoreInspection(sha: string, records: InspectionRecords, paths
   }
   directories.sort((left, right) => compareInspectionPaths(left.path, right.path));
   functions.sort(orderInspectionFunctions);
+  if (linked && inspectionSections.some(([name]) => name === 'diagnostics')) throw new Error('Invalid inspection diagnostics section');
   const sections = Object.fromEntries(inspectionSections) as Omit<InspectionDetails, 'metrics' | 'functions' | 'findings' | 'lineCoverage'>;
   const metrics = { ...Object.fromEntries(metricSections), files, directories, hotspots: inspectionHotspots(files) } as unknown as FileMetricsReport;
+  if (linked && records.findings === undefined && (findings.size || findingRuns.size)) throw new Error('Invalid inspection finding order');
   const inspection: InspectionDetails = { ...sections, metrics, functions,
-    diagnostics: restoreDiagnostics(sections.diagnostics, paths),
+    diagnostics: linked
+      ? linkedRows(records.diagnostics, diagnostics, diagnosticRuns).map(([position, row]) =>
+        position === -1 ? row : { ...row, path: paths.path(position) })
+      : restoreDiagnostics(sections.diagnostics, paths),
     ...(sections.licenseInputs === undefined ? {} : { licenseInputs: sections.licenseInputs.map(row => ({ ...row, path: paths.path(row.path) })) }),
     ...(sections.components === undefined ? {} : { components: sections.components.map(row => restoreComponent(row, paths)) }),
     ...(records.coverage === true ? { lineCoverage: Object.fromEntries(coverage) } : {}),
-    ...(records.findings === undefined ? {} : { findings: restoreFindings(records.findings, findings, paths) }),
+    ...(records.findings === undefined ? {} : { findings: linked
+      ? linkedRows(records.findings, findings, findingRuns).map(([position, row]) => restoreFinding(position, row, paths))
+      : restoreFindings(records.findings, findings, paths) }),
   };
   return { schema: 'urn:repometry:schema:viewer-inspection:1', sha,
     ...(records.context === undefined ? {} : { context: records.context as InspectionAsset['context'] }), inspection } as InspectionAsset;
@@ -177,6 +220,11 @@ function restoreComponent({ component, paths: members }: ComponentMetrics, paths
   return { component, paths: members.map(id => paths.path(id)) };
 }
 
+function restoreFinding(position: number, { related, ...row }: FileFinding, paths: InspectionPaths): Finding {
+  return { ...row, ...(position === -1 ? {} : { path: paths.path(position) }),
+    ...(related === undefined ? {} : { related: related.map(location => ({ ...location, path: paths.path(location.path) })) }) };
+}
+
 function restoreFindings(value: unknown, groups: ReadonlyMap<number, FileFinding[]>, paths: InspectionPaths): Finding[] {
   if (!Array.isArray(value)) throw new Error('Invalid inspection finding order');
   const offsets = new Map<number, number>();
@@ -189,13 +237,43 @@ function restoreFindings(value: unknown, groups: ReadonlyMap<number, FileFinding
     if (rows === undefined || !Number.isSafeInteger(count) || count < 1 || start + count > rows.length) {
       throw new Error('Invalid inspection finding range');
     }
-    const path = position === -1 ? undefined : paths.path(position);
-    for (const { related, ...row } of rows.slice(start, start + count)) {
-      findings.push({ ...row, ...(path === undefined ? {} : { path }),
-        ...(related === undefined ? {} : { related: related.map(location => ({ ...location, path: paths.path(location.path) })) }) });
-    }
+    for (const row of rows.slice(start, start + count)) findings.push(restoreFinding(position, row, paths));
     offsets.set(position, start + count);
   }
   if ([...groups].some(([position, rows]) => offsets.get(position) !== rows.length)) throw new Error('Incomplete inspection finding order');
   return findings;
+}
+
+/**
+ * Follows the runs from the first one. A path's runs are taken in their order, so the walk visits each run at most
+ * once and ends; every row and every run must lie on it.
+ */
+function linkedRows<T>(head: unknown, groups: ReadonlyMap<number, readonly T[]>, links: ReadonlyMap<number, unknown>): [number, T][] {
+  const result: [number, T][] = [];
+  const visits = new Map<number, number>();
+  const offsets = new Map<number, number>();
+  let position = head;
+  while (position !== null) {
+    if (typeof position !== 'number' || !Number.isSafeInteger(position)) throw new Error('Invalid inspection run reference');
+    const visit = visits.get(position) ?? 0;
+    const runs = links.get(position);
+    const link: unknown = Array.isArray(runs) ? runs[visit] : undefined;
+    if (!Array.isArray(link) || (link.length !== 1 && link.length !== 2)) throw new Error('Invalid inspection run');
+    const rows = groups.get(position);
+    const start = offsets.get(position) ?? 0;
+    const count: unknown = link[0];
+    if (rows === undefined || typeof count !== 'number' || !Number.isSafeInteger(count) || count < 1 || start + count > rows.length) {
+      throw new Error('Invalid inspection run range');
+    }
+    for (let index = start; index < start + count; index++) result.push([position, rows[index]!]);
+    offsets.set(position, start + count);
+    visits.set(position, visit + 1);
+    position = link.length === 2 ? link[1] as unknown : null;
+    if (position === null && link.length === 2) throw new Error('Invalid inspection run reference');
+  }
+  if ([...groups].some(([key, rows]) => offsets.get(key) !== rows.length)
+    || [...links].some(([key, runs]) => !Array.isArray(runs) || visits.get(key) !== runs.length)) {
+    throw new Error('Incomplete inspection run chain');
+  }
+  return result;
 }
