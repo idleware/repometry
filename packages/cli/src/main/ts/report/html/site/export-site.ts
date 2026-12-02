@@ -1,12 +1,15 @@
 import { randomUUID } from 'node:crypto';
 import { lstat, mkdir, readFile, readdir, rename, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
+import { deserialize, serialize } from 'node:v8';
 import { inspectionAsset, inspectionDetails } from '../../json/projections/inspection-details.js';
-import { commitSummary, orderSummaries, repositorySummary, withCommitMetadata } from '../../json/projections/commit-summary.js';
+import { commitSummary, orderSummaries, projectCommitSummary, repositorySummary, withCommitMetadata } from '../../json/projections/commit-summary.js';
 import type { ReadCommitMetadata } from '../../json/projections/commit-summary.js';
 import type { CommitSummary, SourceLocator } from '../../json/wire/summary-model.js';
+import type { InspectionAsset } from '../../json/wire/inspection-details-model.js';
+import { metricProjection } from '../../json/projections/metric-values.js';
 import { comparePaths } from '@repometry/core/internal/model/snapshot.js';
-import type { Report, ReportReader } from '../../json/validation/report.js';
+import type { ExportReportReader, Report, ReportReader } from '../../json/validation/report.js';
 import { reportRevision } from '../../json/validation/report.js';
 import { hasCode } from '../../json/store/directory.js';
 import { pullReviewsSchema } from '../../json/wire/pull-review-model.js';
@@ -15,12 +18,14 @@ import type { InspectionOptions } from '../../json/projections/inspection-detail
 import { badges } from './badges.js';
 import { loadDependencyAsset } from './dependency-assets.js';
 import { InspectionPathCollector } from '../../json/wire/inspection-path-index.js';
-import { writeInspectionFiles } from './inspection-assets.js';
-import { shareInspectionStrings } from './inspection-string-table.js';
+import { writeInspectionDrafts, writeInspectionFiles } from './inspection-assets.js';
+import type { InspectionDraft } from './inspection-assets.js';
+import { inspectionStringFrequency, shareInspectionStrings } from './inspection-string-table.js';
 import type { InspectionAssetStorage } from './inspection-string-table.js';
 import { encodeViewerSummary } from '../../json/wire/viewer-summary.js';
 import { versionAssets } from './asset-versions.js';
 import { exportManifest, exportManifestName, readExportDestination } from './export-destination.js';
+import { prepareInWorkers, prepareRecordsInWorkers } from './local-export.js';
 
 const appDirectory = new URL('../app/', import.meta.url);
 const wireDirectory = new URL('../../json/wire/', import.meta.url);
@@ -51,6 +56,7 @@ export interface SiteOptions extends InspectionOptions {
   readonly sources?: SourceLocator;
   readonly branch?: string;
   readonly readCommitMetadata?: ReadCommitMetadata;
+  readonly parallel?: boolean;
 }
 
 export async function viewerAssets(rows: readonly CommitSummary[], { title = '', pulls = [] }: SiteOptions) {
@@ -65,10 +71,13 @@ export async function viewerAssets(rows: readonly CommitSummary[], { title = '',
   const index = files.get('index.html')!.toString('utf8')
     .replace('name="repometry-project" content=""', () => `name="repometry-project" content="${escapeAttribute(title)}"`);
   files.set('index.html', Buffer.from(index));
-  const latest = rows[0];
-  for (const [name, data] of badges(latest, latest?.quality, latest?.counts?.security)) files.set(name, data);
+  writeBadges(files, rows[0]);
   files.set('pulls.json', Buffer.from(`${JSON.stringify({ schema: pullReviewsSchema, reviews: pulls })}\n`));
   return files;
+}
+
+function writeBadges(files: Map<string, Buffer>, latest: CommitSummary | undefined): void {
+  for (const [name, data] of badges(latest, latest?.quality, latest?.counts?.security)) files.set(name, data);
 }
 
 export async function siteFiles(reports: readonly Report[], options: SiteOptions = {},
@@ -77,11 +86,13 @@ export async function siteFiles(reports: readonly Report[], options: SiteOptions
   const byId = new Map(commits.map(report => [report.subject.id, report]));
   const { rows, pathIndex } = await collectSite(commits, options);
   const files = await viewerAssets(rows, options);
-  const details = await siteDetails(rows, pathIndex, options, async sha => byId.get(sha)!, {
+  const storage: InspectionAssetStorage = {
     write(name, bytes) { files.set(name, bytes); },
     read: name => files.get(name)!,
     remove(name) { files.delete(name); },
-  }, readAdvisory);
+  };
+  const inspections = readInspections(rows, options, async sha => byId.get(sha)!, storage.write, readAdvisory);
+  const details = await siteDetails(pathIndex, inspections, storage);
   files.set('summary.json', siteSummary(rows, options, row => details.get(row.sha), 'html'));
   return versionAssets(files);
 }
@@ -112,23 +123,37 @@ async function collectSite(reports: Iterable<Report> | AsyncIterable<Report>, op
   return { rows: orderSummaries(await withCommitMetadata(summaries, options.readCommitMetadata)), pathIndex: paths.text() };
 }
 
-async function siteDetails(rows: readonly CommitSummary[], pathIndex: string, options: SiteOptions,
-  read: (sha: string) => Promise<Report>, storage: InspectionAssetStorage, readAdvisory?: ReportReader['readAdvisory']) {
-  async function* inspections() {
-    for (const row of rows) {
-      const report = await read(row.sha);
-      if (reportRevision(report) !== row.revision) throw new Error(`Inspection changed during export: ${row.sha}. Retry the export.`);
-      const dependencies = await loadDependencyAsset(report, readAdvisory);
-      for (const [name, bytes] of dependencies?.files ?? []) await storage.write(name, bytes);
-      yield inspectionAsset(report, options, dependencies?.path);
-    }
+async function* readInspections(rows: readonly CommitSummary[], options: SiteOptions, read: (sha: string) => Promise<Report>,
+  write: InspectionAssetStorage['write'], readAdvisory?: ReportReader['readAdvisory']): AsyncIterable<InspectionAsset> {
+  for (const row of rows) {
+    const report = await read(row.sha);
+    if (reportRevision(report) !== row.revision) throw exportChanged(row.sha);
+    yield await projectInspection(report, options, write, readAdvisory);
   }
-  let detailBytes = 0;
-  const refs = await writeInspectionFiles(pathIndex, inspections(), async (name, bytes) => {
+}
+
+function exportChanged(sha: string): Error {
+  return new Error(`Inspection changed during export: ${sha}. Retry the export.`);
+}
+
+async function projectInspection(report: Report, options: SiteOptions, write: InspectionAssetStorage['write'],
+  readAdvisory?: ReportReader['readAdvisory'], projection?: ReturnType<typeof metricProjection>) {
+  const dependencies = await loadDependencyAsset(report, readAdvisory);
+  for (const [name, bytes] of dependencies?.files ?? []) await write(name, bytes);
+  return inspectionAsset(report, options, dependencies?.path, projection);
+}
+
+async function siteDetails(pathIndex: string, inspections: AsyncIterable<InspectionAsset> | undefined, storage: InspectionAssetStorage,
+  drafts?: AsyncIterable<InspectionDraft>, prewrittenBytes = 0) {
+  let detailBytes = prewrittenBytes;
+  const write: InspectionAssetStorage['write'] = async (name, bytes) => {
     detailBytes += bytes.length;
     await storage.write(name, bytes);
-  });
-  return shareInspectionStrings(refs, detailBytes, storage);
+  };
+  const { frequency, add } = inspectionStringFrequency();
+  const refs = drafts === undefined ? await writeInspectionFiles(pathIndex, inspections!, write, add)
+    : await writeInspectionDrafts(pathIndex, drafts, write, add);
+  return shareInspectionStrings(refs, detailBytes, storage, frequency);
 }
 
 export function siteSummary(rows: readonly CommitSummary[], { components, pulls = [], sources, branch }: SiteOptions,
@@ -151,9 +176,86 @@ export function siteSummary(rows: readonly CommitSummary[], { components, pulls 
   return Buffer.from(JSON.stringify(format === 'html' ? encodeViewerSummary(data) : data) + '\n');
 }
 
+/** Holds compact projections until the shared path index is known, spilling larger exports to staging. */
+async function prepareLocalSite(reader: ReportReader, session: ExportReportReader, options: SiteOptions, staging: string,
+  write: InspectionAssetStorage['write'], registerPrepared: (paths: Iterable<string>) => void) {
+  const paths = new InspectionPathCollector();
+  const summaries: CommitSummary[] = [];
+  const prepared = new Map<string, { readonly contents: string; readonly bytes?: Buffer }>();
+  const spool = join(staging, 'prepared');
+  const subjects = (await reader.subjects!()).filter(subject => subject.kind === 'commit');
+  const parallel = options.parallel && subjects.length >= 100 ? await prepareInWorkers(await session.ordered(subjects), session.directory, staging, spool, options) : undefined;
+  if (parallel) {
+    for (const group of parallel) {
+      paths.merge(group.paths);
+      registerPrepared(group.dependencies);
+      for (const { row, contents } of group.prepared) {
+        summaries.push(row);
+        prepared.set(row.sha, { contents });
+      }
+    }
+  }
+  let inMemory = 0;
+  let spilled = false;
+  for (const subject of parallel ? [] : subjects) {
+    const snapshot = await session.read(subject).catch(error => {
+      if (!hasCode(error, 'ENOENT')) throw error;
+      return undefined;
+    });
+    if (snapshot === undefined) continue;
+    const { report, revision, contents } = snapshot;
+    const projection = metricProjection(report);
+    summaries.push(projectCommitSummary(report, revision, projection));
+    const asset = await projectInspection(report, options, write, reader.readAdvisory?.bind(reader), projection);
+    paths.add(asset.inspection);
+    const bytes = serialize(asset);
+    if (inMemory + bytes.length <= 48 * 1024 * 1024) {
+      prepared.set(subject.id, { contents, bytes });
+      inMemory += bytes.length;
+    } else {
+      if (!spilled) {
+        await mkdir(spool);
+        spilled = true;
+      }
+      await writeFile(join(spool, subject.id), bytes);
+      prepared.set(subject.id, { contents });
+    }
+  }
+  const rows = orderSummaries(await withCommitMetadata(summaries, options.readCommitMetadata));
+  const pathIndex = paths.text();
+  if (parallel) {
+    const sections = await prepareRecordsInWorkers(rows.map(row => row.sha), pathIndex, staging, spool, parallel.length);
+    registerPrepared(sections.paths);
+    async function* drafts(): AsyncIterable<InspectionDraft> {
+      for (let start = 0; start < rows.length; start += 24) {
+        const bytes = await Promise.all(rows.slice(start, start + 24).map(async ({ sha }) => {
+          const { contents } = prepared.get(sha)!;
+          const [matches, frame] = await Promise.all([
+            session.matches({ kind: 'commit', id: sha }, contents), readFile(join(sections.spool, sha)),
+          ]);
+          if (!matches) throw exportChanged(sha);
+          return frame;
+        }));
+        for (const frame of bytes) yield deserialize(frame) as InspectionDraft;
+      }
+    }
+    return { rows, pathIndex, drafts: drafts(), inspections: undefined, prewrittenBytes: sections.bytes };
+  }
+  async function* inspections(): AsyncIterable<InspectionAsset> {
+    for (const { sha } of rows) {
+      const { contents, bytes } = prepared.get(sha)!;
+      if (!await session.matches({ kind: 'commit', id: sha }, contents)) throw exportChanged(sha);
+      prepared.delete(sha);
+      yield deserialize(bytes ?? await readFile(join(spool, sha))) as InspectionAsset;
+    }
+  }
+  return { rows, pathIndex, inspections: inspections(), drafts: undefined, prewrittenBytes: 0 };
+}
+
 export async function exportSite(reader: ReportReader, destination: string, options: SiteOptions = {}): Promise<void> {
-  const { rows, pathIndex } = await collectSite(commitReports(reader), options);
-  const files = await viewerAssets(rows, options);
+  const session = reader.subjects === undefined ? undefined : reader.exportReader?.();
+  const collected = session === undefined ? await collectSite(commitReports(reader), options) : undefined;
+  const files = await viewerAssets(collected?.rows ?? [], options);
   await mkdir(destination, { recursive: true, mode: 0o755 });
   if (!(await lstat(destination)).isDirectory()) throw new Error('The viewer destination must be a directory');
   const previous = await readExportDestination(destination, files);
@@ -169,21 +271,32 @@ export async function exportSite(reader: ReportReader, destination: string, opti
       if (slash >= 0) {
         const directory = name.slice(0, slash);
         if (!requiredDirectories.has(directory)) {
-          await mkdir(join(staging, directory));
+          await mkdir(join(staging, directory), { recursive: true });
           requiredDirectories.add(directory);
         }
       }
       await writeFile(join(staging, name), bytes, { mode: 0o644 });
       staged.add(name);
     };
-    const details = await siteDetails(rows, pathIndex, options, id => reader.read({ kind: 'commit', id }), {
+    const storage: InspectionAssetStorage = {
       write: stage,
       read: name => readFile(join(staging, name)),
       async remove(name) {
         await rm(join(staging, name));
         staged.delete(name);
       },
-    }, reader.readAdvisory?.bind(reader));
+    };
+    const indexed = session === undefined ? { ...collected!, inspections: readInspections(collected!.rows, options,
+      id => reader.read({ kind: 'commit', id }), stage, reader.readAdvisory?.bind(reader)), drafts: undefined, prewrittenBytes: 0 }
+      : await prepareLocalSite(reader, session, options, staging, stage, names => {
+        for (const name of names) {
+          staged.add(name);
+          requiredDirectories.add(name.slice(0, name.indexOf('/')));
+        }
+      });
+    const { rows, pathIndex, inspections, drafts, prewrittenBytes } = indexed;
+    if (session !== undefined) writeBadges(files, rows[0]);
+    const details = await siteDetails(pathIndex, inspections, storage, drafts, prewrittenBytes);
     files.set('summary.json', siteSummary(rows, options, row => details.get(row.sha), 'html'));
     for (const [name, bytes] of versionAssets(files)) await stage(name, bytes);
     const retired = [...previous.files].filter(name => !name.includes('/') && name !== exportManifestName && !staged.has(name));
@@ -202,8 +315,11 @@ export async function exportSite(reader: ReportReader, destination: string, opti
     for (const directory of requiredDirectories) {
       if (!previous.directories.has(directory)) await mkdir(join(destination, directory));
     }
-    for (const name of staged) {
-      if (!afterDependencies.includes(name)) await install(name);
+    const dataAssets = [...staged].filter(name => !afterDependencies.includes(name));
+    for (let start = 0; start < dataAssets.length; start += 24) {
+      const results = await Promise.allSettled(dataAssets.slice(start, start + 24).map(install));
+      const failed = results.find(result => result.status === 'rejected');
+      if (failed !== undefined) throw failed.reason;
     }
     for (const name of afterDependencies) await install(name);
     for (const name of retired) await rm(join(destination, name), { force: true });

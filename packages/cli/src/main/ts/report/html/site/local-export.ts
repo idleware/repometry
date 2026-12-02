@@ -1,0 +1,88 @@
+import { mkdir, rm } from 'node:fs/promises';
+import { availableParallelism } from 'node:os';
+import { join } from 'node:path';
+import { MessageChannel, Worker } from 'node:worker_threads';
+import type { LanguageLookup } from '@repometry/core/internal/model/language.js';
+import type { Subject } from '@repometry/core/internal/model/snapshot.js';
+import type { SiteOptions } from './export-site.js';
+import type { ExportWorkerInput, ExportWorkerResult, LookupRequest } from './local-export-worker.js';
+import type { RecordWorkerInput } from './local-export-record-worker.js';
+
+export async function prepareInWorkers(subjects: readonly Subject[], directory: string, staging: string, spool: string,
+  { languages, components }: SiteOptions): Promise<readonly ExportWorkerResult[] | undefined> {
+  const count = Math.min(6, availableParallelism() - 1, Math.ceil(subjects.length / 80));
+  if (count < 2) return undefined;
+  await Promise.all([mkdir(spool), mkdir(join(staging, 'dependencies'))]);
+  const batchSize = Math.ceil(subjects.length / count);
+  const fleet: Worker[] = [];
+  try {
+    const jobs: Promise<ExportWorkerResult>[] = [];
+    for (let start = 0; start < subjects.length; start += batchSize) {
+      const { port1, port2 } = new MessageChannel();
+      const signal = new Int32Array(new SharedArrayBuffer(Int32Array.BYTES_PER_ELEMENT));
+      const input: ExportWorkerInput = { directory, staging, spool, subjects: subjects.slice(start, start + batchSize), components,
+        catalog: languages?.catalog, syntax: languages?.syntax !== undefined, lookup: port2, signal };
+      const worker = new Worker(new URL('./local-export-worker.js', import.meta.url), {
+        workerData: input, transferList: [port2], execArgv: [],
+        resourceLimits: { maxOldGenerationSizeMb: 144, maxYoungGenerationSizeMb: 24 },
+      });
+      fleet.push(worker);
+      port1.on('message', (request: LookupRequest) => {
+        port1.postMessage(languageValue(languages, request));
+        Atomics.store(signal, 0, 1);
+        Atomics.notify(signal, 0);
+      });
+      worker.once('exit', () => port1.close());
+      jobs.push(workerResult(worker));
+    }
+    return await Promise.all(jobs);
+  } catch (error) {
+    if (!(error instanceof Error) || !('code' in error)
+      || (error.code !== 'ERR_WORKER_OUT_OF_MEMORY' && error.code !== 'ERR_WORKER_INIT_FAILED')) throw error;
+  } finally {
+    await Promise.all(fleet.map(worker => worker.terminate()));
+  }
+  await Promise.all([rm(spool, { recursive: true, force: true }), rm(join(staging, 'dependencies'), { recursive: true, force: true })]);
+  return undefined;
+}
+
+function languageValue(languages: LanguageLookup | undefined, { kind, key }: LookupRequest) {
+  try {
+    return { value: kind === 'id' ? languages?.id(key) : languages?.syntax?.(key) };
+  } catch (error) {
+    return { error: error instanceof Error ? error.message : String(error) };
+  }
+}
+
+export async function prepareRecordsInWorkers(shas: readonly string[], pathIndex: string, staging: string, raw: string, count: number) {
+  const spool = join(staging, 'records');
+  await Promise.all([mkdir(spool), mkdir(join(staging, 'details'))]);
+  const batchSize = Math.ceil(shas.length / count);
+  const fleet: Worker[] = [];
+  try {
+    const jobs: Promise<Map<string, number>>[] = [];
+    for (let start = 0; start < shas.length; start += batchSize) {
+      const input: RecordWorkerInput = { shas: shas.slice(start, start + batchSize), pathIndex, staging, raw, spool };
+      const worker = new Worker(new URL('./local-export-record-worker.js', import.meta.url), { workerData: input, execArgv: [] });
+      fleet.push(worker);
+      jobs.push(workerResult(worker));
+    }
+    const sizes = new Map((await Promise.all(jobs)).flatMap(assets => [...assets]));
+    let bytes = 0;
+    for (const size of sizes.values()) bytes += size;
+    return { spool, paths: sizes.keys(), bytes };
+  } finally {
+    await Promise.all(fleet.map(worker => worker.terminate()));
+  }
+}
+
+function workerResult<T>(worker: Worker): Promise<T> {
+  const result = new Promise<T>((resolve, reject) => {
+    worker.once('message', resolve);
+    worker.once('error', reject);
+    worker.once('exit', code => reject(new Error(`Report export worker exited before reporting its result (${code})`)));
+  });
+  // If starting another worker throws, this worker can still exit during cleanup.
+  void result.catch(() => undefined);
+  return result;
+}

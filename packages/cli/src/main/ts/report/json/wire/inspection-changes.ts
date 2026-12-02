@@ -4,7 +4,8 @@ import type { InspectionRecords } from './inspection-records.js';
 const pathFields = new Set(['m', 'd', 'f', 'x', 'c']);
 
 /** Path rows are full records in frames. In a change, null removes just one field. */
-export function recordChanges(previous: InspectionRecords, current: InspectionRecords): {
+export function recordChanges(previous: InspectionRecords, current: InspectionRecords,
+  stringify: (value: unknown) => string | undefined = JSON.stringify): {
   set: InspectionRecords; drop: readonly string[];
 } {
   const set: Record<string, unknown> = {};
@@ -13,11 +14,11 @@ export function recordChanges(previous: InspectionRecords, current: InspectionRe
     if (isInspectionPathKey(key) && isInspectionRecord(value) && isInspectionRecord(before)) {
       const fields: Record<string, unknown> = {};
       for (const [field, next] of Object.entries(value)) {
-        if (changed(before[field], next)) fields[field] = next;
+        if (changed(before[field], next, stringify)) fields[field] = next;
       }
       for (const field of Object.keys(before)) if (!Object.hasOwn(value, field)) fields[field] = null;
       if (Object.keys(fields).length) set[key] = fields;
-    } else if (changed(before, value)) {
+    } else if (changed(before, value, stringify)) {
       set[key] = value;
     }
   }
@@ -25,8 +26,8 @@ export function recordChanges(previous: InspectionRecords, current: InspectionRe
   return { set, drop };
 }
 
-function changed(before: unknown, after: unknown): boolean {
-  return before !== after && JSON.stringify(before) !== JSON.stringify(after);
+function changed(before: unknown, after: unknown, stringify: (value: unknown) => string | undefined): boolean {
+  return before !== after && stringify(before) !== stringify(after);
 }
 
 export function applyInspectionChanges(records: Record<string, unknown>, set: InspectionRecords,

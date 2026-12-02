@@ -1,0 +1,55 @@
+import { readFile, writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import { deserialize, serialize } from 'node:v8';
+import { parentPort, workerData } from 'node:worker_threads';
+import { hasCode } from '../../json/store/directory.js';
+import { recordChanges } from '../../json/wire/inspection-changes.js';
+import type { InspectionAsset } from '../../json/wire/inspection-details-model.js';
+import { InspectionPaths } from '../../json/wire/inspection-path-index.js';
+import { inspectionRecords } from '../../json/wire/inspection-records.js';
+import type { InspectionRecords } from '../../json/wire/inspection-records.js';
+import { shareSections } from './inspection-assets.js';
+import type { InspectionDraft } from './inspection-assets.js';
+
+export interface RecordWorkerInput {
+  readonly shas: readonly string[];
+  readonly pathIndex: string;
+  readonly staging: string;
+  readonly raw: string;
+  readonly spool: string;
+}
+
+async function prepare({ shas, pathIndex, staging, raw, spool }: RecordWorkerInput) {
+  const paths = new InspectionPaths(pathIndex);
+  const sections = new Set<string>();
+  const assets = new Map<string, number>();
+  let previous: InspectionRecords | undefined;
+  // Every immutable record is compared with up to two adjacent records.
+  const serializedFields = new WeakMap<object, string>();
+  function stringify(value: unknown): string | undefined {
+    if (typeof value !== 'object' || value === null) return JSON.stringify(value);
+    const cached = serializedFields.get(value);
+    if (cached !== undefined) return cached;
+    const text = JSON.stringify(value);
+    if (text !== undefined) serializedFields.set(value, text);
+    return text;
+  }
+  async function writeSection(name: string, bytes: Buffer) {
+    try {
+      await writeFile(join(staging, name), bytes, { flag: 'wx', mode: 0o644 });
+    } catch (error) {
+      if (!hasCode(error, 'EEXIST')) throw error;
+    }
+    assets.set(name, bytes.length);
+  }
+  for (const sha of shas) {
+    const asset = deserialize(await readFile(join(raw, sha))) as InspectionAsset;
+    const records = await shareSections(inspectionRecords(asset, paths), sections, writeSection);
+    const draft: InspectionDraft = { sha, records, changes: previous && recordChanges(previous, records, stringify) };
+    await writeFile(join(spool, sha), serialize(draft));
+    previous = records;
+  }
+  return assets;
+}
+
+parentPort!.postMessage(await prepare(workerData as RecordWorkerInput));

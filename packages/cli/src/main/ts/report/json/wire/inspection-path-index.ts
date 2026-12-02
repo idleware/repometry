@@ -4,7 +4,7 @@ export const inspectionPathSchema = 'urn:repometry:schema:viewer-inspection-path
 export const inspectionPathRoute = /^details\/paths-[a-f0-9]{64}\.txt$/;
 
 type Entry = { readonly path: string; readonly directory: boolean };
-type PathCollection = { readonly files: ReadonlySet<string>; readonly directories: ReadonlySet<string> };
+export type PathCollection = { readonly files: ReadonlySet<string>; readonly directories: ReadonlySet<string> };
 
 const escapes: Readonly<Record<string, string>> = { '\\': '\\', t: '\t', n: '\n', r: '\r', '.': '.' };
 const quoted: Readonly<Record<string, string>> = { '\\': '\\\\', '\t': '\\t', '\n': '\\n', '\r': '\\r' };
@@ -42,8 +42,15 @@ export class InspectionPathCollector {
     for (const { paths } of inspection.components ?? []) for (const path of paths) files.add(path);
     for (const path of Object.keys(inspection.lineCoverage ?? {})) files.add(path);
   }
+  snapshot(): PathCollection {
+    return { files: this.files, directories: this.directories };
+  }
+  merge(paths: PathCollection): void {
+    for (const path of paths.files) this.files.add(path);
+    for (const path of paths.directories) this.directories.add(path);
+  }
   text(): string {
-    return encodePaths({ files: this.files, directories: this.directories });
+    return encodePaths(this.snapshot());
   }
 }
 

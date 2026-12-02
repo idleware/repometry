@@ -21,9 +21,9 @@ type Language = { id: string; label?: string; color?: string; analysed: boolean 
 type Display = { readonly label?: string; readonly color?: string };
 type Collector = (file: (path: string) => Metrics, path: string, value: number, duplicated: Map<string, number>) => void;
 
-export function fileMetrics(report: Report, registry: LanguageLookup = { id: fileTypeId, catalog: [] }): FileMetricsReport {
+export function fileMetrics(report: Report, registry: LanguageLookup = { id: fileTypeId, catalog: [] },
+  pluginMetrics = metricProjection(report)): FileMetricsReport {
   const byPath = new Map<string, Metrics>();
-  const pluginMetrics = metricProjection(report);
   const recorded = new Map(report.pluginData?.languages?.map(item => [canonicalFileTypeId(item.id), item]));
   const languageCatalog = new Map([...fileTypes, ...registry.catalog, ...recorded.values()].map(item => [canonicalFileTypeId(item.id), item]));
   const { languages, languageIndex } = languageTable(languageCatalog);

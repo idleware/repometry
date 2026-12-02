@@ -46,7 +46,10 @@ export function quality(metrics: Metrics): Quality {
 }
 
 function addQuality(target: Quality, source: Quality): void {
-  for (const key of qualityCounts.filter(key => source[key] !== undefined)) target[key] = plus(target[key], source[key]!);
+  for (const key of qualityCounts) {
+    const value = source[key];
+    if (value !== undefined) target[key] = plus(target[key], value);
+  }
   if (source.duplication) {
     target.duplication = {
       duplicatedLines: plus(target.duplication?.duplicatedLines, source.duplication.duplicatedLines),
@@ -89,11 +92,13 @@ export function reconstructDirectories(files: readonly Metrics[], catalog: reado
   const directories = new Map<string, DirectoryMetrics>();
   const rollups = new Map<string, Map<number, MetricRollup>>();
   for (const file of files) {
-    rollUpFile(directories, file);
-    if (file.values) for (const path of parentDirectories(file.path)) {
-      const metrics = rollups.get(path) ?? new Map<number, MetricRollup>();
-      addFileValues(metrics, file.values);
-      rollups.set(path, metrics);
+    for (const path of parentDirectories(file.path)) {
+      addToDirectory(entry(directories, path, emptyDirectory), file);
+      if (file.values) {
+        let metrics = rollups.get(path);
+        if (metrics === undefined) rollups.set(path, metrics = new Map());
+        addFileValues(metrics, file.values);
+      }
     }
   }
   const indexes = new Map(catalog.map(({ id }, index) => [id, index]));

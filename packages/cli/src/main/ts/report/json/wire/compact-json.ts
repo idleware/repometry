@@ -30,8 +30,9 @@ export function packJson(value: unknown): CompactJson {
     }
     if (Array.isArray(item)) return [1, ...item.map(value => pack(value, depth + 1))];
     if (typeof item !== 'object') throw new Error('Unsupported value in compact JSON');
-    const entries = Object.entries(item).filter(([, value]) => value !== undefined);
-    const keys = entries.map(([key]) => key);
+    const entries = Object.entries(item);
+    const keys: string[] = [];
+    for (const [key, value] of entries) if (value !== undefined) keys.push(key);
     const signature = JSON.stringify(keys);
     let index = shapeIds.get(signature);
     if (index === undefined) {
@@ -39,7 +40,9 @@ export function packJson(value: unknown): CompactJson {
       shapes.push(keys);
       shapeIds.set(signature, index);
     }
-    return [index + 2, ...entries.map(([, value]) => pack(value, depth + 1))];
+    const node: Node[] = [index + 2];
+    for (const [, value] of entries) if (value !== undefined) node.push(pack(value, depth + 1));
+    return node;
   }
   const data = pack(value, 0);
   return { schema: compactJsonSchema, strings, shapes, data };

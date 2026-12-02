@@ -92,7 +92,8 @@ function directoryDifference(row: DirectoryValues, derived: DirectoryMetrics | u
   if (!derived) return { values: row };
   const { path: _, ...expected } = derived;
   const values = Object.fromEntries(Object.entries(row).filter(([key, value]) =>
-    JSON.stringify(value) !== JSON.stringify(expected[key as keyof DirectoryValues]))) as Partial<DirectoryValues>;
+    value !== expected[key as keyof DirectoryValues]
+      && JSON.stringify(value) !== JSON.stringify(expected[key as keyof DirectoryValues]))) as Partial<DirectoryValues>;
   const removed = (Object.keys(expected) as (keyof DirectoryValues)[]).filter(key => !Object.hasOwn(row, key));
   return Object.keys(values).length || removed.length ? { values, ...(removed.length ? { removed } : {}) } : undefined;
 }

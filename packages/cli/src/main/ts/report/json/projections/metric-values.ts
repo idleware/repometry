@@ -24,6 +24,16 @@ export function metricProjection(report: Report) {
     else rows.set(id, [row]);
   }
 
+  const foldersByPath = new Map<string, readonly string[]>();
+  function folders(path: string): readonly string[] {
+    let found = foldersByPath.get(path);
+    if (found === undefined) {
+      found = ancestors(path);
+      foldersByPath.set(path, found);
+    }
+    return found;
+  }
+
   // Files and the folders that contain them, so a file or folder lookup does not scan every file.
   const unavailable = new Map<string, { files: Set<string>; directories: Set<string> }>();
   for (const file of metadata.inventory ?? []) {
@@ -31,7 +41,7 @@ export function metricProjection(report: Report) {
       let paths = unavailable.get(id);
       if (!paths) unavailable.set(id, paths = { files: new Set(), directories: new Set() });
       paths.files.add(file.path);
-      for (const directory of ancestors(file.path)) paths.directories.add(directory);
+      for (const directory of folders(file.path)) paths.directories.add(directory);
     }
   }
 
@@ -51,20 +61,17 @@ export function metricProjection(report: Report) {
       for (const row of rows.get(id) ?? []) {
         if (row.path === undefined) continue;
         append(index.files, row.path, row);
-        for (const folder of ancestors(row.path)) append(index.directories, folder, row);
+        for (const folder of folders(row.path)) append(index.directories, folder, row);
       }
     }
     return (directory ? index.directories : index.files).get(path) ?? [];
   }
 
   function rollup(id: string, aggregate: MetricDescriptor['aggregate'], path: string | undefined, directory: boolean): number | null {
+    if (path !== undefined) return aggregateRows(located(id, path, directory), aggregate, path, directory);
     const all = rows.get(id) ?? [];
-    if (path === undefined) {
-      const explicit = all.find(row => row.target === 'repository');
-      if (explicit) return explicit.value;
-    }
-    return aggregateRows(path === undefined ? all.filter(row => row.path !== undefined) : located(id, path, directory),
-      aggregate, path, directory);
+    const explicit = all.find(row => row.target === 'repository');
+    return explicit === undefined ? aggregateRows(all.filter(row => row.path !== undefined), aggregate, path, directory) : explicit.value;
   }
 
   function values(path?: string, directory = false): MetricValues {
@@ -121,10 +128,16 @@ function append<T>(map: Map<string, T[]>, key: string, value: T): void {
 function aggregateRows(candidates: readonly Measurement[], aggregate: MetricDescriptor['aggregate'], path: string | undefined,
   directory: boolean): number | null {
   // A file-level measurement already represents the function rows for that file.
-  const fileTotals = new Set(candidates.filter(row => row.target === 'file').map(row => row.path));
-  const selected = candidates.filter(row => row.target === 'file' || !fileTotals.has(row.path));
-  if (aggregate === 'none') return path !== undefined && !directory && selected.length === 1 ? selected[0]!.value : null;
-  const values = selected.flatMap(row => row.value === null ? [] : [row.value]);
-  if (values.length === 0) return selected.length === 0 && aggregate === 'sum' ? 0 : null;
-  return aggregate === 'sum' ? values.reduce((sum, value) => sum + value, 0) : values.reduce((max, value) => Math.max(max, value));
+  const fileTotals = candidates.length > 1 && candidates.some(row => row.target !== 'file')
+    ? new Set(candidates.filter(row => row.target === 'file').map(row => row.path)) : undefined;
+  if (aggregate === 'none' && (path === undefined || directory)) return null;
+  let selected = 0;
+  let value: number | null = null;
+  for (const row of candidates) {
+    if (row.target !== 'file' && fileTotals?.has(row.path)) continue;
+    if (++selected > 1 && aggregate === 'none') return null;
+    if (row.value === null) continue;
+    value = aggregate === 'sum' ? (value ?? 0) + row.value : value === null ? row.value : Math.max(value, row.value);
+  }
+  return selected === 0 && aggregate === 'sum' ? 0 : value;
 }

@@ -15,6 +15,7 @@ import { inspectionDecoder, inspectionDeltaSchema, inspectionFile } from '../../
 import { InspectionPaths, inspectionPathIndex } from '../../main/ts/report/json/wire/inspection-path-index.js';
 import { writeInspectionFiles } from '../../main/ts/report/html/site/inspection-assets.js';
 import { exportSite, siteFiles } from '../../main/ts/report/html/site/export-site.js';
+import { exportManifest } from '../../main/ts/report/html/site/export-destination.js';
 import { serveSite } from '../../main/ts/report/html/site/local-server.js';
 import { serveExportedSite } from '../../main/ts/report/html/site/exported-server.js';
 import { LocalReportStore } from '../../main/ts/report/json/store/local-store.js';
@@ -197,6 +198,34 @@ test('export reads one report at a time and aborts a changing store before insta
   } }, destination, options), /Inspection changed during export/);
   assert.ok((await readdir(destination)).every(name => !name.startsWith('.export-')));
   assert.deepEqual(await readFile(join(destination, 'summary.json')), html.get('summary.json'));
+});
+
+test('a parallel local export preserves the manifest and detail bytes across worker boundaries', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'inspection-parallel-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const store = new LocalReportStore(join(root, 'store'));
+  const reports = Array.from({ length: 101 }, (_, index): Report => ({
+    ...fixture(index + 1, [index % 2 ? 'moved/new.js' : 'src/old.js']),
+    subject: { kind: 'commit', id: index.toString(16).padStart(40, '0') },
+  }));
+  for (const report of reports) await store.save(report, { deferSummary: true });
+  const settings = { ...options, parallel: true, languages: {
+    catalog: [{ id: 'alternate', label: 'Alternate' }],
+    id: (path: string) => path.startsWith('moved/') ? 'alternate' : 'javascript',
+    syntax: (id: string) => id === 'alternate' ? { lineComments: ['#'] } : undefined,
+  } };
+  const expected = await siteFiles(reports, settings);
+  const destination = join(root, 'html');
+  await exportSite(store, destination, settings);
+  assert.deepEqual(await readFile(join(destination, 'export-files.json')), exportManifest(expected.keys()));
+  for (const [name, bytes] of expected) assert.deepEqual(await readFile(join(destination, name)), bytes, name);
+
+  await assert.rejects(exportSite(store, destination, { ...settings, async readCommitMetadata() {
+    await store.save({ ...reports[0]!, generatedAt: '2026-05-01T00:00:00Z' }, { deferSummary: true });
+    return new Map();
+  } }), /Inspection changed during export/);
+  assert.ok((await readdir(destination)).every(name => !name.startsWith('.export-')));
+  assert.deepEqual(await readFile(join(destination, 'summary.json')), expected.get('summary.json'));
 });
 
 test('local keyframes and exported source authorization use the same decoder', async t => {

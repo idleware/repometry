@@ -26,22 +26,34 @@ export interface ReportReader extends DomainReportReader {
   subjects?(): Promise<readonly Subject[]>;
   readAdvisory?(id: string): Promise<AdvisoryRecord | undefined>;
   listSummaries?(): Promise<readonly CommitSummary[]>;
+  exportReader?(): ExportReportReader;
 }
 
 export interface ReportStore extends ReportReader, ReportWriter {}
+
+/** A bounded read-only session used by the static exporter. */
+export interface ExportReportReader {
+  readonly directory: string;
+  ordered(subjects: readonly Subject[]): Promise<readonly Subject[]>;
+  read(subject: Subject): Promise<{ readonly report: Report; readonly revision: string; readonly contents: string }>;
+  matches(subject: Subject, contents: string): Promise<boolean>;
+}
 
 /**
  * Reads a saved report file: a commit file whose rows live in `objects`, or a single-file report saved before
  * objects existed, which is read as it is. Both give the same report.
  */
-export async function readStoredReport(text: string, subject: Subject, objects: ObjectSource): Promise<Report> {
+export async function readStoredReport(text: string, subject: Subject, objects: ObjectSource,
+  onRevision?: (revision: string) => void): Promise<Report> {
   const envelope: unknown = JSON.parse(text);
   const value = isRecord(envelope) && envelope.schema === storedReportSchema ? await rebuildReport(envelope, objects) : unpackJson(envelope);
   const report = readReport(value);
   if (report.subject.kind !== subject.kind || report.subject.id !== subject.id) throw new Error(`Report subject mismatch: ${subject.id}`);
-  if (isRecord(envelope) && isRecord(envelope.summary)
-    && envelope.summary.revision !== undefined && envelope.summary.revision !== reportRevision(report)) {
-    throw new Error(`Report revision mismatch: ${subject.id}`);
+  const expected = isRecord(envelope) && isRecord(envelope.summary) ? envelope.summary.revision : undefined;
+  if (expected !== undefined || onRevision !== undefined) {
+    const revision = reportRevision(report);
+    if (expected !== undefined && expected !== revision) throw new Error(`Report revision mismatch: ${subject.id}`);
+    onRevision?.(revision);
   }
   return report;
 }

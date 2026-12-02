@@ -14,15 +14,18 @@ import { summarySchema } from '../wire/summary-model.js';
 import type { CommitSummary, MetricDescriptor, RepositorySummary } from '../wire/summary-model.js';
 
 export function commitSummary(report: Report): CommitSummary {
+  return projectCommitSummary(report, reportRevision(report), metricProjection(report));
+}
+
+export function projectCommitSummary(report: Report, revision: string, metrics: ReturnType<typeof metricProjection>): CommitSummary {
   const history = historyEntry(report);
   const profileDigest = inspectionProfileDigest(report);
-  const metrics = metricProjection(report);
   const security = securityCounts(report);
   const dependencies = dependencyCounts(report);
   return {
     ...history,
     ...(report.commit === undefined ? {} : { subject: report.commit.subject, author: report.commit.author }),
-    revision: reportRevision(report),
+    revision,
     ...(profileDigest === undefined ? {} : { profileDigest }),
     quality: qualitySummary(report),
     ...(dependencies === undefined ? {} : { dependencies }),

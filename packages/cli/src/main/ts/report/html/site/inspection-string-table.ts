@@ -13,14 +13,17 @@ export interface InspectionAssetStorage {
 const detailReference = /^details\/(?:[a-f0-9]{40}|[a-f0-9]{64})-[a-f0-9]{64}\.json$/;
 const encodedWidth = (value: string | number): number => Buffer.byteLength(JSON.stringify(value));
 
-export async function shareInspectionStrings(refs: Map<string, string>, detailBytes: number,
-  storage: InspectionAssetStorage): Promise<Map<string, string>> {
-  if (refs.size < 2) return refs;
+export function inspectionStringFrequency() {
   const frequency = new Map<string, number>();
-  for (const path of refs.values()) {
-    const { strings } = await readCompact(storage, path);
+  const add = (strings: readonly string[]) => {
     for (const word of strings) if (!detailReference.test(word)) frequency.set(word, (frequency.get(word) ?? 0) + 1);
-  }
+  };
+  return { frequency, add };
+}
+
+export async function shareInspectionStrings(refs: Map<string, string>, detailBytes: number,
+  storage: InspectionAssetStorage, frequency: ReadonlyMap<string, number>): Promise<Map<string, string>> {
+  if (refs.size < 2) return refs;
   const { strings, ids, savings } = selectStrings(frequency);
   if (!strings.length) return refs;
   const bytes = Buffer.from(JSON.stringify({ schema: inspectionStringsSchema, strings }) + '\n');

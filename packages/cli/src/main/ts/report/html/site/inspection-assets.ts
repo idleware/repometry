@@ -1,6 +1,6 @@
 import { digest } from '@repometry/core/internal/model/snapshot.js';
 import { recordChanges } from '../../json/wire/inspection-changes.js';
-import { inspectionFile, maxInspectionLinks } from '../../json/wire/inspection-delta.js';
+import { packedInspectionFile, maxInspectionLinks } from '../../json/wire/inspection-delta.js';
 import { packJson } from '../../json/wire/compact-json.js';
 import { inspectionSectionsSchema, sharedInspectionSections, withSharedInspectionSections } from '../../json/wire/inspection-sections.js';
 import { InspectionPaths } from '../../json/wire/inspection-path-index.js';
@@ -10,45 +10,65 @@ import type { InspectionAsset } from '../../json/wire/inspection-details-model.j
 
 export type WriteViewerAsset = (name: string, bytes: Buffer) => void | Promise<void>;
 
-export async function writeInspectionFiles(text: string, newestFirst: Iterable<InspectionAsset> | AsyncIterable<InspectionAsset>,
-  write: WriteViewerAsset): Promise<Map<string, string>> {
+export interface InspectionDraft {
+  readonly sha: string;
+  readonly records: InspectionRecords;
+  readonly changes?: ReturnType<typeof recordChanges>;
+}
+
+export function writeInspectionFiles(text: string, newestFirst: Iterable<InspectionAsset> | AsyncIterable<InspectionAsset>,
+  write: WriteViewerAsset, readStrings?: (words: readonly string[]) => void): Promise<Map<string, string>> {
+  const paths = new InspectionPaths(text);
+  const shared = new Set<string>();
+  async function* drafts(): AsyncIterable<InspectionDraft> {
+    for await (const asset of newestFirst) {
+      yield { sha: asset.sha, records: await shareSections(inspectionRecords(asset, paths), shared, write) };
+    }
+  }
+  return writeInspectionDrafts(text, drafts(), write, readStrings);
+}
+
+export async function writeInspectionDrafts(text: string, newestFirst: AsyncIterable<InspectionDraft>,
+  write: WriteViewerAsset, readStrings?: (words: readonly string[]) => void): Promise<Map<string, string>> {
   const references = new Map<string, string>();
   const index = `details/paths-${digest(text)}.txt`;
-  const paths = new InspectionPaths(text);
-
-  const shared = new Set<string>();
   let previous: InspectionRecords | undefined;
   let chain: string[] = [];
   let frameBytes = 0;
   let changeBytes = 0;
-  for await (const asset of newestFirst) {
+  for await (const { sha, records, changes } of newestFirst) {
     if (previous === undefined) await write(index, Buffer.from(text));
-    const records = await shareSections(inspectionRecords(asset, paths), shared, write);
     let bytes: Buffer | undefined;
+    let strings: readonly string[];
     if (previous !== undefined && chain.length <= maxInspectionLinks) {
-      const { set, drop } = recordChanges(previous, records);
-      const change = Buffer.from(inspectionFile(asset.sha, index, set, { chain, drop }));
+      const { set, drop } = changes ?? recordChanges(previous, records);
+      const packed = packedInspectionFile(sha, index, set, { chain, drop });
+      const change = Buffer.from(JSON.stringify(packed) + '\n');
       if (changeBytes + change.length <= frameBytes) {
         bytes = change;
+        strings = packed.strings;
         changeBytes += change.length;
       }
     }
     if (bytes === undefined) {
-      bytes = Buffer.from(inspectionFile(asset.sha, index, records));
+      const packed = packedInspectionFile(sha, index, records);
+      bytes = Buffer.from(JSON.stringify(packed) + '\n');
+      strings = packed.strings;
       frameBytes = bytes.length;
       changeBytes = 0;
       chain = [];
     }
-    const path = `details/${asset.sha}-${digest(bytes)}.json`;
+    const path = `details/${sha}-${digest(bytes)}.json`;
     await write(path, bytes);
-    references.set(asset.sha, path);
+    readStrings?.(strings!);
+    references.set(sha, path);
     previous = records;
     chain.push(path);
   }
   return references;
 }
 
-async function shareSections(records: InspectionRecords, written: Set<string>, write: WriteViewerAsset): Promise<InspectionRecords> {
+export async function shareSections(records: InspectionRecords, written: Set<string>, write: WriteViewerAsset): Promise<InspectionRecords> {
   const sections = sharedInspectionSections(records);
   if (!Object.keys(sections).length) return records;
   const text = JSON.stringify(packJson({ schema: inspectionSectionsSchema, sections })) + '\n';

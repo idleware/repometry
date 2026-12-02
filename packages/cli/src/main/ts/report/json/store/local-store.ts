@@ -1,6 +1,7 @@
 import { lstat, mkdir, open, readFile, readdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
+import { digest } from '@repometry/core/internal/model/snapshot.js';
 import type { Subject } from '@repometry/core/internal/model/snapshot.js';
 import { isRecord } from '@repometry/core/internal/engine/plugin.js';
 import { dependencyCounts, needsDependencyCountRefresh } from '../projections/dependencies.js';
@@ -9,7 +10,7 @@ import { summarySchema } from '../wire/summary-model.js';
 import type { CommitSummary, DependencyCounts } from '../wire/summary-model.js';
 import { compactJsonSchema } from '../wire/compact-json.js';
 import { compareReports, readReport, readStoredReport, reportRevision, reportSchema, validSubjectId } from '../validation/report.js';
-import type { Report, ReportStore } from '../validation/report.js';
+import type { ExportReportReader, Report, ReportStore } from '../validation/report.js';
 import { metaManifest } from '../validation/metabranch.js';
 import { validateSummaryRow } from '../validation/summary-validation.js';
 import { checkDirectory, ensureDirectory, hasCode } from './directory.js';
@@ -93,6 +94,40 @@ export class LocalReportStore implements ReportStore {
 
   read(subject: Subject): Promise<Report> {
     return this.readWith(subject, this.objects.source(this.cache));
+  }
+
+  exportReader(): ExportReportReader {
+    const objects = this.objects.source(new ObjectCache(16 * 1024 * 1024, true));
+    return {
+      directory: this.directory,
+      ordered: subjects => this.exportOrder(subjects),
+      read: async subject => {
+        const text = await this.text(subject);
+        let revision = '';
+        const report = await readStoredReport(text, subject, objects, value => { revision = value; });
+        return { report, revision, contents: digest(text) };
+      },
+      matches: async (subject, contents) => digest(await this.text(subject)) === contents,
+    };
+  }
+
+  private async exportOrder(subjects: readonly Subject[]): Promise<readonly Subject[]> {
+    // The digest is only a locality hint. Every report is still verified and supplies the exported summary.
+    let summary: unknown;
+    try {
+      const path = join(this.directory, 'summary.json');
+      const file = await lstat(path);
+      if (!file.isFile() || file.size > 32 * 1024 * 1024) return subjects;
+      summary = JSON.parse(await readFile(path, 'utf8'));
+    } catch {
+      return subjects;
+    }
+    if (!isRecord(summary) || !Array.isArray(summary.commits)) return subjects;
+    const ranks = new Map<string, number>();
+    summary.commits.forEach((row: unknown, index: number) => {
+      if (isRecord(row) && typeof row.sha === 'string') ranks.set(row.sha, index);
+    });
+    return [...subjects].sort((a, b) => (ranks.get(a.id) ?? ranks.size) - (ranks.get(b.id) ?? ranks.size));
   }
 
   readAdvisory(id: string): Promise<AdvisoryRecord | undefined> {

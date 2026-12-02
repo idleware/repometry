@@ -50,7 +50,7 @@ export async function outputReports(root: string, store: Store, input: Invocatio
   const pulls = store.path ? await listPullReviews(store.path) : [];
   const options = { languages: displayLanguages(distribution), sources,
     components: config.components, pulls, readCommitMetadata, branch: input.text('branch') ?? config.branch,
-    title: input.text('title') ?? basename(root) };
+    title: input.text('title') ?? basename(root), parallel: true };
   for (const request of requests) {
     if (request.format === 'html') await exportSite(store.reader, request.path, options);
     else {

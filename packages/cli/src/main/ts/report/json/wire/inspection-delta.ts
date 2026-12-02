@@ -23,9 +23,14 @@ type InspectionFile = {
   readonly drop?: readonly string[];
 };
 
-export function inspectionFile(sha: string, index: string, set: InspectionRecords,
-  change?: { readonly chain: readonly string[]; readonly drop: readonly string[] }): string {
-  return JSON.stringify(packJson({ schema: inspectionDeltaSchema, sha, index, ...change, set })) + '\n';
+type ChangeReference = { readonly chain: readonly string[]; readonly drop: readonly string[] };
+
+export function packedInspectionFile(sha: string, index: string, set: InspectionRecords, change?: ChangeReference) {
+  return packJson({ schema: inspectionDeltaSchema, sha, index, ...change, set });
+}
+
+export function inspectionFile(sha: string, index: string, set: InspectionRecords, change?: ChangeReference): string {
+  return JSON.stringify(packedInspectionFile(sha, index, set, change)) + '\n';
 }
 
 export function localInspectionFile(asset: InspectionAsset): string {

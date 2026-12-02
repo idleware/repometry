@@ -8,6 +8,7 @@ import { licenseInputSummaries } from '@repometry/core/internal/model/license-ev
 import { lcovLines } from '@repometry/core/internal/model/line-coverage.js';
 import type { Report } from '../validation/report.js';
 import { fileMetrics } from './file-metrics.js';
+import type { metricProjection } from './metric-values.js';
 import { inspectionContext } from './inspection-context.js';
 import { isLanguageDisplay } from '@repometry/core/internal/model/language.js';
 import type { LanguageLookup } from '@repometry/core/internal/model/language.js';
@@ -23,14 +24,16 @@ export interface InspectionOptions {
   readonly languages?: LanguageLookup;
 }
 
-export function inspectionAsset(report: Report, options?: InspectionOptions, dependencyAsset?: string): InspectionAsset {
+export function inspectionAsset(report: Report, options?: InspectionOptions, dependencyAsset?: string,
+  projection?: ReturnType<typeof metricProjection>): InspectionAsset {
   return { schema: 'urn:repometry:schema:viewer-inspection:1', sha: report.subject.id,
     context: inspectionContext(report),
-    inspection: { ...inspectionDetails(report, options), ...(dependencyAsset === undefined ? {} : { dependencyAsset }) } };
+    inspection: { ...inspectionDetails(report, options, projection), ...(dependencyAsset === undefined ? {} : { dependencyAsset }) } };
 }
 
-export function inspectionDetails(report: Report, { components = [], languages }: InspectionOptions = {}): InspectionDetails {
-  const files = fileMetrics(report, languages);
+export function inspectionDetails(report: Report, { components = [], languages }: InspectionOptions = {},
+  projection?: ReturnType<typeof metricProjection>): InspectionDetails {
+  const files = fileMetrics(report, languages, projection);
   const display = files.languages?.map(item => {
     const syntax = languages?.syntax?.(item.id);
     return syntax === undefined ? item : { ...item, syntax };

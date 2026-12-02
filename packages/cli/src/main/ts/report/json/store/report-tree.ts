@@ -18,6 +18,7 @@ type Directory = Map<string, Directory | FileNode>;
 /** Reads verified, parsed objects in the order of `ids`. */
 export interface ObjectSource {
   read(ids: readonly string[]): Promise<readonly unknown[]>;
+  rowsWithPath?(rows: readonly Row[], path: string): readonly Row[];
 }
 
 export interface StoredReport {
@@ -64,7 +65,7 @@ export function objectText(id: string, bytes: Uint8Array | undefined): string {
 
 function present(id: string, bytes: Uint8Array | undefined): string {
   if (bytes === undefined) throw new ObjectError(id, 'missing');
-  return Buffer.from(bytes).toString('utf8');
+  return (Buffer.isBuffer(bytes) ? bytes : Buffer.from(bytes)).toString('utf8');
 }
 
 function parsed(id: string, text: string): unknown {
@@ -77,45 +78,68 @@ function parsed(id: string, text: string): unknown {
 
 /** Object texts read recently, up to `limit` characters; the oldest go first. Objects never change, so any reader may share it. */
 export class ObjectCache {
-  private readonly texts = new Map<string, string>();
+  private readonly entries = new Map<string, { readonly text: string; readonly value: unknown }>();
   private size = 0;
 
-  constructor(private readonly limit = 64 * 1024 * 1024) {}
+  constructor(private readonly limit = 64 * 1024 * 1024, readonly shareParsed = false) {}
 
-  get(id: string): string | undefined {
-    return this.texts.get(id);
+  get(id: string) {
+    return this.entries.get(id);
   }
 
-  set(id: string, text: string): void {
-    if (this.texts.has(id)) return;
-    this.texts.set(id, text);
+  set(id: string, text: string, value: unknown): void {
+    if (this.entries.has(id)) return;
+    this.entries.set(id, { text, value: this.shareParsed ? value : undefined });
     this.size += text.length;
-    for (const [oldest, value] of this.texts) {
+    for (const [oldest, entry] of this.entries) {
       if (this.size <= this.limit) break;
-      this.texts.delete(oldest);
-      this.size -= value.length;
+      this.entries.delete(oldest);
+      this.size -= entry.text.length;
     }
   }
 }
 
 /**
  * An object source over stored bytes, for reading reports: each report's revision check covers the content of its
- * objects, so reads skip hashing them. Values are parsed per read, so reports never share mutable rows.
+ * objects, so reads skip hashing them. Values are shared only in a read-only export session.
  */
 export function storedObjects(load: (ids: readonly string[]) => Promise<readonly (Uint8Array | undefined)[]>,
   cache = new ObjectCache(0)): ObjectSource {
+  const projected = cache.shareParsed ? new WeakMap<readonly Row[], { readonly path: string; readonly rows: readonly Row[] }>() : undefined;
   return {
+    ...(projected === undefined ? {} : { rowsWithPath(rows, path) {
+      const existing = projected.get(rows);
+      if (existing?.path === path) return existing.rows;
+      const expanded = rows.map(row => ({ ...row, path }));
+      projected.set(rows, { path, rows: expanded });
+      return expanded;
+    } }),
     async read(ids) {
-      const cached = new Map(ids.flatMap(id => {
-        const text = cache.get(id);
-        return text === undefined ? [] : [[id, text] as const];
-      }));
-      const wanted = [...new Set(ids)].filter(id => !cached.has(id));
-      const bytes = await load(wanted);
-      const loaded = new Map(wanted.map((id, position) => [id, present(id, bytes[position])]));
-      const values = ids.map(id => parsed(id, cached.get(id) ?? loaded.get(id)!));
-      // Only texts that parsed are kept, so a damaged object is read afresh once repaired.
-      for (const [id, text] of loaded) cache.set(id, text);
+      const entries = new Map<string, { readonly text: string; readonly value: unknown } | undefined>();
+      const wanted: string[] = [];
+      for (const id of ids) {
+        if (entries.has(id)) continue;
+        const entry = cache.get(id);
+        entries.set(id, entry);
+        if (entry === undefined) wanted.push(id);
+      }
+      if (wanted.length) {
+        const bytes = await load(wanted);
+        for (const [position, id] of wanted.entries()) {
+          const text = present(id, bytes[position]);
+          entries.set(id, { text, value: cache.shareParsed ? parsed(id, text) : undefined });
+        }
+      }
+      const values = ids.map(id => {
+        const entry = entries.get(id)!;
+        // Ordinary readers may edit the parsed values, so each occurrence needs its own copy.
+        return cache.shareParsed ? entry.value : parsed(id, entry.text);
+      });
+      // Only texts that parsed are kept, so a damaged object can be read afresh once repaired.
+      for (const id of wanted) {
+        const { text, value } = entries.get(id)!;
+        cache.set(id, text, value);
+      }
       return values;
     },
   };
@@ -186,7 +210,7 @@ export async function rebuildReport(stored: unknown, source: ObjectSource): Prom
   const config = isRecord(profile) ? profile.appliedConfig : undefined;
   if (!isRecord(profile) || !isRecord(config)) throw new Error('Invalid stored report profile');
   const catalog = isRecord(profile.catalog) ? profile.catalog : {};
-  const expand = rowExpander(files);
+  const expand = rowExpander(files, source.rowsWithPath);
   return mapParts(stored.report, {
     list: (slot, entries) => shared.has(slot) ? shared.get(slot) : expand(slot, entries),
     config: value => ({ ...config, ...(isRecord(value) ? value : {}) }),
@@ -242,29 +266,38 @@ function liftRows(rows: readonly Row[], slot: string, index: ReadonlyMap<string,
   return entries;
 }
 
-function rowExpander(files: ReadonlyMap<string, FileNode>): (slot: string, entries: unknown) => unknown {
-  const paths = [...files.keys()].sort(comparePaths);
-  const cursors = new Map<string, number>();
-  const run = (file: number, slot: string): Row[] => {
-    const key = `${slot}\n${file}`;
-    const position = cursors.get(key) ?? 0;
-    cursors.set(key, position + 1);
-    const path = paths[file]!;
-    const rows = files.get(path)?.[slot]?.[position];
-    if (!Array.isArray(rows) || !rows.every(isRecord)) throw new Error('Invalid stored report rows');
-    // Rows come freshly parsed for this report; the path takes the place its placeholder holds.
-    for (const row of rows as Record<string, unknown>[]) row.path = path;
-    return rows;
-  };
+function rowExpander(files: ReadonlyMap<string, FileNode>, shared: ObjectSource['rowsWithPath']): (slot: string, entries: unknown) => unknown {
+  const ordered = [...files].sort(([left], [right]) => comparePaths(left, right));
   return (slot, entries) => {
     if (!Array.isArray(entries)) return entries;
-    return entries.flatMap(entry => {
-      if (!Array.isArray(entry)) return [entry];
+    const cursors = new Map<number, number>();
+    const expanded: unknown[] = [];
+    for (const entry of entries) {
+      if (!Array.isArray(entry)) {
+        expanded.push(entry);
+        continue;
+      }
       const [first, count] = entry as unknown[];
-      if (!Number.isSafeInteger(first) || !Number.isSafeInteger(count) || (first as number) < 0 || (count as number) < 1
-        || (first as number) + (count as number) > paths.length) throw new Error('Invalid stored report rows');
-      return Array.from({ length: count as number }, (_, offset) => run((first as number) + offset, slot)).flat();
-    });
+      if (typeof first !== 'number' || typeof count !== 'number' || !Number.isSafeInteger(first) || !Number.isSafeInteger(count)
+        || first < 0 || count < 1 || first + count > ordered.length) throw new Error('Invalid stored report rows');
+      for (let file = first; file < first + count; file++) {
+        const [path, node] = ordered[file]!;
+        const position = cursors.get(file) ?? 0;
+        cursors.set(file, position + 1);
+        const rows = node[slot]?.[position];
+        if (!Array.isArray(rows) || !rows.every(isRecord)) throw new Error('Invalid stored report rows');
+        if (shared) {
+          for (const row of shared(rows, path)) expanded.push(row);
+        } else {
+          // Rows from an ordinary read are freshly parsed for this report.
+          for (const row of rows as Record<string, unknown>[]) {
+            row.path = path;
+            expanded.push(row);
+          }
+        }
+      }
+    }
+    return expanded;
   };
 }
 

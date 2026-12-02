@@ -1,0 +1,112 @@
+import { writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import { serialize } from 'node:v8';
+import { parentPort, receiveMessageOnPort, workerData } from 'node:worker_threads';
+import type { MessagePort } from 'node:worker_threads';
+import type { LanguageLookup } from '@repometry/core/internal/model/language.js';
+import { dependencyAdvisories } from '@repometry/core/internal/model/dependency-advisory.js';
+import { licenseDependencyInventory } from '@repometry/core/internal/model/license-evidence.js';
+import type { Subject } from '@repometry/core/internal/model/snapshot.js';
+import type { Component } from '../../json/projections/components.js';
+import { inspectionAsset } from '../../json/projections/inspection-details.js';
+import { projectCommitSummary } from '../../json/projections/commit-summary.js';
+import { metricProjection } from '../../json/projections/metric-values.js';
+import { hasCode } from '../../json/store/directory.js';
+import { LocalReportStore } from '../../json/store/local-store.js';
+import { InspectionPathCollector } from '../../json/wire/inspection-path-index.js';
+import type { PathCollection } from '../../json/wire/inspection-path-index.js';
+import type { CommitSummary } from '../../json/wire/summary-model.js';
+import { loadDependencyAsset } from './dependency-assets.js';
+
+export interface ExportWorkerInput {
+  readonly directory: string;
+  readonly staging: string;
+  readonly spool: string;
+  readonly subjects: readonly Subject[];
+  readonly components?: readonly Component[];
+  readonly catalog?: LanguageLookup['catalog'];
+  readonly syntax: boolean;
+  readonly lookup: MessagePort;
+  readonly signal: Int32Array;
+}
+
+export interface ExportWorkerResult {
+  readonly prepared: readonly { readonly row: CommitSummary; readonly contents: string }[];
+  readonly paths: PathCollection;
+  readonly dependencies: readonly string[];
+}
+
+export interface LookupRequest { readonly kind: 'id' | 'syntax'; readonly key: string }
+
+function remoteLanguages({ catalog, lookup, signal, syntax }: ExportWorkerInput): LanguageLookup | undefined {
+  if (catalog === undefined) return undefined;
+  // Lookup functions stay with the caller. Workers ask once per path or language and cache the result.
+  function cache<T>(kind: LookupRequest['kind']): (key: string) => T {
+    const known = new Map<string, T>();
+    return key => {
+      if (known.has(key)) return known.get(key)!;
+      Atomics.store(signal, 0, 0);
+      lookup.postMessage({ kind, key } satisfies LookupRequest);
+      if (Atomics.wait(signal, 0, 0, 30_000) === 'timed-out') throw new Error('Report export language lookup timed out');
+      const { message } = receiveMessageOnPort(lookup)! as { message: { value: T; error?: string } };
+      if (message.error !== undefined) throw new Error(message.error);
+      known.set(key, message.value);
+      return message.value;
+    };
+  }
+  return { catalog, id: cache('id'), ...(syntax ? { syntax: cache('syntax') } : {}) };
+}
+
+async function prepare(input: ExportWorkerInput): Promise<ExportWorkerResult> {
+  const store = new LocalReportStore(input.directory);
+  const session = store.exportReader();
+  const options = { components: input.components, languages: remoteLanguages(input) };
+  const prepared: { row: CommitSummary; contents: string }[] = [];
+  const paths = new InspectionPathCollector();
+  const dependencies = new Set<string>();
+  // Stored inventory objects are immutable and often shared by neighboring commits.
+  const unchangedInventories = new WeakMap<object, string>();
+  async function writeDependency(path: string, bytes: Buffer) {
+    if (dependencies.has(path)) return;
+    try {
+      await writeFile(join(input.staging, path), bytes, { flag: 'wx', mode: 0o644 });
+    } catch (error) {
+      // A different worker may have written these content-addressed bytes.
+      if (!hasCode(error, 'EEXIST')) throw error;
+    }
+    dependencies.add(path);
+  }
+  for (const subject of input.subjects) {
+    const snapshot = await session.read(subject).catch(error => {
+      if (!hasCode(error, 'ENOENT')) throw error;
+      return undefined;
+    });
+    if (snapshot === undefined) continue;
+    const { report, contents, revision } = snapshot;
+    const projection = metricProjection(report);
+    const row = projectCommitSummary(report, revision, projection);
+    const products = report.pluginData?.products;
+    const inventory = products?.[dependencyAdvisories.id] === undefined ? products?.[licenseDependencyInventory] : undefined;
+    let dependency = inventory && unchangedInventories.get(inventory);
+    if (dependency === undefined) {
+      const file = await loadDependencyAsset(report, store.readAdvisory.bind(store));
+      if (file !== undefined) {
+        dependency = file.path;
+        for (const [name, bytes] of file.files) await writeDependency(name, bytes);
+        if (inventory) unchangedInventories.set(inventory, dependency);
+      }
+    }
+    const asset = inspectionAsset(report, options, dependency, projection);
+    paths.add(asset.inspection);
+    await writeFile(join(input.spool, subject.id), serialize(asset));
+    prepared.push({ row, contents });
+  }
+  return { prepared, paths: paths.snapshot(), dependencies: [...dependencies] };
+}
+
+const input = workerData as ExportWorkerInput;
+try {
+  parentPort!.postMessage(await prepare(input));
+} finally {
+  input.lookup.close();
+}
