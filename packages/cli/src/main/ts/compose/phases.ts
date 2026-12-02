@@ -19,6 +19,7 @@ import type { LanguageProvider, LanguageRegistry } from './languages.js';
 import { inspectionClaims } from './parser-order.js';
 import { exclusionMatcher } from '@repometry/core/internal/profile/exclusions.js';
 import { pluginScope, scopedMatcher, scopeOperation } from './plugin-scope.js';
+import { pathMemo } from './path-memo.js';
 
 /**
  * A phase of a run: the host inputs it offers by external port name, and what one of its tasks covers: one file, the files
@@ -114,29 +115,60 @@ function rejectUnsatisfiable(all: readonly ActiveOperation[]): void {
 /** An active inspection and the files it runs on: those its plugin claims, and only parsed ones when it reads code structure. */
 export type Inspection = ActiveOperation & { readonly parsed: boolean; readonly matches: (path: string, parsed: boolean) => boolean };
 
-/** One step of the pipeline: the plugins the planner may choose from, and the inspections to plan. */
-export type Step = Readonly<{ candidates: readonly Plugin[]; inspections: readonly Inspection[] }>;
+/**
+ * One step of the pipeline: the plugins the planner may choose from, the inspections to plan, and those that match a file
+ * that is parsed or not.
+ */
+export type Step = Readonly<{ candidates: readonly Plugin[]; inspections: readonly Inspection[];
+  matching: (path: string, parsed: boolean) => readonly Inspection[] }>;
 
-/** What runs where in an analysis: the active plugins and the four steps. */
-function analysisSteps(plugins: readonly Plugin[], languages: LanguageRegistry,
-  { coverage = false, dependencyLicenses = false, projectLicenses = false, foreignCode = false } = {}) {
+type StepOptions = Readonly<{ coverage?: boolean; dependencyLicenses?: boolean; projectLicenses?: boolean; foreignCode?: boolean }>;
+
+// A registry reused across the commits of a range gets the same steps, whose claim matchers keep what they learned.
+const stepsByRegistry = new WeakMap<LanguageRegistry, Map<string, ReturnType<typeof createAnalysisSteps>>>();
+const licenseMatchers = new WeakMap<LanguageRegistry, (path: string) => boolean>();
+
+/** What runs where in an analysis of the registry's plugins: the active plugins and the four steps. */
+function analysisSteps(languages: LanguageRegistry, options: StepOptions = {}) {
+  const { coverage = false, dependencyLicenses = false, projectLicenses = false, foreignCode = false } = options;
+  const key = [coverage, dependencyLicenses, projectLicenses, foreignCode].map(Number).join('');
+  const known = stepsByRegistry.get(languages) ?? new Map<string, ReturnType<typeof createAnalysisSteps>>();
+  stepsByRegistry.set(languages, known);
+  let steps = known.get(key);
+  if (steps === undefined) {
+    steps = createAnalysisSteps(languages.plugins, languages, { coverage, dependencyLicenses, projectLicenses, foreignCode });
+    known.set(key, steps);
+  }
+  return steps;
+}
+
+function createAnalysisSteps(plugins: readonly Plugin[], languages: LanguageRegistry,
+  { coverage, dependencyLicenses, projectLicenses, foreignCode }: Required<StepOptions>) {
   const { files, repository, afterFiles } = selectOperations(plugins, analysisPhases(coverage, dependencyLicenses, projectLicenses, foreignCode),
     new Set(languages.providers.map(({ key }) => key)));
   // Those that read the code structure, directly or through the products of others, run on the parsed files their plugin claims.
   const readers = new Set(reached(files, [codeStructure.id], 'some'));
   const claims = new Map(plugins.map(plugin => [plugin.id, claimsOf(plugin, languages)]));
-  const step = (operations: readonly ActiveOperation[]): Step => ({ candidates: candidatesOf(operations, claims),
-    inspections: operations.filter(({ operation }) => operation.role === 'inspection').map(active => ({ ...active, parsed: readers.has(active),
-      matches: (path: string, isParsed: boolean) => (!readers.has(active) || isParsed) && claims.get(active.plugin.id)!(path) })) });
+  const step = (operations: readonly ActiveOperation[]): Step => {
+    const inspections = operations.filter(({ operation }) => operation.role === 'inspection').map(active => ({ ...active,
+      parsed: readers.has(active),
+      matches: (path: string, isParsed: boolean) => (!readers.has(active) || isParsed) && claims.get(active.plugin.id)!(path) }));
+    const parsedMatches = pathMemo(path => inspections.filter(({ matches }) => matches(path, true)));
+    const otherMatches = pathMemo(path => inspections.filter(({ matches }) => matches(path, false)));
+    return { candidates: candidatesOf(operations, claims), inspections,
+      matching: (path: string, isParsed: boolean) => isParsed ? parsedMatches(path) : otherMatches(path) };
+  };
   const parsers = repositoryParsers(plugins, languages);
   const active = new Set([...files, ...repository, ...afterFiles].map(({ plugin }) => plugin));
+  const fileStep = step(files);
   return {
     plugins: plugins.filter(plugin => active.has(plugin)),
     repositorySyntax: [...parsers].map(([plugin, provider]) => ({ provider, ...step(repository.filter(operation => operation.plugin === plugin)) })),
-    files: step(files),
+    files: fileStep,
     repository: step(repository.filter(({ plugin }) => !parsers.has(plugin))),
     afterFiles: step(afterFiles),
-    claims: (plugin: Plugin, path: string) => claims.get(plugin.id)!(path),
+    /** The candidates of the files step whose plugins claim a file. */
+    claiming: pathMemo(path => fileStep.candidates.filter(plugin => claims.get(plugin.id)!(path))),
   };
 }
 
@@ -174,7 +206,7 @@ export type SelectedSource = Readonly<{ file: SourceFile; provider: LanguageProv
 
 /** Whether a file is claimed by an inspection that runs on claimed files rather than on every parsed one. */
 export function inspectionFileMatcher(languages: LanguageRegistry, fromLockfiles = true): (path: string) => boolean {
-  const { files, repository } = analysisSteps(languages.plugins, languages);
+  const { files, repository } = analysisSteps(languages);
   const claimed = [...files.inspections, ...repository.inspections].filter(({ parsed }) => !parsed);
   const lockfile = licenseFileMatcher(languages);
   return path => (fromLockfiles && lockfile(path)) || claimed.some(({ matches }) => matches(path, false));
@@ -186,8 +218,13 @@ function legalReaders(languages: LanguageRegistry, contract: DataContract) {
 }
 
 function licenseFileMatcher(languages: LanguageRegistry): (path: string) => boolean {
-  const checks = legalReaders(languages, licenseFiles).map(plugin => claimsOf(plugin, languages));
-  return path => isLicenseLockfile(path) && checks.some(matches => matches(path));
+  let matcher = licenseMatchers.get(languages);
+  if (matcher === undefined) {
+    const checks = legalReaders(languages, licenseFiles).map(plugin => claimsOf(plugin, languages));
+    matcher = path => isLicenseLockfile(path) && checks.some(matches => matches(path));
+    licenseMatchers.set(languages, matcher);
+  }
+  return matcher;
 }
 
 export function supplementalLicenseSelection(languages: LanguageRegistry, fromLockfiles: boolean): SupplementalFileSelection | undefined {
@@ -228,7 +265,7 @@ export function selectAnalysisSources(snapshot: SourceSnapshot, withCoverage: bo
   const dependencyInventoryEmpty = imported === undefined && licenseInputs.length === 0
     && legalReaders(languages, licenseFiles).length > 0 && !snapshot.oversizedClaims?.some(matchesLicense);
   const projectLicenseInputs = scopedProjectLicenseFiles(snapshot.supplementalFiles ?? []);
-  const steps = analysisSteps(languages.plugins, languages, { coverage: withCoverage, dependencyLicenses: licenseInputs.length > 0,
+  const steps = analysisSteps(languages, { coverage: withCoverage, dependencyLicenses: licenseInputs.length > 0,
     projectLicenses: projectLicenseInputs.length > 0, foreignCode: snapshot.foreignCode !== undefined });
   return { licenseInputs, dependencyInventoryEmpty, projectLicenseInputs, languages, sources, sourceFiles, unavailableFiles,
     providersByPath, steps, plugins: steps.plugins };

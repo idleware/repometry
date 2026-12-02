@@ -1,5 +1,6 @@
 import { textLineCount } from '@repometry/core/internal/model/snapshot.js';
 import { binaryProbeBytes } from '@repometry/core/internal/model/source.js';
+import { isGeneratedSource } from '@repometry/core/internal/profile/exclusions.js';
 
 export interface BlobRequest {
   readonly id: string;
@@ -21,6 +22,12 @@ export const gitBlobBatchBytes = 64 * 1024 * 1024;
 /** Keeps only inventory facts and requested bytes from the preceding snapshot. */
 export class GitBlobHistory {
   private previous = new Map<string, BlobFacts>();
+  // Facts that depend only on a blob's bytes, which its object ID names, as answered for the last two snapshots.
+  private factsBefore = new Map<string, boolean>();
+  private factsNow = new Map<string, boolean>();
+  // The snapshot copies of the last snapshot by path, and those handed out for the current one.
+  private copiesBefore = new Map<string, Buffer>();
+  private copiesNow = new Map<string, Buffer>();
 
   constructor(private readonly maxBatchBytes = gitBlobBatchBytes) {}
 
@@ -29,7 +36,47 @@ export class GitBlobHistory {
     const missing = this.missingRequests(requests, current);
     for (const batch of blobBatches(missing, this.maxBatchBytes)) await readBatch(batch, read, current);
     this.previous = current;
+    this.factsBefore = this.factsNow;
+    this.factsNow = new Map();
+    this.copiesBefore = this.copiesNow;
+    this.copiesNow = new Map();
     return current;
+  }
+
+  /**
+   * A copy of a blob's bytes for one file of the current snapshot, independent of the bytes this history keeps. The copy the
+   * last snapshot had for the path is handed out again while it still holds exactly these bytes, so an unchanged file costs a
+   * comparison instead of an allocation; a copy an inspector changed fails the comparison and is replaced.
+   */
+  snapshotCopy(path: string, bytes: Buffer): Buffer {
+    if (this.copiesNow.has(path)) return Buffer.from(bytes);
+    const kept = this.copiesBefore.get(path);
+    const copy = kept !== undefined && kept.equals(bytes) ? kept : Buffer.from(bytes);
+    this.copiesNow.set(path, copy);
+    return copy;
+  }
+
+  /** Whether the blob with this ID and these bytes is generated text, decided once while consecutive snapshots hold it. */
+  isGenerated(id: string, bytes: Uint8Array): boolean {
+    const key = `generated:${id}`;
+    return this.known(key) ?? this.remember(key, isGeneratedSource(bytes));
+  }
+
+  /** Whether the blob with this ID is binary, probed once while consecutive snapshots hold it. */
+  async isBinary(id: string, probe: () => Promise<boolean>): Promise<boolean> {
+    const key = `binary:${id}`;
+    return this.known(key) ?? this.remember(key, await probe());
+  }
+
+  private known(key: string): boolean | undefined {
+    const value = this.factsNow.get(key) ?? this.factsBefore.get(key);
+    if (value !== undefined) this.factsNow.set(key, value);
+    return value;
+  }
+
+  private remember(key: string, value: boolean): boolean {
+    this.factsNow.set(key, value);
+    return value;
   }
 
   private missingRequests(requests: readonly BlobRequest[], current: Map<string, BlobFacts>): BlobRequest[] {

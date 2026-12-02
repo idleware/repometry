@@ -12,6 +12,7 @@ import { builtInPluginIds, builtInPlugins, registeredPlugins } from './built-ins
 import { pluginRegistration } from './registered-plugin.js';
 import { languageFileSelection } from './file-selection.js';
 import { pluginScope } from './plugin-scope.js';
+import { pathMemo } from './path-memo.js';
 
 export { claimMatcher } from './file-selection.js';
 
@@ -30,8 +31,6 @@ export const defaultLanguages = languageRegistry([]);
 export type LanguageRegistry = ReturnType<typeof languageRegistry>;
 
 export function languageRegistry(plugins: readonly Plugin[], parsers?: ParserOrder, label = 'parsers') {
-  // Every commit of a range asks again about the same paths, several times each.
-  const known = new Map<string, ReturnType<typeof matchOnce>>();
   const registered: readonly ParserPlugin[] = registeredPlugins(plugins);
   if (plugins.length) validateRegistrations(plugins, registered);
   const { selection, competing } = selectParsers(registered, parsers, label);
@@ -46,6 +45,8 @@ export function languageRegistry(plugins: readonly Plugin[], parsers?: ParserOrd
   const { extensions, globs, catalog } = languageSelection(entries);
   const syntaxById = selectedSyntax(selection);
   const bound: readonly ParserPlugin[] = registered.map(plugin => bindings.get(plugin) ?? plugin);
+  // Every commit of a range asks again about the same paths, several times each.
+  const match = pathMemo(matchOnce);
   return { select: (path: string) => match(path)?.provider, isSource: (path: string) => match(path) !== undefined,
     id: (path: string) => match(path)?.identify(path) ?? fileTypeId(path), extensions, globs, catalog,
     providers: active, plugins: bound,
@@ -57,13 +58,6 @@ export function languageRegistry(plugins: readonly Plugin[], parsers?: ParserOrd
   function skipped(path: string): boolean {
     const entry = match(path);
     return entry !== undefined && entry.provider === undefined;
-  }
-
-  function match(path: string) {
-    if (known.has(path)) return known.get(path);
-    const matched = matchOnce(path);
-    known.set(path, matched);
-    return matched;
   }
 
   function matchOnce(path: string) {

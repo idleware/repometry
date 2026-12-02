@@ -5,6 +5,7 @@ import { isRecord } from '@repometry/core/internal/engine/plugin.js';
 import { isMetricDescriptor } from '@repometry/core/internal/engine/manifest.js';
 import { isFinding } from '@repometry/core/internal/model/finding.js';
 import { canonicalMetricId } from '@repometry/core/internal/model/measurement.js';
+import type { Measurement } from '@repometry/core/internal/model/measurement.js';
 import { dependencyAdvisoryRecords, reportAdvisories, reportAdvisoryRecords } from '@repometry/core/internal/model/dependency-advisory.js';
 import { isProjectMetadata } from '@repometry/core/internal/model/project-metadata.js';
 import { lcovLines } from '@repometry/core/internal/model/line-coverage.js';
@@ -68,12 +69,36 @@ export function compareReports(a: Report, b: Report): number {
 
 const ajv = new Ajv2020({ schemas: [metricCatalog] });
 const validate = ajv.compile<Report>(schemaV2);
+const validateMeasurementRows = ajv.compile<readonly Measurement[]>({ type: 'array', items: { $ref: `${schemaV2.$id}#/$defs/measurement` } });
 
 export function readReport(value: unknown): Report {
+  return validatedReport(value);
+}
+
+/** A range save can skip the exact same frozen rows after the first validated report. */
+export function readReportWithCachedMeasurements(value: Report, unchecked: readonly (readonly Measurement[])[]): Report {
+  return validatedReport(value, unchecked);
+}
+
+function validatedReport(value: unknown, unchecked?: readonly (readonly Measurement[])[]): Report {
   if (!isRecord(value) || value.schema !== reportSchema) {
     throw new Error('Unsupported or missing report schema');
   }
-  if (!validate(value)) throw new Error(`Invalid report: ${ajv.errorsText(validate.errors)}`);
+  if (unchecked === undefined) {
+    if (!validate(value)) throw new Error(`Invalid report: ${ajv.errorsText(validate.errors)}`);
+  } else {
+    if (!Array.isArray(value.measurements) || !validate({ ...value, measurements: [] })) {
+      throw new Error(`Invalid report: ${ajv.errorsText(validate.errors)}`);
+    }
+    for (const group of unchecked) {
+      if (!validateMeasurementRows(group)) throw new Error(`Invalid report: ${ajv.errorsText(validateMeasurementRows.errors)}`);
+    }
+  }
+  // The optional path verifies the rest of the report and its unchecked measurement groups separately.
+  return readValidatedReport(value as unknown as Report, unchecked);
+}
+
+function readValidatedReport(value: Report, unchecked?: readonly (readonly Measurement[])[]): Report {
   if (value.project !== undefined && !isProjectMetadata(value.project)) throw new Error('Invalid report: invalid project metadata');
   const definitionIds = Object.keys(value.definitions);
   if (new Set(definitionIds.map(canonicalMetricId)).size !== definitionIds.length) {
@@ -100,11 +125,13 @@ export function readReport(value: unknown): Report {
   const ignore = value.appliedConfig.findingIgnore;
   if (value.ignoredFindings?.some(({ finding, matchedRule, reason }) => !isFinding(finding)
     || (matchedRule === undefined ? !reason?.trim() : !Array.isArray(ignore) || matchedRule >= ignore.length))) throw new Error('Invalid report: inconsistent ignored finding');
-  for (const item of value.measurements) {
-    if (!Object.hasOwn(value.definitions, item.definition)) throw new Error(`Unknown measurement definition: ${item.definition}`);
-    if (item.covered === undefined || item.total === undefined) continue;
-    if (item.covered > item.total || item.value !== (item.total === 0 ? null : item.covered / item.total)) {
-      throw new Error('Invalid report: inconsistent coverage counts');
+  for (const group of unchecked ?? [value.measurements]) {
+    for (const item of group) {
+      if (!Object.hasOwn(value.definitions, item.definition)) throw new Error(`Unknown measurement definition: ${item.definition}`);
+      if (item.covered === undefined || item.total === undefined) continue;
+      if (item.covered > item.total || item.value !== (item.total === 0 ? null : item.covered / item.total)) {
+        throw new Error('Invalid report: inconsistent coverage counts');
+      }
     }
   }
   return value;

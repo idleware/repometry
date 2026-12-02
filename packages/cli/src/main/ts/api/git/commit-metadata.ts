@@ -56,7 +56,8 @@ async function historyCounts(repository: string, commits: readonly string[]): Pr
   const counts = new Map<string, HistoryCounts>();
   if (!commits.length || (await gitText(repository, ['rev-parse', '--is-shallow-repository'])).trim() !== 'false') return counts;
   // One walk over every commit the inspected ones reach: its parents and its author after .mailmap, as shortlog groups them.
-  const fields = (await gitText(repository, ['log', '-z', '--format=%H %P%x00%aN%x00%aE', ...commits, '--'])).split('\0');
+  // In topological order, so a commit's ancestors come after it.
+  const fields = (await gitText(repository, ['log', '-z', '--topo-order', '--format=%H %P%x00%aN%x00%aE', ...commits, '--'])).split('\0');
   const index = new Map<string, number>();
   const parents: string[][] = [];
   const authors: number[] = [];
@@ -70,33 +71,50 @@ async function historyCounts(repository: string, commits: readonly string[]): Pr
     authors.push(authorIds.get(author)!);
   }
   const edges = parents.map(list => list.flatMap(parent => index.has(parent) ? [index.get(parent)!] : []));
-  // Each count walks the commit's ancestors in memory; marks are reused between walks by stamping them with a generation.
-  const seen = new Int32Array(parents.length);
-  const counted = new Int32Array(authorIds.size);
-  let generation = 0;
-  for (const sha of commits) {
-    const start = index.get(sha);
-    if (start === undefined) continue;
-    generation++;
-    let commitCount = 0;
-    let contributorCount = 0;
-    const stack = [start];
-    seen[start] = generation;
+  // Inspected commits sit on one line of history, so each one's ancestors are the previous one's plus a few: walking them
+  // oldest first, one growing set of seen commits and authors counts everything in one pass. A commit that does not
+  // descend from the previous one along first parents starts the set over.
+  const seen = new Uint8Array(parents.length);
+  const counted = new Uint8Array(authorIds.size);
+  let commitCount = 0;
+  let contributorCount = 0;
+  let previous: number | undefined;
+  const ordered = commits.flatMap(sha => index.has(sha) ? [[sha, index.get(sha)!] as const] : []).sort((a, b) => b[1] - a[1]);
+  for (const [sha, start] of ordered) {
+    if (previous === undefined || !descendsAlongFirstParents(start, previous, edges)) {
+      seen.fill(0);
+      counted.fill(0);
+      commitCount = 0;
+      contributorCount = 0;
+    }
+    const stack = seen[start] ? [] : [start];
+    if (!seen[start]) seen[start] = 1;
     for (let node = stack.pop(); node !== undefined; node = stack.pop()) {
       commitCount++;
-      if (counted[authors[node]!] !== generation) {
-        counted[authors[node]!] = generation;
+      if (!counted[authors[node]!]) {
+        counted[authors[node]!] = 1;
         contributorCount++;
       }
       for (const parent of edges[node]!) {
-        if (seen[parent] === generation) continue;
-        seen[parent] = generation;
+        if (seen[parent]) continue;
+        seen[parent] = 1;
         stack.push(parent);
       }
     }
     counts.set(sha, { commitCount, contributorCount });
+    previous = start;
   }
   return counts;
+}
+
+/** Whether `ancestor` is reached from `node` by following first parents. */
+function descendsAlongFirstParents(node: number, ancestor: number, edges: readonly (readonly number[])[]): boolean {
+  for (let current: number | undefined = node; current !== undefined; current = edges[current]![0]) {
+    if (current === ancestor) return true;
+    // Topological order puts ancestors at higher positions; past the ancestor's position it cannot be reached.
+    if (current > ancestor) return false;
+  }
+  return false;
 }
 
 async function tagsByCommit(repository: string): Promise<Map<string, string[]>> {

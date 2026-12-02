@@ -125,7 +125,10 @@ export function historyEntry(report: Report): PublicHistoryEntry {
       lineCoverage = { covered: item.covered, total: item.total };
     }
   }
-  const unmeasured = new Set(report.pluginData?.inventory?.flatMap(unavailableStructureMetrics));
+  const unmeasured = new Set<string>();
+  for (const file of report.pluginData?.inventory ?? []) {
+    if (file.unmeasured?.length) for (const id of unavailableStructureMetrics(file)) unmeasured.add(id);
+  }
   const measured = (id: string, value: number | null) => unmeasured.has(id) ? null : value;
   const window = report.appliedConfig.churnWindow;
   const endingAt = isRecord(window) && typeof window.endingAt === 'string' ? window.endingAt : '';

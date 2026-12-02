@@ -50,3 +50,64 @@ test('a history read can keep only the header and reuse a cache entry with full 
   assert.deepEqual(covered.get('source'), selected.get('source'));
   assert.equal(calls, 3);
 });
+
+test('generated-source detection is decided once per object ID while consecutive snapshots hold it', async () => {
+  const generated = Buffer.from(`${'x'.repeat(2048)}\n`);
+  const plain = Buffer.from('let x = 1;\n');
+  const read = async (ids: readonly string[]) => new Map(ids.map(id => [id, plain]));
+  const history = new GitBlobHistory();
+  await history.read([], read);
+  assert.equal(history.isGenerated('bundle', generated), true);
+  assert.equal(history.isGenerated('source', plain), false);
+  await history.read([], read);
+  // One object ID names one content, so a kept answer is not decided again from the bytes that come with it.
+  assert.equal(history.isGenerated('bundle', plain), true, 'the next snapshot reuses the answer');
+  assert.equal(history.isGenerated('changed', generated), true, 'a changed blob has a new ID and is decided from its bytes');
+  await history.read([], read);
+  await history.read([], read);
+  assert.equal(history.isGenerated('bundle', plain), false, 'an ID absent from the last snapshot is decided again');
+});
+
+test('a binary probe runs once per object ID while consecutive snapshots hold it', async () => {
+  const probes: string[] = [];
+  const probe = (id: string, binary: boolean) => async () => {
+    probes.push(id);
+    return binary;
+  };
+  const history = new GitBlobHistory();
+  const read = async () => new Map<string, Buffer>();
+  assert.equal(await history.isBinary('image', probe('image', true)), true);
+  await history.read([], read);
+  assert.equal(await history.isBinary('image', probe('image', false)), true, 'the next snapshot reuses the probe');
+  assert.equal(await history.isBinary('dump', probe('dump', false)), false, 'another ID is probed');
+  assert.equal(history.isGenerated('image', Buffer.from('x')), false, 'binary and generated answers are kept apart');
+  await history.read([], read);
+  await history.read([], read);
+  assert.equal(await history.isBinary('image', probe('image', false)), false, 'an ID absent from the last snapshot is probed again');
+  assert.deepEqual(probes, ['image', 'dump', 'image']);
+});
+
+test('a snapshot copy is reused for the next snapshot only while it still holds the blob bytes', async () => {
+  const history = new GitBlobHistory();
+  const read = async () => new Map<string, Buffer>();
+  const kept = Buffer.from('let x = 1;\n');
+  await history.read([], read);
+  const first = history.snapshotCopy('a.js', kept);
+  assert.notEqual(first, kept, 'inspectors never receive the kept bytes');
+  assert.deepEqual(first, kept);
+  assert.notEqual(history.snapshotCopy('a.js', kept), first, 'two files of one snapshot never share a copy');
+  const other = history.snapshotCopy('b.js', kept);
+
+  await history.read([], read);
+  assert.equal(history.snapshotCopy('a.js', kept), first, 'an unchanged copy is handed out again');
+  other[0] = 0x21;
+  const fresh = history.snapshotCopy('b.js', kept);
+  assert.notEqual(fresh, other, 'a copy an inspector changed is replaced');
+  assert.deepEqual(fresh, kept);
+  const changed = Buffer.from('let x = 2;\n');
+  assert.deepEqual(history.snapshotCopy('a.js', changed), changed, 'new bytes get a new copy');
+
+  await history.read([], read);
+  await history.read([], read);
+  assert.notEqual(history.snapshotCopy('b.js', kept), fresh, 'a path absent from the last snapshot gets a new copy');
+});

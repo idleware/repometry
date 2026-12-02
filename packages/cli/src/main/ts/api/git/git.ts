@@ -250,7 +250,10 @@ export async function readGitCommit(directory: string, revision: string,
   const claimed = tracked.filter(({ path }) => !isSource(path) && claims?.(path));
   const large = claimed.filter(({ size, path }) => size !== undefined && size > claimLimit(path));
   const binary = new Set<string>();
-  for (const { path, oid } of large) if (await isBinaryBlob(directory, oid)) binary.add(path);
+  for (const { path, oid } of large) {
+    const probe = () => isBinaryBlob(directory, oid);
+    if (await (history ? history.isBinary(oid, probe) : probe())) binary.add(path);
+  }
   const oversized = new Set(large.filter(({ path }) => !binary.has(path)).map(({ path }) => path));
   const skipped = new Set(large.map(({ path }) => path));
   const requested = claimed.filter(({ path }) => !skipped.has(path));
@@ -266,13 +269,13 @@ export async function readGitCommit(directory: string, revision: string,
   const files = entries.flatMap(({ path, oid }) => {
     const bytes = blobs.get(oid)?.bytes;
     if (!bytes) throw new Error(`Git blob unavailable: ${oid}`);
-    if (!isGeneratedSource(bytes)) return [{ path, bytes: snapshotBytes(bytes, history) }];
+    if (!(history ? history.isGenerated(oid, bytes) : isGeneratedSource(bytes))) return [{ path, bytes: snapshotBytes(path, bytes, history) }];
     generated.add(path);
     return [];
   });
   for (const { path, oid } of requested) {
     const bytes = blobs.get(oid)?.bytes;
-    if (bytes && isClaimedText(bytes, claimLimit(path))) files.push({ path, bytes: snapshotBytes(bytes, history) });
+    if (bytes && isClaimedText(bytes, claimLimit(path))) files.push({ path, bytes: snapshotBytes(path, bytes, history) });
   }
   files.sort((left, right) => comparePaths(left.path, right.path));
   const inventory = tracked.filter(({ path }) => !generated.has(path)).map(({ path, oid, size }) => ({ path, lines: blobs.get(oid)?.lines ?? null, ...(size === undefined ? {} : { bytes: size }) }));
@@ -280,7 +283,7 @@ export async function readGitCommit(directory: string, revision: string,
   const supplementalFiles = supplementalEntries.flatMap(({ path, oid }) => {
     const bytes = blobs.get(oid)?.bytes;
     return bytes && !generated.has(path) && supplemental?.accepts({ path, bytes })
-      ? [{ path, bytes: snapshotBytes(bytes, history) }] : [];
+      ? [{ path, bytes: snapshotBytes(path, bytes, history) }] : [];
   });
   const references = supplemental?.references?.(supplementalFiles);
   if (references?.size) {
@@ -296,7 +299,7 @@ export async function readGitCommit(directory: string, revision: string,
   }
   const projectManifests = manifestEntries.flatMap(({ path, oid }) => {
     const bytes = blobs.get(oid)?.bytes;
-    return bytes && !generated.has(path) && isClaimedText(bytes) ? [{ path, bytes: snapshotBytes(bytes, history) }] : [];
+    return bytes && !generated.has(path) && isClaimedText(bytes) ? [{ path, bytes: snapshotBytes(path, bytes, history) }] : [];
   });
   const licensedHeaders = vendorBannerEntries.flatMap(({ path, oid }) => {
     const details = blobs.get(oid);
@@ -324,9 +327,9 @@ function isBinaryBlob(directory: string, oid: string): Promise<boolean> {
   });
 }
 
-function snapshotBytes(bytes: Buffer, history: GitBlobHistory | undefined): Buffer {
+function snapshotBytes(path: string, bytes: Buffer, history: GitBlobHistory | undefined): Buffer {
   // Inspectors receive mutable byte arrays. Keep retained Git data independent of those inputs.
-  return history === undefined ? bytes : Buffer.from(bytes);
+  return history === undefined ? bytes : history.snapshotCopy(path, bytes);
 }
 
 function blobRequests(tracked: readonly GitFile[], sources: readonly GitFile[], claimed: readonly GitFile[],

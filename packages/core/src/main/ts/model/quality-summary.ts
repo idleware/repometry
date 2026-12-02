@@ -103,11 +103,16 @@ function countedLicenseKinds(report: Report, checked: number): LicenseKindCounts
   return totals.osi + totals.other + totals.unknown === checked ? totals : undefined;
 }
 
+const qualityMeasures = new Set<string>([definitions.codeLines, definitions.duplicatedLines,
+  definitions.comments, definitions.classes, definitions.cognitiveComplexity]);
+
 function collectFileMeasures(report: Report): Map<string, Map<string, number>> {
   const files = new Map<string, Map<string, number>>();
-  for (const { target, path, definition, value } of report.measurements) {
-    if (target !== 'file' || path === undefined || value === null || !Number.isSafeInteger(value) || value < 0) continue;
+  for (const row of report.measurements) {
+    if (row.target !== 'file') continue;
+    const { path, definition, value } = row;
     const id = canonicalMetricId(definition);
+    if (!qualityMeasures.has(id) || path === undefined || value === null || !Number.isSafeInteger(value) || value < 0) continue;
     let measured = files.get(id);
     if (!measured) files.set(id, measured = new Map());
     measured.set(path, (measured.get(path) ?? 0) + value);

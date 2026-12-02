@@ -144,8 +144,8 @@ async function fileOutcomes({ file }: SelectedSource, tasks: readonly PlannedOpe
 }
 
 /** The inspections that run on a file. Those that run because their plugin claims it need a text file under the size limit. */
-function fileInspections({ file, provider }: SelectedSource, { inspections }: Step, results: AnalysisResults): Inspection[] {
-  const matched = inspections.filter(({ matches }) => matches(file.path, provider !== undefined));
+function fileInspections({ file, provider }: SelectedSource, { matching }: Step, results: AnalysisResults): readonly Inspection[] {
+  const matched = matching(file.path, provider !== undefined);
   const claimed = matched.some(({ parsed }) => !parsed);
   if (claimed && file.bytes.byteLength > maxClaimedFileBytes) results.diagnostics.push(oversizedClaim(file.path));
   return isClaimedText(file.bytes) ? matched : matched.filter(({ parsed }) => parsed);
@@ -155,7 +155,7 @@ function fileInspections({ file, provider }: SelectedSource, { inspections }: St
 function findFilePlan(sources: AnalysisSources, { file, provider }: SelectedSource, inspections: readonly Inspection[],
   plans: Map<string, readonly PlannedOperation[]>, results: AnalysisResults) {
   // A consumer runs only where its producer may: the planner chooses from the plugins that claim the file.
-  const claiming = sources.steps.files.candidates.filter(plugin => sources.steps.claims(plugin, file.path));
+  const claiming = sources.steps.claiming(file.path);
   const key = JSON.stringify([provider?.key ?? null, inspections.map(({ key }) => key), claiming.map(({ id }) => id)]);
   const cached = plans.get(key);
   if (cached) return cached;

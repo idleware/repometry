@@ -1,3 +1,4 @@
+import { rangeSaveSession } from '../report/json/store/local-store.js';
 import { HistoryCache } from '../compose/history-cache.js';
 import { inspectWithOptions } from '../compose/inspect.js';
 import { detectMissingLanguages } from '../compose/language-discovery.js';
@@ -31,11 +32,12 @@ export type RangeMessage =
 export function rangeInspector(inspection: RangeInspection, config: Awaited<ReturnType<typeof loadConfig>>) {
   const { plugins, ...profile } = config;
   const history = new HistoryCache(profile);
+  const save = rangeSaveSession();
   const { directory, output, exclude } = inspection;
   return async (revision: string): Promise<ObservedCommit> => {
     const inventory = detectMissingLanguages(plugins);
-    const report = await inspectWithOptions({ directory, output, source: { revision }, exclude,
-      ignore: config.ignore, plugins, parsers: config.parsers }, { history, deferSummary: true, inventory });
+    const report = await save(() => inspectWithOptions({ directory, output, source: { revision }, exclude,
+      ignore: config.ignore, plugins, parsers: config.parsers }, { history, deferSummary: true, inventory }));
     return { report, missingLanguagePlugins: inventory.results() };
   };
 }

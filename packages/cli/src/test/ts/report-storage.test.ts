@@ -7,7 +7,7 @@ import { test } from 'node:test';
 import { definitions } from '@repometry/core/internal/model/measurement.js';
 import { recoveredSourceOperation } from '@repometry/core/internal/model/report.js';
 import { GitReportReader } from '../../main/ts/api/git/git-reader.js';
-import { LocalReportStore } from '../../main/ts/report/json/store/local-store.js';
+import { LocalReportStore, rangeSaveSession } from '../../main/ts/report/json/store/local-store.js';
 import { commitSummary } from '../../main/ts/report/json/projections/commit-summary.js';
 import { ObjectError, objectPath } from '../../main/ts/report/json/store/report-tree.js';
 import { checkStore } from '../../main/ts/report/json/store/store-check.js';
@@ -88,6 +88,57 @@ test('stored reports keep file rows in shared objects and read back exactly', as
   assert.equal(await objectCount(output) - before, 2);
   assert.equal(JSON.stringify(await store.read(next.subject)), JSON.stringify(next));
   assert.deepEqual((await store.list()).map(item => item.subject.id).sort(), ['a'.repeat(40), 'b'.repeat(40)]);
+});
+
+test('a range reuses stable rows and restores removed objects without changing the saved bytes', async t => {
+  const output = await mkdtemp(join(tmpdir(), 'repometry-range-save-'));
+  t.after(() => rm(output, { recursive: true, force: true }));
+  const serial = new LocalReportStore(join(output, 'serial'));
+  const parallel = new LocalReportStore(join(output, 'range'));
+  const save = rangeSaveSession();
+  const base = detailed('a', 20);
+  const path = 'src/"path": escaped.ts';
+  const stable = Array.from({ length: 10_010 }, (_, index) => Object.freeze({
+    definition: definitions.complexity, target: 'function' as const, path, value: index % 17, line: index + 1,
+    name: `Function with a quoted path ${JSON.stringify(path)}`,
+  }));
+  const mutable = { definition: definitions.lines, target: 'file' as const, path: 'mutable.ts', value: 7 };
+  const first: Report = { ...base, measurements: [...base.measurements, ...stable, mutable], pluginData: { ...base.pluginData!,
+    metrics: [{ id: definitions.complexity, label: 'Complexity', unit: 'count', scope: 'file', aggregate: 'max',
+      better: 'lower', group: 'Maintainability' }], measured: [definitions.complexity] } };
+  const next: Report = { ...first, subject: { kind: 'commit', id: 'b'.repeat(40) },
+    measurements: [mutable, ...stable, ...base.measurements] };
+
+  await serial.save(first, { deferSummary: true });
+  await save(() => parallel.save(first, { deferSummary: true }));
+  const objects = await serial.objects.ids();
+  const contents = await Promise.all(objects.map(id => serial.objects.bytes(id)));
+  const removed = objects[contents.findIndex(bytes => bytes?.includes('Function with a quoted path'))];
+  assert.ok(removed);
+  await rm(join(output, 'range', objectPath(removed)));
+  mutable.value = 11;
+  await serial.save(next, { deferSummary: true });
+  await save(() => parallel.save(next, { deferSummary: true }));
+
+  // Old custom JSON representations still take the checked normalization path.
+  const fallback: Report = { ...next, subject: { kind: 'commit', id: 'c'.repeat(40) },
+    appliedConfig: { ...next.appliedConfig, churnWindow: undefined } };
+  await serial.save(fallback, { deferSummary: true });
+  await save(() => parallel.save(fallback, { deferSummary: true }));
+
+  const sum: Report = { ...next, subject: { kind: 'commit', id: 'd'.repeat(40) },
+    pluginData: { ...next.pluginData!, metrics: [{ ...next.pluginData!.metrics[0]!, aggregate: 'sum' }] } };
+  await serial.save(sum, { deferSummary: true });
+  await save(() => parallel.save(sum, { deferSummary: true }));
+  await Promise.all([serial.refreshSummary(), parallel.refreshSummary()]);
+
+  for (const { subject } of [first, next, fallback, sum]) assert.equal(await serial.text(subject), await parallel.text(subject));
+  const ids = await serial.objects.ids();
+  assert.deepEqual([...(await parallel.objects.ids())].sort(), [...ids].sort());
+  for (const id of ids) assert.deepEqual(await serial.objects.bytes(id), await parallel.objects.bytes(id), id);
+  assert.deepEqual(await readFile(join(output, 'serial', 'summary.json')), await readFile(join(output, 'range', 'summary.json')));
+  const changed: Report = { ...next, definitions: { [definitions.lines]: 'Physical lines' } };
+  await assert.rejects(save(() => parallel.save(changed, { deferSummary: true })), /Unknown measurement definition/);
 });
 
 test('recovered scope survives compact and stored reports and is available in commit summaries', async t => {

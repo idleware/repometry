@@ -33,8 +33,8 @@ export const maintainability = bundledPlugin({
           findings: structuralSmells(path, observations),
           measurements: [
             ...cognitiveFunctions.map(({ line, column, name, value }) =>
-              ({ definition: definitions.cognitiveComplexity, target: 'function' as const, path, line, column, name, value })),
-            ...counts.flatMap<Measurement>(([definition, value]) => value === undefined ? [] : [{ definition, target: 'file', path, value }]),
+              Object.freeze({ definition: definitions.cognitiveComplexity, target: 'function' as const, path, line, column, name, value })),
+            ...counts.flatMap<Measurement>(([definition, value]) => value === undefined ? [] : [Object.freeze({ definition, target: 'file', path, value })]),
           ],
         };
       },

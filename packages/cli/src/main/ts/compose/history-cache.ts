@@ -11,7 +11,9 @@ import { duplicationSettings, structuralRules } from '@repometry/core/internal/p
 import type { AnalysisInput } from '@repometry/core/internal/usecases/inspect.js';
 import { analysisProfile } from './analysis-report.js';
 import type { AnalysisSources } from './phases.js';
-import type { LanguageProvider } from './languages.js';
+import { languageRegistry } from './languages.js';
+import type { LanguageProvider, LanguageRegistry } from './languages.js';
+import type { ParserOrder } from './parser-order.js';
 
 interface FileResult {
   readonly blob: string;
@@ -39,8 +41,20 @@ export class HistoryFiles {
 export class HistoryCache {
   readonly blobs = new GitBlobHistory();
   private previous?: { readonly profile: string; readonly files: HistoryFiles };
+  private registry?: { readonly plugins: readonly Plugin[]; readonly parsers: ParserOrder | undefined; readonly languages: LanguageRegistry };
 
   constructor(private readonly configuration?: unknown) {}
+
+  /**
+   * The language registry of the previous inspection while it has the same plugins and parser order, so the file matchers
+   * derived from it keep what they learned about each path.
+   */
+  languages(plugins: readonly Plugin[], parsers: ParserOrder | undefined): LanguageRegistry {
+    if (this.registry?.plugins !== plugins || this.registry.parsers !== parsers) {
+      this.registry = { plugins, parsers, languages: languageRegistry(plugins, parsers) };
+    }
+    return this.registry.languages;
+  }
 
   begin(snapshot: SourceSnapshot, profile: string): HistoryFiles | undefined {
     if (snapshot.subject.kind !== 'commit' || snapshot.blobIds === undefined) return undefined;

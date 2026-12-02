@@ -52,7 +52,7 @@ export async function inspectWithOptions(request: InspectRequest,
   { history, deferSummary = false, recordChurn = true, inventory, progress = silentProgress }:
     { history?: HistoryCache; deferSummary?: boolean; recordChurn?: boolean; inventory?: InventoryObserver; progress?: Progress } = {}): Promise<Report> {
   const { findingInputs = [], licenseInputs = [], plugins = [], operationCache } = request;
-  const languages = languageRegistry(plugins, request.parsers);
+  const languages = history?.languages(plugins, request.parsers) ?? languageRegistry(plugins, request.parsers);
   const fromLockfiles = licenseInputs.length === 0;
   const claims = inspectionFileMatcher(languages, fromLockfiles);
   const { isSource } = languages;

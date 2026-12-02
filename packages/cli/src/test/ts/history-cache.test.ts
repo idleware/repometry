@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { analyzeSnapshot } from './helpers/analysis.js';
+import { analyzeSnapshot, withLanguageJs } from './helpers/analysis.js';
+import { selectAnalysisSources } from '../../main/ts/compose/phases.js';
 import { HistoryCache } from '../../main/ts/compose/history-cache.js';
 import { pluginApi } from '@repometry/core/internal/engine/plugin.js';
 import type { Plugin } from '@repometry/core/internal/engine/plugin.js';
@@ -80,4 +81,23 @@ test('unchanged file facts still produce fresh clone groups and coverage for eac
   assert.ok(before.measurements.some(({ definition, value }) => definition === definitions.coverage && value === 1));
   assert.ok(after.measurements.some(({ definition, value }) => definition === definitions.coverage && value === 0));
   assert.deepEqual({ ...after, generatedAt: '' }, { ...baseline, generatedAt: '' });
+});
+
+test('a range keeps one language registry and its analysis steps while plugins and parser order stay the same', async () => {
+  const history = new HistoryCache();
+  const plugins = withLanguageJs();
+  const parsers = {};
+  const languages = history.languages(plugins, parsers);
+  assert.equal(history.languages(plugins, parsers), languages);
+  const snapshot = input({ 'a.js': 'let x = 1;' });
+  const steps = selectAnalysisSources(snapshot.snapshot, false, languages).steps;
+  assert.equal(selectAnalysisSources(input({ 'a.js': 'let x = 2;' }).snapshot, false, languages).steps, steps);
+  assert.notEqual(selectAnalysisSources(snapshot.snapshot, true, languages).steps, steps, 'other phase inputs plan other steps');
+
+  const reordered = history.languages(plugins, { ...parsers });
+  assert.notEqual(reordered, languages, 'another parser order builds another registry');
+  assert.notEqual(selectAnalysisSources(snapshot.snapshot, false, reordered).steps, steps);
+  assert.notEqual(history.languages([...plugins], { ...parsers }), reordered, 'other plugins build another registry');
+  const reused = await analyzeSnapshot(snapshot, [], undefined, history, history.languages(plugins, parsers));
+  assert.deepEqual({ ...reused, generatedAt: '' }, { ...await analyzeSnapshot(snapshot), generatedAt: '' });
 });

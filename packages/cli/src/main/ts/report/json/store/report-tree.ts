@@ -1,3 +1,5 @@
+import { types } from 'node:util';
+import type { MeasurementRun } from './saved-measurements.js';
 import { dependencyAdvisoryRecords } from '@repometry/core/internal/model/dependency-advisory.js';
 import { dependencyRegistryRecords } from '@repometry/core/internal/model/dependency-registry.js';
 import { licenseDependencyInventory } from '@repometry/core/internal/model/license-evidence.js';
@@ -47,7 +49,11 @@ function objectName(text: string, path: string): string {
 
 export function objectPath(id: string): string {
   if (!idPattern.test(id)) throw new Error(`Invalid report object ID: ${id}`);
-  return `objects/${id.slice(33, 35)}/${id}.json`;
+  return `objects/${objectBucket(id)}/${id}.json`;
+}
+
+export function objectBucket(id: string): string {
+  return id.slice(33, 35);
 }
 
 export class ObjectError extends Error {
@@ -148,15 +154,23 @@ export function storedObjects(load: (ids: readonly string[]) => Promise<readonly
 // Dependency data repeats from commit to commit, so each is one object that unchanged commits share.
 const sharedProducts = new Set([licenseDependencyInventory, dependencyAdvisoryRecords.id, dependencyRegistryRecords.id].map(id => `products/${id}`));
 
+export type ObjectsByPath = ReadonlyMap<string, { readonly id: string; readonly text: string }>;
+
 /** Splits a report into the commit record and the objects it references. */
-export function splitReport(report: Row): { readonly stored: StoredReport; readonly objects: ReadonlyMap<string, string> } {
+export function splitReport(report: Row, measurementRuns?: readonly MeasurementRun[], previous?: ObjectsByPath,
+  verifyObjects = true) {
   const objects = new Map<string, string>();
-  const put = (value: unknown, path: string): string => {
-    const text = JSON.stringify(value);
-    const id = objectName(text, path);
-    objects.set(id, text);
-    return id;
-  };
+  const verificationObjects = new Map<string, string>();
+  const savedMeasurements = new Map<FileNode, string[]>();
+  const byPath = previous === undefined ? undefined : new Map<string, { readonly id: string; readonly text: string }>();
+  function putText(text: string, path: string): string {
+    const known = previous?.get(path);
+    const saved = known?.text === text ? known : { id: objectName(text, path), text };
+    byPath?.set(path, saved);
+    objects.set(saved.id, saved.text);
+    return saved.id;
+  }
+  const put = (value: unknown, path: string) => putText(JSON.stringify(value), path);
   const lists: [string, readonly Row[]][] = [];
   const products: Record<string, string> = {};
   const catalog: Record<string, unknown> = {};
@@ -172,13 +186,15 @@ export function splitReport(report: Row): { readonly stored: StoredReport; reado
     config: () => undefined, definitions: () => undefined, catalog: (key, value) => catalog[key] = value,
   });
   const namedPaths = new Set<string>();
-  for (const [, rows] of lists) {
-    for (const { path } of rows) if (typeof path === 'string') namedPaths.add(path);
+  for (const [slot, rows] of lists) {
+    const paths = slot === 'measurements' && measurementRuns !== undefined ? measurementRuns : rows;
+    for (const { path } of paths) if (typeof path === 'string') namedPaths.add(path);
   }
   const paths = [...namedPaths].sort(comparePaths);
   const index = new Map(paths.map((path, position) => [path, position]));
   const nodes = paths.map((): FileNode => ({}));
-  const entries = new Map(lists.map(([slot, rows]) => [slot, liftRows(rows, slot, index, nodes)]));
+  const entries = new Map(lists.map(([slot, rows]) => [slot, slot === 'measurements' && measurementRuns !== undefined
+    ? liftMeasurements(rows, measurementRuns, index, nodes, savedMeasurements) : liftRows(rows, slot, index, nodes)]));
   const config = isRecord(report.appliedConfig) ? report.appliedConfig : {};
   const profile = put({
     appliedConfig: mapEntries(config, (key, value) => commitConfig.includes(key) ? null : value),
@@ -190,8 +206,63 @@ export function splitReport(report: Row): { readonly stored: StoredReport; reado
     config: () => Object.fromEntries(Object.entries(config).filter(([key]) => commitConfig.includes(key))),
     definitions: () => null, catalog: () => null,
   });
-  const tree = writeDirectory(directoryOf(paths, nodes), put, '/');
-  return { stored: { profile, tree, ...(Object.keys(products).length ? { products } : {}), report: stored }, objects };
+  const tree = writeDirectory(directoryOf(paths, nodes), put, (node, rows, path) => {
+    const measurements = savedMeasurements.get(node);
+    if (measurements === undefined) return put(rows, path);
+    const measurementJson = '[' + measurements.join(',') + ']';
+    if (Object.keys(rows).length === 1) {
+      const id = putText('{"measurements":' + measurementJson + '}', path);
+      if (verifyObjects) verificationObjects.set(id, '{}');
+      return id;
+    }
+    const { measurements: _placeholder, ...other } = rows;
+    const fields = Object.entries(rows).map(([name, value]) => JSON.stringify(name) + ':'
+      + (name === 'measurements' ? measurementJson : JSON.stringify(value)));
+    const id = putText('{' + fields.join(',') + '}', path);
+    if (verifyObjects) verificationObjects.set(id, JSON.stringify(other));
+    return id;
+  }, '/');
+  return { stored: { profile, tree, ...(Object.keys(products).length ? { products } : {}), report: stored }, objects, verificationObjects, byPath };
+}
+
+/** Plain JSON parts can be split and joined by construction. Unusual JSON behavior uses the full round-trip check. */
+export function hasStableReportParts(report: Row): boolean {
+  const { measurements: _rows, ...metadata } = report;
+  if (!stableJson(metadata, 0)) return false;
+  const config = metadata.appliedConfig;
+  if (isRecord(config) && commitConfig.some(key => Object.hasOwn(config, key) && config[key] === undefined)) return false;
+  let stable = true;
+  mapParts(metadata, {
+    list(_slot, rows) {
+      if (!Array.isArray(rows)) return rows;
+      for (const row of rows) {
+        if (!isRecord(row) || typeof row.path === 'string' && !Object.prototype.propertyIsEnumerable.call(row, 'path')) stable = false;
+      }
+      return rows;
+    },
+    config: value => value, definitions: value => value, catalog: (_key, value) => value,
+  });
+  return stable;
+}
+
+function stableJson(value: unknown, depth: number): boolean {
+  if (value === null || typeof value !== 'object') return typeof value !== 'function' && typeof value !== 'bigint' && typeof value !== 'symbol';
+  if (depth >= 128 || types.isProxy(value) || Object.hasOwn(value, 'toJSON')) return false;
+  if (Array.isArray(value)) {
+    if (Object.getPrototypeOf(value) !== Array.prototype || Object.hasOwn(value, Symbol.iterator)
+      || Object.hasOwn(Array.prototype, 'toJSON')) return false;
+    for (let index = 0; index < value.length; index++) {
+      const field = Object.getOwnPropertyDescriptor(value, index);
+      if (field === undefined || !Object.hasOwn(field, 'value') || !stableJson(field.value, depth + 1)) return false;
+    }
+    return true;
+  }
+  if (Object.getPrototypeOf(value) !== Object.prototype || Object.hasOwn(Object.prototype, 'toJSON')) return false;
+  for (const name of Object.keys(value)) {
+    const field = Object.getOwnPropertyDescriptor(value, name)!;
+    if (!Object.hasOwn(field, 'value') || !stableJson(field.value, depth + 1)) return false;
+  }
+  return true;
 }
 
 /** Rebuilds the exact report a commit record was split from. */
@@ -266,6 +337,27 @@ function liftRows(rows: readonly Row[], slot: string, index: ReadonlyMap<string,
   return entries;
 }
 
+function liftMeasurements(rows: readonly Row[], runs: readonly MeasurementRun[], index: ReadonlyMap<string, number>,
+  nodes: readonly FileNode[], packed: Map<FileNode, string[]>): unknown[] {
+  const entries: unknown[] = [];
+  for (const run of runs) {
+    const file = run.path === undefined ? undefined : index.get(run.path);
+    if (file === undefined) {
+      for (let position = run.start; position < run.end; position++) entries.push(rows[position]);
+      continue;
+    }
+    const node = nodes[file]!;
+    node.measurements ??= [];
+    let frames = packed.get(node);
+    if (frames === undefined) packed.set(node, frames = []);
+    frames.push(run.packed!);
+    const previous = entries.at(-1);
+    if (Array.isArray(previous) && previous[0] + previous[1] === file) previous[1]++;
+    else entries.push([file, 1]);
+  }
+  return entries;
+}
+
 function rowExpander(files: ReadonlyMap<string, FileNode>, shared: ObjectSource['rowsWithPath']): (slot: string, entries: unknown) => unknown {
   const ordered = [...files].sort(([left], [right]) => comparePaths(left, right));
   return (slot, entries) => {
@@ -318,11 +410,12 @@ function directoryOf(paths: readonly string[], nodes: readonly FileNode[]): Dire
 }
 
 /** Writes a directory as sorted [name, entry] pairs. A file keeps its inventory inline and its other rows in one object. */
-function writeDirectory(directory: Directory, put: (value: unknown, path: string) => string, path: string): string {
+function writeDirectory(directory: Directory, put: (value: unknown, path: string) => string,
+  file: (node: FileNode, rows: FileNode, path: string) => string, path: string): string {
   return put([...directory].sort(([a], [b]) => comparePaths(a, b)).map(([name, value]) => {
-    if (value instanceof Map) return [name, writeDirectory(value, put, path + name)];
+    if (value instanceof Map) return [name, writeDirectory(value, put, file, path + name)];
     const { inventory, ...rows } = value;
-    return [name, { ...(inventory ? { inventory } : {}), ...(Object.keys(rows).length ? { data: put(rows, path + name) } : {}) }];
+    return [name, { ...(inventory ? { inventory } : {}), ...(Object.keys(rows).length ? { data: file(value, rows, path + name) } : {}) }];
   }), path);
 }
 

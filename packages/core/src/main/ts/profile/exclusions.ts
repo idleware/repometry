@@ -36,19 +36,46 @@ export function normalizeExclusions(value: unknown, field = 'Profile exclude'): 
   return [...patterns];
 }
 
+/** How many answers one set of patterns remembers, and how many sets are remembered, before they start over. */
+const exclusionMemoLimits = { answers: 1 << 18, patternSets: 256 } as const;
+
+/** Answers for one set of patterns: whether a path itself matches a pattern, and whether a path or a folder above it does. */
+interface Answers {
+  readonly own: Map<string, boolean>;
+  readonly path: Map<string, boolean>;
+}
+
+const answersByPatterns = new Map<string, Answers>();
+
+/**
+ * The answers remembered for a set of patterns. Matchers for equal patterns share them, so the commits of a range, which
+ * ask about the same paths, compile each glob once per path rather than once per path and commit.
+ */
+function rememberedAnswers(patterns: readonly string[]): Answers {
+  const key = JSON.stringify(patterns);
+  let known = answersByPatterns.get(key);
+  if (known === undefined) {
+    if (answersByPatterns.size >= exclusionMemoLimits.patternSets) answersByPatterns.clear();
+    known = { own: new Map(), path: new Map() };
+    answersByPatterns.set(key, known);
+  }
+  return known;
+}
+
+function remember(answers: Map<string, boolean>, key: string, value: boolean): boolean {
+  // A bound on memory: answers are recomputed after a clear, never changed.
+  if (answers.size >= exclusionMemoLimits.answers) answers.clear();
+  answers.set(key, value);
+  return value;
+}
+
 export function exclusionMatcher(patterns: readonly string[]): (path: string) => boolean {
   if (patterns.length === 0) return () => false;
   // Folders repeat across thousands of paths and matchesGlob compiles its pattern on every call, so remember each answer.
-  const known = new Map<string, boolean>();
-  const matches = (candidate: string): boolean => {
-    let matched = known.get(candidate);
-    if (matched === undefined) {
-      matched = patterns.some(pattern => candidate === pattern || posix.matchesGlob(candidate, pattern));
-      known.set(candidate, matched);
-    }
-    return matched;
-  };
-  return path => {
+  const known = rememberedAnswers(patterns);
+  const matches = (candidate: string): boolean => known.own.get(candidate)
+    ?? remember(known.own, candidate, patterns.some(pattern => candidate === pattern || posix.matchesGlob(candidate, pattern)));
+  const decide = (path: string): boolean => {
     if (!isRelativePath(path)) return false;
     // A rule that matches a directory excludes its entire subtree; the outermost folders are checked first.
     for (let slash = path.indexOf('/'); slash !== -1; slash = path.indexOf('/', slash + 1)) {
@@ -56,6 +83,7 @@ export function exclusionMatcher(patterns: readonly string[]): (path: string) =>
     }
     return matches(path);
   };
+  return path => known.path.get(path) ?? remember(known.path, path, decide(path));
 }
 
 function isRelativePath(path: string): boolean {

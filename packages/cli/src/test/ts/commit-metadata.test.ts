@@ -71,3 +71,27 @@ test('a reader remembers the metadata of the commits it has read, so asking agai
   assert.deepEqual(await read(shas), first);
   assert.deepEqual(await read([shas[1]!]), new Map([[shas[1]!, first.get(shas[1]!)!]]));
 });
+
+test('counts are the same in any order and for a commit off the inspected line', async t => {
+  const { root, shas } = await history(t);
+  const side = git(root, ['rev-parse', 'side']);
+  const expected = await commitMetadataReader(root)(shas);
+  const shuffled = await commitMetadataReader(root)([shas[2]!, side, shas[0]!, shas[1]!]);
+  for (const sha of shas) assert.equal(shuffled.get(sha)?.commitCount, expected.get(sha)?.commitCount, sha);
+  for (const sha of shas) assert.equal(shuffled.get(sha)?.contributorCount, expected.get(sha)?.contributorCount, sha);
+  assert.equal(shuffled.get(side)?.commitCount, 2);
+  assert.equal(shuffled.get(side)?.contributorCount, 2);
+});
+
+test('a long first-parent history is counted in one pass', async t => {
+  const root = await directory(t);
+  git(root, ['init', '-q', '-b', 'main']);
+  // One fast-import builds the history; a process per commit would take a minute.
+  const stream = Array.from({ length: 300 }, (_, index) => [`commit refs/heads/main`, `committer Test <test@example.com> ${1_700_000_000 + index} +0000`,
+    `data ${String(index).length}`, String(index), ''].join('\n')).join('\n');
+  const imported = spawnSync('git', ['-C', root, 'fast-import', '--quiet'], { input: stream, encoding: 'utf8' });
+  assert.equal(imported.status, 0, imported.stderr);
+  const shas = git(root, ['rev-list', '--reverse', 'HEAD']).split('\n');
+  const metadata = await commitMetadataReader(root)(shas);
+  assert.deepEqual(shas.map(sha => metadata.get(sha)?.commitCount), shas.map((_, index) => index + 1));
+});

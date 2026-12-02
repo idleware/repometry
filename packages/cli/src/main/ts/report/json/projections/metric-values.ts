@@ -37,6 +37,7 @@ export function metricProjection(report: Report) {
   // Files and the folders that contain them, so a file or folder lookup does not scan every file.
   const unavailable = new Map<string, { files: Set<string>; directories: Set<string> }>();
   for (const file of metadata.inventory ?? []) {
+    if (!file.unmeasured?.length) continue;
     for (const id of unavailableStructureMetrics(file)) {
       let paths = unavailable.get(id);
       if (!paths) unavailable.set(id, paths = { files: new Set(), directories: new Set() });
@@ -71,7 +72,9 @@ export function metricProjection(report: Report) {
     if (path !== undefined) return aggregateRows(located(id, path, directory), aggregate, path, directory);
     const all = rows.get(id) ?? [];
     const explicit = all.find(row => row.target === 'repository');
-    return explicit === undefined ? aggregateRows(all.filter(row => row.path !== undefined), aggregate, path, directory) : explicit.value;
+    if (explicit !== undefined) return explicit.value;
+    // Valid file and function measurements name a path. Avoid copying their rows for the root projection.
+    return aggregateRows(all, aggregate, path, directory);
   }
 
   function values(path?: string, directory = false): MetricValues {
@@ -127,13 +130,14 @@ function append<T>(map: Map<string, T[]>, key: string, value: T): void {
 
 function aggregateRows(candidates: readonly Measurement[], aggregate: MetricDescriptor['aggregate'], path: string | undefined,
   directory: boolean): number | null {
+  if (aggregate === 'none' && (path === undefined || directory)) return null;
   // A file-level measurement already represents the function rows for that file.
   const fileTotals = candidates.length > 1 && candidates.some(row => row.target !== 'file')
     ? new Set(candidates.filter(row => row.target === 'file').map(row => row.path)) : undefined;
-  if (aggregate === 'none' && (path === undefined || directory)) return null;
   let selected = 0;
   let value: number | null = null;
   for (const row of candidates) {
+    if (row.path === undefined) continue;
     if (row.target !== 'file' && fileTotals?.has(row.path)) continue;
     if (++selected > 1 && aggregate === 'none') return null;
     if (row.value === null) continue;
