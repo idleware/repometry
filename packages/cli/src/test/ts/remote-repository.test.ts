@@ -67,6 +67,10 @@ test('the cache clones once, updates the default branch and keeps its store', as
   assert.deepEqual(calls[0]?.slice(0, -1), ['clone', '--filter=blob:none', '--no-recurse-submodules', '--template=', '--no-checkout', '--', url]);
   assert.ok(calls.some(args => args.join(' ') === 'fetch --prune --no-recurse-submodules origin'));
   assert.ok(calls.some(args => args.join(' ') === 'remote set-head origin --auto'));
+  // A clone is reused without the network when the caller only reads it.
+  const before = calls.length;
+  await withCachedRepository(root, address, async path => assert.equal(path, expected), git, { refresh: false });
+  assert.deepEqual(calls.slice(before).filter(args => args.includes('fetch') || args.includes('set-head') || args.includes('checkout')), []);
   assert.equal(calls.filter(args => args.includes('checkout') && args.includes('refs/remotes/origin/HEAD')).length, 2);
   await withCachedRepository(root, parseRepositoryUrl('git@github.com:google/zx.git')!, async path => assert.equal(path, expected), git);
   assert.ok(calls.some(args => args.join(' ') === 'remote set-url origin git@github.com:google/zx.git'));
@@ -187,7 +191,11 @@ test('the remote shortcut analyzes then serves the report with one resolution, a
     assert.doesNotMatch(await view(['view', url, '--no-config']), /Analyzing/);
     const { stdout } = await exec(process.execPath, [main, '-C', url, 'history'], { cwd: root, env });
     assert.equal(JSON.parse(stdout).inspections.length, 1);
-    assert.equal(await readFile(gitLog, 'utf8'), 'clone\nfetch\nset-head\nfetch\nset-head\nfetch\nset-head\n');
+    // Only the second analysis updates the clone: view and history read what is saved and need no network.
+    // Git 2.48 and later update the remote default branch during that fetch; older Git asks again with set-head.
+    const [major = 0, minor = 0] = /(\d+)\.(\d+)/.exec(execFileSync(gitExecutable(), ['version'], { encoding: 'utf8' }))!.slice(1).map(Number);
+    const followsHead = major > 2 || (major === 2 && minor >= 48);
+    assert.equal(await readFile(gitLog, 'utf8'), 'clone\nfetch\n' + (followsHead ? '' : 'set-head\n'));
     await assert.rejects(exec(process.execPath, [main, url, '--working-tree'], { cwd: root, env }), /not an option of TARGET/);
     await assert.rejects(exec(process.execPath, [main, 'report', '--repo', url, 'json=../outside.json'], { cwd: root, env }),
       /paths must stay inside the repository/);
@@ -233,4 +241,22 @@ test('a range in a blobless clone fetches every missing object in one request', 
   // A full clone has nothing to fetch and is not even listed.
   await prefetchCommits(source, commits, git);
   assert.deepEqual(calls.slice(7), ['config', 'config']);
+});
+
+test('Git 2.48 and later update the remote default branch in the fetch, so no second request follows', async t => {
+  const root = await fixture(t);
+  const address = parseRepositoryUrl('https://github.com/google/zx.git')!;
+  const calls: string[][] = [];
+  const git: RemoteGit = async (_cwd, args) => {
+    calls.push([...args]);
+    if (args[0] === 'clone') await mkdir(join(args.at(-1)!, '.git'), { recursive: true });
+    if (args[0] === 'version') return 'git version 2.56.0\n';
+    if (args[0] === 'config' && args[1] === '--local') return 'https://github.com/google/zx.git\n';
+    if (args[0] === 'symbolic-ref') return 'refs/remotes/origin/main\n';
+    return '';
+  };
+  await withCachedRepository(root, address, async () => {}, git);
+  await withCachedRepository(root, address, async () => {}, git);
+  assert.ok(calls.some(args => args.join(' ') === '-c remote.origin.followRemoteHEAD=always fetch --prune --no-recurse-submodules origin'));
+  assert.equal(calls.some(args => args.includes('set-head')), false);
 });

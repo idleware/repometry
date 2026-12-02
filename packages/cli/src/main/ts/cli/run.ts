@@ -89,7 +89,7 @@ function commands({ distribution, name }: CliDistribution): Readonly<Record<stri
       options: { ...displayOptions, store: storeOption, port: portOption },
       async run(input) {
         const listen = port(input.text('port') ?? '0');
-        await useRepository(input, input.args[0], async resolved => announce(await viewTarget(resolved, listen, distribution)));
+        await useRepository(input, input.args[0], async resolved => announce(await viewTarget(resolved, listen, distribution)), false);
       },
     },
     projects: {
@@ -139,7 +139,8 @@ function commands({ distribution, name }: CliDistribution): Readonly<Record<stri
     },
   };
   return Object.fromEntries(Object.entries(entries).map(([name, entry]) => [name, entry.options?.repo === undefined ? entry : {
-    ...entry, run: (input: Invocation) => useRepository(input, input.text('repo'), entry.run),
+    // Only analysis needs the remote's latest commits; the other commands read what the clone already holds.
+    ...entry, run: (input: Invocation) => useRepository(input, input.text('repo'), entry.run, name === 'analyze' || name === 'review'),
   }]));
 }
 
@@ -167,10 +168,11 @@ function analyzeAndView(distribution?: Distribution): Shortcut {
   };
 }
 
-async function useRepository<T>(input: Invocation, target: string | undefined, run: (invocation: Invocation) => T | Promise<T>): Promise<T> {
+async function useRepository<T>(input: Invocation, target: string | undefined, run: (invocation: Invocation) => T | Promise<T>,
+  refresh = true): Promise<T> {
   const remote = target === undefined ? undefined : parseRepositoryUrl(target);
   if (remote === undefined) return run(input);
-  return withCachedRepository(cacheRoot(), remote, async directory => run({ ...input, directory, remote: true }));
+  return withCachedRepository(cacheRoot(), remote, async directory => run({ ...input, directory, remote: true }), undefined, { refresh });
 }
 
 async function repositoryContext(input: Invocation) {

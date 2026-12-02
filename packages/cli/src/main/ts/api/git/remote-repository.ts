@@ -95,8 +95,12 @@ export async function prefetchCommits(directory: string, commits: readonly strin
     '--recurse-submodules=no', '--filter=blob:none', '--stdin'], missing.join('\n') + '\n').catch(() => '');
 }
 
+/**
+ * Runs an operation in the cached clone of a remote repository, cloning it first. `refresh: false` reuses an existing clone
+ * without the network, for commands that only read what is saved in it.
+ */
 export function withCachedRepository<T>(cache: string, remote: RemoteRepository, operation: (directory: string) => Promise<T>,
-  git = runGit): Promise<T> {
+  git = runGit, { refresh = true }: { readonly refresh?: boolean } = {}): Promise<T> {
   const repos = join(cache, 'repos');
   const directory = join(repos, ...remote.cacheKey);
   return withRepositoryLock(cache, relative(cache, directory), async () => {
@@ -104,8 +108,10 @@ export function withCachedRepository<T>(cache: string, remote: RemoteRepository,
       await checkCacheParents(repos, remote.cacheKey);
       if (await exists(directory)) {
         if (!await exists(join(directory, '.git'))) throw new Error('The cache path is a parent of another repository.');
-        process.stderr.write(`Updating ${remote.url}\n`);
-        await update(directory, remote.url, git);
+        if (refresh) {
+          process.stderr.write(`Updating ${remote.url}\n`);
+          await update(directory, remote.url, git);
+        }
       } else {
         process.stderr.write(`Cloning ${remote.url} into ${directory}\n`);
         await clone(directory, remote.url, git);
@@ -148,9 +154,20 @@ async function update(directory: string, url: string, git: RemoteGit): Promise<v
   // HTTPS and SSH URLs of one host and path share the clone; fetch from the URL given this time.
   const origin = (await git(directory, ['config', '--local', '--get', 'remote.origin.url'])).trim();
   if (origin !== url) await git(directory, ['remote', 'set-url', 'origin', url]);
-  await git(directory, ['fetch', '--prune', '--no-recurse-submodules', 'origin']);
-  await git(directory, ['remote', 'set-head', 'origin', '--auto']);
+  // Git 2.48 and later move the remote default branch during the fetch; older Git needs a second request for it.
+  if (await followsRemoteHead(directory, git)) {
+    await git(directory, ['-c', 'remote.origin.followRemoteHEAD=always', 'fetch', '--prune', '--no-recurse-submodules', 'origin']);
+  } else {
+    await git(directory, ['fetch', '--prune', '--no-recurse-submodules', 'origin']);
+    await git(directory, ['remote', 'set-head', 'origin', '--auto']);
+  }
   await checkoutDefault(directory, git);
+}
+
+async function followsRemoteHead(directory: string, git: RemoteGit): Promise<boolean> {
+  const version = /(\d+)\.(\d+)/.exec(await git(directory, ['version']).catch(() => ''));
+  const [major, minor] = version ? [Number(version[1]), Number(version[2])] : [0, 0];
+  return major > 2 || (major === 2 && minor >= 48);
 }
 
 async function checkoutDefault(directory: string, git: RemoteGit): Promise<void> {
