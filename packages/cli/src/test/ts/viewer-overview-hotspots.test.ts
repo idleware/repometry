@@ -7,7 +7,7 @@ import type { DirectoryMetrics, Metrics } from '../../main/ts/report/json/wire/f
 import { fileMetricsSchema } from '../../main/ts/report/json/wire/file-metrics-model.js';
 import { dependenciesSchema } from '../../main/ts/report/json/wire/inspection-details-model.js';
 import type { DependencyAsset, InspectionDetails } from '../../main/ts/report/json/wire/inspection-details-model.js';
-import { encodeDependencyAsset } from '../../main/ts/report/json/wire/dependency-table.js';
+import { encodeDependencies, servedInventory } from './helpers/dependency-files.js';
 import { overviewStub, renderOverviewHotspots } from '../../main/ts/report/html/app/viewer-overview-hotspots.js';
 
 const sha = 'd'.repeat(40);
@@ -220,12 +220,12 @@ const item = (name: string, advisories?: number[]) =>
 
 /** A dependency file whose packages carry advisories, served to the viewer as the export does. */
 function served(t: TestContext, path: string, inputs: { path: string; packages: ReturnType<typeof item>[] }[]): string {
-  const asset = encodeDependencyAsset({ schema: dependenciesSchema, advisories: [
+  const asset = encodeDependencies({ schema: dependenciesSchema, advisories: [
     { id: 'GHSA-G', level: 'medium', fixed: [], summary: 'ReDoS in glob', url: 'https://osv.dev/vulnerability/GHSA-G' },
   ], inputs: inputs.map(entry => ({ ...entry, ecosystem: 'npm', facts: ['license'], groups: [],
     licenseKinds: { osi: entry.packages.length, other: 0, unknown: 0 } })),
   } as unknown as DependencyAsset);
-  t.mock.method(globalThis, 'fetch', async () => new Response(asset));
+  t.mock.method(globalThis, 'fetch', async (request: string) => servedInventory(asset)(request));
   return path;
 }
 

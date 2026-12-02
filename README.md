@@ -55,7 +55,7 @@ Repometry reads packages, versions and groups from lockfiles. It checks licenses
 
 ## Linters
 
-`@repometry/lint-oxlint` and `@repometry/lint-eslint` run the oxlint or ESLint you have installed and save its findings with each inspection, commit by commit. See [Linters](docs/cli.md#linters).
+`@repometry/lint-oxlint`, `@repometry/lint-eslint`, `@repometry/lint-shellcheck` and `@repometry/lint-stylelint` run the oxlint, ESLint, ShellCheck or Stylelint you have installed and save its findings with each inspection, commit by commit. See [Linters](docs/cli.md#linters).
 
 ## Docs
 

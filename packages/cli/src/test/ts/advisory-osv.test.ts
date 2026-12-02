@@ -14,7 +14,7 @@ import { LocalReportStore } from '../../main/ts/report/json/store/local-store.js
 import { commitSummary } from '../../main/ts/report/json/projections/commit-summary.js';
 import { validateSummaryRow } from '../../main/ts/report/json/validation/summary-validation.js';
 import { exportSite } from '../../main/ts/report/html/site/export-site.js';
-import { decodeDependencyAsset } from '../../main/ts/report/json/wire/dependency-table.js';
+import { exportedInventories } from './helpers/dependency-files.js';
 
 const oldDate = '2025-12-01T12:00:00.000Z';
 const newDate = '2026-01-01T12:00:00.000Z';
@@ -179,8 +179,8 @@ test('advisories is opt-in and persists shared records, finding locations and an
   assert.equal(validateSummaryRow({ ...summary, dependencies: { ...summary.dependencies, advisoryReason: 'Reason' } }), false);
   await store.save(commit);
   await exportSite(store, html);
-  const [asset] = await readdir(join(html, 'dependencies'));
-  const dependency = decodeDependencyAsset(await readFile(join(html, 'dependencies', asset!), 'utf8'));
+  const [dependency] = await exportedInventories(html);
+  assert.ok(dependency);
   assert.equal(dependency.advisories?.[0]?.alias, 'CVE-2099-23456');
   assert.deepEqual(dependency.advisories?.[0]?.fixed, ['2.0.0']);
   assert.deepEqual(dependency.inputs[0]?.packages.find(({ name }) => name === 'public-fixture')?.advisories, [0]);

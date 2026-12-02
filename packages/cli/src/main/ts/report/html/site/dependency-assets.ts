@@ -5,18 +5,28 @@ import { encodeDependencyAsset } from '../../json/wire/dependency-table.js';
 import { reportAdvisories, reportAdvisoryRecords } from '@repometry/core/internal/model/dependency-advisory.js';
 import type { AdvisoryRecord } from '@repometry/core/internal/model/dependency-advisory.js';
 
+/** An inventory's index and the parts it lists share one content-addressed folder. */
 export const dependencyAssetRoute = /^dependencies\/[a-f0-9]{64}\.tsv$/;
 
-export function dependencyAssetFile(report: Report, records?: ReadonlyMap<string, AdvisoryRecord>): { readonly path: string; readonly bytes: Buffer } | undefined {
-  const asset = dependencyDetails(report, records);
-  if (asset === undefined) return undefined;
-  const data = encodeDependencyAsset(asset);
-  return { path: `dependencies/${digest(data)}.tsv`, bytes: Buffer.from(data) };
+/** The index the inspection names, and every file it needs: the index itself and its parts, by path. */
+export interface DependencyAssetFiles {
+  readonly path: string;
+  readonly files: ReadonlyMap<string, Buffer>;
 }
 
-export async function loadDependencyAsset(report: Report, read?: ReportReader['readAdvisory']) {
+export function dependencyAssetFiles(report: Report, records?: ReadonlyMap<string, AdvisoryRecord>): DependencyAssetFiles | undefined {
+  const asset = dependencyDetails(report, records);
+  if (asset === undefined) return undefined;
+  const { index, parts } = encodeDependencyAsset(asset, digest);
+  const path = `dependencies/${digest(index)}.tsv`;
+  const files = new Map([[path, Buffer.from(index)]]);
+  for (const [name, text] of parts) files.set(`dependencies/${name}.tsv`, Buffer.from(text));
+  return { path, files };
+}
+
+export async function loadDependencyAsset(report: Report, read?: ReportReader['readAdvisory']): Promise<DependencyAssetFiles | undefined> {
   const scan = reportAdvisories(report.pluginData?.products);
-  if (scan?.state !== 'checked' || !scan.links.length) return dependencyAssetFile(report);
+  if (scan?.state !== 'checked' || !scan.links.length) return dependencyAssetFiles(report);
   const records = new Map(reportAdvisoryRecords(report.pluginData?.products)?.map(record => [record.id, record]));
   const ids = new Set(scan.links.flatMap(({ ids }) => ids));
   for (const id of ids) {
@@ -25,5 +35,5 @@ export async function loadDependencyAsset(report: Report, read?: ReportReader['r
     if (record === undefined) throw new Error('Missing advisory record ' + id);
     records.set(id, record);
   }
-  return dependencyAssetFile(report, records);
+  return dependencyAssetFiles(report, records);
 }

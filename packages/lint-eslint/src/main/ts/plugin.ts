@@ -1,12 +1,10 @@
-import { readFile, realpath } from 'node:fs/promises';
-import { basename, dirname, join, sep } from 'node:path';
+import { sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { findingResult, pluginManifestSchema, sourceFiles } from '@repometry/core';
 import type { FindingResult, InspectionInputs, PluginManifest, SourceFile } from '@repometry/core';
-import { isRecord } from '@repometry/core/internal/model/plugin-data.js';
+import { executablePackage, findExecutable, firstLine, packageManifest, runProcess } from '@repometry/tool-process';
+import type { ProcessResult, RunProcess } from '@repometry/tool-process';
 import { eslintFindings } from './report.js';
-import { findExecutable, firstLine, runProcess } from './process.js';
-import type { ProcessResult, RunProcess } from './process.js';
 
 /** Limits of one ESLint run over the snapshot. */
 const limits = { timeoutMs: 300_000, maxOutputBytes: 64 * 1024 * 1024 } as const;
@@ -39,7 +37,7 @@ export function eslintPlugin(run: RunProcess = runProcess, locate: (name: string
 async function eslint(locate: (name: string) => Promise<string | undefined>): Promise<Tool> {
   const executable = await locate('eslint');
   if (executable === undefined) return { failure: 'eslint is not on PATH' };
-  const directory = await eslintPackage(executable).catch(() => undefined);
+  const directory = await executablePackage(executable, 'eslint');
   if (directory === undefined) return { failure: 'the eslint executable on PATH is not part of an ESLint package' };
   const manifest = await packageManifest(directory);
   const version = typeof manifest?.version === 'string' ? manifest.version : undefined;
@@ -48,31 +46,6 @@ async function eslint(locate: (name: string) => Promise<string | undefined>): Pr
   const [major = 0, minor = 0] = version.split('.').map(Number);
   if (major < 8 || (major === 8 && minor < 57)) return { failure: `ESLint 8.57.0 or later is required, found ${version}` };
   return { directory, version };
-}
-
-/** An npm executable links to the package's script; a Windows command shim sits in node_modules/.bin beside it. */
-async function eslintPackage(executable: string): Promise<string | undefined> {
-  for (let directory = dirname(await realpath(executable)); ; directory = dirname(directory)) {
-    const manifest = await packageManifest(directory);
-    if (manifest !== undefined) return manifest.name === 'eslint' ? directory : besideBin(executable);
-    if (dirname(directory) === directory) return besideBin(executable);
-  }
-}
-
-async function besideBin(executable: string): Promise<string | undefined> {
-  if (basename(dirname(executable)) !== '.bin') return undefined;
-  const directory = join(dirname(dirname(executable)), 'eslint');
-  return (await packageManifest(directory))?.name === 'eslint' ? directory : undefined;
-}
-
-async function packageManifest(directory: string): Promise<Record<string, unknown> | undefined> {
-  try {
-    const value: unknown = JSON.parse(await readFile(join(directory, 'package.json'), 'utf8'));
-    return isRecord(value) ? value : {};
-  } catch (error) {
-    if (isRecord(error) && (error.code === 'ENOENT' || error.code === 'ENOTDIR')) return undefined;
-    return {};
-  }
 }
 
 /**

@@ -18,7 +18,7 @@ import { commitSummary } from '../../main/ts/report/json/projections/commit-summ
 import { LocalReportStore } from '../../main/ts/report/json/store/local-store.js';
 import { validateSummaryIndex } from '../../main/ts/report/json/validation/summary-validation.js';
 import { inspectionDecoder } from '../../main/ts/report/json/wire/inspection-delta.js';
-import { decodeDependencyAsset } from '../../main/ts/report/json/wire/dependency-table.js';
+import { decodeDependencyAsset, dependencyParts } from '../../main/ts/report/json/wire/dependency-table.js';
 
 async function fixture(t: TestContext, withComposer = true, withNpmMarks = true) {
   const directory = await mkdtemp(join(tmpdir(), 'repometry-dependencies-'));
@@ -71,10 +71,14 @@ test('an export references a compact dependency asset and reports only counts in
   const name = details.inspection.dependencyAsset!;
   const second = summary.commits.find(({ sha }) => sha === unchanged.subject.id)!;
   assert.equal((await decode(second.detail!)).inspection.dependencyAsset, name);
-  assert.equal([...files.keys()].filter(key => key.startsWith('dependencies/')).length, 1);
+  // One index for both commits, and the parts it lists; every file is named by its content.
+  const dependencyFiles = [...files.keys()].filter(key => key.startsWith('dependencies/'));
   const bytes = files.get(name)!;
-  assert.equal(name, `dependencies/${createHash('sha256').update(bytes).digest('hex')}.tsv`);
-  const asset = decodeDependencyAsset(bytes.toString());
+  const index = bytes.toString();
+  const text = dependencyFiles.map(key => files.get(key)!.toString()).join('');
+  assert.deepEqual(dependencyFiles.sort(), [name, ...dependencyParts(index).map(part => `dependencies/${part}.tsv`)].sort());
+  for (const key of dependencyFiles) assert.equal(key, `dependencies/${createHash('sha256').update(files.get(key)!).digest('hex')}.tsv`);
+  const asset = decodeDependencyAsset(index, new Map(dependencyParts(index).map(part => [part, files.get(`dependencies/${part}.tsv`)!.toString()])));
   assert.equal(asset.schema, 'urn:repometry:schema:viewer-dependencies:2');
   assert.ok(!Object.hasOwn(asset, 'sha'));
   assert.deepEqual(details.inspection.licenseInputs?.map(({ path, ecosystem }) => [path, ecosystem]),
@@ -107,13 +111,13 @@ test('an export references a compact dependency asset and reports only counts in
   assert.equal(composer.packages[0]?.hasIntegrity, undefined);
   assert.equal(composer.packages[0]?.source, 'registry');
   assert.equal(composer.packages[0]?.license, 'MIT');
-  assert.ok(!bytes.includes('https://example.invalid'));
+  assert.ok(!text.includes('https://example.invalid'));
   assert.deepEqual(composer.packages[0]?.groups, ['packages']);
   assert.equal(composer.packages[0]?.direct, true);
   assert.ok(composer.lockfile?.roots.length);
   assert.ok(composer.lockfile?.edges.length);
-  assert.ok(!bytes.includes('fixture-secret'));
-  assert.ok(!bytes.includes('fixture-digest'));
+  assert.ok(!text.includes('fixture-secret'));
+  assert.ok(!text.includes('fixture-digest'));
 
   await store.save(report);
   await store.save(unchanged);
@@ -186,7 +190,12 @@ test('view serves the same asset and recovers counts from an older stored summar
   assert.equal(response.status, 200);
   assert.equal(response.headers.get('content-type'), 'text/tab-separated-values; charset=utf-8');
   const bytes = Buffer.from(await response.arrayBuffer());
-  assert.deepEqual(bytes, (await siteFiles([report, unchanged])).get(name));
+  const site = await siteFiles([report, unchanged]);
+  assert.deepEqual(bytes, site.get(name));
+  // The parts the index lists are served beside it, as the export writes them.
+  const parts = dependencyParts(bytes.toString()).map(part => `dependencies/${part}.tsv`);
+  assert.ok(parts.length);
+  for (const part of parts) assert.deepEqual(Buffer.from(await (await fetch(address(part))).arrayBuffer()), site.get(part));
   assert.equal((await fetch(address(name.replace(/[a-f0-9]{64}/, '0'.repeat(64))))).status, 404);
   assert.deepEqual(commitSummary(report).dependencies, counts);
 
@@ -194,7 +203,7 @@ test('view serves the same asset and recovers counts from an older stored summar
   await exportSite(store, destination);
   const exported = await serveExportedSite(destination, 0);
   t.after(exported.close);
-  assert.deepEqual(Buffer.from(await (await fetch(new URL(name, exported.url))).arrayBuffer()), bytes);
+  for (const file of [name, ...parts]) assert.deepEqual(Buffer.from(await (await fetch(new URL(file, exported.url))).arrayBuffer()), site.get(file));
 });
 
 test('shared repository products are stored once and older inline inventories still read', async t => {

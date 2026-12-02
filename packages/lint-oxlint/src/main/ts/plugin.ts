@@ -3,8 +3,8 @@ import { tmpdir } from 'node:os';
 import { dirname, join, resolve, sep } from 'node:path';
 import { findingResult, pluginManifestSchema, sourceFiles } from '@repometry/core';
 import type { FindingResult, PluginManifest, SourceFile } from '@repometry/core';
-import { findExecutable, firstLine, runProcess } from './process.js';
-import type { ProcessResult, RunProcess } from './process.js';
+import { findExecutable, firstLine, runProcess } from '@repometry/tool-process';
+import type { ProcessResult, RunProcess } from '@repometry/tool-process';
 import { oxlintFindings } from './report.js';
 
 /** Limits of one oxlint run. */

@@ -8,6 +8,7 @@ import { commitSummary, orderSummaries, withCommitMetadata } from '../../json/pr
 import type { CommitSummary } from '../../json/wire/summary-model.js';
 
 import { dependencyAssetRoute, loadDependencyAsset } from './dependency-assets.js';
+import type { DependencyAssetFiles } from './dependency-assets.js';
 import { versionAssets } from './asset-versions.js';
 import { serveAssets } from './server.js';
 import { sourceResponse } from './source-route.js';
@@ -24,9 +25,35 @@ export async function serveSite(reader: ReportReader, port: number,
     .replace('name="repometry-view" content="private"', 'name="repometry-view" content="local"')));
   files.set('summary.json', siteSummary(rows, options, liveInspectionPath, 'live'));
   versionAssets(files);
-  // Resolve advertised inventory URLs through one report per digest. No inventory is loaded at startup.
+  // Resolve advertised inventory files, index and parts, through a report that lists them. No inventory is loaded at
+  // startup. The inventories of the inspections served last stay encoded, by revision, since a page asks for an index
+  // and then for its parts; their files are named by their content, so any of them serves a name it holds.
   const dependencySources = new Map<string, string>();
+  const encoded = new Map<string, Promise<DependencyAssetFiles | undefined>>();
   const readAdvisory = reader.readAdvisory?.bind(reader);
+  function dependencies(inspection: Report, revision: string): Promise<DependencyAssetFiles | undefined> {
+    const sha = inspection.subject.id;
+    const key = `${sha}-${revision}`;
+    const known = encoded.get(key);
+    if (known) return known;
+    const files = loadDependencyAsset(inspection, readAdvisory).then(asset => {
+      for (const name of asset?.files.keys() ?? []) dependencySources.set(name, sha);
+      return asset;
+    });
+    files.catch(() => encoded.delete(key));
+    encoded.set(key, files);
+    if (encoded.size > recentInventories) encoded.delete(encoded.keys().next().value!);
+    return files;
+  }
+  async function dependencyFile(name: string): Promise<Uint8Array | undefined> {
+    for (const files of [...encoded.values()]) {
+      const bytes = (await files.catch(() => undefined))?.files.get(name);
+      if (bytes) return bytes;
+    }
+    const sha = dependencySources.get(name);
+    const inspection = sha === undefined ? undefined : await read(sha);
+    return inspection && (await dependencies(inspection, reportRevision(inspection)))?.files.get(name);
+  }
   async function read(sha: string): Promise<Report | undefined> {
     if (!validSubjectId('commit', sha)) return undefined;
     if (!indexed) return commits.get(sha);
@@ -45,24 +72,21 @@ export async function serveSite(reader: ReportReader, port: number,
     if (name === 'summary.json' && reader.listSummaries) {
       return siteSummary(await withCommitMetadata(await reader.listSummaries(), options.readCommitMetadata), options, liveInspectionPath, 'live');
     }
-    if (dependencyAssetRoute.test(name)) {
-      const sha = dependencySources.get(name);
-      const inspection = sha === undefined ? undefined : await read(sha);
-      const asset = inspection && await loadDependencyAsset(inspection, readAdvisory);
-      return asset?.path === name ? asset.bytes : undefined;
-    }
+    if (dependencyAssetRoute.test(name)) return dependencyFile(name);
     const versioned = /^inspection\/([a-f0-9]+)-([a-f0-9]{64})\.json$/.exec(name);
     if (versioned) {
       const inspection = await read(versioned[1]!);
       if (!inspection || reportRevision(inspection) !== versioned[2]) return undefined;
-      const dependencies = await loadDependencyAsset(inspection, readAdvisory);
-      if (dependencies) dependencySources.set(dependencies.path, inspection.subject.id);
-      return Buffer.from(localInspectionFile(inspectionAsset(inspection, options, dependencies?.path)));
+      const asset = await dependencies(inspection, versioned[2]!);
+      return Buffer.from(localInspectionFile(inspectionAsset(inspection, options, asset?.path)));
     }
     return files.get(name);
   }
   return serveAssets(port, asset, source?.close);
 }
+
+/** How many inspections keep their encoded inventory, so the parts a page asks for right after the index are at hand. */
+const recentInventories = 8;
 
 function liveInspectionPath({ sha, revision }: CommitSummary): string | undefined {
   return revision === undefined ? undefined : `inspection/${sha}-${revision}.json`;

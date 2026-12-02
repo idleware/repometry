@@ -106,24 +106,36 @@ A commit summary can carry `dependencies`:
 | `advisoryReason` | Why the check could not run. |
 | `advisoryUnchecked` | Package rows the check skipped. |
 
-The inspection details name the inventory as `dependencyAsset`, `dependencies/<digest>.tsv`, where the SHA-256 digest covers the exact bytes; identical inventories share it. Export and `view` serve the same text. It holds no raw integrity values, resolution URLs or registry URLs. Older reports may lack dependency counts.
+The inspection details name the inventory as `dependencyAsset`, `dependencies/<digest>.tsv`: an index that lists the inventory's parts, each `dependencies/<digest>.tsv` beside it. The SHA-256 digest in a name covers the file's exact bytes, so identical inventories share one index and inventories of nearby commits share most parts. Export and `view` serve the same text. The files hold no raw integrity values, resolution URLs or registry URLs. Older reports may lack dependency counts.
 
 ### Dependency table format
 
-The first line is `urn:repometry:schema:viewer-dependencies:2`, or `:3` when a package records a local declaration or license file. Each section starts with its name, a tab and a decimal row count. Rows end with LF; fields are tab-separated, with `\\`, `\t`, `\n` and `\r` escaping backslash, tab, LF and CR. Indexes are zero-based.
+Both kinds of file are UTF-8 text. Each section starts with its name, a tab and a decimal row count. Rows end with LF; fields are tab-separated, with `\\`, `\t`, `\n` and `\r` escaping backslash, tab, LF and CR. Indexes are zero-based.
 
-| Section | Rows |
+A part is a run of one lockfile's packages in line order. A run ends after a package whose name hashes to zero modulo 64 (FNV-1a over UTF-16 code units), or with the lockfile, so a change to a few packages rewrites only the runs that hold them. A part names no lockfile and no absolute line, so the same run in another commit or lockfile is the same file.
+
+The index starts with `urn:repometry:schema:viewer-dependency-index:1`, then `urn:repometry:schema:viewer-dependencies:2`, or `:3` when a package records a local declaration, license file or registry license.
+
+| Index section | Rows |
 | --- | --- |
-| `advisories` | Optional, before `inputs`: OSV ID, optional CVE alias, level, summary, reference URL, fixed versions. |
+| `advisories` | Optional, before `inputs`: OSV ID, optional CVE alias, level, CVSS score, summary, reference URL, fixed versions. |
 | `inputs` | The number of inputs, each followed by its own sections below. |
 | `input` | Path, ecosystem label, optional SBOM format, optional unverified flag, and the `osi`, `other` and `unknown` license counts. |
 | `facts` | What the reader records: `direct`, `integrity`, `installScripts`, `deprecated`, `edges`, `license`. A listed fact makes an absent package flag mean no; otherwise absent means unrecorded. A fact the graph reports as lost is omitted. npm always lists `installScripts` and `deprecated`; Composer lists `integrity` when a package has a valid checksum. |
-| `sources`, `groups`, `licenses`, `losses` | Value-sorted tables. A `groups` row is one set of native labels; a `licenses` row is an expression and its kind. |
+| `losses` | Value-sorted graph losses. |
 | `group-counts` | Each native label and its count. |
-| `packages` | Sorted by name and version: name, version, source, group-set and license indexes, flags, first lockfile line, line count. An empty field is unrecorded or an empty group set. |
-| `extras` | Sparse: package index, opaque ID, deprecation message. |
-| `graph` | One format and ecosystem row when recorded, else zero; then optional `roots` and `edges`. Edge ends are package rows, or synthetic roots −1, −2 and so on. |
-| `advisory-links` | Optional, after the graph: a package index and its advisory indexes. |
+| `graph` | One format and ecosystem row when recorded, else zero; then `roots`, and `root-edges`: a root's index and its edge targets. |
+| `parts` | The input's parts in line order: digest and the first package's lockfile line. |
+| `advisory-links` | A package position, counted across the input's parts in order, and its advisory indexes. |
+
+A part starts with `urn:repometry:schema:viewer-dependency-part:1`.
+
+| Part section | Rows |
+| --- | --- |
+| `sources`, `groups`, `licenses` | Value-sorted tables. A `groups` row is one set of native labels; a `licenses` row is an expression and its kind. |
+| `packages` | In line order: name, version, source, group-set and license indexes, flags, the lines between it and the previous package where that count differs from the previous package's (none for the first), line count. Any other empty field is unrecorded or an empty group set. |
+| `extras` | Sparse: package index, the length of the prefix its ID shares with the part's previous ID, the rest of the ID, deprecation message. |
+| `edges` | A package index and its edge targets, in recorded order. A target is `=` and a package name where one package with an ID in the lockfile has that name, else `#` and an ID. |
 
 | Flag bit | Meaning |
 | --- | --- |
@@ -134,9 +146,10 @@ The first line is `urn:repometry:schema:viewer-dependencies:2`, or `:3` when a p
 | 128 | Overlong license. |
 | 256 | Explicitly empty version. |
 | 512 | License from the Go module cache. |
-| 1024, 2048 | Version 3: local package declaration; identified license file. |
+| 1024, 2048, 4096 | Version 3: local package declaration; identified license file; public registry. |
 
-A package has at most one provenance flag. Check dates live in the commit summary, so identical inventories share the file. `decodeDependencyAsset` in the report's `dependency-table.js` reads it.
+A package has at most one provenance flag. Check dates live in the commit summary, so identical inventories share the files. `dependencyParts` and `decodeDependencyAsset` in the report's `dependency-table.js` read them.
+
 
 ## Code structure
 

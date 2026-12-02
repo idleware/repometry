@@ -206,7 +206,7 @@ async function analyze(input: Invocation, distribution?: Distribution, emit = pr
   if (importRoot && findings.length === 0) throw new Error('--import-root requires a scanner report');
   const findingRoot = importRoot ? await fileOption(input, root, directory, importRoot, 'imports') : undefined;
   const savedId = input.flag('skip-saved') ? await resolveGitCommit(root, revision) : undefined;
-  const skipped = savedId !== undefined && await isSaved(output, savedId);
+  const skipped = savedId !== undefined && await isSaved(output, savedId, config.plugins.map(({ id }) => id));
   if (!workingTree && !skipped) {
     const commit = savedId ?? await resolveGitCommit(root, revision);
     await prefetchCommits(root, [commit]);

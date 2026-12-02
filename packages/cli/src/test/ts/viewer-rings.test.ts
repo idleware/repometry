@@ -6,7 +6,7 @@ import type { Metrics } from '../../main/ts/report/json/wire/file-metrics-model.
 import { fileMetricsSchema } from '../../main/ts/report/json/wire/file-metrics-model.js';
 import { dependenciesSchema } from '../../main/ts/report/json/wire/inspection-details-model.js';
 import type { DependencyAsset, InspectionDetails } from '../../main/ts/report/json/wire/inspection-details-model.js';
-import { encodeDependencyAsset } from '../../main/ts/report/json/wire/dependency-table.js';
+import { encodeDependencies, partResponses, servedInventory } from './helpers/dependency-files.js';
 import { renderSunburst } from '../../main/ts/report/html/app/viewer-code-map.js';
 import { dependencyRing } from '../../main/ts/report/html/app/viewer-dependency-ring.js';
 import { languageRing } from '../../main/ts/report/html/app/viewer-language-ring.js';
@@ -28,7 +28,7 @@ beforeEach(() => resetDom());
 
 const item = (name: string, groups: string[]) => ({ name, licenseKind: 'osi' as const, license: 'MIT', groups, line: 1, endLine: 2 });
 
-const asset = encodeDependencyAsset({ schema: dependenciesSchema, inputs: [{
+const asset = encodeDependencies({ schema: dependenciesSchema, inputs: [{
   path: 'package-lock.json', ecosystem: 'npm', facts: ['license'], groups: [], licenseKinds: { osi: 7, other: 0, unknown: 0 },
   packages: [item('react', ['prod']), item('lodash', ['prod']), item('zod', ['prod']), item('vitest', ['dev']), item('tsx', ['dev']),
     item('fsevents', ['dev', 'optional']), item('loose', [])],
@@ -38,9 +38,10 @@ const inputs = [{ path: 'package-lock.json', checked: 7, unlabelled: 1, ecosyste
 
 function stubFetch(t: TestContext): string[] {
   const requested: string[] = [];
+  // The ring asks for the inventory's index; its parts follow from the index.
   t.mock.method(globalThis, 'fetch', async (path: string) => {
-    requested.push(path);
-    return new Response(asset);
+    if (!partResponses(asset).has(path)) requested.push(path);
+    return servedInventory(asset)(path);
   });
   return requested;
 }

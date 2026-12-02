@@ -39,7 +39,8 @@
     "test": "npm run build:test && node --test 'target/verification/test/ts/*.test.js'"
   },
   "dependencies": {
-    "@repometry/core": "0.0.0"
+    "@repometry/core": "0.0.0",
+    "@repometry/tool-process": "0.0.0"
   },
   "devDependencies": {
     "@repometry/cli": "0.0.0"

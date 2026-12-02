@@ -3,7 +3,7 @@ import { chmod, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { delimiter, join } from 'node:path';
 import { test } from 'node:test';
-import { findExecutable, firstLine, runProcess } from '../../main/ts/process.js';
+import { findExecutable, firstLine, runProcess } from '../../main/ts/index.js';
 
 const node = (script: string, request: { input?: string; timeoutMs?: number; maxOutputBytes?: number } = {}) =>
   runProcess(process.execPath, ['-e', script], { cwd: tmpdir(), timeoutMs: 10_000, maxOutputBytes: 1024 * 1024, ...request });

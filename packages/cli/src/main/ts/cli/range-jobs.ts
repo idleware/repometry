@@ -53,7 +53,7 @@ export async function analyzeCommits(commits: readonly string[], options: RangeO
     process.stderr.write(`[${String(outcomes.size).padStart(width)}/${commits.length}] ${outcome.commit.slice(0, 7)} ${state}\n`);
   };
   try {
-    const pending = await pendingCommits(commits, inspection.output, skipSaved, signal, record);
+    const pending = await pendingCommits(commits, inspection.output, skipSaved, config.plugins.map(({ id }) => id), signal, record);
     const chunks = historyChunks(pending, concurrency ?? availableParallelism(), process.availableMemory());
     if (!signal.aborted && chunks.length === 1) {
       await inspectCommits(chunks[0]!, inspectCommit, () => signal.aborted, record);
@@ -72,25 +72,32 @@ export async function analyzeCommits(commits: readonly string[], options: RangeO
   }
 }
 
-async function pendingCommits(commits: readonly string[], store: string, skipSaved: boolean, signal: AbortSignal,
-  record: (outcome: Outcome) => void): Promise<readonly string[]> {
+async function pendingCommits(commits: readonly string[], store: string, skipSaved: boolean, configured: readonly string[],
+  signal: AbortSignal, record: (outcome: Outcome) => void): Promise<readonly string[]> {
   if (!skipSaved) return commits;
   const pending: string[] = [];
   for (const commit of commits) {
     if (signal.aborted) break;
-    if (await isSaved(store, commit)) record({ commit, state: 'skipped' });
+    if (await isSaved(store, commit, configured)) record({ commit, state: 'skipped' });
     else pending.push(commit);
   }
   return pending;
 }
 
-/** Keep inspections from the current profile and imports that an automatic refresh cannot reproduce. */
-export async function isSaved(store: string, id: string): Promise<boolean> {
+/**
+ * Keep inspections with imports, which an automatic refresh cannot reproduce, and inspections from the current profile made
+ * with every plugin the config lists now: turning a plugin on reaches the commits saved without it.
+ */
+export async function isSaved(store: string, id: string, configured: readonly string[] = []): Promise<boolean> {
   try {
     if (!(await lstat(join(store, 'commits', id, 'report.json'))).isFile()) return false;
     const config = await new LocalReportStore(store).savedAppliedConfig(id);
-    return config !== undefined && (config.profile === analysisProfile || isRecord(config.coverage)
-      || [config.findingImports, config.licenseImports].some(inputs => Array.isArray(inputs) && inputs.length > 0));
+    if (config === undefined) return false;
+    if (isRecord(config.coverage) || [config.findingImports, config.licenseImports].some(inputs => Array.isArray(inputs) && inputs.length > 0)) {
+      return true;
+    }
+    const saved = new Set(Array.isArray(config.configuredPlugins) ? config.configuredPlugins : []);
+    return config.profile === analysisProfile && configured.every(plugin => saved.has(plugin));
   } catch (error) {
     if (error instanceof Error && 'code' in error && (error.code === 'ENOENT' || error.code === 'ENOTDIR')) return false;
     throw error;

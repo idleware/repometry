@@ -12,7 +12,7 @@ import { inspectWithOptions } from '../../main/ts/compose/inspect.js';
 import { loadPlugins } from '../../main/ts/compose/load-plugins.js';
 import { exportSite } from '../../main/ts/report/html/site/export-site.js';
 import { LocalReportStore } from '../../main/ts/report/json/store/local-store.js';
-import { decodeDependencyAsset } from '../../main/ts/report/json/wire/dependency-table.js';
+import { exportedInventories } from './helpers/dependency-files.js';
 
 const entry = (name: string, version: string, registry = 'https://registry.yarnpkg.com') =>
   `${name}@^${version}:\n  version "${version}"\n  resolved "${registry}/${name}/-/${name}-${version}.tgz#${'0'.repeat(40)}"\n`;
@@ -104,8 +104,7 @@ test('registry metadata is opt-in, licenses the inventory, and is shared across 
   await store.save(later);
   const html = join(root, 'html');
   await exportSite(store, html);
-  const assets = await readdir(join(html, 'dependencies'));
-  const packages = (await Promise.all(assets.map(async asset => decodeDependencyAsset(await readFile(join(html, 'dependencies', asset), 'utf8')))))
+  const packages = (await exportedInventories(html))
     .flatMap(asset => asset.inputs.flatMap(input => input.packages));
   assert.ok(packages.some(row => row.name === 'rake-js' && row.license === 'Apache-2.0' && row.licenseSource === 'registry'));
   assert.ok(packages.some(row => row.name === 'internal' && row.license === undefined && row.licenseSource === undefined));

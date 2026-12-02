@@ -126,3 +126,23 @@ test('an interrupt stops pending revisions and releases the signal listener', as
     analyzed: [], partial: [], skipped: [], failed: [], interrupted: true, missingLanguagePlugins: [],
   });
 });
+
+test('a saved inspection without a plugin the config now lists is inspected again', async t => {
+  const options = await rangeFixture(t);
+  const { output } = options.inspection;
+  const store = new LocalReportStore(output);
+  const [before, withRegistry, imported] = revisions.slice(10, 13) as [string, string, string];
+  const save = (id: string, extra: Record<string, unknown>) => store.save({ schema: reportSchema, subject: { kind: 'commit', id },
+    generatedAt: '2026-11-30T00:00:00.000Z', status: 'complete', appliedConfig: { profile: analysisProfile, ...extra },
+    definitions: {}, scope: { files: 0, parsed: 0 }, measurements: [], diagnostics: [] });
+  await save(before, {});
+  await save(withRegistry, { configuredPlugins: ['registry'] });
+  await save(imported, { coverage: { inputDigest: 'lcov' } });
+  // No plugin listed: everything saved with this profile stays.
+  for (const id of [before, withRegistry, imported]) assert.equal(await isSaved(output, id, []), true, id);
+  // A newly listed plugin reaches the commits saved without it; imports still keep their inspection.
+  assert.equal(await isSaved(output, before, ['registry']), false);
+  assert.equal(await isSaved(output, withRegistry, ['registry']), true);
+  assert.equal(await isSaved(output, withRegistry, ['registry', 'advisories']), false);
+  assert.equal(await isSaved(output, imported, ['registry']), true);
+});

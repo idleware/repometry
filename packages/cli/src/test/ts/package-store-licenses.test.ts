@@ -7,7 +7,7 @@ import { test } from 'node:test';
 import type { TestContext } from 'node:test';
 import { inspect } from '../../main/ts/compose/inspect.js';
 import { dependencyDetails } from '../../main/ts/report/json/projections/dependencies.js';
-import { decodeDependencyAsset, encodeDependencyAsset } from '../../main/ts/report/json/wire/dependency-table.js';
+import { decodeDependencies, dependencyText, encodeDependencies } from './helpers/dependency-files.js';
 import { LocalReportStore } from '../../main/ts/report/json/store/local-store.js';
 import { readReport } from '../../main/ts/report/json/validation/report.js';
 
@@ -82,11 +82,11 @@ test('the CLI resolves offline package licenses without adding packages to a loc
   const saved = readReport(await new LocalReportStore(output).read(report.subject));
   const dependencies = dependencyDetails(saved);
   assert.ok(dependencies);
-  const wire = encodeDependencyAsset(dependencies);
+  const wire = encodeDependencies(dependencies);
   assert.equal(dependencies.schema, 'urn:repometry:schema:viewer-dependencies:3');
-  assert.equal(encodeDependencyAsset(decodeDependencyAsset(wire)), wire);
-  assert.throws(() => decodeDependencyAsset(wire.replace('viewer-dependencies:3', 'viewer-dependencies:2')), /flags/);
-  const inputs = decodeDependencyAsset(wire).inputs;
+  assert.deepEqual(encodeDependencies(decodeDependencies(wire)), wire);
+  assert.throws(() => decodeDependencies({ ...wire, index: wire.index.replace('viewer-dependencies:3', 'viewer-dependencies:2') }), /flags/);
+  const inputs = decodeDependencies(wire).inputs;
   assert.deepEqual(inputs.map(({ path, facts, packages }) =>
     [path, facts.includes('license'), packages.map(({ name, license, licenseSource }) => [name, license, licenseSource])]), [
     ['Cargo.lock', true, [['file', 'MIT', 'package-store-fingerprint'], ['valid', 'MIT OR Apache-2.0', 'package-store-declaration'], ['wrong', undefined, undefined]]],
@@ -96,7 +96,7 @@ test('the CLI resolves offline package licenses without adding packages to a loc
       ['legacy', 'MIT', 'package-store-declaration'], ['missing', undefined, undefined], ['named', 'MIT', 'package-store-declaration'],
       ['packaged', 'MIT', 'package-store-fingerprint'], ['sample-pkg', 'MIT', 'package-store-declaration']]],
   ]);
-  assert.ok(!wire.includes(fixture));
+  assert.ok(!dependencyText(wire).includes(fixture));
   assert.ok(!JSON.stringify(saved).includes(fixture));
   assert.deepEqual(saved.findings?.filter(({ category }) => category === 'legal').map(({ rule, message }) => [rule, message]), [
     ['unverified-dependencies', 'No license data for 1 cargo dependency in this lockfile. Run cargo fetch, or import an SBOM, to check the licenses.'],
@@ -188,8 +188,8 @@ test('Ruby, Pub, Hex and Swift use locked versions, sources and revisions from l
   const saved = readReport(await new LocalReportStore(output).read(report.subject));
   const details = dependencyDetails(saved);
   assert.ok(details);
-  const wire = encodeDependencyAsset(details);
-  const inputs = decodeDependencyAsset(wire).inputs;
+  const wire = dependencyText(encodeDependencies(details));
+  const inputs = decodeDependencies(encodeDependencies(details)).inputs;
   assert.deepEqual(inputs.map(({ path, packages }) =>
     [path, packages.map(({ name, license, licenseSource }) => [name, license, licenseSource])]), [
     ['elixir/mix.lock', [['artifact', 'ISC', 'package-store-declaration'], ['other', undefined, undefined],

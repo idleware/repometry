@@ -1,7 +1,8 @@
+// The bounded process runner and executable lookups the linter plugins share. Not part of the plugin API.
 import { spawn } from 'node:child_process';
 import { constants } from 'node:fs';
-import { access, stat } from 'node:fs/promises';
-import { delimiter, resolve } from 'node:path';
+import { access, readFile, realpath, stat } from 'node:fs/promises';
+import { basename, delimiter, dirname, join, resolve } from 'node:path';
 
 export interface ProcessRequest {
   readonly cwd: string;
@@ -83,4 +84,41 @@ export function firstLine(...texts: readonly string[]): string | undefined {
     if (line !== undefined) return line;
   }
   return undefined;
+}
+
+/**
+ * The folder of the npm package `name` that an executable belongs to, or undefined. An npm executable links to the
+ * package's script; a Windows command shim sits in node_modules/.bin beside the package.
+ */
+export async function executablePackage(executable: string, name: string): Promise<string | undefined> {
+  try {
+    for (let directory = dirname(await realpath(executable)); ; directory = dirname(directory)) {
+      const manifest = await packageManifest(directory);
+      if (manifest !== undefined) return manifest.name === name ? directory : besideBin(executable, name);
+      if (dirname(directory) === directory) return besideBin(executable, name);
+    }
+  } catch {
+    return undefined;
+  }
+}
+
+async function besideBin(executable: string, name: string): Promise<string | undefined> {
+  if (basename(dirname(executable)) !== '.bin') return undefined;
+  const directory = join(dirname(dirname(executable)), name);
+  return (await packageManifest(directory))?.name === name ? directory : undefined;
+}
+
+/** A folder's package.json: undefined when there is none, an empty record when it cannot be read as an object. */
+export async function packageManifest(directory: string): Promise<Record<string, unknown> | undefined> {
+  try {
+    const value: unknown = JSON.parse(await readFile(join(directory, 'package.json'), 'utf8'));
+    return isRecord(value) ? value : {};
+  } catch (error) {
+    if (isRecord(error) && (error.code === 'ENOENT' || error.code === 'ENOTDIR')) return undefined;
+    return {};
+  }
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
 }

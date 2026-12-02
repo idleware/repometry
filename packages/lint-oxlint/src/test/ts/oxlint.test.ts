@@ -9,8 +9,8 @@ import { inspect } from '@repometry/cli';
 import { sourceFiles } from '@repometry/core';
 import type { FindingResult, Operation, PluginManifest, SourceFile } from '@repometry/core';
 import { oxlintPlugin } from '../../main/ts/plugin.js';
-import { findExecutable } from '../../main/ts/process.js';
-import type { ProcessRequest, ProcessResult, RunProcess } from '../../main/ts/process.js';
+import { findExecutable } from '@repometry/tool-process';
+import type { ProcessRequest, ProcessResult, RunProcess } from '@repometry/tool-process';
 import manifest from '../../main/ts/index.js';
 
 const encoder = new TextEncoder();

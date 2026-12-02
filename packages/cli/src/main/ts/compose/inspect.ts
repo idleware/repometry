@@ -60,7 +60,7 @@ export async function inspectWithOptions(request: InspectRequest,
     readSource: excludes => readSource(request, { excludes, isSource, claims, claimLimit: inspectionFileLimit(languages, fromLockfiles),
       history: history?.blobs, supplemental, foreignCode }, deferSummary, inventory),
     ...(!fromLockfiles ? { readLicenseImports: source => readLicenseImports(licenseInputs, source.root) } : {}),
-    analyze: input => analyzeSnapshot(input, languages, operationCache, history),
+    analyze: async input => withConfiguredPlugins(await analyzeSnapshot(input, languages, operationCache, history), request.plugins ?? []),
     ...(hasCoverageInputs(request) ? { readCoverage: source => readInspectionCoverage(request, source) } : {}),
     ...(findingInputs.length === 0 ? {} : { importFindings: (report, root, excludes) =>
       attachFindings(report, findingInputs, root, request.findingRoot === undefined ? root : resolve(request.findingRoot), excludes) }),
@@ -90,4 +90,10 @@ export async function attachFindings(report: Report, inputs: readonly FindingInp
   return { ...report, schema: reportSchema, findings, appliedConfig: { ...report.appliedConfig, findingImports },
     status: gaps.length > 0 ? 'partial' : report.status === 'not-applicable' && findingImports.some(item => item.units > 0)
       ? 'complete' : report.status, diagnostics: [...report.diagnostics, ...gaps] };
+}
+
+/** The plugins the config lists, so a later `--skip-saved` can tell an inspection made without one of them. */
+function withConfiguredPlugins(report: Report, plugins: readonly Plugin[]): Report {
+  if (!plugins.length) return report;
+  return { ...report, appliedConfig: { ...report.appliedConfig, configuredPlugins: [...new Set(plugins.map(({ id }) => id))].sort() } };
 }

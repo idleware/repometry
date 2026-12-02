@@ -1,0 +1,7 @@
+{
+  ".stylelintrc.json": "{\n  \"rules\": {\n    \"color-no-invalid-hex\": true,\n    \"block-no-empty\": [true, { \"severity\": \"warning\" }],\n    \"declaration-block-no-duplicate-properties\": true,\n    \"length-zero-no-unit\": [true, { \"severity\": \"warning\" }],\n    \"color-hex-length\": \"tiny\"\n  }\n}\n",
+  ".stylelintignore": "vendor/\n",
+  "src/a.css": "a {\n  color: #ffz;\n  margin: 0px;\n  color: red;\n}\n\n.empty {\n\n}\n",
+  "src/broken.css": "a {\n  color: red\n  b {\n",
+  "vendor/v.css": "a { color: #ggg; }\n"
+}

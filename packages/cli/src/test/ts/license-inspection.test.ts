@@ -15,7 +15,7 @@ import { readReport } from '../../main/ts/report/json/validation/report.js';
 import { LocalReportStore } from '../../main/ts/report/json/store/local-store.js';
 import { dependencyCounts, dependencyDetails } from '../../main/ts/report/json/projections/dependencies.js';
 import { inspectionAsset } from '../../main/ts/report/json/projections/inspection-details.js';
-import { decodeDependencyAsset, encodeDependencyAsset } from '../../main/ts/report/json/wire/dependency-table.js';
+import { decodeDependencies, dependencyText, encodeDependencies } from './helpers/dependency-files.js';
 
 const lock = (packages: Record<string, unknown>) => JSON.stringify({ lockfileVersion: 3, packages }, null, 2);
 const deps = {
@@ -338,8 +338,8 @@ test('Go dependency licenses use matching local cache entries and preserve their
   const saved = readReport(await new LocalReportStore(workspace.output).read(report.subject));
   const asset = dependencyDetails(saved);
   assert.ok(asset);
-  const encoded = encodeDependencyAsset(asset);
-  const input = decodeDependencyAsset(encoded).inputs[0];
+  const encoded = dependencyText(encodeDependencies(asset));
+  const input = decodeDependencies(encodeDependencies(asset)).inputs[0];
   assert.ok(input);
   assert.equal(input.path, 'go.mod');
   assert.deepEqual(input.facts, ['direct', 'integrity', 'license']);

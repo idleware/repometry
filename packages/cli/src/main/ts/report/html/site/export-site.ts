@@ -119,7 +119,7 @@ async function siteDetails(rows: readonly CommitSummary[], pathIndex: string, op
       const report = await read(row.sha);
       if (reportRevision(report) !== row.revision) throw new Error(`Inspection changed during export: ${row.sha}. Retry the export.`);
       const dependencies = await loadDependencyAsset(report, readAdvisory);
-      if (dependencies) await storage.write(dependencies.path, dependencies.bytes);
+      for (const [name, bytes] of dependencies?.files ?? []) await storage.write(name, bytes);
       yield inspectionAsset(report, options, dependencies?.path);
     }
   }

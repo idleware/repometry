@@ -9,7 +9,7 @@ import { advisoryLabel, advisoryNote, columnSpecs, findingLevels, findingsSort, 
 import { labelSets } from '../../main/ts/report/html/app/viewer-dependency-ring.js';
 import { metricValue } from '../../main/ts/report/html/app/viewer-metrics.js';
 import { href, readRoute } from '../../main/ts/report/html/app/viewer-route.js';
-import { encodeDependencyAsset } from '../../main/ts/report/json/wire/dependency-table.js';
+import { encodeDependencies, partResponses, servedInventory } from './helpers/dependency-files.js';
 import { dependenciesSchema } from '../../main/ts/report/json/wire/inspection-details-model.js';
 import type { DependencyAsset } from '../../main/ts/report/json/wire/inspection-details-model.js';
 
@@ -160,14 +160,14 @@ test('the summary without a direct count reads as not recorded, never as zero', 
 
 test('an inventory is fetched once per path, shared by commits, and a failed fetch is tried again', async t => {
   const input = { ...npm, ecosystem: 'npm', groups: [], licenseKinds: { osi: 3, other: 0, unknown: 1 } };
-  const asset = encodeDependencyAsset({ schema: dependenciesSchema, inputs: [input] } as DependencyAsset);
+  const asset = encodeDependencies({ schema: dependenciesSchema, inputs: [input] } as DependencyAsset);
   const requested: string[] = [];
   let fail = true;
   t.mock.method(globalThis, 'fetch', async (path: string) => {
     requested.push(path);
     if (path.includes('broken') && fail) return new Response('Not found', { status: 404 });
     if (path.includes('garbled')) return new Response('not a dependency table');
-    return new Response(asset);
+    return servedInventory(asset)(path);
   });
   const [first, second] = await Promise.all([loadDependencies('dependencies/one.json'), loadDependencies('dependencies/one.json')]);
   assert.equal(first, second);
@@ -183,8 +183,38 @@ test('an inventory is fetched once per path, shared by commits, and a failed fet
   assert.ok(await loadDependencies('dependencies/broken'));
   assert.equal(await loadDependencies('dependencies/garbled.tsv'), null);
   assert.equal(await loadDependencies('../outside.json'), null);
-  assert.deepEqual(requested, ['./dependencies/one.json', './dependencies/two.txt', './dependencies/broken', './dependencies/broken',
-    './dependencies/garbled.tsv']);
+  // The parts are fetched with the first index, and the indexes that list them again find them here.
+  assert.deepEqual(requested, ['./dependencies/one.json', ...partResponses(asset).keys(), './dependencies/two.txt', './dependencies/broken',
+    './dependencies/broken', './dependencies/garbled.tsv']);
+});
+
+test('a large inventory loads all its parts at once, and the next commit fetches only the parts that changed', async t => {
+  const packages = Array.from({ length: 400 }, (_, index) => item(`package-${index}`, { version: '1.0.0', id: `p${index}`,
+    line: index * 3 + 1, endLine: index * 3 + 2 }));
+  const inventory = (list: readonly DependencyPackage[]) => encodeDependencies({ schema: dependenciesSchema, inputs: [{ path: 'yarn.lock',
+    ecosystem: 'npm', facts: ['edges', 'license'], groups: [], licenseKinds: { osi: list.length, other: 0, unknown: 0 }, packages: list,
+    lockfile: { format: 'yarn', ecosystem: 'npm', roots: ['root'], losses: [],
+      edges: [{ from: 'root', to: 'p0' }, ...list.slice(1).map(({ id }, index) => ({ from: `p${index}`, to: id! }))] } }] } as DependencyAsset);
+  const before = inventory(packages);
+  const after = inventory(packages.map(entry => entry.name === 'package-200' ? { ...entry, version: '1.0.1' } : entry));
+  const requested: string[] = [];
+  t.mock.method(globalThis, 'fetch', async (path: string) => {
+    requested.push(path);
+    const files = path.includes('after') ? after : before;
+    return partResponses(before, after).get(path)?.() ?? new Response(files.index);
+  });
+  assert.ok(before.parts.size > 2);
+  const first = (await loadDependencies('dependencies/before.tsv'))!;
+  assert.deepEqual(requested, ['./dependencies/before.tsv', ...partResponses(before).keys()]);
+  requested.length = 0;
+  const second = (await loadDependencies('dependencies/after.tsv'))!;
+  assert.deepEqual(requested, ['./dependencies/after.tsv', ...[...partResponses(after).keys()].filter(path => !partResponses(before).has(path))]);
+  assert.equal(requested.length, 2);
+  // The chain to a package runs through every part before it.
+  const chain = (inventory: DependencyInventory) => dependencyRows(inventory, []).find(row => row.item.name === 'package-399')?.chain;
+  assert.deepEqual(chain(first), packages.map(({ name }) => name));
+  assert.deepEqual(chain(second), chain(first));
+  assert.equal(second.inputs[0]!.packages.find(entry => entry.name === 'package-200')?.version, '1.0.1');
 });
 
 test('the Overview ring counts each package once by its label set, labels as written, so the sectors sum to the packages', () => {
@@ -247,8 +277,8 @@ test('the advisory line says when the check ran and what it missed, or that it d
 test('an inventory keeps its advisories and each package\'s links to them', async t => {
   const input = { ...npm, ecosystem: 'npm', groups: [], licenseKinds: { osi: 3, other: 0, unknown: 1 },
     packages: npm.packages.map((entry, index) => index === 0 ? { ...entry, advisories: [0] } : entry) };
-  const asset = encodeDependencyAsset({ schema: dependenciesSchema, advisories: [advisory('GHSA-9', 'high', 'CVE-2024-9')], inputs: [input] } as DependencyAsset);
-  t.mock.method(globalThis, 'fetch', async () => new Response(asset));
+  const asset = encodeDependencies({ schema: dependenciesSchema, advisories: [advisory('GHSA-9', 'high', 'CVE-2024-9')], inputs: [input] } as DependencyAsset);
+  t.mock.method(globalThis, 'fetch', async (path: string) => servedInventory(asset)(path));
   const inventory = (await loadDependencies('dependencies/advised.tsv'))!;
   assert.deepEqual(inventory.advisories?.map(advisoryLabel), ['CVE-2024-9']);
   assert.deepEqual(dependencyRows(inventory, []).find(row => row.item.name === 'esbuild')?.advisories.map(entry => entry.id), ['GHSA-9']);

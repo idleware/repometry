@@ -4,7 +4,7 @@
 
 The [README](../README.md#install) lists the packages. Each installs the `repometry` command; with several installed, the command runs the largest. `repometry --version` prints the active one.
 
-`repometry` and `@repometry/all` have their languages built in, so those need no `plugins` entry; `@repometry/cli` has none. `@repometry/all` also carries `@repometry/advisories`, `@repometry/registry`, `@repometry/lint-oxlint` and `@repometry/lint-eslint`, off until listed in `plugins`. To add a language to a smaller package, install its plugin next to Repometry and list it:
+`repometry` and `@repometry/all` have their languages built in, so those need no `plugins` entry; `@repometry/cli` has none. `@repometry/all` also carries `@repometry/advisories`, `@repometry/registry`, `@repometry/lint-oxlint`, `@repometry/lint-eslint`, `@repometry/lint-shellcheck` and `@repometry/lint-stylelint`, off until listed in `plugins`. To add a language to a smaller package, install its plugin next to Repometry and list it:
 
 ```sh
 npm install --save-dev @repometry/cli @repometry/language-javascript @repometry/language-ruby
@@ -208,7 +208,7 @@ npm install --save-dev @repometry/registry
 
 ### Linters
 
-`@repometry/lint-oxlint` and `@repometry/lint-eslint` run a linter during `analyze` and `review` when they are installed and listed. Neither installs or downloads the linter: each needs its executable on `PATH`, such as the project's `node_modules/.bin` under `npm exec`, and is [unavailable](plugins.md#requirements) without it while the rest of the inspection goes on.
+`@repometry/lint-oxlint`, `@repometry/lint-eslint`, `@repometry/lint-shellcheck` and `@repometry/lint-stylelint` run a linter during `analyze` and `review` when they are installed and listed. None installs or downloads the linter: each needs its executable on `PATH`, such as the project's `node_modules/.bin` under `npm exec`, and is [unavailable](plugins.md#requirements) without it while the rest of the inspection goes on.
 
 ```sh
 npm install --save-dev @repometry/lint-oxlint oxlint
@@ -216,21 +216,24 @@ npx repometry analyze --config '{"plugins": ["@repometry/lint-oxlint"]}'
 ```
 
 ```json
-{ "plugins": ["@repometry/lint-oxlint", "@repometry/lint-eslint"] }
+{ "plugins": ["@repometry/lint-oxlint", "@repometry/lint-eslint", "@repometry/lint-shellcheck", "@repometry/lint-stylelint"] }
 ```
 
 | Package | Plugin ID | Lints | Configuration |
 | --- | --- | --- | --- |
-| `@repometry/lint-oxlint` | `oxlint` | A copy of the inspected snapshot | `.oxlintrc.json`, `.oxlintrc.jsonc` and the root `.eslintignore` of the snapshot |
-| `@repometry/lint-eslint` | `eslint` | The inspected snapshot's file contents | The ESLint configuration on disk at the repository root |
+| `@repometry/lint-oxlint` | `oxlint` | `.js`, `.mjs`, `.cjs`, `.jsx`, `.ts`, `.mts`, `.cts`, `.tsx`, `.vue`, `.astro` and `.svelte` files, from a copy of the inspected snapshot | `.oxlintrc.json`, `.oxlintrc.jsonc` and the root `.eslintignore` of the snapshot |
+| `@repometry/lint-eslint` | `eslint` | The same files, from the inspected snapshot's file contents | The ESLint configuration on disk at the repository root |
+| `@repometry/lint-shellcheck` | `shellcheck` | `.sh` and `.bash` files, as the Bash language claims them, from a copy of the inspected snapshot | `.shellcheckrc` and `shellcheckrc` files of the snapshot |
+| `@repometry/lint-stylelint` | `stylelint` | `.css`, `.scss`, `.sass` and `.less` files, from the inspected snapshot's file contents | The Stylelint configuration and `.stylelintignore` on disk at the repository root |
 
-- Both are category `maintainability`. Each linter message becomes a `lint` finding with `tool` set to the plugin ID, `rule` to the rule as the linter names it, such as `eslint(no-debugger)` from oxlint or `@typescript-eslint/no-unused-vars` from ESLint, and the linter's line range. An error is level `high`, a warning `medium`, anything else `unknown`, as with `--import eslint=FILE`. A file that does not parse gives one `parse-error` finding. Fixes and suggestions are not saved.
-- They take no options. They lint the `.js`, `.mjs`, `.cjs`, `.jsx`, `.ts`, `.mts`, `.cts`, `.tsx`, `.vue`, `.astro` and `.svelte` files the inspection includes, after the top-level `exclude`; an entry's `include` and `exclude` narrow that. An oxlint entry `include` replaces the configuration files too, so list them in it.
+- All are category `maintainability`. Each linter message becomes a `lint` finding with `tool` set to the plugin ID, `rule` to the rule as the linter names it, such as `eslint(no-debugger)` from oxlint, `@typescript-eslint/no-unused-vars` from ESLint, `SC2086` from ShellCheck or `color-no-invalid-hex` from Stylelint, and the linter's line range. Fixes and suggestions are not saved.
+- An error is level `high` and a warning `medium`, as with `--import eslint=FILE`; ShellCheck's `info` and `style` are `low`, and any other severity is `unknown`. A file that oxlint or ESLint cannot parse gives one `parse-error` finding; ShellCheck names its parse errors with their own codes, such as `SC1073`, and Stylelint as `CssSyntaxError`. A Stylelint message drops the rule in parentheses at its end, and a Stylelint warning without a severity is an error, as Stylelint's own formatters print them.
+- They take no options. They lint the files above that the inspection includes, after the top-level `exclude`; an entry's `include` replaces the files above and its `exclude` narrows them. To lint scripts without an extension, or the other syntaxes Stylelint is configured for, such as `.vue` or `.html` through a `customSyntax`, list them in the entry's `include`. An oxlint or ShellCheck entry `include` replaces the configuration files too, so list them in it.
 - Each plugin saves its linter's version with the inspection, so upgrading the linter starts a new profile.
-- A commit, a range or a working tree is linted from the inspected contents, not from the files on disk. oxlint runs in a temporary folder that holds the snapshot's files at their paths, so each commit uses its own oxlint configuration. A configuration that `extends` another file, or loads JavaScript plugins or `oxlint.config.ts`, does not reach that folder.
-- ESLint's configuration is JavaScript that imports its plugins from `node_modules`, so it runs from the repository root: every commit is linted with the configuration, plugins and other files on disk now. One Node.js process loads the ESLint package that the `eslint` on `PATH` belongs to and lints each file's snapshot text, as `eslint --stdin --stdin-filename PATH` would. ESLint 8.57.0 or later is required; ESLint picks the flat or the legacy configuration as its own command does, including `ESLINT_USE_FLAT_CONFIG`. Files the configuration ignores give no finding.
-- Running ESLint runs the repository's configuration, so `@repometry/lint-eslint` is unavailable for a repository Repometry cloned from a URL. oxlint's JSON configuration is data, so `@repometry/lint-oxlint` runs on clones too.
-- A run stops after 5 minutes or 64 MiB of output. A linter that cannot start, fails, times out or prints something other than its report leaves the analysis partial with a diagnostic such as `oxlint exited with code 1: Failed to parse oxlint configuration file at .oxlintrc.json.`; ESLint failing on one file gives a diagnostic for that file only.
+- A commit, a range or a working tree is linted from the inspected contents, not from the files on disk. oxlint and ShellCheck run in a temporary folder that holds the snapshot's files at their paths, so each commit uses its own configuration. An oxlint configuration that `extends` another file, or loads JavaScript plugins or `oxlint.config.ts`, does not reach that folder. ShellCheck looks for `.shellcheckrc` from each script's folder upwards, as it does in the repository, and falls back to the user's own `~/.shellcheckrc`; it reads as many scripts per run as one command line holds, and follows a `source` to a file it does not lint only where a `.shellcheckrc` sets `external-sources=true`.
+- ESLint's and Stylelint's configurations are JavaScript or JSON that load plugins from `node_modules`, so they run from the repository root: every commit is linted with the configuration, plugins and other files on disk now. One Node.js process loads the package that the executable on `PATH` belongs to and lints each file's snapshot text, as `eslint --stdin --stdin-filename PATH` or `stylelint --stdin-filename PATH` would. ESLint 8.57.0 or later is required; ESLint picks the flat or the legacy configuration as its own command does, including `ESLINT_USE_FLAT_CONFIG`. Stylelint finds each file's configuration from its folder upwards. Files the configuration ignores give no finding.
+- Running ESLint or Stylelint runs the repository's configuration, so `@repometry/lint-eslint` and `@repometry/lint-stylelint` are unavailable for a repository Repometry cloned from a URL. oxlint's and ShellCheck's configurations are data, so `@repometry/lint-oxlint` and `@repometry/lint-shellcheck` run on clones too.
+- A run stops after 5 minutes or 64 MiB of output. A linter that cannot start, fails, times out or prints something other than its report leaves the analysis partial with a diagnostic such as `oxlint exited with code 1: Failed to parse oxlint configuration file at .oxlintrc.json.`; ESLint or Stylelint failing on one file, such as `No configuration provided` for a file no Stylelint configuration covers, gives a diagnostic for that file only. An invalid Stylelint rule option gives one diagnostic.
 
 ## License checks
 

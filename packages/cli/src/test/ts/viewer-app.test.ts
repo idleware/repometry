@@ -2,7 +2,7 @@ import { loadShell, resetDom } from './helpers/viewer-dom.js';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { DependencyPackage } from '../../main/ts/report/html/app/viewer-dependency-data.js';
-import { encodeDependencyAsset } from '../../main/ts/report/json/wire/dependency-table.js';
+import { encodeDependencies, partResponses } from './helpers/dependency-files.js';
 import { dependenciesSchema } from '../../main/ts/report/json/wire/inspection-details-model.js';
 import type { DependencyAsset, InspectionAsset, InspectionDetails } from '../../main/ts/report/json/wire/inspection-details-model.js';
 import { localInspectionFile } from '../../main/ts/report/json/wire/inspection-delta.js';
@@ -82,7 +82,7 @@ function asset(sha: string): InspectionAsset {
 
 const item = (name: string, extra: Partial<DependencyPackage> = {}): DependencyPackage =>
   ({ name, version: '1.0.0', licenseKind: 'osi', license: 'MIT', groups: [], line: 1, endLine: 2, ...extra });
-const inventory = encodeDependencyAsset({ schema: dependenciesSchema, inputs: [{
+const inventory = encodeDependencies({ schema: dependenciesSchema, inputs: [{
   path: 'package-lock.json', ecosystem: 'npm', facts: ['direct', 'license'], groups: [], licenseKinds: { osi: 2, other: 0, unknown: 0 },
   packages: [item('left-pad', { direct: true }), item('right-pad')],
 }] } as unknown as DependencyAsset);
@@ -135,7 +135,8 @@ const app: Responses = {
   [`./${detailPath(newest)}`]: () => new Response(localInspectionFile(asset(newest))),
   [`./${detailPath(older)}`]: () => new Response(localInspectionFile(asset(older))),
   // The oldest commit's details are missing.
-  [`./${dependencyPath}`]: () => new Response(inventory),
+  [`./${dependencyPath}`]: () => new Response(inventory.index),
+  ...Object.fromEntries(partResponses(inventory)),
   './pulls.json': () => Response.json({ schema: 'urn:repometry:schema:pull-reviews:1', reviews: [review] }),
 };
 
@@ -238,6 +239,8 @@ test('the report walks through its pages at the newest commit and an older one',
     await go(`#dependencies?sha=${older}`);
     assert.match(content('dependencies'), /2 packages/);
     assert.equal(requested.filter(path => path === `./${dependencyPath}`).length, 1);
+    const parts = partResponses(inventory);
+    assert.equal(requested.filter(path => parts.has(path)).length, parts.size);
   });
 
   await t.test('the commit picker finds a commit by its subject and opens it on the same page', async () => {

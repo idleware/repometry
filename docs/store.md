@@ -152,7 +152,7 @@ A static report's files:
 | `details/paths-<digest>.txt` | The path index of the export. |
 | `details/sections-<digest>.json` | Sections shared by inspections with the same profile, components, metric catalog and languages. |
 | `details/strings-<digest>.json` | Optional shared string table, referenced through the `urn:repometry:schema:inspection-shared-json:1` wrapper; numeric entries in a wrapper's string table index it. |
-| `dependencies/<digest>.tsv` | A dependency table; see [Dependency table format](metrics.md#dependency-table-format). |
+| `dependencies/<digest>.tsv` | A dependency index, or a part that indexes share; see [Dependency table format](metrics.md#dependency-table-format). |
 
 Digests in file names cover the exact bytes. Keep the data files and the viewer together.
 

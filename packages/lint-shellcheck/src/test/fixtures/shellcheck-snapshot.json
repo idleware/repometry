@@ -1,0 +1,7 @@
+{
+  "lib/.shellcheckrc": "disable=SC2086\n",
+  "lib/helpers.bash": "#!/usr/bin/env bash\necho $1\n",
+  "lib/noshebang.sh": "echo $HOME/$1\n",
+  "scripts/broken.sh": "#!/bin/sh\nif then\n",
+  "scripts/deploy.sh": "#!/bin/bash\ntarget=$1\nunused=1\ncp build/* $target\necho `date`\necho 'cost: $1\n  per unit'\nif [ $mode == \"fast\" ]; then\n  echo fast\nfi\n"
+}
