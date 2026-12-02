@@ -3,7 +3,8 @@ import { overrideTarget, uniqueMatch } from './yarn-semver.js';
 import { readSyml } from './yarn-syml.js';
 import type { SymlNode } from './yarn-syml.js';
 import { splitDescriptor } from './yarn-graph.js';
-import type { EdgeKind, Entry, Link, Qualifier, YarnDraft } from './yarn-graph.js';
+import type { Qualifier } from './js-package.js';
+import type { EdgeKind, Entry, Link, YarnDraft } from './yarn-graph.js';
 import type { LockInput, PackageSource } from '../model.js';
 
 interface Dependency {

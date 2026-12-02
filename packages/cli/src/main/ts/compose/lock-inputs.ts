@@ -6,6 +6,8 @@ const manifestNames = new Set(['Cargo.toml', 'composer.json', 'Gemfile', 'Pipfil
 const workspaceLocks = new Map([['Cargo.lock', 'Cargo.toml'], ['yarn.lock', 'package.json'], ['pnpm-lock.yaml', 'package.json'],
   ['bun.lock', 'package.json']]);
 const exactCompanions = new Map([
+  ['package-lock.json', 'package.json'],
+  ['npm-shrinkwrap.json', 'package.json'],
   ['composer.lock', 'composer.json'],
   ['Gemfile.lock', 'Gemfile'],
   ['Pipfile.lock', 'Pipfile'],

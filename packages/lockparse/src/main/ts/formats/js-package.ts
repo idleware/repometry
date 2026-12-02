@@ -1,5 +1,12 @@
-/** Package URL for an npm package: the scope's `@` is encoded, as purl does (`pkg:npm/%40scope/name@1.0.0`). */
-export function npmPurl(name: string, version?: string, qualifiers?: readonly (readonly [string, string])[]): string {
+// npm-ecosystem helpers shared by the JavaScript readers: package URLs, package names and npm's dependency groups.
+
+export type Qualifier = readonly [key: string, value: string];
+
+/**
+ * Package URL for an npm package. The scope is the namespace and its `@` is encoded (`pkg:npm/%40scope/name@1.0.0`);
+ * a `/` in the rest of the name is encoded too. Qualifiers are sorted by key, as purl requires.
+ */
+export function npmPurl(name: string, version?: string, qualifiers: readonly Qualifier[] = []): string {
   return 'pkg:npm/' + scopedPath(name) + versionPart(version, qualifiers);
 }
 
@@ -9,11 +16,13 @@ export function jsrPurl(name: string, version?: string): string {
 }
 
 function scopedPath(name: string): string {
-  return name.split('/').map(encodeURIComponent).join('/');
+  const scoped = /^@([^/]+)\/(.+)$/.exec(name);
+  return scoped === null ? encodeURIComponent(name) : '%40' + encodeURIComponent(scoped[1]!) + '/' + encodeURIComponent(scoped[2]!);
 }
 
-function versionPart(version?: string, qualifiers: readonly (readonly [string, string])[] = []): string {
-  const query = qualifiers.map(([key, value]) => key + '=' + encodeURIComponent(value)).join('&');
+function versionPart(version?: string, qualifiers: readonly Qualifier[] = []): string {
+  const query = [...qualifiers].sort(([left], [right]) => left < right ? -1 : left > right ? 1 : 0)
+    .map(([key, value]) => key + '=' + encodeURIComponent(value)).join('&');
   return (version === undefined ? '' : '@' + encodeURIComponent(version)) + (query ? '?' + query : '');
 }
 
@@ -39,12 +48,21 @@ export interface KindEdge {
   readonly kind: number;
 }
 
+/** `dev` and `optional` as a lockfile records them on a package, instead of deriving them from the graph. */
+export interface RecordedFlags {
+  readonly dev: boolean;
+  readonly optional: boolean;
+}
+
 /**
- * npm's dependency flags from every path that starts at a root: `dev` when every path passes a dev edge, `optional`
- * when every path passes an optional edge, `devOptional` when every path passes one of them but neither alone, `peer`
- * when every path passes a peer edge. A package reachable through plain edges only has no group.
+ * npm's dependency groups from every path that starts at a root and does not pass through another root: `dev` when
+ * every path passes a dev edge, `optional` when every path passes an optional edge, `devOptional` when every path
+ * passes one of them but neither alone, `peer` when every path passes a peer edge. A package reachable through plain
+ * edges has no group. The lookup answers `undefined` for a root or a package no root reaches, unless the lockfile
+ * recorded its flags: recorded `dev` and `optional` replace the derived ones, and `devOptional` is then never derived.
  */
-export function npmGroups(roots: Iterable<string>, adjacency: ReadonlyMap<string, readonly KindEdge[]>): ReadonlyMap<string, readonly string[]> {
+export function npmGroups(roots: Iterable<string>, adjacency: ReadonlyMap<string, readonly KindEdge[]>):
+  (node: string, recorded?: RecordedFlags) => readonly string[] | undefined {
   const starts = new Set(roots);
   const seen = new Map<string, number>();
   const queue: [string, number][] = [];
@@ -59,18 +77,18 @@ export function npmGroups(roots: Iterable<string>, adjacency: ReadonlyMap<string
     const [node, mask] = queue[index]!;
     for (const { to, kind } of adjacency.get(node) ?? []) if (!starts.has(to)) visit(to, mask | kind);
   }
-  const groups = new Map<string, readonly string[]>();
-  for (const [node, masks] of seen) {
-    if (starts.has(node) || masks & 1) continue;
-    const every = (bits: number): boolean => [0, 1, 2, 3, 4, 5, 6, 7].every(mask => !(masks & 1 << mask) || (mask & bits) !== 0);
-    const isDev = every(dev);
-    const isOptional = every(optional);
-    groups.set(node, [
+  return (node, recorded) => {
+    const masks = starts.has(node) ? undefined : seen.get(node);
+    if (masks === undefined && recorded === undefined) return undefined;
+    const every = (bits: number): boolean => masks !== undefined
+      && [0, 1, 2, 3, 4, 5, 6, 7].every(mask => !(masks & 1 << mask) || (mask & bits) !== 0);
+    const isDev = recorded ? recorded.dev : every(dev);
+    const isOptional = recorded ? recorded.optional : every(optional);
+    return [
       ...isDev ? ['dev'] : [],
       ...isOptional ? ['optional'] : [],
-      ...!isDev && !isOptional && every(dev | optional) ? ['devOptional'] : [],
+      ...!recorded && !isDev && !isOptional && every(dev | optional) ? ['devOptional'] : [],
       ...every(peer) ? ['peer'] : [],
-    ]);
-  }
-  return groups;
+    ];
+  };
 }

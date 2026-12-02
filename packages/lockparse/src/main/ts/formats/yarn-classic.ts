@@ -1,8 +1,10 @@
 import { readLines } from './lines.js';
 import { declaredKind, isWorkspace, lockFolder, manifestAt, manifestFolders } from './yarn-manifest.js';
 import type { Manifest } from './yarn-manifest.js';
-import { npmPurl, splitDescriptor, sriIntegrity } from './yarn-graph.js';
-import type { EdgeKind, Entry, Link, Qualifier, YarnDraft } from './yarn-graph.js';
+import { npmPurl } from './js-package.js';
+import type { Qualifier } from './js-package.js';
+import { splitDescriptor, sriIntegrity } from './yarn-graph.js';
+import type { EdgeKind, Entry, Link, YarnDraft } from './yarn-graph.js';
 import type { LockInput, PackageSource } from '../model.js';
 import { registryHost } from './public-registry.js';
 

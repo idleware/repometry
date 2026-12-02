@@ -5,10 +5,10 @@ import type { LicenseEvidenceFile } from '@repometry/core/internal/model/license
 import type { LockFormat, LockGraph, LockPackage } from '@repometry/lockparse';
 import { readComposerLock } from './composer-lock.js';
 import type { Dependency, RawDependencySource } from './dependencies.js';
-import { readNpmLock } from './npm-lock.js';
 import { missingPackageLicense, packageStoreHint, packageStoreLicenses } from './package-store-licenses.js';
 import { listsDependencies } from './unverified-lock.js';
 
+const npmFacts = ['direct', 'integrity', 'installScripts', 'deprecated', 'edges', 'license'] as const;
 const utf8 = new TextDecoder('utf-8', { fatal: true });
 
 /** Reads a lockfile's dependencies. Registry licenses, by row ID, fill rows that neither the lockfile nor a local store license. */
@@ -16,18 +16,19 @@ export async function readLockfile({ path, companions, repositoryRoot }: License
   registry: ReadonlyMap<string, string> = new Map()): Promise<RawDependencySource[]> {
   const name = path.slice(path.lastIndexOf('/') + 1);
   const kind = licenseLockKind(name);
-  if (kind === 'npm') {
-    const inventory = readNpmLock(text);
-    return [inventory === undefined ? { path, packages: [], unverified: true } : { path, ...inventory }];
-  }
   if (kind === 'unverified') return unverified(path, name, text);
   if (kind === undefined) return [];
 
-  const { parse, composerEvidence, formats } = await import('@repometry/lockparse');
+  const { detect, parse, composerEvidence, formats } = await import('@repometry/lockparse');
+  const npm = detect(path, text) === 'npm';
   const manifests = companions && Object.fromEntries(companions.map(file => [file.path, utf8.decode(file.bytes)]));
-  const graph = parse({ path, text, manifests, detectPublicRegistry: name === 'pubspec.lock',
+  const graph = parse({ path, text, manifests, detectPublicRegistry: npm || name === 'pubspec.lock',
     recordLocalPackageEvidence: name === 'Package.resolved' || name === 'mix.lock' });
   if ('error' in graph) {
+    if (npm) {
+      if (graph.error.code === 'unsupported-version') return [{ path, packages: [], unverified: true }];
+      throw new Error(graph.error.message);
+    }
     // Preserve historically accepted Composer entries that predate coordinate validation.
     if (kind === 'composer') return [{ path, packages: readComposerLock(text, composerEvidence) }];
     // Earlier versions recognised several lockfiles before their full formats were supported.
@@ -35,8 +36,31 @@ export async function readLockfile({ path, companions, repositoryRoot }: License
     if (fallback.length) return fallback;
     throw new Error('Could not parse ' + name + ' (' + graph.error.code + ')');
   }
+  if (graph.format === 'npm') return [npmInventory(path, graph, registry)];
   const reader = formats.find(({ id }) => id === graph.format)!;
   return parsedLockfile(path, graph, reader, repositoryRoot, registry);
+}
+
+function npmInventory(path: string, graph: LockGraph, registry: ReadonlyMap<string, string>): RawDependencySource {
+  const { formatVersion, packages: locked, roots, edges, losses } = graph;
+  const legacy = formatVersion === 1;
+  const rootIds = new Set(roots);
+  // These ordinals are the persisted IDs, including the gaps left by workspace roots.
+  const ids = new Map(locked.map(({ id }, index) => [id, index.toString(36)]));
+  const packages = withRegistryLicenses(locked.filter(({ id }) => !rootIds.has(id)), registry).map(row => {
+    const { name, version, license, groups, id, source, publicRegistry, hasIntegrity, installScripts, deprecated, direct, line, endLine, licenseSource } = row;
+    return { name, ...(version === undefined ? {} : { version }), ...(license === undefined ? {} : { license }), groups,
+      ...(source === 'unknown' || (legacy && source === 'registry' && !publicRegistry) ? {} : { source }),
+      ...(hasIntegrity === undefined ? {} : { hasIntegrity }), ...(installScripts === undefined ? {} : { installScripts }),
+      ...(deprecated === undefined ? {} : { deprecated }), id: ids.get(id)!, direct, line, endLine,
+      ...(licenseSource === undefined ? {} : { licenseSource }) };
+  });
+  const facts = legacy ? npmFacts.filter(fact => fact === 'license' ? packages.some(row => row.license !== undefined)
+    : !losses.some(loss => loss === fact)) : npmFacts;
+  return { path, packages, facts, lockfile: { format: 'npm-' + formatVersion, ecosystem: graph.ecosystem,
+    roots: roots.map(id => ids.get(id)!), edges: edges.map(({ from, to }) => ({ from: ids.get(from)!, to: ids.get(to)! })),
+    losses: legacy ? losses : losses.filter(loss => loss === 'edges') },
+    ...(legacy && packages.some(missingPackageLicense) ? { unverified: true } : {}) };
 }
 
 function unverified(path: string, name: string, text: string): RawDependencySource[] {
@@ -80,7 +104,7 @@ async function parsedLockfile(path: string, { packages: locked, ...graph }: Lock
 }
 
 function withRegistryLicenses<T extends LockPackage & Pick<Dependency, 'licenseSource'>>(packages: readonly T[],
-  registry: ReadonlyMap<string, string>): readonly T[] {
+  registry: ReadonlyMap<string, string>): readonly (T & Pick<Dependency, 'licenseSource'>)[] {
   if (!registry.size) return packages;
   return packages.map(row => {
     const license = row.license === undefined ? registry.get(row.id) : undefined;

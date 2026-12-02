@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdtemp, rename, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -60,4 +60,14 @@ test('commit metadata gives no commit count in a shallow clone, where Git would 
   assert.equal(metadata.get(shas[2]!)?.subject, 'three');
   assert.equal(metadata.get(shas[2]!)?.commitCount, undefined);
   assert.equal(metadata.get(shas[2]!)?.contributorCount, undefined);
+});
+
+test('a reader remembers the metadata of the commits it has read, so asking again needs no Git', async t => {
+  const { root, shas } = await history(t);
+  const read = commitMetadataReader(root);
+  const first = await read(shas);
+  // Without its Git directory the repository can answer nothing: only the reader's memory can.
+  await rename(join(root, '.git'), join(root, 'moved'));
+  assert.deepEqual(await read(shas), first);
+  assert.deepEqual(await read([shas[1]!]), new Map([[shas[1]!, first.get(shas[1]!)!]]));
 });

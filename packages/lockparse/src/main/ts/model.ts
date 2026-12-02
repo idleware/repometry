@@ -3,7 +3,7 @@ export type FormatId = 'composer' | 'cargo' | 'go' | 'bundler' | 'poetry' | 'uv'
 export type Ecosystem = 'composer' | 'cargo' | 'go' | 'rubygems' | 'pypi' | 'maven' | 'nuget' | 'swift' | 'pub' | 'hex' | 'terraform' | 'cran' | 'cpan' | 'conan'
   | 'npm' | 'deno';
 export type Loss = 'edges' | 'roots' | 'direct' | 'groups' | 'licenses' | 'resolution' | 'integrity';
-export type PackageSource = 'registry' | 'git' | 'path' | 'url' | 'unknown';
+export type PackageSource = 'registry' | 'git' | 'path' | 'url' | 'workspace' | 'unknown';
 
 export interface LockPackage {
   readonly id: string;
@@ -16,6 +16,9 @@ export interface LockPackage {
   /** Install directory alias from a native lockfile, when requested for local package evidence. */
   readonly installName?: string;
   readonly integrity?: string;
+  readonly hasIntegrity?: boolean;
+  readonly installScripts?: boolean;
+  readonly deprecated?: string;
   readonly license?: string;
   readonly groups: readonly string[];
   readonly direct: boolean | 'unknown';
@@ -30,6 +33,7 @@ export interface LockEdge {
 
 export interface LockGraph {
   readonly format: FormatId;
+  readonly formatVersion?: number;
   readonly ecosystem: Ecosystem;
   readonly packages: readonly LockPackage[];
   readonly edges: readonly LockEdge[];
@@ -48,7 +52,7 @@ export interface LockInput {
 }
 
 export interface LockError {
-  readonly error: { readonly code: 'unsupported-format' | 'invalid-input' | 'input-limit'; readonly message: string };
+  readonly error: { readonly code: 'unsupported-format' | 'unsupported-version' | 'invalid-input' | 'input-limit'; readonly message: string };
 }
 
 export interface LockFormat {

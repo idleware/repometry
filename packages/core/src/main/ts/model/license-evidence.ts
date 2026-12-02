@@ -65,7 +65,8 @@ const legacyLockfiles = {
   'Pipfile.lock': ['native', 'pypi'], 'pnpm-lock.yaml': ['unverified', 'npm'], 'yarn.lock': ['unverified', 'npm'], 'uv.lock': ['native', 'pypi'],
 } as const;
 const lockfiles = Object.freeze({ ...legacyLockfiles,
-  // JavaScript lockfiles beside npm's are read by @repometry/lockparse; an unreadable one still counts as unverified.
+  // JavaScript lockfiles are read by @repometry/lockparse.
+  'package-lock.json': ['native', 'npm'], 'npm-shrinkwrap.json': ['native', 'npm'],
   'yarn.lock': ['native', 'npm'], 'pnpm-lock.yaml': ['native', 'npm'], 'bun.lock': ['native', 'npm'], 'deno.lock': ['native', 'deno'],
   'go.mod': ['native', 'go'], 'gradle.lockfile': ['native', 'maven'], 'buildscript-gradle.lockfile': ['native', 'maven'],
   'packages.lock.json': ['native', 'nuget'], 'Package.resolved': ['native', 'swift'], 'pubspec.lock': ['native', 'pub'],

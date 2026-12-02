@@ -1,4 +1,5 @@
 import { isRecord } from '@repometry/core/internal/engine/plugin.js';
+import { spdxFromKnownName } from '@repometry/core/internal/model/license-names.js';
 import { entries, text } from './sbom-model.js';
 import type { JsonPath, Positioned } from './sbom-model.js';
 
@@ -50,7 +51,9 @@ function cycloneLicense(value: unknown): string | undefined {
     if (!isRecord(entry)) return [];
     if (isRecord(entry.license)) {
       const license = entry.license;
-      const value = text(license.id) ?? text(license.name);
+      // An id is SPDX already; a name reads as its SPDX id only when it names one known license exactly.
+      const name = text(license.name);
+      const value = text(license.id) ?? (name === undefined ? undefined : spdxFromKnownName(name) ?? name);
       return license.acknowledgement !== 'concluded' && value !== undefined ? [value] : [];
     }
     const expression = text(entry.expression);

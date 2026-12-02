@@ -1,7 +1,8 @@
+import { dev, npmGroups, npmPurl, optional, splitNameAt } from './js-package.js';
+import type { KindEdge, Qualifier } from './js-package.js';
 import type { LockEdge, LockGraph, LockPackage, Loss, PackageSource } from '../model.js';
 
 export type EdgeKind = 'prod' | 'dev' | 'optional';
-export type Qualifier = readonly [key: string, value: string];
 /** An entry index, or the id of a root that has no lockfile entry. */
 export type Node = number | string;
 
@@ -38,21 +39,10 @@ export interface YarnDraft {
   readonly unresolved: boolean;
 }
 
-export function npmPurl(name: string, version?: string, qualifiers: readonly Qualifier[] = []): string {
-  const base = 'pkg:npm/' + name.split('/').map(encodeURIComponent).join('/')
-    + (version === undefined ? '' : '@' + encodeURIComponent(version));
-  if (!qualifiers.length) return base;
-  return base + '?' + [...qualifiers].sort(([left], [right]) => left < right ? -1 : left > right ? 1 : 0)
-    .map(([key, value]) => key + '=' + encodeURIComponent(value)).join('&');
-}
-
-/** Split `name@range` or `name@reference`, honouring scopes. */
+/** Split `name@range` or `name@reference`. Yarn rejects a malformed scope: empty, holding an `@`, or with no name after it. */
 export function splitDescriptor(descriptor: string): { readonly name: string; readonly range: string } | undefined {
-  const at = descriptor.indexOf('@', descriptor.startsWith('@') ? 1 : 0);
-  if (at <= 0) return undefined;
-  const name = descriptor.slice(0, at);
-  if (name.startsWith('@') && (name.indexOf('/') < 2 || name.endsWith('/'))) return undefined;
-  return { name, range: descriptor.slice(at + 1) };
+  const { name, rest } = splitNameAt(descriptor);
+  return rest === undefined || name.startsWith('@') && !/^@[^@/]+\/[^]*[^/]$/.test(name) ? undefined : { name, range: rest };
 }
 
 const strength = ['sha512', 'sha384', 'sha256', 'sha1'];
@@ -70,6 +60,8 @@ export function sriIntegrity(value: string): string | undefined {
   }
   return best?.digest;
 }
+
+const kinds: Record<EdgeKind, number> = { prod: 0, dev, optional };
 
 /** Give every entry a package URL; merge entries that resolve to the same package. */
 function assignIds(entries: readonly Entry[]): readonly string[] {
@@ -91,41 +83,6 @@ function assignIds(entries: readonly Entry[]): readonly string[] {
   return ids;
 }
 
-function reachable(roots: readonly string[], adjacency: ReadonlyMap<string, readonly (readonly [string, EdgeKind])[]>,
-  allowed: (kind: EdgeKind) => boolean): ReadonlySet<string> {
-  const seen = new Set(roots);
-  const queue = [...roots];
-  for (let next = queue.pop(); next !== undefined; next = queue.pop()) {
-    for (const [to, kind] of adjacency.get(next) ?? []) {
-      if (!allowed(kind) || seen.has(to)) continue;
-      seen.add(to);
-      queue.push(to);
-    }
-  }
-  return seen;
-}
-
-/** npm's package-lock vocabulary: dev, optional, both, or devOptional for mixed non-production paths. */
-function groupsOf(roots: readonly string[], links: readonly (readonly [string, string, EdgeKind])[]) {
-  const adjacency = new Map<string, (readonly [string, EdgeKind])[]>();
-  for (const [from, to, kind] of links) {
-    const targets = adjacency.get(from) ?? [];
-    targets.push([to, kind]);
-    adjacency.set(from, targets);
-  }
-  const any = reachable(roots, adjacency, () => true);
-  const production = reachable(roots, adjacency, kind => kind === 'prod');
-  const withoutDev = reachable(roots, adjacency, kind => kind !== 'dev');
-  const withoutOptional = reachable(roots, adjacency, kind => kind !== 'optional');
-  return (id: string): readonly string[] | undefined => {
-    if (!any.has(id)) return undefined;
-    if (production.has(id)) return [];
-    const dev = !withoutDev.has(id);
-    const optional = !withoutOptional.has(id);
-    return dev && optional ? ['dev', 'optional'] : dev ? ['dev'] : optional ? ['optional'] : ['devOptional'];
-  };
-}
-
 export function finishGraph(draft: YarnDraft): LockGraph {
   const ids = assignIds(draft.entries);
   const idOf = (node: Node): string => typeof node === 'number' ? ids[node]! : node;
@@ -133,20 +90,22 @@ export function finishGraph(draft: YarnDraft): LockGraph {
   const rootSet = new Set(roots);
   const edges: LockEdge[] = [];
   const seenEdges = new Set<string>();
-  const kinded: (readonly [string, string, EdgeKind])[] = [];
+  const adjacency = new Map<string, KindEdge[]>();
   const direct = new Set<string>();
   for (const { from, to, kind } of draft.links) {
     const source = idOf(from);
     const target = idOf(to);
     if (source === target) continue;
-    kinded.push([source, target, kind]);
+    const targets = adjacency.get(source) ?? [];
+    targets.push({ to: target, kind: kinds[kind] });
+    adjacency.set(source, targets);
     if (rootSet.has(source)) direct.add(target);
     const key = source + '\0' + target;
     if (seenEdges.has(key)) continue;
     seenEdges.add(key);
     edges.push({ from: source, to: target });
   }
-  const groups = draft.groupsKnown === 'none' ? () => [] : groupsOf(roots, kinded);
+  const groups = draft.groupsKnown === 'none' ? () => [] : npmGroups(roots, adjacency);
   let unclassified = draft.groupsKnown !== 'full';
   const packages: LockPackage[] = [];
   const seenPackages = new Set<string>();

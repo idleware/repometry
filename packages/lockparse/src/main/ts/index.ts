@@ -26,7 +26,7 @@ export { composerEvidence } from './formats/composer.js';
 export { readTomlTable } from './formats/toml-document.js';
 export type { FormatId, LockError, LockFormat, LockGraph, LockInput, LockPackage, LockEdge } from './model.js';
 
-type Reader = (input: LockInput) => LockGraph;
+type Reader = (input: LockInput) => LockGraph | LockError;
 
 const registry: readonly (readonly [LockFormat, Reader])[] = [
   [composer, readComposer],

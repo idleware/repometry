@@ -36,8 +36,7 @@ async function prepare() {
 
 test('the Legal host claims every lockfile basename supported by Lockparse', () => {
   for (const { files, id } of formats) {
-    // Composer and npm lockfiles still go to the CLI's own readers first.
-    for (const file of files) assert.equal(licenseLockKind(file), id === 'composer' || id === 'npm' ? id : 'native', file);
+    for (const file of files) assert.equal(licenseLockKind(file), id === 'composer' ? id : 'native', file);
   }
 });
 
@@ -111,16 +110,48 @@ test('empty lockfile evidence differs from an inspection without a legal input',
 test('unsupported npm lockfile versions raise an unverified finding without a diagnostic', async t => {
   const { cleanup, ...workspace } = await prepare();
   t.after(cleanup);
-  for (const lockfileVersion of [1, 99]) {
-    await writeFile(join(workspace.directory, 'package-lock.json'),
-      JSON.stringify({ lockfileVersion, dependencies: { dep: { version: '1.0.0' } } }));
-    const result = await inspect(workspace);
-    assert.equal(result.status, 'complete');
-    assert.deepEqual(result.diagnostics, []);
-    assert.deepEqual(result.findings?.filter(item => item.category === 'legal').map(({ rule, level, message }) => [rule, level, message]),
-      [['unverified-dependencies', 'low', 'This lockfile has no supported dependency license data. Import an SBOM to check the dependencies.']]);
-    assert.deepEqual(legalSummary(result), { checked: 0, inputs: 1, grade: 'B', low: 1, medium: 0, high: 0, unknown: 0, licenseKinds: { osi: 0, other: 0, unknown: 0 } });
-  }
+  await writeFile(join(workspace.directory, 'package-lock.json'),
+    JSON.stringify({ lockfileVersion: 99, dependencies: { dep: { version: '1.0.0' } } }));
+  const result = await inspect(workspace);
+  assert.equal(result.status, 'complete');
+  assert.deepEqual(result.diagnostics, []);
+  assert.deepEqual(result.findings?.filter(item => item.category === 'legal').map(({ rule, level, message }) => [rule, level, message]),
+    [['unverified-dependencies', 'low', 'This lockfile has no supported dependency license data. Import an SBOM to check the dependencies.']]);
+  assert.deepEqual(legalSummary(result), { checked: 0, inputs: 1, grade: 'B', low: 1, medium: 0, high: 0, unknown: 0, licenseKinds: { osi: 0, other: 0, unknown: 0 } });
+});
+
+test('a v1 npm shrinkwrap records installed packages and uses only its adjacent manifest for directness', async t => {
+  const { cleanup, ...workspace } = await prepare();
+  t.after(cleanup);
+  const folder = join(workspace.directory, 'app');
+  await mkdir(folder);
+  await writeFile(join(workspace.directory, 'package.json'), '{"dependencies":{"hoisted":"1.0.0"}}');
+  const text = JSON.stringify({ name: 'project', version: '1.0.0', lockfileVersion: 1, dependencies: {
+    dependency: { version: '1.0.0', resolved: 'https://registry.npmjs.org/dependency/-/dependency-1.0.0.tgz', requires: { hoisted: '1.0.0' } },
+    hoisted: { version: '1.0.0', resolved: 'hoisted/-/hoisted-1.0.0.tgz' },
+    private: { version: '1.0.0', resolved: 'https://registry.example.invalid/private/-/private-1.0.0.tgz' },
+  } }, null, 2);
+  await writeFile(join(folder, 'npm-shrinkwrap.json'), text);
+  const withoutManifest = await inspect(workspace);
+  const oldInput = dependencyDetails(withoutManifest)?.inputs[0];
+  assert.ok(oldInput);
+  assert.ok(oldInput.lockfile?.losses.includes('direct'));
+  assert.ok(oldInput.packages.every(({ direct }) => direct === undefined));
+
+  await writeFile(join(folder, 'package.json'), '{"dependencies":{"dependency":"1.0.0"}}');
+  const report = await inspect(workspace);
+  const saved = readReport(await new LocalReportStore(workspace.output).read(report.subject));
+  const input = dependencyDetails(saved)?.inputs.find(input => input.path === 'app/npm-shrinkwrap.json');
+  assert.ok(input);
+  assert.deepEqual(input.lockfile, { format: 'npm-1', ecosystem: 'npm', roots: ['0'], edges: [
+    { from: '0', to: '1' }, { from: '1', to: '2' },
+  ], losses: ['licenses'] });
+  assert.equal(input.unverified, true);
+  assert.deepEqual(input.packages.map(({ name, direct, source }) => [name, direct, source]), [
+    ['dependency', true, 'registry'], ['hoisted', false, undefined], ['private', false, 'url'],
+  ]);
+  assert.match(text.split('\n')[input.packages[0]!.line - 1]!, /"dependency": \{/);
+  assert.ok(report.findings?.some(({ rule }) => rule === 'unverified-dependencies'));
 });
 
 test('unclassified and overlong declarations produce actionable medium findings and bounded report data', async t => {

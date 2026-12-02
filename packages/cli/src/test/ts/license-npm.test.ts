@@ -1,8 +1,14 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { readNpmLock } from '../../main/ts/plugins/legal/npm-lock.js';
+import { readLockfile } from '../../main/ts/plugins/legal/lock-inventory.js';
 
-test('npm v2 and v3 lockfiles identify installed, nested and scoped dependencies without workspace packages', () => {
+async function readNpmInventory(text: string) {
+  const [inventory] = await readLockfile({ path: 'package-lock.json', bytes: Buffer.from(text) }, text);
+  assert.ok(inventory);
+  return inventory;
+}
+
+test('npm v2 and v3 lockfiles identify installed, nested and scoped dependencies without workspace packages', async () => {
   const packages = {
     '': { name: 'example-project', license: 'UNLICENSED' },
     'packages/app': { name: 'workspace-app', version: '1.0.0', license: 'UNLICENSED' },
@@ -14,7 +20,7 @@ test('npm v2 and v3 lockfiles identify installed, nested and scoped dependencies
   };
   for (const lockfileVersion of [2, 3]) {
     const text = JSON.stringify({ lockfileVersion, packages }, null, 2);
-    const dependencies = readNpmLock(text)?.packages;
+    const dependencies = (await readNpmInventory(text)).packages;
     assert.ok(dependencies);
     assert.deepEqual(dependencies.map(({ name, version, license, groups }) => [name, version, license, groups]), [
       ['@scope/dep', '1.1.0', 'MIT', ['devOptional']],
@@ -27,16 +33,16 @@ test('npm v2 and v3 lockfiles identify installed, nested and scoped dependencies
   }
 });
 
-test('npm distinguishes empty package data, unsupported versions and invalid JSON', () => {
-  assert.deepEqual(readNpmLock('{"lockfileVersion":3,"packages":{"":{}}}')?.packages, []);
-  assert.equal(readNpmLock('{"lockfileVersion":1,"dependencies":{"dep":{"version":"1"}}}'), undefined);
-  assert.equal(readNpmLock('{"lockfileVersion":99,"packages":{}}'), undefined);
-  assert.throws(() => readNpmLock('[]'), /JSON object/);
-  assert.throws(() => readNpmLock('{"lockfileVersion":3}'), /packages/);
-  assert.throws(() => readNpmLock('{'));
+test('npm distinguishes empty package data, unsupported versions and invalid JSON', async () => {
+  assert.deepEqual((await readNpmInventory('{"lockfileVersion":3,"packages":{"":{}}}')).packages, []);
+  assert.deepEqual(await readNpmInventory('{"lockfileVersion":99,"packages":{}}'),
+    { path: 'package-lock.json', packages: [], unverified: true });
+  await assert.rejects(readNpmInventory('[]'), /JSON object/);
+  await assert.rejects(readNpmInventory('{"lockfileVersion":3}'), /packages/);
+  await assert.rejects(readNpmInventory('{'), /Malformed lockfile/);
 });
 
-test('npm resolves hoisted dependencies, nested versions and workspace links in v2 and v3', () => {
+test('npm resolves hoisted dependencies, nested versions and workspace links in v2 and v3', async () => {
   const packages = {
     '': { dependencies: { app: '*', shared: '^1', workspace: '*' }, devDependencies: { runner: '^1' },
       optionalDependencies: { 'missing-root': '1' }, peerDependencies: { 'missing-root-peer': '1' } },
@@ -52,7 +58,7 @@ test('npm resolves hoisted dependencies, nested versions and workspace links in 
     'node_modules/peer': { version: '1.0.0', peer: true },
   };
   for (const lockfileVersion of [2, 3]) {
-    const result = readNpmLock(JSON.stringify({ lockfileVersion, packages }));
+    const result = await readNpmInventory(JSON.stringify({ lockfileVersion, packages }));
     assert.ok(result?.lockfile);
     const { lockfile, facts } = result;
     assert.equal(lockfile.format, 'npm-' + lockfileVersion);
@@ -75,8 +81,8 @@ test('npm resolves hoisted dependencies, nested versions and workspace links in 
   }
 });
 
-test('npm signals an incomplete graph when a required installation is unavailable', () => {
-  const result = readNpmLock(JSON.stringify({ lockfileVersion: 3, packages: {
+test('npm signals an incomplete graph when a required installation is unavailable', async () => {
+  const result = await readNpmInventory(JSON.stringify({ lockfileVersion: 3, packages: {
     '': { dependencies: { missing: '1' } }, 'node_modules/present': { version: '1' }
   } }));
   assert.deepEqual(result?.lockfile?.losses, ['edges']);

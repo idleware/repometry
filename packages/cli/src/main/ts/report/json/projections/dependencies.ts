@@ -1,7 +1,7 @@
 import { dependencyInventory } from '@repometry/core/internal/model/dependency-inventory.js';
 import type { Dependency, DependencyFact, DependencySource } from '@repometry/core/internal/model/dependency-inventory.js';
 import { licenseKind } from '@repometry/core/internal/model/license-expression.js';
-import { checkedDependencies, licenseInputEcosystem, licenseLockKind } from '@repometry/core/internal/model/license-evidence.js';
+import { checkedDependencies, licenseInputEcosystem } from '@repometry/core/internal/model/license-evidence.js';
 import type { LicenseKind } from '@repometry/core/internal/model/license-evidence.js';
 import type { Report } from '../validation/report.js';
 import { dependencyAssetSchema, dependencyFacts } from '../wire/inspection-details-model.js';
@@ -74,9 +74,10 @@ function recordedFacts({ lockfile, path, format, unverified }: Omit<DependencySo
   }
   if (unverified) return [];
   if (format !== undefined) return ['license'];
-  switch (licenseLockKind(path.slice(path.lastIndexOf('/') + 1))) {
-    case 'npm': return ['integrity', 'installScripts', 'deprecated', 'license'];
-    case 'composer': return ['integrity', 'license'];
+  switch (path.slice(path.lastIndexOf('/') + 1)) {
+    case 'package-lock.json':
+    case 'npm-shrinkwrap.json': return ['integrity', 'installScripts', 'deprecated', 'license'];
+    case 'composer.lock': return ['integrity', 'license'];
     default: return [];
   }
 }

@@ -45,3 +45,15 @@ test('unsupported SBOM versions and XML are rejected', () => {
   assert.throws(() => readSbom('spdx', '{"spdxVersion":"SPDX-3.0"}'), /2.3/);
   assert.throws(() => readSbom('cyclonedx', '<bom/>'));
 });
+
+test('a CycloneDX license name that names one known license reads as its SPDX id; others stay as declared', () => {
+  const doc = { bomFormat: 'CycloneDX', specVersion: '1.6', components: [
+    { name: 'named', licenses: [{ license: { name: 'The Apache Software License, Version 2.0' } }] },
+    { name: 'full', licenses: [{ license: { name: 'MIT License' } }] },
+    { name: 'linked', licenses: [{ license: { name: 'Custom', url: 'https://www.apache.org/licenses/LICENSE-2.0' } }] },
+    { name: 'unknown', licenses: [{ license: { name: 'Apache 2.0' } }] },
+  ] };
+  const rows = readSbom('cyclonedx', JSON.stringify(doc, null, 2));
+  assert.deepEqual(rows.map(({ name, license }) => [name, license]),
+    [['named', 'Apache-2.0'], ['full', 'MIT'], ['linked', 'Custom'], ['unknown', 'Apache 2.0']]);
+});

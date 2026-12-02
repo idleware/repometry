@@ -177,7 +177,7 @@ export function readBun(input: LockInput): LockGraph {
     listed.add(id);
     packages.push({ id, name, ...(kind === 'registry' ? { version: resolution } : {}), source: kind,
       ...(input.detectPublicRegistry && kind === 'registry' && registryHost(registry, 'registry.npmjs.org') ? { publicRegistry: true as const } : {}),
-      ...(integrity === undefined ? {} : { integrity }), groups: groups.get(id) ?? [], direct: direct.has(id), line, endLine });
+      ...(integrity === undefined ? {} : { integrity }), groups: groups(id) ?? [], direct: direct.has(id), line, endLine });
   }
   const edges: LockEdge[] = [];
   const seen = new Set<string>();

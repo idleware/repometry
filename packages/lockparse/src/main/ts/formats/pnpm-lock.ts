@@ -1,4 +1,5 @@
-import { lockfileMajor, packageKey, parseDepPath, plainVersion, validName } from './pnpm-keys.js';
+import { isPackageName } from './js-package.js';
+import { lockfileMajor, packageKey, parseDepPath, plainVersion } from './pnpm-keys.js';
 import type { PnpmMajor } from './pnpm-keys.js';
 import { readYamlDocuments } from './pnpm-yaml.js';
 import type { YamlDocument, YamlMap, YamlSpan, YamlValue } from './pnpm-yaml.js';
@@ -112,7 +113,7 @@ function readEntry(key: string, major: PnpmMajor, meta: YamlMap | undefined, sna
   range: YamlSpan): Entry {
   const parsed = parseDepPath(key, major);
   const name = text(meta?.get('name')) ?? parsed?.name;
-  if (name === undefined || !validName(name)) throw new Error('A pnpm package has no name');
+  if (name === undefined || !isPackageName(name)) throw new Error('A pnpm package has no name');
   const version = text(meta?.get('version')) ?? plainVersion(parsed?.version);
   const resolution = mapping(meta?.get('resolution'), 'resolution');
   const tarball = text(resolution?.get('tarball'));

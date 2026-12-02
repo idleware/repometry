@@ -1,8 +1,27 @@
 import { gitText } from './git.js';
 import type { CommitMetadata, ReadCommitMetadata } from '../../report/json/projections/commit-summary.js';
 
+/**
+ * Reads the Git metadata of inspected commits. A commit's metadata does not change, so the reader keeps what it has read,
+ * commits Git does not know included: a live report server asks again for every summary.
+ */
 export function commitMetadataReader(repository: string): ReadCommitMetadata {
+  const known = new Map<string, CommitMetadata | undefined>();
   return async revisions => {
+    const missing = [...new Set(revisions)].filter(sha => !known.has(sha));
+    if (missing.length) {
+      const read = await readMetadata(repository, missing);
+      for (const sha of missing) known.set(sha, read.get(sha));
+    }
+    return new Map(revisions.flatMap(sha => {
+      const metadata = known.get(sha);
+      return metadata === undefined ? [] : [[sha, metadata] as const];
+    }));
+  };
+}
+
+async function readMetadata(repository: string, revisions: readonly string[]): Promise<Map<string, CommitMetadata>> {
+  {
     const result = new Map<string, CommitMetadata>();
     for (let start = 0; start < revisions.length; start += 128) {
       const batch = revisions.slice(start, start + 128);
@@ -24,7 +43,7 @@ export function commitMetadataReader(repository: string): ReadCommitMetadata {
       result.set(sha, { ...result.get(sha), ...counts });
     }
     return result;
-  };
+  }
 }
 
 type HistoryCounts = Required<Pick<CommitMetadata, 'commitCount' | 'contributorCount'>>;
@@ -35,16 +54,48 @@ type HistoryCounts = Required<Pick<CommitMetadata, 'commitCount' | 'contributorC
  */
 async function historyCounts(repository: string, commits: readonly string[]): Promise<Map<string, HistoryCounts>> {
   const counts = new Map<string, HistoryCounts>();
-  if ((await gitText(repository, ['rev-parse', '--is-shallow-repository'])).trim() !== 'false') return counts;
-  const queue = [...commits];
-  await Promise.all(Array.from({ length: Math.min(8, queue.length) }, async () => {
-    for (let sha = queue.pop(); sha !== undefined; sha = queue.pop()) {
-      // One line per author: the author's commits, a tab, the name and email.
-      const authors = (await gitText(repository, ['shortlog', '-s', '-e', sha, '--'])).split('\n').filter(line => line.trim());
-      const commitCount = authors.reduce((sum, line) => sum + Number.parseInt(line, 10), 0);
-      if (Number.isSafeInteger(commitCount) && commitCount > 0) counts.set(sha, { commitCount, contributorCount: authors.length });
+  if (!commits.length || (await gitText(repository, ['rev-parse', '--is-shallow-repository'])).trim() !== 'false') return counts;
+  // One walk over every commit the inspected ones reach: its parents and its author after .mailmap, as shortlog groups them.
+  const fields = (await gitText(repository, ['log', '-z', '--format=%H %P%x00%aN%x00%aE', ...commits, '--'])).split('\0');
+  const index = new Map<string, number>();
+  const parents: string[][] = [];
+  const authors: number[] = [];
+  const authorIds = new Map<string, number>();
+  for (let at = 0; at + 2 < fields.length; at += 3) {
+    const [sha, ...parentShas] = fields[at]!.trim().split(' ');
+    const author = fields[at + 1] + '\0' + fields[at + 2];
+    if (!authorIds.has(author)) authorIds.set(author, authorIds.size);
+    index.set(sha!, parents.length);
+    parents.push(parentShas.filter(Boolean));
+    authors.push(authorIds.get(author)!);
+  }
+  const edges = parents.map(list => list.flatMap(parent => index.has(parent) ? [index.get(parent)!] : []));
+  // Each count walks the commit's ancestors in memory; marks are reused between walks by stamping them with a generation.
+  const seen = new Int32Array(parents.length);
+  const counted = new Int32Array(authorIds.size);
+  let generation = 0;
+  for (const sha of commits) {
+    const start = index.get(sha);
+    if (start === undefined) continue;
+    generation++;
+    let commitCount = 0;
+    let contributorCount = 0;
+    const stack = [start];
+    seen[start] = generation;
+    for (let node = stack.pop(); node !== undefined; node = stack.pop()) {
+      commitCount++;
+      if (counted[authors[node]!] !== generation) {
+        counted[authors[node]!] = generation;
+        contributorCount++;
+      }
+      for (const parent of edges[node]!) {
+        if (seen[parent] === generation) continue;
+        seen[parent] = generation;
+        stack.push(parent);
+      }
     }
-  }));
+    counts.set(sha, { commitCount, contributorCount });
+  }
   return counts;
 }
 
