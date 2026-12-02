@@ -5,23 +5,26 @@ import { MessageChannel, Worker } from 'node:worker_threads';
 import type { LanguageLookup } from '@repometry/core/internal/model/language.js';
 import type { Subject } from '@repometry/core/internal/model/snapshot.js';
 import type { SiteOptions } from './export-site.js';
+import type { Progress } from '@repometry/core/internal/model/progress.js';
 import type { ExportWorkerInput, ExportWorkerResult, LookupRequest } from './local-export-worker.js';
 import type { RecordWorkerInput } from './local-export-record-worker.js';
 
 export async function prepareInWorkers(subjects: readonly Subject[], directory: string, staging: string, spool: string,
-  { languages, components }: SiteOptions): Promise<readonly ExportWorkerResult[] | undefined> {
+  { languages, components, progress }: SiteOptions): Promise<readonly ExportWorkerResult[] | undefined> {
   const count = Math.min(6, availableParallelism() - 1, Math.ceil(subjects.length / 80));
   if (count < 2) return undefined;
   await Promise.all([mkdir(spool), mkdir(join(staging, 'dependencies'))]);
   const batchSize = Math.ceil(subjects.length / count);
   const fleet: Worker[] = [];
+  const done = sharedCounter();
+  const report = reportProgress(done, subjects.length, 'inspections read', progress);
   try {
     const jobs: Promise<ExportWorkerResult>[] = [];
     for (let start = 0; start < subjects.length; start += batchSize) {
       const { port1, port2 } = new MessageChannel();
       const signal = new Int32Array(new SharedArrayBuffer(Int32Array.BYTES_PER_ELEMENT));
       const input: ExportWorkerInput = { directory, staging, spool, subjects: subjects.slice(start, start + batchSize), components,
-        catalog: languages?.catalog, syntax: languages?.syntax !== undefined, lookup: port2, signal };
+        catalog: languages?.catalog, syntax: languages?.syntax !== undefined, lookup: port2, signal, done };
       const worker = new Worker(new URL('./local-export-worker.js', import.meta.url), {
         workerData: input, transferList: [port2], execArgv: [],
         resourceLimits: { maxOldGenerationSizeMb: 144, maxYoungGenerationSizeMb: 24 },
@@ -40,6 +43,7 @@ export async function prepareInWorkers(subjects: readonly Subject[], directory: 
     if (!(error instanceof Error) || !('code' in error)
       || (error.code !== 'ERR_WORKER_OUT_OF_MEMORY' && error.code !== 'ERR_WORKER_INIT_FAILED')) throw error;
   } finally {
+    clearInterval(report);
     await Promise.all(fleet.map(worker => worker.terminate()));
   }
   await Promise.all([rm(spool, { recursive: true, force: true }), rm(join(staging, 'dependencies'), { recursive: true, force: true })]);
@@ -54,15 +58,18 @@ function languageValue(languages: LanguageLookup | undefined, { kind, key }: Loo
   }
 }
 
-export async function prepareRecordsInWorkers(shas: readonly string[], pathIndex: string, staging: string, raw: string, count: number) {
+export async function prepareRecordsInWorkers(shas: readonly string[], pathIndex: string, staging: string, raw: string, count: number,
+  progress?: Progress) {
   const spool = join(staging, 'records');
   await Promise.all([mkdir(spool), mkdir(join(staging, 'details'))]);
   const batchSize = Math.ceil(shas.length / count);
   const fleet: Worker[] = [];
+  const done = sharedCounter();
+  const report = reportProgress(done, shas.length, 'commits written', progress);
   try {
     const jobs: Promise<Map<string, number>>[] = [];
     for (let start = 0; start < shas.length; start += batchSize) {
-      const input: RecordWorkerInput = { shas: shas.slice(start, start + batchSize), pathIndex, staging, raw, spool };
+      const input: RecordWorkerInput = { shas: shas.slice(start, start + batchSize), pathIndex, staging, raw, spool, done };
       const worker = new Worker(new URL('./local-export-record-worker.js', import.meta.url), { workerData: input, execArgv: [] });
       fleet.push(worker);
       jobs.push(workerResult(worker));
@@ -72,8 +79,18 @@ export async function prepareRecordsInWorkers(shas: readonly string[], pathIndex
     for (const size of sizes.values()) bytes += size;
     return { spool, paths: sizes.keys(), bytes };
   } finally {
+    clearInterval(report);
     await Promise.all(fleet.map(worker => worker.terminate()));
   }
+}
+
+function sharedCounter(): Int32Array {
+  return new Int32Array(new SharedArrayBuffer(Int32Array.BYTES_PER_ELEMENT));
+}
+
+/** Workers count what they finished in a shared counter; the main thread reads it once a second for the progress lines. */
+function reportProgress(done: Int32Array, total: number, unit: string, progress: Progress | undefined) {
+  return setInterval(() => progress?.step(Atomics.load(done, 0), total, unit), 1000).unref();
 }
 
 function workerResult<T>(worker: Worker): Promise<T> {

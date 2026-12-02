@@ -28,6 +28,8 @@ export interface ExportWorkerInput {
   readonly syntax: boolean;
   readonly lookup: MessagePort;
   readonly signal: Int32Array;
+  /** Inspections prepared so far, shared by every worker, so the export can say how far it is. */
+  readonly done: Int32Array;
 }
 
 export interface ExportWorkerResult {
@@ -100,6 +102,7 @@ async function prepare(input: ExportWorkerInput): Promise<ExportWorkerResult> {
     paths.add(asset.inspection);
     await writeFile(join(input.spool, subject.id), serialize(asset));
     prepared.push({ row, contents });
+    Atomics.add(input.done, 0, 1);
   }
   return { prepared, paths: paths.snapshot(), dependencies: [...dependencies] };
 }

@@ -36,6 +36,7 @@ import { displayLanguages, outputReports, reporterIds, viewTarget } from './repo
 import { parseRange } from './revisions.js';
 import type { RevisionRange } from './revisions.js';
 import { findRepository, invocationDirectory, selectStore, writableStore } from './store.js';
+import { lineProgress } from '@repometry/core/internal/model/progress.js';
 
 const configOptions = { config: option('FILE|JSON', 'Read a different JSON configuration, or take it inline.'), 'no-config': flag('Skip configuration.') };
 const importOption = option('FORMAT=PATH', 'Import a report produced by another tool. Repeatable.', { multiple: true });
@@ -216,7 +217,7 @@ async function analyze(input: Invocation, distribution?: Distribution, emit = pr
   const report = skipped ? await store.reader.read({ kind: 'commit', id: savedId })
     : await inspectWithOptions({ directory, output, source: workingTree ? { workingTree: true } : { revision },
       ...coverage, exclude: listOption(input, 'exclude', config.exclude), ignore: config.ignore, plugins: config.plugins, parsers: config.parsers,
-      licenseInputs, findingInputs: findings, findingRoot }, { inventory });
+      licenseInputs, findingInputs: findings, findingRoot }, { inventory, progress: lineProgress(line => process.stderr.write(line + '\n')) });
   announceMissingLanguages(inventory.results());
   emit({ schema: 'urn:repometry:schema:analysis-result:1', ...inspectionSummary(report), ...(skipped ? { skipped: true } : {}),
     store: output });

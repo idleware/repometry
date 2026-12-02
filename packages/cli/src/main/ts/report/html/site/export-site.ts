@@ -26,6 +26,8 @@ import { encodeViewerSummary } from '../../json/wire/viewer-summary.js';
 import { versionAssets } from './asset-versions.js';
 import { exportManifest, exportManifestName, readExportDestination } from './export-destination.js';
 import { prepareInWorkers, prepareRecordsInWorkers } from './local-export.js';
+import { count, silentProgress } from '@repometry/core/internal/model/progress.js';
+import type { Progress } from '@repometry/core/internal/model/progress.js';
 
 const appDirectory = new URL('../app/', import.meta.url);
 const wireDirectory = new URL('../../json/wire/', import.meta.url);
@@ -57,6 +59,8 @@ export interface SiteOptions extends InspectionOptions {
   readonly branch?: string;
   readonly readCommitMetadata?: ReadCommitMetadata;
   readonly parallel?: boolean;
+  /** Where a long export says what it is doing. */
+  readonly progress?: Progress;
 }
 
 export async function viewerAssets(rows: readonly CommitSummary[], { title = '', pulls = [] }: SiteOptions) {
@@ -184,6 +188,8 @@ async function prepareLocalSite(reader: ReportReader, session: ExportReportReade
   const prepared = new Map<string, { readonly contents: string; readonly bytes?: Buffer }>();
   const spool = join(staging, 'prepared');
   const subjects = (await reader.subjects!()).filter(subject => subject.kind === 'commit');
+  const progress = options.progress ?? silentProgress;
+  progress.phase(`Reading ${count(subjects.length)} inspections.`);
   const parallel = options.parallel && subjects.length >= 100 ? await prepareInWorkers(await session.ordered(subjects), session.directory, staging, spool, options) : undefined;
   if (parallel) {
     for (const group of parallel) {
@@ -197,7 +203,8 @@ async function prepareLocalSite(reader: ReportReader, session: ExportReportReade
   }
   let inMemory = 0;
   let spilled = false;
-  for (const subject of parallel ? [] : subjects) {
+  for (const [index, subject] of (parallel ? [] : subjects).entries()) {
+    progress.step(index, subjects.length, 'inspections read');
     const snapshot = await session.read(subject).catch(error => {
       if (!hasCode(error, 'ENOENT')) throw error;
       return undefined;
@@ -221,10 +228,12 @@ async function prepareLocalSite(reader: ReportReader, session: ExportReportReade
       prepared.set(subject.id, { contents });
     }
   }
+  progress.phase('Reading the commit history.');
   const rows = orderSummaries(await withCommitMetadata(summaries, options.readCommitMetadata));
   const pathIndex = paths.text();
+  progress.phase(`Writing details of ${count(rows.length)} commits.`);
   if (parallel) {
-    const sections = await prepareRecordsInWorkers(rows.map(row => row.sha), pathIndex, staging, spool, parallel.length);
+    const sections = await prepareRecordsInWorkers(rows.map(row => row.sha), pathIndex, staging, spool, parallel.length, progress);
     registerPrepared(sections.paths);
     async function* drafts(): AsyncIterable<InspectionDraft> {
       for (let start = 0; start < rows.length; start += 24) {

@@ -16,6 +16,7 @@ import { configuredPath } from './config-path.js';
 import type { Invocation } from './arguments.js';
 import { findRepository, invocationDirectory, isDirectory, selectStore } from './store.js';
 import type { Store } from './store.js';
+import { lineProgress } from '@repometry/core/internal/model/progress.js';
 
 const reporters = { html: '.repometry/report/html', json: '.repometry/report/summary.json' } as const;
 export const reporterIds = Object.keys(reporters);
@@ -50,9 +51,15 @@ export async function outputReports(root: string, store: Store, input: Invocatio
   const pulls = store.path ? await listPullReviews(store.path) : [];
   const options = { languages: displayLanguages(distribution), sources,
     components: config.components, pulls, readCommitMetadata, branch: input.text('branch') ?? config.branch,
-    title: input.text('title') ?? basename(root), parallel: true };
+    title: input.text('title') ?? basename(root), parallel: true, progress: lineProgress(line => process.stderr.write(line + '\n')) };
   for (const request of requests) {
-    if (request.format === 'html') await exportSite(store.reader, request.path, options);
+    if (request.format === 'html') {
+      const started = Date.now();
+      options.progress.phase(`Exporting the HTML report to ${request.path}.`);
+      await exportSite(store.reader, request.path, options);
+      const seconds = (Date.now() - started) / 1000;
+      if (seconds >= 3) process.stderr.write(`Exported the HTML report in ${seconds.toFixed(1)} s.\n`);
+    }
     else {
       const rows = await store.reader.listSummaries?.() ?? (await store.reader.list()).filter(report => report.subject.kind === 'commit').map(commitSummary);
       const data = siteSummary(await withCommitMetadata(rows, readCommitMetadata), options);
@@ -90,7 +97,7 @@ export async function viewTarget(input: Invocation, port: number, distribution?:
     : local ? resolveSourceLocator('local', { remotes: [], env: {} }) : undefined;
   const server = await serveSite(store.reader, port, { languages: displayLanguages(distribution), title: input.text('title') ?? basename(root), components: config.components, pulls,
     branch: input.text('branch') ?? config.branch, readCommitMetadata: repository ? commitMetadataReader(repository) : undefined,
-    sources: source }, local);
+    sources: source, progress: lineProgress(line => process.stderr.write(line + '\n')) }, local);
   return { ...server, label: `${basename(root)} (live from ${store.path ?? storeOption})` };
 }
 

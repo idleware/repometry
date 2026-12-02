@@ -17,9 +17,11 @@ export interface RecordWorkerInput {
   readonly staging: string;
   readonly raw: string;
   readonly spool: string;
+  /** Commits written so far, shared by every worker. */
+  readonly done: Int32Array;
 }
 
-async function prepare({ shas, pathIndex, staging, raw, spool }: RecordWorkerInput) {
+async function prepare({ shas, pathIndex, staging, raw, spool, done }: RecordWorkerInput) {
   const paths = new InspectionPaths(pathIndex);
   const sections = new Set<string>();
   const assets = new Map<string, number>();
@@ -48,6 +50,7 @@ async function prepare({ shas, pathIndex, staging, raw, spool }: RecordWorkerInp
     const draft: InspectionDraft = { sha, records, changes: previous && recordChanges(previous, records, stringify) };
     await writeFile(join(spool, sha), serialize(draft));
     previous = records;
+    Atomics.add(done, 0, 1);
   }
   return assets;
 }

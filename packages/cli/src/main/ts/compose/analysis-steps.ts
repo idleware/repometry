@@ -24,6 +24,8 @@ import type { LanguageProvider } from './languages.js';
 import { analysisPhases, phaseInputs } from './phases.js';
 import type { AnalysisSources, Inspection, SelectedSource, Step } from './phases.js';
 import { unmeasuredStructure } from './structure-measures.js';
+import { silentProgress } from '@repometry/core/internal/model/progress.js';
+import type { Progress } from '@repometry/core/internal/model/progress.js';
 
 // The steps of an analysis in run order. Each runs what the phases chose for it; none decides what runs where.
 
@@ -59,10 +61,11 @@ export async function collectRepositorySyntax(sources: AnalysisSources, results:
 
 /** Runs each file's inspections, with its provider's parse unless the repository syntax already read the file. */
 export async function inspectFiles(sources: AnalysisSources, batchFacts: ReadonlyMap<string, CodeStructure>,
-  results: AnalysisResults, cache?: OperationCacheOptions, history?: HistoryFiles): Promise<ParsedFile[]> {
+  results: AnalysisResults, cache?: OperationCacheOptions, history?: HistoryFiles, progress: Progress = silentProgress): Promise<ParsedFile[]> {
   const plans = new Map<string, readonly PlannedOperation[]>();
   const parsed: ParsedFile[] = [];
-  for (const source of sources.sources) {
+  for (const [index, source] of sources.sources.entries()) {
+    progress.step(index, sources.sources.length, 'files inspected');
     const { file, provider } = source;
     const inspections = fileInspections(source, sources.steps.files, results);
     if (!provider && !inspections.length) continue;
