@@ -192,17 +192,3 @@ export function renderRepository(sources: { readonly provider: string; readonly 
   svg.append(path);
   byId('digest-mark').replaceChildren(svg);
 }
-
-/** The Digest tab's head: the manifest's description and keywords at the commit; hidden on other tabs and without them. */
-export function renderDigestHead(shown: boolean, project: { readonly description?: string; readonly keywords?: readonly string[] } | undefined): void {
-  const head = byId('digest-head');
-  const keywords = project?.keywords?.filter(word => word.trim()) ?? [];
-  head.hidden = !shown || (!project?.description && !keywords.length);
-  if (head.hidden) return;
-  const about = byId('digest-about');
-  about.textContent = project?.description ?? '';
-  about.hidden = !project?.description;
-  const list = byId('digest-keywords');
-  list.replaceChildren(...keywords.map(word => element('li', '', word)));
-  list.hidden = !keywords.length;
-}

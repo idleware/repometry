@@ -4,7 +4,7 @@ import { beforeEach, test } from 'node:test';
 import type { Finding, QualitySummary } from '../../main/ts/report/json/wire/domain-types.js';
 import type { InspectionContext } from '../../main/ts/report/json/wire/inspection-context-model.js';
 import type { PublicHistoryEntry } from '../../main/ts/report/json/wire/public-history-model.js';
-import { advisoriesOnly, renderDigestHead, renderInspection, renderQuality, renderRepository, renderScannerContext,
+import { advisoriesOnly, renderInspection, renderQuality, renderRepository, renderScannerContext,
   repositoryHome } from '../../main/ts/report/html/app/viewer-overview-cards.js';
 
 const sha = 'c'.repeat(40);
@@ -212,29 +212,4 @@ test('another forge gets the link but keeps the plain mark, and a view without a
   assert.equal(byId('digest-link').hidden, true);
   renderRepository(undefined);
   assert.equal(byId('digest-link').hidden, true);
-});
-
-test('the Digest head shows the description and the keywords on the Digest tab only, skipping blank keywords', () => {
-  renderDigestHead(true, { description: 'Code metrics without a server', keywords: ['metrics', ' ', 'coverage'] });
-  assert.equal(byId('digest-head').hidden, false);
-  assert.equal(byId('digest-about').textContent, 'Code metrics without a server');
-  assert.equal(byId('digest-about').hidden, false);
-  assert.deepEqual([...byId('digest-keywords').querySelectorAll('li')].map(item => item.textContent), ['metrics', 'coverage']);
-  assert.equal(byId('digest-keywords').hidden, false);
-  renderDigestHead(false, { description: 'Code metrics without a server' });
-  assert.equal(byId('digest-head').hidden, true);
-});
-
-test('the Digest head hides what the manifest leaves out, and itself when nothing is left', () => {
-  renderDigestHead(true, { keywords: ['metrics'] });
-  assert.equal(byId('digest-head').hidden, false);
-  assert.equal(byId('digest-about').hidden, true);
-  assert.equal(byId('digest-about').textContent, '');
-  renderDigestHead(true, { description: 'Only words' });
-  assert.equal(byId('digest-keywords').hidden, true);
-  assert.equal(byId('digest-keywords').children.length, 0);
-  renderDigestHead(true, { keywords: ['  '] });
-  assert.equal(byId('digest-head').hidden, true);
-  renderDigestHead(true, undefined);
-  assert.equal(byId('digest-head').hidden, true);
 });

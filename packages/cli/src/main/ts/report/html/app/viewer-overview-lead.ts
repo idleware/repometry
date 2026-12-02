@@ -5,7 +5,7 @@ import type { PublicHistoryEntry } from '../../json/wire/public-history-model.js
 import { byId, element, link, parentPath } from './viewer-dom.js';
 import { difference, formatMetric, labelOf, metricValue } from './viewer-metrics.js';
 import type { BuiltinMetric, Direction, Metric } from './viewer-metrics.js';
-import { legalLink, renderDigestHead, securityLink, smellsLink, uncoveredLink } from './viewer-overview-cards.js';
+import { legalLink, securityLink, smellsLink, uncoveredLink } from './viewer-overview-cards.js';
 import { href } from './viewer-route.js';
 import { commitTime } from './viewer-trend-data.js';
 
@@ -139,8 +139,6 @@ function figureDelta(figure: Figure, since: string): HTMLElement {
 export function renderLead(reports: readonly PublicHistoryEntry[], selected: PublicHistoryEntry, history: History, area: BuiltinMetric,
   details?: InspectionDetails): void {
   const previous = reports[reports.indexOf(selected) + 1];
-  // The inspection details carry the root manifest's description and keywords, read for the commit in view.
-  renderDigestHead(area === 'code-lines', (details as { readonly project?: { readonly description?: string; readonly keywords?: readonly string[] } } | undefined)?.project);
   const figures = leadFigures(reports, selected, previous, area, history);
   // An area with nothing measured at this commit says so once, instead of a row of dashes.
   if (figures.every(entry => entry.value === null)) {

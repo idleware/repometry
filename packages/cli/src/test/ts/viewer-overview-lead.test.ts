@@ -205,9 +205,9 @@ test('the Digest counts the history\'s commits and contributors, and leaves the 
   const shown = figures();
   assert.deepEqual(shown.map(figure => figure.label), ['Code lines', 'Commits', 'Contributors']);
   assert.deepEqual(shown.map(figure => figure.value), ['400', '321', '2']);
-  // The manifest's words head the Digest.
-  assert.equal(document.getElementById('digest-head')!.hidden, false);
-  assert.equal(document.getElementById('digest-about')!.textContent, 'A tool');
+  // The manifest's description and keywords are not shown: the Overview has no place for them.
+  assert.equal(document.getElementById('digest-head'), null);
+  assert.equal(document.body.textContent!.includes('A tool'), false);
 });
 
 test('the Digest leaves out the history counts no inspection recorded', () => {
@@ -216,7 +216,6 @@ test('the Digest leaves out the history counts no inspection recorded', () => {
     details({ files: [digestFiles[0]!], project: { license: 'Apache-2.0' } }));
   const shown = figures();
   assert.deepEqual(shown.map(figure => figure.label), ['Code lines']);
-  assert.equal(document.getElementById('digest-head')!.hidden, true);
   renderLead([selected], selected, history({ [sha]: quality({ codeLines: 300 }) }), 'code-lines', details());
   assert.deepEqual(figures().map(figure => figure.label), ['Code lines']);
   renderLead([selected], selected, history({ [sha]: quality({ codeLines: 300 }) }), 'code-lines');
