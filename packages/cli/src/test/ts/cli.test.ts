@@ -264,13 +264,13 @@ test('export writes the whole store without working trees and refuses to overwri
   assert.equal(summary.commits[0].generatedAt, report.generatedAt);
   assert.equal(summary.commits[0].maxComplexity, 3);
   assert.deepEqual(summary.commits[0].lineCoverage, { covered: 2, total: 4 });
-  // A recorded source names the report in full; a title the user gives wins.
+  // A recorded source names the report in full and marks the name as the repo's; a title the user gives wins.
   const named = async (...options: string[]) => {
     assert.equal(invoke(dir, ['report', 'html=viewer', '--source', 'github:acme/tool', ...options]).status, 0);
-    return /name="repometry-project" content="([^"]*)"/.exec(await readFile(join(viewer, 'index.html'), 'utf8'))?.[1];
+    return /name="repometry-project" content="([^>]*)>/.exec(await readFile(join(viewer, 'index.html'), 'utf8'))?.[1];
   };
-  assert.equal(await named(), 'acme/tool');
-  assert.equal(await named('--title', 'Tool'), 'Tool');
+  assert.equal(await named(), 'acme/tool" data-repository');
+  assert.equal(await named('--title', 'acme/Tool'), 'acme/Tool"');
 
   await writeFile(join(dir, 'repometry.config.json'), JSON.stringify({ components: [
     { name: ' Matching component ', include: ['private-*', 'private-*'], description: 'Source files' },

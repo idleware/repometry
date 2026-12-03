@@ -70,7 +70,7 @@ async function renderReports(root: string, store: Store, input: Invocation, conf
   const pulls = store.path ? await listPullReviews(store.path) : [];
   const options = { languages: displayLanguages(distribution), sources,
     components: config.components, pulls, readCommitMetadata, branch: input.text('branch') ?? config.branch,
-    title: input.text('title') ?? repositoryName(sources) ?? basename(root), parallel: true, progress };
+    title: input.text('title'), repository: repositoryName(sources) ?? basename(root), parallel: true, progress };
   for (const request of requests) {
     if (request.format === 'html') {
       progress.phase(`Exporting the HTML report to ${request.path}.`);
@@ -124,9 +124,9 @@ export async function viewTarget(input: Invocation, port: number, distribution?:
   const context = { remotes: await sourceRemotes(root), env: input.remote ? {} : process.env };
   const source = resolveSourceLocator(sourceOption, context);
   // Sources read from the local clone name no repository; its remote does.
-  const title = input.text('title') ?? repositoryName(source?.provider === 'local' ? resolveSourceLocator('auto', context) : source) ?? basename(root);
+  const name = repositoryName(source?.provider === 'local' ? resolveSourceLocator('auto', context) : source) ?? basename(root);
   const progress = lineProgress(line => process.stderr.write(line + '\n'));
-  const server = await timed(progress, () => serveSite(store.reader, port, { languages: displayLanguages(distribution), title, components: config.components, pulls,
+  const server = await timed(progress, () => serveSite(store.reader, port, { languages: displayLanguages(distribution), title: input.text('title'), repository: name, components: config.components, pulls,
     branch: input.text('branch') ?? config.branch, readCommitMetadata: repository ? commitMetadataReader(repository) : undefined,
     sources: source, progress }, local));
   return { ...server, label: `${basename(root)} (live from ${store.path ?? storeOption})` };

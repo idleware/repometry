@@ -27,7 +27,7 @@ export async function tryGitExport(directory: string, revision: string, port: nu
     const bytes = await blob('summary.json');
     const summary = bytes && decodeViewerSummary(JSON.parse(bytes.toString('utf8')));
     if (!bytes || !validateSummaryIndex(summary)) throw new Error('Invalid exported Git summary');
-    const assets = await viewerAssets(summary.commits, { title: title ?? repositoryName(summary.sources) ?? basename(directory) });
+    const assets = await viewerAssets(summary.commits, { title, repository: repositoryName(summary.sources) ?? basename(directory) });
     assets.set('summary.json', bytes);
     if (paths.has('pulls.json')) {
       const pulls = await blob('pulls.json');

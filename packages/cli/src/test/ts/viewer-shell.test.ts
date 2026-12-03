@@ -197,11 +197,24 @@ test('the repo name from the export titles the tab and the header; the Digest ca
   showTitle();
   assert.equal(document.title, before);
   assert.equal(byId('project-name').textContent, 'Repository report');
-  document.querySelector<HTMLMetaElement>('meta[name="repometry-project"]')!.content = '  idleware/repometry ';
+  const meta = document.querySelector<HTMLMetaElement>('meta[name="repometry-project"]')!;
+  meta.content = '  idleware/repometry ';
   showTitle();
   assert.equal(document.title, 'idleware/repometry · Repometry');
   assert.equal(byId('project-name').textContent, 'idleware/repometry');
-  // A long name may break after its slash.
+  // A title the user gave is plain; it may only break after a slash.
   assert.equal(byId('project-name').innerHTML, 'idleware/<wbr>repometry');
   assert.equal(byId('digest-title').textContent, 'Repo');
+  // A repo's recorded name sets every part before the last apart, and adds no space to the text.
+  meta.dataset.repository = '';
+  meta.content = 'group/sub/tool';
+  showTitle();
+  const heading = byId('project-name');
+  assert.equal(document.title, 'group/sub/tool · Repometry');
+  assert.equal(heading.textContent, 'group/sub/tool');
+  assert.deepEqual([...heading.querySelectorAll('.topbar-owner')].map(part => part.textContent), ['group', 'sub']);
+  assert.equal(heading.lastChild?.textContent, 'tool');
+  meta.content = 'tool';
+  showTitle();
+  assert.equal(heading.innerHTML, 'tool');
 });

@@ -52,6 +52,8 @@ async function listAssets(directory: URL, include: (name: string) => boolean) {
 
 export interface SiteOptions extends InspectionOptions {
   readonly title?: string;
+  /** The repo's own name, which titles the report when no title is given. */
+  readonly repository?: string;
   readonly pulls?: readonly PullReview[];
   readonly sources?: SourceLocator;
   readonly branch?: string;
@@ -61,7 +63,7 @@ export interface SiteOptions extends InspectionOptions {
   readonly progress?: Progress;
 }
 
-export async function viewerAssets(rows: readonly CommitSummary[], { title = '', pulls = [] }: SiteOptions) {
+export async function viewerAssets(rows: readonly CommitSummary[], { title, repository = '', pulls = [] }: SiteOptions) {
   const files = new Map<string, Buffer>(await Promise.all((await listViewerAssets()).map(async ([name, source]) => {
     if (!name.endsWith('.js')) return [name, await readFile(source)] as const;
     const script = await readBrowserScript(source);
@@ -72,7 +74,8 @@ export async function viewerAssets(rows: readonly CommitSummary[], { title = '',
     return [name, Buffer.from(contents)] as const;
   })));
   const index = files.get('index.html')!.toString('utf8')
-    .replace('name="repometry-project" content=""', () => `name="repometry-project" content="${escapeAttribute(title)}"`);
+    .replace('name="repometry-project" content=""', () => `name="repometry-project" content="${escapeAttribute(title ?? repository)}"`
+      + (title === undefined ? ' data-repository' : ''));
   files.set('index.html', Buffer.from(index));
   writeBadges(files, rows[0]);
   files.set('pulls.json', Buffer.from(`${JSON.stringify({ schema: pullReviewsSchema, reviews: pulls })}\n`));
