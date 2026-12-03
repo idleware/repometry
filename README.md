@@ -29,7 +29,8 @@ npm install --global repometry   # or run any command with npx
 
 | Package | Includes | Installed size |
 | --- | --- | --- |
-| `@repometry/cli` | Built-in inspections and the report viewer; no languages, add [language packages](docs/native-languages.md) | 8 MB |
+| `@repometry/core` | The engine: data model, plugin API and analysis pipeline, for use from code; no command, no languages embedded | 4 MB |
+| `@repometry/cli` | + the `repometry` command, built-in inspections and the report viewer; no [languages](docs/native-languages.md) embedded | 8 MB |
 | `repometry` | + JavaScript, TypeScript, Go, Python, Java, PHP | 20 MB |
 | `@repometry/all` | + Ruby, Kotlin, HCL, Lua, Scala, Elixir, Rust, R, Zig, OCaml, Perl, C#, C, C++, Swift, Bash, Dart; dependency advisories, registry metadata and linters | 58 MB |
 

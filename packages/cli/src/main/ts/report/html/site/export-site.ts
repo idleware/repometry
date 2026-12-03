@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { lstat, mkdir, readFile, readdir, rename, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { deserialize, serialize } from 'node:v8';
+import { gunzipSync } from 'node:zlib';
 import { inspectionAsset, inspectionDetails } from '@repometry/report/internal/json/projections/inspection-details.js';
 import { commitSummary, orderSummaries, projectCommitSummary, repositorySummary, withCommitMetadata } from '@repometry/report/internal/json/projections/commit-summary.js';
 import type { ReadCommitMetadata } from '@repometry/report/internal/json/projections/commit-summary.js';
@@ -291,7 +292,8 @@ export async function exportSite(reader: ReportReader, destination: string, opti
       });
     const { rows, pathIndex, inspections, drafts } = indexed;
     if (session !== undefined) writeBadges(files, rows[0]);
-    const details = await writePages(pathIndex, inspections, drafts, storage.write);
+    const details = await writePages(pathIndex, inspections, drafts, storage.write, (name, content) =>
+      staged.has(name) || previous.files.has(name) && existingPageMatches(join(destination, name), content));
     files.set('summary.json', siteSummary(rows, options, row => details.get(row.sha), 'html'));
     for (const [name, bytes] of versionAssets(files)) await stage(name, bytes);
     const retired = [...previous.files].filter(name => !name.includes('/') && name !== exportManifestName && !staged.has(name));
@@ -321,6 +323,19 @@ export async function exportSite(reader: ReportReader, destination: string, opti
     await install(exportManifestName);
   } finally {
     await rm(staging, { recursive: true, force: true });
+  }
+}
+
+async function existingPageMatches(path: string, content: Buffer): Promise<boolean> {
+  const compressed = await readFile(path).catch((error: unknown) => {
+    if (!hasCode(error, 'ENOENT')) throw error;
+    return undefined;
+  });
+  if (!compressed) return false;
+  try {
+    return gunzipSync(compressed, { maxOutputLength: content.length }).equals(content);
+  } catch {
+    return false;
   }
 }
 

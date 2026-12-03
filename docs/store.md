@@ -158,7 +158,7 @@ A static report's files:
 | `details/strings-<digest>.json` | Optional shared string table, referenced through the `urn:repometry:schema:inspection-shared-json:1` wrapper; numeric entries in a wrapper's string table index it. |
 | `dependencies/<digest>.tsv` | A dependency index, or a part that indexes share; see [Dependency table format](metrics.md#dependency-table-format). |
 
-Digests in file names cover the exact bytes. Keep the data files and the viewer together.
+Page names use the SHA-256 of their uncompressed UTF-8 bytes. Exports keep an existing page when it decodes to those bytes. Digests in other file names cover the exact stored bytes. Keep the data files and the viewer together.
 
 The path index starts with `urn:repometry:schema:viewer-inspection-paths:1`. The other UTF-8 lines are sorted by path and grouped by directory: `./` starts a directory line, a tab starts a file name in it, and an only child uses its full path. A line's zero-based position after the header is its ID. Backslash escapes a backslash, tab (`\t`), carriage return (`\r`), LF (`\n`), or the leading dot of a path that starts with `./`.
 

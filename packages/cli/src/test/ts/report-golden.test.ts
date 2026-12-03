@@ -1,12 +1,17 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
+import { mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { test } from 'node:test';
+import { gunzipSync, gzipSync } from 'node:zlib';
 import { definitions } from '@repometry/core/internal/model/measurement.js';
 import type { ObjectSource } from '@repometry/report/internal/json/store/report-tree.js';
 import { readStoredReport, reportSchema } from '@repometry/report/internal/json/validation/report.js';
 import type { Report } from '@repometry/report/internal/json/validation/report.js';
 import { packJson } from '@repometry/report/internal/json/wire/compact-json.js';
+import { inspectionPageRoute } from '@repometry/report/internal/json/wire/inspection-pages.js';
 
 const site = await import(new URL('../../../main/ts/report/html/site/export-site.js', import.meta.url).href) as
   typeof import('../../main/ts/report/html/site/export-site.js');
@@ -41,12 +46,48 @@ test('the report formats and export projections match the fixed baseline', async
     assert.equal(files.has('history.json') || files.has('quality-history.json'), false);
     for (const [name, bytes] of files) {
       if (name.endsWith('.json') || name.endsWith('.svg') || name.startsWith('details/')) {
-        actual[mode + '/' + name] = createHash('sha256').update(bytes).digest('hex');
+        const page = inspectionPageRoute.test(name);
+        const digest = createHash('sha256').update(page ? gunzipSync(bytes) : bytes).digest('hex');
+        if (page) assert.equal(name, `details/page-${digest}.gz`);
+        actual[mode + '/' + name] = digest;
       }
     }
   }
   const baseline: unknown = JSON.parse(readFileSync('src/test/resources/architecture/report-golden.json', 'utf8'));
   assert.deepEqual(actual, baseline);
+});
+
+test('re-export keeps pages compressed differently and repairs a corrupt page', async t => {
+  const output = await mkdtemp(join(tmpdir(), 'repometry-page-identity-'));
+  t.after(() => rm(output, { recursive: true, force: true }));
+  const reader = { list: async () => [report], read: async () => report };
+  await site.exportSite(reader, output);
+  const names = (await readdir(join(output, 'details'))).sort();
+  const pages = names.map(name => 'details/' + name).filter(name => inspectionPageRoute.test(name));
+  assert.ok(pages.length > 0);
+  const alternate = new Map<string, Buffer>();
+  for (const name of pages) {
+    const bytes = await readFile(join(output, name));
+    const content = gunzipSync(bytes);
+    const otherBytes = gzipSync(content, { level: 0 });
+    assert.notDeepEqual(otherBytes, bytes);
+    assert.deepEqual(gunzipSync(otherBytes), content);
+    assert.equal(name, `details/page-${createHash('sha256').update(content).digest('hex')}.gz`);
+    await writeFile(join(output, name), otherBytes);
+    alternate.set(name, otherBytes);
+  }
+  const summary = await readFile(join(output, 'summary.json'));
+  const manifest = await readFile(join(output, 'export-files.json'));
+  await site.exportSite(reader, output);
+  assert.deepEqual((await readdir(join(output, 'details'))).sort(), names);
+  assert.deepEqual(await readFile(join(output, 'summary.json')), summary);
+  assert.deepEqual(await readFile(join(output, 'export-files.json')), manifest);
+  for (const [name, bytes] of alternate) assert.deepEqual(await readFile(join(output, name)), bytes);
+
+  const damaged = pages[0]!;
+  await writeFile(join(output, damaged), 'not gzip');
+  await site.exportSite(reader, output);
+  assert.deepEqual(gunzipSync(await readFile(join(output, damaged))), gunzipSync(alternate.get(damaged)!));
 });
 
 test('the exported verdicts show a neutral dash and text before the viewer runs', async () => {

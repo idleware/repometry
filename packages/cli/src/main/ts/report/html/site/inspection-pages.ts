@@ -13,17 +13,17 @@ import type { InspectionDraft, WriteViewerAsset } from './inspection-assets.js';
 type Page = { base: string; events: string[]; length: number; id?: string };
 type Cursor = readonly [Page, number];
 
-function encodePage(base: string, events: string[]): Buffer {
+function pageContent(base: string, events: string[]): Buffer {
   const rows: InspectionRecords = JSON.parse(base);
   const columns = JSON.stringify(inspectionColumns(Object.values(rows)));
-  return gzipSync('[' + JSON.stringify(Object.keys(rows)) + ',' + columns + ',[' + events.join(',') + ']]', { level: 6 });
+  return Buffer.from('[' + JSON.stringify(Object.keys(rows)) + ',' + columns + ',[' + events.join(',') + ']]');
 }
 
 /** A live request already selects one revision. Its page and path index travel in that response. */
 export function liveInspectionPage(asset: InspectionAsset): Buffer {
   const index = inspectionPathIndex([asset]);
   const records = inspectionRecords(asset, new InspectionPaths(index));
-  const inline = encodePage(JSON.stringify(records), []).toString('base64');
+  const inline = gzipSync(pageContent(JSON.stringify(records), []), { level: 6 }).toString('base64');
   return Buffer.from(JSON.stringify({ schema: inspectionPagesSchema, sha: asset.sha, index, inline }));
 }
 
@@ -31,7 +31,8 @@ export function liveInspectionPage(asset: InspectionAsset): Buffer {
  * Flushing releases the payload; history retains only the page identity and the event count at each revision.
  */
 export async function writePages(text: string, inspections: AsyncIterable<InspectionAsset> | undefined,
-  prepared: AsyncIterable<InspectionDraft> | undefined, write: WriteViewerAsset) {
+  prepared: AsyncIterable<InspectionDraft> | undefined, write: WriteViewerAsset,
+  retainPage?: (name: string, content: Buffer) => boolean | Promise<boolean>) {
   const paths = new InspectionPaths(text);
   const index = 'details/paths-' + digest(text) + '.txt';
   const span = Math.max(1024, Math.ceil(paths.size / 16));
@@ -45,9 +46,10 @@ export async function writePages(text: string, inspections: AsyncIterable<Inspec
   const pages = new Map<number, Page>();
   const revisions = new Map<string, Cursor[]>();
   async function flush(page: Page) {
-    const bytes = encodePage(page.base, page.events);
-    const id = digest(bytes);
-    await write('details/page-' + id + '.gz', bytes);
+    const content = pageContent(page.base, page.events);
+    const id = digest(content);
+    const name = 'details/page-' + id + '.gz';
+    if (!await retainPage?.(name, content)) await write(name, gzipSync(content, { level: 6 }));
     page.id = id;
     page.base = '';
     page.events = [];
