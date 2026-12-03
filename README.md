@@ -52,7 +52,7 @@ Shared options go in `repometry.config.json`. A report shows everything its stor
 
 ## Docs
 
-[Commands and configuration](docs/cli.md) · [CI](docs/ci.md) · [Languages](docs/native-languages.md) · [Plugins](docs/plugins.md) · [Linters](docs/cli.md#linters) · [Dependencies](docs/cli.md#license-checks) · [Store](docs/store.md) · [Metrics](docs/metrics.md)
+[Commands and configuration](docs/cli.md) · [CI](docs/ci.md) · [Languages](docs/native-languages.md) · [Plugins](docs/plugins.md) · [Linters](docs/cli.md#linters) · [Dependencies](docs/cli.md#license-checks) · [Store](docs/store.md) · [Network](docs/network.md) · [Metrics](docs/metrics.md)
 
 ## License
 

@@ -229,6 +229,7 @@ The repository config chooses the plugins. On an untrusted checkout, run `repome
 - `repometry plugins`, `analyze` and `review` import the module, so its top-level code runs even when the plugin is unavailable.
 - An npm package resolves from Repometry's installation, which Repometry never changes; whoever installs the package decides what runs.
 - A Docker plugin runs in a [sandbox](process-plugins.md#limits-and-the-sandbox) without network, on a read-only snapshot.
+- [Network access](network.md) lists every host Repometry and its reports contact.
 - Options are saved with every inspection and readable by anyone with the store. Put no secret in `options`.
 
 ## Example
