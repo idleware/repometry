@@ -118,6 +118,7 @@ export interface ImportedLicenseEvidence {
 export type LicenseEvidenceFile = SourceFile & {
   readonly format?: LicenseImportFormat;
   readonly companions?: readonly SourceFile[];
+  readonly unavailableCompanions?: readonly string[];
   /** Host context for offline lookups. It is never persisted. */
   readonly repositoryRoot?: string;
 };
@@ -129,7 +130,9 @@ export const licenseFiles: DataContract<readonly LicenseEvidenceFile[]> = {
       && (!('repositoryRoot' in file) || typeof file.repositoryRoot === 'string')
       && (!('format' in file) || licenseImportFormats.some(format => format === file.format))
       && (!('companions' in file) || (sourceFiles.accepts(file.companions)
-        && file.companions.every(manifest => manifest.bytes.byteLength <= maxLicenseFileBytes)))),
+        && file.companions.every(manifest => manifest.bytes.byteLength <= maxLicenseFileBytes)))
+      && (!('unavailableCompanions' in file) || Array.isArray(file.unavailableCompanions)
+        && file.unavailableCompanions.every(path => typeof path === 'string'))),
 };
 
 export function declaredLicense(value: unknown): string | undefined {

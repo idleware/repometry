@@ -68,3 +68,59 @@ source = "sparse+https://cargo.private.example/index/"
   assert.deepEqual(publicRows('renv.lock', renv('https://cloud.r-project.org')), ['a']);
   assert.deepEqual(publicRows('renv.lock', renv('https://cran.private.example')), []);
 });
+
+const berryRegistryLock = `__metadata:
+  version: 8
+
+"plain@npm:^1.0.0":
+  version: 1.0.0
+  resolution: "plain@npm:1.0.0"
+
+"@scope/pkg@npm:^1.0.0":
+  version: 1.0.0
+  resolution: "@scope/pkg@npm:1.0.0"
+
+"archive@npm:^1.0.0":
+  version: 1.0.0
+  resolution: "archive@npm:1.0.0::__archiveUrl=https%3A%2F%2Fprivate.example%2Fpkg.tgz"
+`;
+
+function berryOrigins(manifests?: Readonly<Record<string, string>>, unavailableManifests?: readonly string[],
+  path = 'yarn.lock', detectPublicRegistry = true) {
+  const graph = parse({ path, text: berryRegistryLock, manifests, unavailableManifests, detectPublicRegistry });
+  assert.ok(!('error' in graph), JSON.stringify(graph));
+  return Object.fromEntries(graph.packages.filter(row => row.publicRegistry).map(row => [row.name, row.registryOrigin]));
+}
+
+test('Yarn Berry records the public default only for plain npm resolutions', () => {
+  const expected = { plain: 'yarn default', '@scope/pkg': 'yarn default' };
+  assert.deepEqual(berryOrigins(), expected);
+  assert.deepEqual(berryOrigins({ '.yarnrc.yml': 'nodeLinker: node-modules\n' }), expected);
+  assert.deepEqual(berryOrigins(undefined, undefined, 'yarn.lock', false), {});
+});
+
+test('Yarn Berry resolves a scoped registry before the configured general registry', () => {
+  const publicRegistry = 'https://registry.npmjs.org/';
+  const privateRegistry = 'https://npm.private.example/';
+  const settings = (general: string, scoped: string) =>
+    `npmRegistryServer: ${general}\nnpmScopes:\n  "scope":\n    npmRegistryServer: '${scoped}'\n`;
+  assert.deepEqual(berryOrigins({ '.yarnrc.yml': settings(publicRegistry, privateRegistry) }), { plain: '.yarnrc.yml' });
+  assert.deepEqual(berryOrigins({ '.yarnrc.yml': settings(privateRegistry, publicRegistry) }), { '@scope/pkg': '.yarnrc.yml' });
+  assert.deepEqual(berryOrigins({
+    '.yarnrc.yml': settings(privateRegistry, publicRegistry),
+    'nested/.yarnrc.yml': 'npmScopes: { scope: { npmAlwaysAuth: true } }',
+  }, undefined, 'nested/yarn.lock'), { '@scope/pkg': '.yarnrc.yml' });
+});
+
+test('Yarn Berry keeps ambiguous and private registry origins local', () => {
+  for (const url of [
+    'https://registry.npmjs.org.example.com',
+    'http://registry.npmjs.org',
+    'https://username:secret@registry.npmjs.org',
+    '${PRIVATE_REGISTRY:-https://registry.npmjs.org}',
+  ]) {
+    assert.deepEqual(berryOrigins({ '.yarnrc.yml': `npmRegistryServer: '${url}'\n` }), {}, url);
+  }
+  assert.deepEqual(berryOrigins({ '.yarnrc.yml': 'npmRegistryServer: [invalid\n' }), {});
+  assert.deepEqual(berryOrigins(undefined, ['.yarnrc.yml']), {});
+});

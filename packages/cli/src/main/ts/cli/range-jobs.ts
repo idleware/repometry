@@ -8,6 +8,7 @@ import { join } from 'node:path';
 import { analysisProfile } from '@repometry/core/internal/usecases/analysis/analysis-report.js';
 import { LocalReportStore } from '@repometry/report/internal/json/store/local-store.js';
 import type { Distribution } from '../compose/distribution.js';
+import { profileForConfiguredPlugins } from '../compose/inspect.js';
 import { fileThreads, inspectCommits, rangeInspector } from './range-inspection.js';
 import type { CommitOutcome, RangeConfiguration, RangeInspection, RangeMessage, RangeReply } from './range-inspection.js';
 import type { loadConfig } from './config.js';
@@ -243,7 +244,9 @@ export async function isSaved(store: string, id: string, configured: readonly st
       return true;
     }
     const saved = new Set(Array.isArray(config.configuredPlugins) ? config.configuredPlugins : []);
-    return config.profile === analysisProfile && configured.every(plugin => saved.has(plugin));
+    const profile = profileForConfiguredPlugins(configured);
+    const matches = config.profile === profile || (profile === analysisProfile && config.profile === profileForConfiguredPlugins([...saved]));
+    return matches && configured.every(plugin => saved.has(plugin));
   } catch (error) {
     if (error instanceof Error && 'code' in error && (error.code === 'ENOENT' || error.code === 'ENOTDIR')) return false;
     throw error;

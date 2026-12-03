@@ -18,6 +18,7 @@ import type { FindingInput } from '@repometry/core/internal/model/scanner-import
 import { isExcludedDirectory } from '@repometry/core/internal/model/snapshot.js';
 import { exclusionMatcher, normalizeExclusions } from '@repometry/core/internal/profile/exclusions.js';
 import { executeInspection } from '@repometry/core/internal/usecases/inspect.js';
+import { analysisProfile } from '@repometry/core/internal/usecases/analysis/analysis-report.js';
 import type { InspectionPorts } from '@repometry/core/internal/usecases/inspect.js';
 import { LocalReportStore } from '@repometry/report/internal/json/store/local-store.js';
 import { analyzeSnapshot, inspectionFileLimit, inspectionFileMatcher } from './analyze-snapshot.js';
@@ -102,8 +103,14 @@ export async function attachFindings(report: Report, inputs: readonly FindingInp
       ? 'complete' : report.status, diagnostics: [...report.diagnostics, ...gaps] };
 }
 
+/** Registry-origin evidence changes only profiles that use the public lookup plugins. */
+export function profileForConfiguredPlugins(ids: readonly string[]): string {
+  return ids.some(id => id === 'registry' || id === 'advisories') ? 'repository/v6-yarn-registry/v1' : analysisProfile;
+}
+
 /** The plugins the config lists, so a later `--skip-saved` can tell an inspection made without one of them. */
 function withConfiguredPlugins(report: Report, plugins: readonly Plugin[]): Report {
   if (!plugins.length) return report;
-  return { ...report, appliedConfig: { ...report.appliedConfig, configuredPlugins: [...new Set(plugins.map(({ id }) => id))].sort() } };
+  const configuredPlugins = [...new Set(plugins.map(({ id }) => id))].sort();
+  return { ...report, appliedConfig: { ...report.appliedConfig, profile: profileForConfiguredPlugins(configuredPlugins), configuredPlugins } };
 }

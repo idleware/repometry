@@ -103,9 +103,10 @@ async function startOf(directory: string, base: string): Promise<string> {
   }
 }
 
-interface GitFile { readonly path: string; readonly oid: string; readonly size?: number }
+interface GitFile { readonly path: string; readonly oid: string; readonly size?: number; readonly symlink?: true }
 
-export async function gitTreeFiles(directory: string, commit: string, prefix?: string, includeSize = false): Promise<readonly GitFile[]> {
+export async function gitTreeFiles(directory: string, commit: string, prefix?: string, includeSize = false,
+  trackSymlink?: (path: string) => boolean): Promise<readonly GitFile[]> {
   if (!oidPattern.test(commit)) throw new Error('A full commit object ID is required');
   const args = ['--no-replace-objects', '--literal-pathspecs', 'ls-tree', '-r', '-z', '--full-tree'];
   if (includeSize) args.push('--long');
@@ -118,10 +119,11 @@ export async function gitTreeFiles(directory: string, commit: string, prefix?: s
     const tab = entry.indexOf('\t');
     const header = entry.slice(0, tab);
     const match = /^100(?:644|755) blob ([a-f0-9]+)(?: +([0-9]+|-))?$/.exec(header);
-    const oid = match?.[1];
     const path = entry.slice(tab + 1);
+    const link = !match && trackSymlink?.(path) ? /^120000 blob ([a-f0-9]+)(?: +(?:[0-9]+|-))?$/.exec(header) : null;
+    const oid = match?.[1] ?? link?.[1];
     const size = Number(match?.[2]);
-    if (oid && oidPattern.test(oid)) entries.push({ path, oid, ...(Number.isSafeInteger(size) ? { size } : {}) });
+    if (oid && oidPattern.test(oid)) entries.push({ path, oid, ...(Number.isSafeInteger(size) ? { size } : {}), ...(link ? { symlink: true } : {}) });
   }
   return entries;
 }
@@ -245,8 +247,9 @@ export interface GitSelection {
 export async function readGitCommit(directory: string, revision: string,
   { excludes, isSource, claims, claimLimit = () => maxClaimedFileBytes, history, supplemental, foreignCode }: GitSelection): Promise<SourceSnapshot> {
   const id = await resolveGitCommit(directory, revision);
-  const tree = (await gitTreeFiles(directory, id, undefined, true)).filter(({ path }) =>
+  const listed = (await gitTreeFiles(directory, id, undefined, true, supplemental?.recordUnavailable)).filter(({ path }) =>
     !path.split('/').slice(0, -1).some(isExcludedDirectory));
+  const tree = listed.filter(({ symlink }) => !symlink);
   const tracked = tree.filter(({ path }) => !excludes(path));
   const notices = foreignCode && foreignCodeInventory(tree.map(({ path }) => path), foreignCode);
   const vendorBanners = new Set((notices ? notices.vendored : []).filter(vendorBannerCandidate));
@@ -302,6 +305,9 @@ export async function readGitCommit(directory: string, revision: string,
     }
     supplementalFiles.sort((left, right) => comparePaths(left.path, right.path));
   }
+  const availableSupplemental = new Set(supplementalFiles.map(({ path }) => path));
+  const unavailableSupplementalFiles = supplemental?.recordUnavailable === undefined ? []
+    : listed.flatMap(({ path }) => supplemental.recordUnavailable!(path) && !availableSupplemental.has(path) ? [path] : []);
   const projectManifests = manifestEntries.flatMap(({ path, oid }) => {
     const bytes = blobs.get(oid)?.bytes;
     return bytes && !generated.has(path) && isClaimedText(bytes) ? [{ path, bytes: snapshotBytes(path, bytes, history) }] : [];
@@ -313,6 +319,7 @@ export async function readGitCommit(directory: string, revision: string,
   return { subject: { kind: 'commit', id }, files, blobIds, inventory,
     ...(notices ? { foreignCode: withLicensedHeaders(notices, licensedHeaders) } : {}), generatedExcluded: [...generated].sort(comparePaths),
     ...(supplementalFiles.length ? { supplementalFiles } : {}),
+    ...(unavailableSupplementalFiles.length ? { unavailableSupplementalFiles } : {}),
     ...(projectManifests.length ? { projectManifests } : {}),
     ...(oversized.size ? { oversizedClaims: [...oversized].sort(comparePaths) } : {}) };
 }

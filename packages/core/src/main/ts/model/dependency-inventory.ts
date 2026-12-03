@@ -16,11 +16,14 @@ export interface DependencyGraph {
   readonly losses: readonly string[];
 }
 
+export const registryOrigins = ['.yarnrc.yml', 'yarn default'] as const;
+
 export interface Dependency {
   readonly name: string;
   readonly id?: string;
   readonly direct?: boolean | 'unknown';
   readonly source?: DependencySourceKind;
+  readonly registryOrigin?: typeof registryOrigins[number];
   readonly integrity?: string;
   readonly hasIntegrity?: boolean;
   readonly installScripts?: boolean;
@@ -68,6 +71,7 @@ function isDependency(value: unknown): value is Dependency {
   const declaration = optionalText(value.version) && optionalText(value.license) && (value.overlongLicense === undefined || value.overlongLicense === true);
   return groups && declaration && validRange(value.line, value.endLine)
     && (value.licenseSource === undefined || licenseSources.some(source => source === value.licenseSource))
+    && (value.registryOrigin === undefined || registryOrigins.some(origin => origin === value.registryOrigin))
     && optionalText(value.id) && optionalText(value.integrity) && optionalText(value.deprecated)
     && (value.installScripts === undefined || typeof value.installScripts === 'boolean')
     && (value.hasIntegrity === undefined || typeof value.hasIntegrity === 'boolean')

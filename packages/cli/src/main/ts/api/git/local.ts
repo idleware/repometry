@@ -25,6 +25,7 @@ export async function readWorkingTree(directory: string, output: string, exclude
   const root = await realpath(directory);
   const files: SourceFile[] = [];
   const supplementalFiles: SourceFile[] = [];
+  const unavailableSupplemental = new Set<string>();
   const projectManifests: SourceFile[] = [];
   const generatedExcluded: string[] = [];
   const oversizedClaims: string[] = [];
@@ -34,6 +35,7 @@ export async function readWorkingTree(directory: string, output: string, exclude
     for (const entry of await readdir(folder, { withFileTypes: true })) {
       const path = prefix + entry.name;
       const absolute = join(folder, entry.name);
+      if (supplemental?.recordUnavailable?.(path)) unavailableSupplemental.add(path);
       if (excludes(path)) continue;
       if (entry.isDirectory() && !isExcludedDirectory(entry.name) && absolute !== output) {
         await visit(absolute, `${path}/`);
@@ -69,7 +71,10 @@ export async function readWorkingTree(directory: string, output: string, exclude
   }
 
   function recordSupplemental(file: SourceFile): void {
-    if (supplemental?.accepts(file)) supplementalFiles.push(file);
+    if (supplemental?.accepts(file)) {
+      supplementalFiles.push(file);
+      unavailableSupplemental.delete(file.path);
+    }
   }
 
   const directories = new Map<string, boolean>([['.', true]]);
@@ -88,6 +93,7 @@ export async function readWorkingTree(directory: string, output: string, exclude
       || inventory?.candidate(path) || rootManifestPriority(path) !== undefined;
     for (const path of gitPaths) {
       const absolute = join(root, path);
+      if (supplemental?.recordUnavailable?.(path)) unavailableSupplemental.add(path);
       if (excludes(path) || !containsPath(root, absolute) || containsPath(output, absolute)) continue;
       if (!candidate(path) || !await regularDirectory(posix.dirname(path))) continue;
       const stat = await statIfPresent(absolute);
@@ -106,11 +112,15 @@ export async function readWorkingTree(directory: string, output: string, exclude
       const stat = await statIfPresent(absolute);
       if (!stat?.isFile()) continue;
       const { bytes } = await readClaimedFile(absolute, stat.size, maxClaimedFileBytes, false);
-      if (bytes && isClaimedText(bytes)) supplementalFiles.push({ path, bytes });
+      if (bytes && isClaimedText(bytes)) {
+        supplementalFiles.push({ path, bytes });
+        unavailableSupplemental.delete(path);
+      }
     }
   }
   return { ...workingSnapshot(files, supplementalFiles, projectManifests), generatedExcluded: generatedExcluded.sort(comparePaths),
-    ...(oversizedClaims.length ? { oversizedClaims: oversizedClaims.sort(comparePaths) } : {}) };
+    ...(oversizedClaims.length ? { oversizedClaims: oversizedClaims.sort(comparePaths) } : {}),
+    ...(unavailableSupplemental.size ? { unavailableSupplementalFiles: [...unavailableSupplemental].sort(comparePaths) } : {}) };
 }
 
 async function statIfPresent(path: string) {

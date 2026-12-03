@@ -11,6 +11,7 @@ import { loadConfig } from '../../main/ts/cli/config.js';
 import { LocalReportStore } from '@repometry/report/internal/json/store/local-store.js';
 import { analyzeCommits, fitsAnotherWorker, isSaved, RangePlan, ThreadShares } from '../../main/ts/cli/range-jobs.js';
 import { analysisProfile } from '@repometry/core/internal/usecases/analysis/analysis-report.js';
+import { profileForConfiguredPlugins } from '../../main/ts/compose/inspect.js';
 import { packJson } from '@repometry/report/internal/json/wire/compact-json.js';
 
 const mib = 1024 * 1024;
@@ -289,18 +290,21 @@ test('a saved inspection without a plugin the config now lists is inspected agai
   const options = await rangeFixture(t);
   const { output } = options.inspection;
   const store = new LocalReportStore(output);
-  const [before, withRegistry, imported] = revisions.slice(10, 13) as [string, string, string];
+  const [before, withRegistry, imported, olderRegistry] = revisions.slice(10, 14) as [string, string, string, string];
   const save = (id: string, extra: Record<string, unknown>) => store.save({ schema: reportSchema, subject: { kind: 'commit', id },
     generatedAt: '2026-11-30T00:00:00.000Z', status: 'complete', appliedConfig: { profile: analysisProfile, ...extra },
     definitions: {}, scope: { files: 0, parsed: 0 }, measurements: [], diagnostics: [] });
   await save(before, {});
-  await save(withRegistry, { configuredPlugins: ['registry'] });
+  await save(withRegistry, { profile: profileForConfiguredPlugins(['registry']), configuredPlugins: ['registry'] });
+  await save(olderRegistry, { configuredPlugins: ['registry', 'advisories'] });
   await save(imported, { coverage: { inputDigest: 'lcov' } });
   // No plugin listed: everything saved with this profile stays.
-  for (const id of [before, withRegistry, imported]) assert.equal(await isSaved(output, id, []), true, id);
+  for (const id of [before, withRegistry, imported, olderRegistry]) assert.equal(await isSaved(output, id, []), true, id);
   // A newly listed plugin reaches the commits saved without it; imports still keep their inspection.
   assert.equal(await isSaved(output, before, ['registry']), false);
   assert.equal(await isSaved(output, withRegistry, ['registry']), true);
   assert.equal(await isSaved(output, withRegistry, ['registry', 'advisories']), false);
+  assert.equal(await isSaved(output, olderRegistry, ['registry']), false);
+  assert.equal(await isSaved(output, olderRegistry, ['advisories']), false);
   assert.equal(await isSaved(output, imported, ['registry']), true);
 });

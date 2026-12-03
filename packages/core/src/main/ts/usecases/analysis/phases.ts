@@ -14,7 +14,7 @@ import type { SupplementalFileSelection } from '../../model/source.js';
 import { isClaimedText, maxClaimedFileBytes } from '../../model/source.js';
 import { sourceFile, sourceFiles } from '../../model/snapshot.js';
 import type { SourceFile, SourceSnapshot } from '../../model/source.js';
-import { isDependencyManifest, selectLockInputs } from './lock-inputs.js';
+import { isDependencyManifest, isYarnConfig, selectLockInputs } from './lock-inputs.js';
 import { claimMatcher } from './file-selection.js';
 import type { LanguageProvider, AnalysisLanguages } from './languages.js';
 import { inspectionClaims } from './parser-order.js';
@@ -247,6 +247,7 @@ export function supplementalLicenseSelection(languages: AnalysisLanguages, fromL
   const project = (path: string) => isProjectLicensePath(path) && matches.some(match => match(path));
   const dependency = (path: string) => isDependencyManifest(path) && exclusions.some(excluded => !excluded(path));
   return { matches: path => project(path) || dependency(path),
+    ...(exclusions.length ? { recordUnavailable: isYarnConfig } : {}),
     accepts: file => (project(file.path) && isProjectLicenseInput(file)) || (dependency(file.path) && isClaimedText(file.bytes)),
     references: files => projectLicenseReferences(files.filter(({ path }) => project(path))) };
 }
@@ -274,7 +275,7 @@ export function selectAnalysisSources(snapshot: SourceSnapshot, withCoverage: bo
   const matchesLicense = licenseFileMatcher(languages);
   const licenseInputs = imported?.files ?? selectLockInputs(
     snapshot.files.filter(file => matchesLicense(file.path) && isClaimedText(file.bytes, maxLicenseFileBytes)),
-    snapshot.supplementalFiles ?? []);
+    snapshot.supplementalFiles ?? [], snapshot.unavailableSupplementalFiles);
   const dependencyInventoryEmpty = imported === undefined && licenseInputs.length === 0
     && legalReaders(languages, licenseFiles).length > 0 && !snapshot.oversizedClaims?.some(matchesLicense);
   const projectLicenseInputs = scopedProjectLicenseFiles(snapshot.supplementalFiles ?? []);

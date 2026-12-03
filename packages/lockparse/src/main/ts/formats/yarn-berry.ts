@@ -1,6 +1,7 @@
 import { declaredKind, manifestAt, relativeFolder } from './yarn-manifest.js';
 import { overrideTarget, uniqueMatch } from './yarn-semver.js';
 import { readSyml } from './yarn-syml.js';
+import { yarnRegistryFor } from './yarn-registry.js';
 import type { SymlNode } from './yarn-syml.js';
 import { splitDescriptor } from './yarn-graph.js';
 import type { Qualifier } from './js-package.js';
@@ -260,8 +261,15 @@ export function readBerry(input: LockInput): YarnDraft {
   if (!/^\d+$/.test(version) || Number(version) < 4 || Number(version) > 10) {
     throw new Error('Unsupported Yarn lockfile version ' + version);
   }
+  const registryFor = input.detectPublicRegistry ? yarnRegistryFor(input) : undefined;
   const entries: BerryEntry[] = [];
-  for (const [key, node] of document) if (key !== '__metadata') entries.push(readEntry(key, node));
+  for (const [key, node] of document) {
+    if (key === '__metadata') continue;
+    const entry = readEntry(key, node);
+    // An override such as an explicit tarball in the reference is not resolved through the configured registry.
+    const origin = entry.version && entry.reference === 'npm:' + entry.version ? registryFor?.(entry.name) : undefined;
+    entries.push(origin ? { ...entry, publicRegistry: true, registryOrigin: origin } : entry);
+  }
   const overrides: Override[] = [];
   for (const [key, value] of manifestAt(input, '')?.resolutions ?? []) {
     const target = overrideTarget(key);

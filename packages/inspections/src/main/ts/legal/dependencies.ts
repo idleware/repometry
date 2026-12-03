@@ -1,5 +1,5 @@
 import { licenseImportFormats } from '@repometry/core/internal/model/license-evidence.js';
-import { dependencyFacts, directFlags, licenseSources, sourceKinds } from '@repometry/core/internal/model/dependency-inventory.js';
+import { dependencyFacts, directFlags, licenseSources, registryOrigins, sourceKinds } from '@repometry/core/internal/model/dependency-inventory.js';
 
 export { maxLicenseLength } from '@repometry/core/internal/model/license-evidence.js';
 export { dependencySources } from '@repometry/core/internal/model/dependency-inventory.js';
@@ -28,7 +28,7 @@ const text = { type: 'string', minLength: 1 } as const;
 // Reports declare the registry license source only when a registry plugin took part, so other reports keep their bytes.
 const localLicenseSources = licenseSources.filter(source => source !== 'registry');
 const nodeFields = { id: text, direct: { enum: directFlags }, source: { enum: sourceKinds }, integrity: text,
-  licenseSource: { enum: localLicenseSources },
+  licenseSource: { enum: localLicenseSources }, registryOrigin: { enum: registryOrigins },
   hasIntegrity: { type: 'boolean' }, installScripts: { type: 'boolean' }, deprecated: { type: 'string' } };
 const edge = { type: 'object', additionalProperties: false, required: ['from', 'to'], properties: { from: text, to: text } } as const;
 const graphLosses = ['edges', 'roots', 'direct', 'groups', 'licenses', 'resolution', 'integrity'] as const;

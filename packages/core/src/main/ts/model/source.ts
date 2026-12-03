@@ -45,12 +45,15 @@ export interface SupplementalFileSelection {
   readonly matches: (path: string) => boolean;
   readonly accepts: (file: SourceFile) => boolean;
   readonly references?: (files: readonly SourceFile[]) => ReadonlySet<string>;
+  /** Keep the name of a configuration input even when its bytes are unavailable. */
+  readonly recordUnavailable?: (path: string) => boolean;
 }
 
 export interface SourceSnapshot {
   readonly subject: Subject;
   readonly files: readonly SourceFile[];
   readonly supplementalFiles?: readonly SourceFile[];
+  readonly unavailableSupplementalFiles?: readonly string[];
   readonly projectManifests?: readonly SourceFile[];
   readonly foreignCode?: ForeignCodeInventory;
   /** Object IDs from the immutable Git tree, keyed by repository-relative path. */

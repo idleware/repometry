@@ -18,13 +18,13 @@ const utf8 = new TextDecoder('utf-8', { fatal: true });
 export async function registryTargets(files: readonly LicenseEvidenceFile[], include: (path: string) => boolean) {
   const targets: Target[] = [];
   let skipped = 0;
-  for (const { path, bytes, companions, format } of files) {
+  for (const { path, bytes, companions, unavailableCompanions, format } of files) {
     if (format !== undefined || !include(path)) continue;
     let graph;
     try {
       const { parse } = await import('@repometry/lockparse');
       const manifests = companions && Object.fromEntries(companions.map(file => [file.path, utf8.decode(file.bytes)]));
-      graph = parse({ path, text: utf8.decode(bytes), manifests, detectPublicRegistry: true });
+      graph = parse({ path, text: utf8.decode(bytes), manifests, unavailableManifests: unavailableCompanions, detectPublicRegistry: true });
     } catch {
       continue;
     }

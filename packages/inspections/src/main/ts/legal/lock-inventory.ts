@@ -12,7 +12,7 @@ const npmFacts = ['direct', 'integrity', 'installScripts', 'deprecated', 'edges'
 const utf8 = new TextDecoder('utf-8', { fatal: true });
 
 /** Reads a lockfile's dependencies. Registry licenses, by row ID, fill rows that neither the lockfile nor a local store license. */
-export async function readLockfile({ path, companions, repositoryRoot }: LicenseEvidenceFile, text: string,
+export async function readLockfile({ path, companions, unavailableCompanions, repositoryRoot }: LicenseEvidenceFile, text: string,
   registry: ReadonlyMap<string, string> = new Map()): Promise<RawDependencySource[]> {
   const name = path.slice(path.lastIndexOf('/') + 1);
   const kind = licenseLockKind(name);
@@ -22,7 +22,7 @@ export async function readLockfile({ path, companions, repositoryRoot }: License
   const { detect, parse, composerEvidence, formats } = await import('@repometry/lockparse');
   const npm = detect(path, text) === 'npm';
   const manifests = companions && Object.fromEntries(companions.map(file => [file.path, utf8.decode(file.bytes)]));
-  const graph = parse({ path, text, manifests, detectPublicRegistry: npm || name === 'pubspec.lock',
+  const graph = parse({ path, text, manifests, unavailableManifests: unavailableCompanions, detectPublicRegistry: npm || name === 'yarn.lock' || name === 'pubspec.lock',
     recordLocalPackageEvidence: name === 'Package.resolved' || name === 'mix.lock' });
   if ('error' in graph) {
     if (npm) {
@@ -98,7 +98,8 @@ async function parsedLockfile(path: string, { packages: locked, ...graph }: Lock
       && packages.every(row => row.license === undefined || row.licenseSource === 'registry');
   return [{ path, facts, packages: packages.map(row => ({ ...legacyDependency(row),
     id: replaceId(row.id), direct: row.direct, source: row.source, ...(row.integrity === undefined ? {} : { integrity: row.integrity }),
-    ...(row.licenseSource === undefined ? {} : { licenseSource: row.licenseSource }) })),
+    ...(row.licenseSource === undefined ? {} : { licenseSource: row.licenseSource }),
+    ...(row.registryOrigin === undefined ? {} : { registryOrigin: row.registryOrigin }) })),
     lockfile: { ...graph, roots: graph.roots.map(replaceId), edges: edges.map(({ from, to }) => ({ from: replaceId(from), to: replaceId(to) })) },
     ...(unverified ? { unverified: true } : {}) }];
 }
