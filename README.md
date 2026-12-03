@@ -27,11 +27,11 @@ Node.js 24 or later.
 npm install --global repometry   # or run any command with npx
 ```
 
-| Package | Languages | Size |
+| Package | Includes | Installed size |
 | --- | --- | --- |
-| `@repometry/cli` | None; add [language packages](docs/native-languages.md) | 3 MB |
-| `repometry` | JavaScript, TypeScript, Go, Python, Java, PHP | 15 MB |
-| `@repometry/all` | + Ruby, Kotlin, HCL, Lua, Scala, Elixir, Rust, R, Zig, OCaml, Perl, C#, C, C++, Swift, Bash, Dart; dependency advisories, registry metadata and linters | 50 MB |
+| `@repometry/cli` | Built-in inspections and the report viewer; no languages, add [language packages](docs/native-languages.md) | 8 MB |
+| `repometry` | + JavaScript, TypeScript, Go, Python, Java, PHP | 20 MB |
+| `@repometry/all` | + Ruby, Kotlin, HCL, Lua, Scala, Elixir, Rust, R, Zig, OCaml, Perl, C#, C, C++, Swift, Bash, Dart; dependency advisories, registry metadata and linters | 58 MB |
 
 ## Usage
 
