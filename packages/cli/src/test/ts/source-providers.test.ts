@@ -44,6 +44,18 @@ test('auto selects CI before remotes and explicit providers resolve subgroup and
   assert.equal(resolveSourceLocator('auto', { env: {}, remotes: ['/tmp/local-repo'] })?.provider, 'local');
 });
 
+test('an explicit GitLab provider uses the self-managed remote without guessing its forge', () => {
+  const remotes = ['https://git.example:8443/group/subgroup/project.git'];
+  assert.equal(resolveSourceLocator('auto', { env: {}, remotes })?.provider, 'local');
+  assert.equal(resolveSourceLocator('gitlab', { env: {}, remotes })?.web,
+    'https://git.example:8443/group/subgroup/project/-/blob/{revision}/{path}#L{line}');
+  assert.equal(resolveSourceLocator('gitlab', { env: {}, remotes: ['git@git.example:group/project.git'] })?.web,
+    'https://git.example/group/project/-/blob/{revision}/{path}#L{line}');
+  assert.equal(resolveSourceLocator('gitlab', {
+    env: { CI_PROJECT_PATH: 'group/sub/project', CI_SERVER_URL: 'https://git.example/gitlab' }, remotes: [],
+  })?.web, 'https://git.example/gitlab/group/sub/project/-/blob/{revision}/{path}#L{line}');
+});
+
 test('source requests read only listed paths at a full report revision', async () => {
   const sha = 'a'.repeat(40);
   const path = 'src/with spaces.ts';

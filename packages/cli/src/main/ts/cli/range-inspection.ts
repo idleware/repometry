@@ -1,3 +1,5 @@
+import { phaseTimer } from '@repometry/core/internal/model/progress.js';
+import type { PhaseTimes } from '@repometry/core/internal/model/progress.js';
 import { rangeSaveSession } from '@repometry/report/internal/json/store/local-store.js';
 import type { Distribution } from '../compose/distribution.js';
 import type { FileThreads } from '../compose/file-threads.js';
@@ -15,7 +17,9 @@ export interface RangeInspection {
 }
 
 export type CommitOutcome =
-  | { readonly commit: string; readonly state: 'analyzed' | 'partial'; readonly missingLanguagePlugins: readonly MissingLanguagePlugin[] }
+  | { readonly commit: string; readonly state: 'analyzed' | 'partial'; readonly missingLanguagePlugins: readonly MissingLanguagePlugin[];
+    /** Milliseconds this commit spent in each named phase. */
+    readonly times: PhaseTimes }
   | { readonly commit: string; readonly state: 'failed'; readonly error: string };
 
 export interface RangeConfiguration {
@@ -62,15 +66,17 @@ export function rangeInspector(inspection: RangeInspection, config: Awaited<Retu
   const { directory, output, exclude } = inspection;
   return async (revision: string): Promise<ObservedCommit> => {
     const inventory = detectMissingLanguages(plugins);
+    const timer = phaseTimer();
     const report = await save(() => inspectWithOptions({ directory, output, source: { revision }, exclude,
-      ignore: config.ignore, plugins, parsers: config.parsers }, { history, deferSummary: true, inventory, threads: threads() }));
-    return { report, missingLanguagePlugins: inventory.results() };
+      ignore: config.ignore, plugins, parsers: config.parsers }, { history, deferSummary: true, inventory, progress: timer, threads: threads() }));
+    return { report, missingLanguagePlugins: inventory.results(), times: timer.times() };
   };
 }
 
 interface ObservedCommit {
   readonly report: Report;
   readonly missingLanguagePlugins: readonly MissingLanguagePlugin[];
+  readonly times: PhaseTimes;
 }
 
 export async function inspectCommits(commits: Iterable<string> | AsyncIterable<string>,
@@ -86,8 +92,8 @@ export async function inspectCommits(commits: Iterable<string> | AsyncIterable<s
 
 async function inspectOne(commit: string, inspectCommit: (id: string) => Promise<ObservedCommit>): Promise<CommitOutcome> {
   try {
-    const { report, missingLanguagePlugins } = await inspectCommit(commit);
-    return { commit, state: report.status === 'partial' ? 'partial' : 'analyzed', missingLanguagePlugins };
+    const { report, missingLanguagePlugins, times } = await inspectCommit(commit);
+    return { commit, state: report.status === 'partial' ? 'partial' : 'analyzed', missingLanguagePlugins, times };
   } catch (error) {
     return { commit, state: 'failed', error: error instanceof Error ? error.message : String(error) };
   }

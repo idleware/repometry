@@ -1,5 +1,7 @@
 # Publish metrics from CI
 
+## GitHub Actions
+
 On each push to the default branch, GitHub Actions analyses the commit with your coverage, saves the inspection to a `repometry` branch and publishes the report and badges to GitHub Pages. On each pull request, it reviews the change. Repometry does this for itself with [`repometry.yaml`](../.github/workflows/repometry.yaml), which its [CI workflow](../.github/workflows/ci.yaml) calls after the build; copy it.
 
 ## Why a separate branch
@@ -141,3 +143,29 @@ npx repometry store check --repair --from git:origin/repometry
 ```
 
 Use `--from git:repometry` for a local branch. To check a checkout of the branch, run `npx repometry store check --store .` in it; it reports `summary.json` as `stale`, because the workflow leaves it out and Repometry does not need it. [Checking a store](store.md#checking-a-store) lists every check.
+
+
+## GitLab CI
+
+Copy [the Repometry template](../.gitlab/repometry.yml) into your project at `.gitlab/repometry.yml` and add it to `.gitlab-ci.yml`.
+
+```yaml
+include:
+  - local: .gitlab/repometry.yml
+
+repometry-review:
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+```
+
+The root file needs the merge request rule to enable merge request pipelines. [GitLab merge request pipelines](https://docs.gitlab.com/ci/pipelines/merge_request_pipelines/#configure-merge-request-pipelines)
+
+The jobs use Node.js 24 and a full Git checkout. Pin `npx --yes repometry` in the template to a release that includes the `codequality` reporter. Adjust its stage or artifact dependencies for your pipeline. To add LCOV, pass `--import lcov=coverage/lcov.info` to the current-commit analysis and to the merge request review after downloading coverage for that exact commit.
+
+- In **Settings → CI/CD → Job token permissions**, enable **Allow Git push requests to the repository**. The account starting the pipeline must have push access to the `repometry` branch. The history job runs on default-branch pushes, catches up to 20 earlier first-parent commits, pushes the store, and deploys HTML to Pages. On a self-managed instance, an administrator must enable Pages. [Job token permissions](https://docs.gitlab.com/ci/jobs/ci_job_token/#allow-git-push-requests-to-your-project-repository) · [GitLab Pages](https://docs.gitlab.com/user/project/pages/)
+- GitLab compares Code Quality from the merge request source commit with a baseline pipeline on the target branch. Both jobs upload that artifact. Merge requests show the comparison on all tiers, and line markers in the Changes view require Ultimate. Repometry's review also reports worsened findings, which may keep the same Code Quality fingerprint. [GitLab Code Quality](https://docs.gitlab.com/ci/testing/code_quality/)
+- To post one review note and update it on each push, add a masked, protected `REPOMETRY_MR_TOKEN` with the `api` scope and access to the project. Use a project access token on Self-Managed or GitLab.com Premium and Ultimate. On GitLab.com Free, use a personal access token for a dedicated account with access to the project. Enable protected resources for same-project merge request pipelines, then protect the trusted source and target branches. Every merge request can still run the review and upload Code Quality with no note token. [Project access tokens](https://docs.gitlab.com/user/project/settings/project_access_tokens/) · [Protected resources in merge request pipelines](https://docs.gitlab.com/ci/pipelines/merge_request_pipelines/#control-access-to-protected-variables-and-runners)
+
+Set the Pages access policy for the intended audience. Both the HTML report and the Code Quality artifact can contain file paths and findings. Keep sensitive checks and imports in a store with matching access restrictions.
+
+To open the GitLab data branch locally, fetch `repometry` and run `npx repometry view --store git:origin/repometry`.

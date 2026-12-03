@@ -8,7 +8,7 @@ import { OsvClient } from '../../main/ts/osv.js';
 import { AdvisorySession } from '../../main/ts/lookup.js';
 import { publicRegistryOrigins } from '../../main/ts/public-registry-origins.js';
 import { trimAdvisory } from '../../main/ts/record.js';
-import { scanAdvisories } from '../../main/ts/scan.js';
+import { osvScanTimeout, scanAdvisories } from '../../main/ts/scan.js';
 import type { DependencySource } from '@repometry/core/internal/model/dependency-inventory.js';
 
 const oldDate = '2025-12-01T12:00:00.000Z';
@@ -234,4 +234,11 @@ test('only Yarn, pnpm and Bun packages the lockfile proves public are sent to OS
     async record() { throw new Error('No advisory record expected'); },
   } });
   assert.deepEqual(queried, ['pkg:npm/left-pad@1.3.0']);
+});
+
+test('the total OSV deadline makes room for each query batch and caps large scans', () => {
+  assert.equal(osvScanTimeout(1), 20_000);
+  assert.equal(osvScanTimeout(1_000), 20_000);
+  assert.equal(osvScanTimeout(1_377), 30_000);
+  assert.equal(osvScanTimeout(14_000), 60_000);
 });

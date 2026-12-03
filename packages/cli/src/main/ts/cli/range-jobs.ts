@@ -7,6 +7,7 @@ import { availableParallelism } from 'node:os';
 import { join } from 'node:path';
 import { analysisProfile } from '@repometry/core/internal/usecases/analysis/analysis-report.js';
 import { LocalReportStore } from '@repometry/report/internal/json/store/local-store.js';
+import type { CommandProgress } from '@repometry/core/internal/model/progress.js';
 import type { Distribution } from '../compose/distribution.js';
 import { profileForConfiguredPlugins } from '../compose/inspect.js';
 import { fileThreads, inspectCommits, rangeInspector } from './range-inspection.js';
@@ -176,10 +177,12 @@ interface RangeOptions {
   readonly skipSaved: boolean;
   /** The distribution the configuration loads, which file threads load again. */
   readonly distribution?: Distribution;
+  /** Adds up the phase times of the commits, which the workers measure. */
+  readonly progress?: CommandProgress;
 }
 
 export async function analyzeCommits(commits: readonly string[], options: RangeOptions) {
-  const { inspection, config, configuration, concurrency, skipSaved, distribution } = options;
+  const { inspection, config, configuration, concurrency, skipSaved, distribution, progress } = options;
   const outcomes = new Map<string, Outcome>();
   const control = new AbortController();
   const { signal } = control;
@@ -192,6 +195,7 @@ export async function analyzeCommits(commits: readonly string[], options: RangeO
   const width = String(commits.length).length;
   const record = (outcome: Outcome) => {
     outcomes.set(outcome.commit, outcome);
+    if ('times' in outcome) progress?.add(outcome.times);
     const state = outcome.state === 'failed' ? `failed: ${diagnosticLine(outcome.error)}` : outcome.state;
     process.stderr.write(`[${String(outcomes.size).padStart(width)}/${commits.length}] ${outcome.commit.slice(0, 7)} ${state}\n`);
   };

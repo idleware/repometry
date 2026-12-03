@@ -16,10 +16,10 @@ import type { SourceAccess } from './source-route.js';
 
 export async function serveSite(reader: ReportReader, port: number,
   options: SiteOptions = {}, source?: SourceAccess): Promise<{ url: string; close: () => void }> {
-  options.progress?.phase('Reading the saved inspections.');
+  options.progress?.phase('Reading the saved inspections.', 'reading the inspections');
   const indexed = await reader.listSummaries?.();
   const reports = indexed ? [] : await reader.list();
-  options.progress?.phase(`Reading the history of ${(indexed ?? reports).length.toLocaleString('en-US')} commits.`);
+  options.progress?.phase(`Reading the history of ${(indexed ?? reports).length.toLocaleString('en-US')} commits.`, 'reading the history');
   const commits = new Map(reports.filter(report => report.subject.kind === 'commit').map(report => [report.subject.id, report]));
   const rows = orderSummaries(await withCommitMetadata(indexed ?? [...commits.values()].map(commitSummary), options.readCommitMetadata));
   const files = await viewerAssets(rows, options);

@@ -40,7 +40,7 @@ const sample = review([
 ]);
 
 test('a review renders as one Markdown text for the summary and the comment', () => {
-  assert.equal(pullReviewMarkdown(sample), [
+  assert.equal(pullReviewMarkdown(sample, { github: true }), [
     '<!-- repometry-review -->',
     `## ${flag('failed')} repometry`,
     '',
@@ -100,7 +100,7 @@ test('duplicates name their other copies', () => {
 test('a huge review stays under the comment size limit and counts what it cut', () => {
   const issues = Array.from({ length: 600 }, (_, index) =>
     issue('new', finding(`src/module-${index}/file-with-a-long-name.ts`, `fn${index} · Cognitive complexity 40 (limit 15) ${'x'.repeat(40)}`, 1)));
-  const text = pullReviewMarkdown(review(issues));
+  const text = pullReviewMarkdown(review(issues), { github: true });
   assert.ok(text.length <= 60_000, String(text.length));
   assert.match(text, /\d+ more issues not shown\.\n$/);
   assert.match(text, /^Annotated on the diff: 10 of 600\.$/m);
@@ -120,7 +120,7 @@ test('GitHub output annotates new and worsened issues and uncovered ranges, at m
   Object.assign(process.env, environment);
   process.stderr.write = ((chunk: string) => written.push(String(chunk)) > 0) as typeof process.stderr.write;
   try {
-    await writeGitHubReview(value, pullReviewMarkdown(value), dir);
+    await writeGitHubReview(value, pullReviewMarkdown(value, { github: true }), dir);
   } finally {
     process.stderr.write = write;
     for (const [key, previous] of Object.entries(saved)) {
@@ -154,7 +154,10 @@ test('many unmeasured reasons and notes are cut to a few lines with a count', ()
 
 test('uncovered changed lines are listed, and the annotation cut is counted', () => {
   const uncovered = Array.from({ length: 30 }, (_, index) => ({ path: 'src/a.ts', first: index * 10 + 1, last: index * 10 + 3 }));
-  const text = pullReviewMarkdown(review([], { coverage: { ...sample.coverage, uncovered } }));
+  const value = review([], { coverage: { ...sample.coverage, uncovered } });
+  const text = pullReviewMarkdown(value, { github: true });
+  assert.doesNotMatch(pullReviewMarkdown(value), /Annotated on the diff|<picture>/);
+  assert.match(pullReviewMarkdown(value), /<img .*flag-failed-light\.svg/);
   assert.match(text, /^<details><summary>Changed lines without coverage \(30\)<\/summary>$/m);
   assert.match(text, /^\| <code>src\/a\.ts:291–293<\/code> \|$/m);
   assert.match(text, /^Annotated on the diff: 10 of 30 uncovered ranges\.$/m);
@@ -175,7 +178,7 @@ test('a cut keeps the order of importance, and a long issue is shortened rather 
 });
 
 test('the heading is the verdict flag and the name, without the pull request number', () => {
-  const heading = (value: PullReview) => pullReviewMarkdown(value).split('\n')[1];
+  const heading = (value: PullReview) => pullReviewMarkdown(value, { github: true }).split('\n')[1];
   assert.equal(heading(review([], { verdict: 'passed' })), `## ${flag('passed')} repometry`);
   assert.equal(heading(review([], { verdict: 'unmeasured', number: null })), '## repometry');
   assert.equal(pullReviewMarkdown(review([])).split('\n')[0], '<!-- repometry-review -->');

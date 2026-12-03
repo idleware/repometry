@@ -33,12 +33,12 @@ export async function analyzeSnapshot(input: AnalysisInput, languages: AnalysisL
   const defaults = languages.plugins.some(pluginScope) ? [] : defaultFilePlan(sources);
   for (const task of defaults) results.remember(task);
 
-  progress.phase(`Inspecting ${count(sources.sources.length)} files.`);
+  progress.phase(`Inspecting ${count(sources.sources.length)} files.`, 'inspecting');
   const batchFacts = await collectRepositorySyntax(sources, results, cache, reusable);
   const parsed = await inspectFiles(sources, batchFacts, results, cache, reusable, progress, startFiles);
-  progress.phase('Running repository checks.');
+  progress.phase('Running repository checks.', 'checking the repository');
   await inspectRepositories(sources, results, cache);
-  progress.phase(`Comparing ${count(parsed.length)} parsed files for duplication.`);
+  progress.phase(`Comparing ${count(parsed.length)} parsed files for duplication.`, 'comparing duplicates');
   await inspectAfterFiles(input, sources, parsed, results, cache);
 
   const project = await license.readProjectManifest(input.snapshot.projectManifests ?? []);

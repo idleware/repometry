@@ -62,7 +62,7 @@ export async function inspectWithOptions(request: InspectRequest,
   const foreignCode = foreignCodeSelection(languages, exclusionMatcher(normalizeExclusions(request.exclude ?? [])));
   const ports: InspectionPorts = {
     readSource: excludes => {
-      progress.phase('Reading the files.');
+      progress.phase('Reading the files.', 'reading the files');
       return readSource(request, { excludes, isSource, claims, claimLimit: inspectionFileLimit(languages, fromLockfiles),
         history: history?.blobs, supplemental, foreignCode }, deferSummary, inventory, progress);
     },
@@ -81,7 +81,7 @@ async function readSource(request: InspectRequest, selection: GitSelection, defe
   const source = await readInspectionSource(request, selection, inventory);
   const store = new LocalReportStore(source.output);
   return { ...source, save: (report: Report) => {
-    progress.phase('Saving the inspection.');
+    progress.phase('Saving the inspection.', 'saving');
     return store.save(report, { deferSummary });
   } };
 }

@@ -147,7 +147,7 @@ test('a checkout without the base history explains how to fetch it', async t => 
   git(shallow, ['fetch', '-q', '--depth', '1', 'origin', 'main:main']);
   const result = review(shallow);
   assert.equal(result.status, 1);
-  assert.match(result.stderr, /fetch-depth: 0/);
+  assert.match(result.stderr, /full Git checkout/);
 });
 
 test('scanner imports and removed options are refused', async t => {
@@ -204,5 +204,5 @@ test('a default shallow checkout without the base branch explains how to fetch i
   assert.equal(spawnSync('git', ['clone', '-q', '--depth', '1', '--branch', 'feature', `file://${origin}`, shallow]).status, 0);
   const result = review(shallow, ['origin/main']);
   assert.equal(result.status, 1);
-  assert.match(result.stderr, /origin\/main.*fetch-depth: 0/s);
+  assert.match(result.stderr, /origin\/main.*full Git checkout/s);
 });

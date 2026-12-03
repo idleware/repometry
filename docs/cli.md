@@ -46,6 +46,7 @@ A cloned configuration can use bundled and installed plugins. To run a local plu
 
 - `analyze` inspects `HEAD`, the `REVISION` you give, or with `--working-tree` the working directory. With hundreds of files to inspect, it spreads them over threads, up to one per core; each thread loads the configured plugins again. Process plugins run on the main thread.
 - `analyze BASE..HEAD` inspects the first-parent commits of the range, oldest first. A base such as `HEAD~50` that reaches past the first commit starts the range at the beginning of history, so `HEAD~N..HEAD` inspects at most N commits. `--skip-saved` keeps inspections from the current profile and inspections with imported coverage, findings or license evidence. It refreshes other inspections from older profiles. To refresh a saved inspection with imports, supply those inputs again and omit `--skip-saved`. A range runs in worker processes that each inspect a contiguous run of commits. The first worker starts alone. After each commit a worker reports its peak memory, and another worker starts only while the memory the system reports as available holds every running worker at the largest peak plus one more such worker and a quarter of a peak to spare. When the available memory falls below that quarter, a worker stops early and the others take over its commits. A new worker needs at least 25 commits; a worker that runs out takes half of the largest remaining run. A worker that dies fails its current commit with the reason, no new worker starts, and the others finish the rest; if none is left, the rest fail with the same reason. `--concurrency N` caps the workers; the default and the ceiling is the number of cores. The workers share the cores for file threads: a worker alone may use one per core; otherwise a commit gets the cores divided by the running workers, at most what the other workers' current commits leave.
+- A slow run explains itself on stderr, as lines only. A phase that takes over 3 seconds is named, with counts every 5 seconds, and each line starts with the time since the command started, such as `[0:12] Inspecting 36,036 files.`. A command that took at least 3 seconds ends with one digest line, such as `Done in 2:14. Reading the files 3.1 s, inspecting 1:52, saving 9.4 s.`, or `Failed after 0:41. …` when it fails. For a range the digest adds the commits and the pace per minute, and sums the phase times of all workers.
 - A range rejects `--import`, because an import describes one checkout. It skips the config's `imports` and says so on stderr.
 - `--branch NAME` and `branch` only name the branch the report shows; they never select a commit. `--title NAME` sets the report title; the default is the repository folder name.
 - A command-line option replaces its config key; the two never merge. This holds for `--import` and `imports`, `--exclude` and `exclude`, `--branch` and `branch`, `--source` and `source`, and the formats after `report` and `reports`.
@@ -168,7 +169,7 @@ npm install --save-dev @repometry/advisories
 - The plugin ID is `advisories`, category `security`. Its one check, `vulnerable-dependency`, sits on the lockfile line of each affected package, with the advisory's severity as its level. It counts toward the Security grade.
 - Only versioned Package URLs (type, name, version) leave the machine, and only for dependencies with evidence of a public registry origin, including npm, Yarn Berry, Cargo, uv, Bundler and Dart. Local paths, repository names, private registries, Git dependencies, workspace packages, SBOM entries and packages without that evidence stay local and count as unchecked.
 - Results reflect OSV on the recorded check date. Each range worker reuses its queries across its commits.
-- With no eligible dependency, Repometry records the reason and queries nothing. A failed query gives `Advisories not checked` with the reason, and the analysis is partial. A check over 10 seconds fails with `OSV check timed out`.
+- With no eligible dependency, Repometry records the reason and queries nothing. A failed query gives `Advisories not checked` with the reason, and the analysis is partial. Each OSV request has a 10-second limit. Each inspection allows 20 to 60 seconds in total, depending on how many query batches it needs.
 - A static report includes the matching package names, versions and findings, so publish it only to its intended audience.
 
 The report's Dependencies page has a Packages view and an Advisories view. An advisory row is named by its CVE alias, else its OSV ID, and shows level, CVSS score, affected packages, fixed versions, the chain that brought each package in, and a summary.
@@ -354,7 +355,7 @@ A `coverage` rule removes the matching files from repository and changed-line co
 
 ## Source
 
-`source` and `report --source` choose where an exported report reads source files:
+`source` and `report --source` choose where an exported report reads source files. Pass `--source` to `view` or to repository shorthand to select the provider for a live report.
 
 | Value | Meaning |
 | --- | --- |
@@ -362,16 +363,19 @@ A `coverage` rule removes the matching files from repository and changed-line co
 | `none` | No source files. |
 | `ID` or `ID:SPEC` | Built-in source plugin `github`, `gitlab` or `local`; `SPEC` names the repository, as in `github:OWNER/REPO`. |
 
-`view` ignores `source` and reads the local Git repository.
+A local `view` reads source from the local Git repository by default. A remote view uses the configured provider or detects the GitLab.com or GitHub.com remote.
 
 ## Report and view
 
 `repometry report [FORMAT[=PATH]]...` writes reports from saved inspections: the given formats, else `reports`, else `html`. Each format needs its own path.
 
+Source links for `gitlab.com` follow its HTTPS or SSH remote. For self-managed GitLab, select the provider with `repometry <repository-url> --source gitlab`. If the SSH endpoint differs from the web address, use `--source gitlab:https://host/group/project`. GitLab CI can supply the web address through `CI_SERVER_URL` and `CI_PROJECT_PATH`.
+
 | Format | Default path | Writes |
 | --- | --- | --- |
 | `html` | `.repometry/report/html` | A static report: `index.html`, viewer files, `summary.json`, data files and five badges. |
 | `json` | `.repometry/report/summary.json` | The summary of every saved commit. |
+| `codequality` | `gl-code-quality.json` | Findings with a source path and line, in the GitLab Code Quality format. Uses the inspection for the checkout’s HEAD, or the latest saved commit when the store is opened outside a repository. |
 
 `report html=DIR` writes into a missing or empty folder, or over an earlier export, which lists its files in `export-files.json`. It replaces those files and removes ones it no longer writes, but keeps the data under `details/` and `dependencies/` so an open tab keeps working. Any other file in the folder stops it with `Choose an empty viewer directory or an existing Repometry export` or `Use a dedicated viewer destination containing only Repometry export files`.
 

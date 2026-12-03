@@ -2,7 +2,8 @@ import { advisoryDate, advisoryId } from '@repometry/core/internal/model/depende
 import type { AdvisoryReference } from '@repometry/core/internal/model/dependency-advisory.js';
 import { isRecord } from '@repometry/core/internal/model/plugin-data.js';
 
-const batchSize = 1000;
+export const osvBatchSize = 1000;
+export const osvRequestTimeout = 10_000;
 const responseLimit = 32 * 1024 * 1024;
 
 interface Query {
@@ -36,8 +37,8 @@ export class OsvClient {
   async query(purls: readonly string[], signal: AbortSignal): Promise<ReadonlyMap<string, readonly AdvisoryReference[]>> {
     const results = new Map<string, readonly AdvisoryReference[]>();
     const distinct = [...new Set(purls)];
-    for (let start = 0; start < distinct.length; start += batchSize) {
-      await this.queryBatch(distinct.slice(start, start + batchSize), results, signal);
+    for (let start = 0; start < distinct.length; start += osvBatchSize) {
+      await this.queryBatch(distinct.slice(start, start + osvBatchSize), results, signal);
     }
     return results;
   }
@@ -78,18 +79,19 @@ export class OsvClient {
   }
 
   private async read(path: string, request: RequestInit, signal: AbortSignal): Promise<unknown> {
+    const deadline = AbortSignal.any([signal, AbortSignal.timeout(osvRequestTimeout)]);
     let response: Response;
     try {
-      response = await fetch(new URL(path, this.origin), { ...request, signal, redirect: 'error' });
+      response = await fetch(new URL(path, this.origin), { ...request, signal: deadline, redirect: 'error' });
     } catch {
-      throw new Error(signal.aborted ? 'OSV check timed out' : 'Could not reach OSV');
+      throw new Error(deadline.aborted ? 'OSV check timed out' : 'Could not reach OSV');
     }
     if (!response.ok) throw new Error('OSV returned HTTP ' + response.status);
     try {
       return JSON.parse(await boundedText(response));
     } catch (error) {
       if (error instanceof ResponseTooLarge) throw error;
-      throw new Error(signal.aborted ? 'OSV check timed out' : 'OSV returned invalid JSON');
+      throw new Error(deadline.aborted ? 'OSV check timed out' : 'OSV returned invalid JSON');
     }
   }
 }

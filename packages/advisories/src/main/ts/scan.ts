@@ -3,6 +3,7 @@ import type { AdvisoryLevel, AdvisoryLink, AdvisoryRecord, AdvisoryReference, Ad
 import type { Dependency, DependencySource } from '@repometry/core/internal/model/dependency-inventory.js';
 import { versionedPackageUrl } from '@repometry/core/internal/model/package-url.js';
 import { comparePaths } from '@repometry/core/internal/model/snapshot.js';
+import { osvBatchSize, osvRequestTimeout } from './osv.js';
 import { AdvisorySession } from './lookup.js';
 
 export const advisoryRule = 'vulnerable-dependency';
@@ -103,7 +104,7 @@ function findingFor(target: Target, advisory: AdvisoryRecord): AdvisoryFinding {
 }
 
 export async function scanAdvisories(sources: readonly DependencySource[], origins: ReadonlyMap<string, ReadonlySet<string>>,
-  { lookup = new AdvisorySession(), signal = AbortSignal.timeout(10_000), include = () => true, groups }:
+  { lookup = new AdvisorySession(), signal, include = () => true, groups }:
   { lookup?: Lookup; signal?: AbortSignal; include?: (path: string) => boolean; groups?: readonly string[] } = {}): Promise<AdvisoryScan> {
   const { eligible, outsideGroups } = targets(sources, origins, include, groups);
   const total = sources.reduce((count, source) => count + source.packages.length, 0);
@@ -113,9 +114,11 @@ export async function scanAdvisories(sources: readonly DependencySource[], origi
       : 'No dependencies with a known public registry origin' + (outsideGroups > 0 ? ' within the configured groups' : '');
     return { result: { source: osvSource, state: 'not-checked', unchecked: total, reason, ...scope }, findings: [], records: [] };
   }
+  const purls = [...new Set(eligible.map(({ purl }) => purl))];
+  const deadline = signal ?? AbortSignal.timeout(osvScanTimeout(purls.length));
   try {
-    const matches = await lookup.query(eligible.map(({ purl }) => purl), signal);
-    const advisories = await matchedAdvisories(lookup, matches.values(), signal);
+    const matches = await lookup.query(purls, deadline);
+    const advisories = await matchedAdvisories(lookup, matches.values(), deadline);
     const links: AdvisoryLink[] = [];
     const findings: AdvisoryFinding[] = [];
     const reported = new Set<string>();
@@ -133,8 +136,13 @@ export async function scanAdvisories(sources: readonly DependencySource[], origi
     return { result: { source: osvSource, state: 'checked', checkedAt: new Date().toISOString(), unchecked: total - eligible.length, links, ...scope }, findings,
       records: [...advisories.values()].sort((a, b) => comparePaths(a.id, b.id)) };
   } catch (error) {
-    const reason = signal.aborted ? 'OSV check timed out' : error instanceof Error && /^OSV |^Could not reach OSV/.test(error.message)
+    const reason = deadline.aborted ? 'OSV check timed out' : error instanceof Error && /^OSV |^Could not reach OSV/.test(error.message)
       ? error.message : 'Could not read advisory data';
     return { result: { source: osvSource, state: 'not-checked', unchecked: total, reason, ...scope }, findings: [], records: [], failed: true };
   }
+}
+
+/** Allow a request window for each sequential query batch, plus one for advisory details. */
+export function osvScanTimeout(packages: number): number {
+  return Math.min(60_000, (Math.max(1, Math.ceil(packages / osvBatchSize)) + 1) * osvRequestTimeout);
 }

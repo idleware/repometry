@@ -51,7 +51,7 @@ export async function resolveReviewRevisions(directory: string, base: string, re
   const [head, requested] = await Promise.all([resolveGitCommit(directory, revision),
     resolveGitCommit(directory, base).catch((error: unknown) => {
       throw new Error((error instanceof Error ? error.message : String(error)) + '. A review needs the base history: fetch it, '
-        + 'for example with fetch-depth: 0 on actions/checkout.', { cause: error });
+        + 'with a full Git checkout.', { cause: error });
     })]);
   return { head, mergeBase: await findMergeBase(directory, requested, head) };
 }

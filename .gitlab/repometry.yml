@@ -1,0 +1,107 @@
+# Include from .gitlab-ci.yml. The history job needs job-token Git pushes enabled.
+.repometry:
+  image: node:24
+  variables:
+    GIT_DEPTH: "0"
+  before_script:
+    - |
+      repometry() {
+        env -u REPOMETRY_MR_TOKEN -u CI_JOB_TOKEN -u CI_REPOSITORY_URL npx --yes repometry "$@"
+      }
+      analyze() {
+        repometry analyze "$@" || [ "$?" -eq 2 ]
+      }
+
+repometry-pages:
+  extends: .repometry
+  resource_group: repometry-history
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
+  pages:
+    publish: repometry-public
+  artifacts:
+    reports:
+      codequality: gl-code-quality.json
+  script:
+    - |
+      store=$(mktemp -d)
+      trap 'rm -rf "$store"' EXIT
+      git init -q -b repometry "$store"
+      if git ls-remote --exit-code "$CI_REPOSITORY_URL" refs/heads/repometry >/dev/null; then
+        git -C "$store" fetch -q --depth 1 "$CI_REPOSITORY_URL" refs/heads/repometry
+        git -C "$store" reset -q --hard FETCH_HEAD
+      else
+        [ "$?" -eq 2 ] || exit 1
+      fi
+      if git rev-parse -q --verify HEAD~2 >/dev/null; then
+        start=$(git rev-list --first-parent -n 22 HEAD | tail -n 1)
+        analyze "$start..HEAD~1" --store "$store" --skip-saved
+      fi
+      analyze --store "$store"
+      repometry report "html=repometry-public" codequality --store "$store" --source gitlab --branch "$CI_DEFAULT_BRANCH"
+      git -C "$store" add -A
+      if ! git -C "$store" diff --cached --quiet; then
+        git -C "$store" -c user.name='Repometry' -c user.email='repometry@localhost' \
+          commit -qm "chore(metrics): inspect $CI_COMMIT_SHORT_SHA [skip ci]"
+        git -C "$store" push -q "$CI_REPOSITORY_URL" HEAD:refs/heads/repometry
+      fi
+
+repometry-review:
+  extends: .repometry
+  resource_group: repometry-review-$CI_MERGE_REQUEST_IID
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+  artifacts:
+    when: always
+    paths:
+      - repometry-review.md
+    reports:
+      codequality: gl-code-quality.json
+  script:
+    - |
+      store=$(mktemp -d)
+      trap 'rm -rf "$store"' EXIT
+      head=${CI_MERGE_REQUEST_SOURCE_BRANCH_SHA:-$CI_COMMIT_SHA}
+      git checkout --quiet --detach "$head"
+      analyze --store "$store"
+      repometry report codequality --store "$store"
+      status=0
+      repometry review "$CI_MERGE_REQUEST_DIFF_BASE_SHA" "$head" --pull "$CI_MERGE_REQUEST_IID" \
+        --markdown repometry-review.md || status=$?
+      if [ -f repometry-review.md ] && [ -n "${REPOMETRY_MR_TOKEN:-}" ] &&
+        [ "$CI_PROJECT_ID" = "$CI_MERGE_REQUEST_PROJECT_ID" ] &&
+        [ "$CI_PROJECT_ID" = "$CI_MERGE_REQUEST_SOURCE_PROJECT_ID" ]; then
+        node --input-type=module <<'JS'
+      import { readFile } from 'node:fs/promises';
+
+      const { CI_API_V4_URL, CI_PROJECT_ID, CI_MERGE_REQUEST_IID, REPOMETRY_MR_TOKEN } = process.env;
+      const mergeRequest = `/projects/${CI_PROJECT_ID}/merge_requests/${CI_MERGE_REQUEST_IID}`;
+      const expectedHead = process.env.CI_MERGE_REQUEST_SOURCE_BRANCH_SHA || process.env.CI_COMMIT_SHA;
+      const body = await readFile('repometry-review.md', 'utf8');
+      const marker = '<!-- repometry-review -->';
+
+      async function request(path, method = 'GET', payload) {
+        const response = await fetch(CI_API_V4_URL + path, {
+          method, redirect: 'error', signal: AbortSignal.timeout(15_000),
+          headers: { 'PRIVATE-TOKEN': REPOMETRY_MR_TOKEN, 'Content-Type': 'application/json' },
+          body: payload === undefined ? undefined : JSON.stringify(payload),
+        });
+        if (!response.ok) throw new Error(`GitLab ${method} failed with HTTP ${response.status}`);
+        return { data: await response.json(), next: response.headers.get('x-next-page') };
+      }
+
+      if ((await request(mergeRequest)).data.sha === expectedHead && body.startsWith(marker + '\n')) {
+        const { data: user } = await request('/user');
+        const notes = mergeRequest + '/notes';
+        let page = '1';
+        let existing;
+        while (page && !existing) {
+          const { data, next } = await request(notes + '?per_page=100&page=' + encodeURIComponent(page));
+          existing = data.find(note => note.author.id === user.id && note.body.startsWith(marker + '\n'));
+          page = next;
+        }
+        await (existing ? request(notes + '/' + existing.id, 'PUT', { body }) : request(notes, 'POST', { body }));
+      }
+      JS
+      fi
+      exit "$status"

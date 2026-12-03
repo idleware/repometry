@@ -176,7 +176,7 @@ async function prepareLocalSite(reader: ReportReader, session: ExportReportReade
   const spool = join(staging, 'prepared');
   const subjects = (await reader.subjects!()).filter(subject => subject.kind === 'commit');
   const progress = options.progress ?? silentProgress;
-  progress.phase(`Reading ${count(subjects.length)} inspections.`);
+  progress.phase(`Reading ${count(subjects.length)} inspections.`, 'reading the inspections');
   const parallel = options.parallel && subjects.length >= 100 ? await prepareInWorkers(await session.ordered(subjects), session.directory, staging, spool, options) : undefined;
   if (parallel) {
     for (const group of parallel) {
@@ -215,10 +215,10 @@ async function prepareLocalSite(reader: ReportReader, session: ExportReportReade
       prepared.set(subject.id, { contents });
     }
   }
-  progress.phase('Reading the commit history.');
+  progress.phase('Reading the commit history.', 'reading the history');
   const rows = orderSummaries(await withCommitMetadata(summaries, options.readCommitMetadata));
   const pathIndex = paths.text();
-  progress.phase(`Writing details of ${count(rows.length)} commits.`);
+  progress.phase(`Writing details of ${count(rows.length)} commits.`, 'writing the commits');
   if (parallel) {
     const sections = await prepareRecordsInWorkers(rows.map(row => row.sha), pathIndex, staging, spool, parallel.length, progress);
     registerPrepared(sections.paths);

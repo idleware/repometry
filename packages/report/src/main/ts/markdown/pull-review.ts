@@ -15,13 +15,13 @@ const groups: readonly { readonly effect: IssueEffect; readonly title: string; r
 const verdicts: Readonly<Record<PullReview['verdict'], string>> = { passed: 'Passed', failed: 'Failed', unmeasured: 'Not measured' };
 
 /** The review as Markdown: the run summary and the pull request comment carry the same text. */
-export function pullReviewMarkdown(review: PullReview): string {
-  const head = [reviewMarker, `## ${review.verdict === 'unmeasured' ? '' : `${flag(review.verdict)} `}repometry`, '', headline(review), '',
+export function pullReviewMarkdown(review: PullReview, { github = false } = {}): string {
+  const head = [reviewMarker, `## ${review.verdict === 'unmeasured' ? '' : `${flag(review.verdict, github)} `}repometry`, '', headline(review), '',
     ...facts(review).map(line => `- ${line}`), ''];
   const annotated = review.issues.filter(issue => issue.effect === 'new' || issue.effect === 'worsened').length;
   const ranges = review.coverage.uncovered.length;
-  const tail = [...annotated > annotationLimit ? [`Annotated on the diff: ${annotationLimit} of ${annotated}.`, ''] : [],
-    ...ranges > annotationLimit ? [`Annotated on the diff: ${annotationLimit} of ${ranges} uncovered ranges.`, ''] : []];
+  const tail = [...github && annotated > annotationLimit ? [`Annotated on the diff: ${annotationLimit} of ${annotated}.`, ''] : [],
+    ...github && ranges > annotationLimit ? [`Annotated on the diff: ${annotationLimit} of ${ranges} uncovered ranges.`, ''] : []];
   const { lines, cut } = issueTables(review, maxLength - [...head, ...tail].join('\n').length - 200);
   return [...head, ...lines, ...tail, ...cut ? [`${cut} more issues not shown.`, ''] : []].join('\n');
 }
@@ -66,10 +66,10 @@ function fitTable({ title, folded, heads, rows }: { title: string; folded: boole
  * The verdict flag that, with the name, forms the logo. Comments load it from master, so these paths must never change.
  * It is cropped to its ink: at 17 px it stands on the heading's baseline at cap height.
  */
-function flag(verdict: 'passed' | 'failed'): string {
+function flag(verdict: 'passed' | 'failed', github: boolean): string {
   const asset = (theme: string) => `${assets}/flag-${verdict}-${theme}.svg`;
-  return `<picture><source media="(prefers-color-scheme: dark)" srcset="${asset('dark')}">`
-    + `<img src="${asset('light')}" alt="" width="17" height="17"></picture>`;
+  const image = `<img src="${asset('light')}" alt="" width="17" height="17">`;
+  return github ? `<picture><source media="(prefers-color-scheme: dark)" srcset="${asset('dark')}">${image}</picture>` : image;
 }
 
 function headline({ verdict, issues, base, mergeBase, head, changedFiles }: PullReview): string {

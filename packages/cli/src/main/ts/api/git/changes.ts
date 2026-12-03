@@ -21,7 +21,7 @@ export async function findMergeBase(repository: string, base: string, head: stri
     found = await gitText(repository, ['merge-base', '--all', base, head]);
   } catch (error) {
     if (error instanceof Error && 'code' in error && error.code === 1) {
-      throw new Error('No merge base found. Make the histories of both commits available locally, for example with fetch-depth: 0 on actions/checkout.');
+      throw new Error('No merge base found. Make the histories of both commits available locally, with a full Git checkout.');
     }
     throw error;
   }

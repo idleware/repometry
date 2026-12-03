@@ -1,6 +1,8 @@
 import { randomUUID } from 'node:crypto';
 import { mkdir, rename, rm, writeFile } from 'node:fs/promises';
 import { basename, dirname, resolve } from 'node:path';
+import { resolveGitCommit } from '../api/git/git.js';
+import { codeQuality } from '@repometry/report/internal/json/projections/code-quality.js';
 import { commitMetadataReader } from '../api/git/commit-metadata.js';
 import { readLocalSources, sourceRemotes } from '../api/git/local-sources.js';
 import type { Distribution } from '../compose/distribution.js';
@@ -14,12 +16,15 @@ import { listPullReviews } from '@repometry/report/internal/json/store/pull-revi
 import { readDisplayConfig } from './config.js';
 import { configuredPath } from './config-path.js';
 import { tryGitExport } from './git-export.js';
+import type { CommandProgress } from '@repometry/core/internal/model/progress.js';
 import type { Invocation } from './arguments.js';
 import { findRepository, invocationDirectory, isDirectory, selectStore } from './store.js';
 import type { Store } from './store.js';
-import { lineProgress } from '@repometry/core/internal/model/progress.js';
+import { lineProgress, timed } from '@repometry/core/internal/model/progress.js';
 
-const reporters = { html: '.repometry/report/html', json: '.repometry/report/summary.json' } as const;
+const reporters = {
+  html: '.repometry/report/html', json: '.repometry/report/summary.json', codequality: 'gl-code-quality.json',
+} as const;
 export const reporterIds = Object.keys(reporters);
 
 type Config = Awaited<ReturnType<typeof readDisplayConfig>>;
@@ -28,7 +33,13 @@ export function displayLanguages(distribution?: Distribution) {
   return distribution === undefined ? defaultLanguages : languageRegistry(distribution.bundled, distribution.parsers);
 }
 
-export async function outputReports(root: string, store: Store, input: Invocation, config: Config, distribution?: Distribution) {
+export function outputReports(root: string, store: Store, input: Invocation, config: Config, distribution?: Distribution) {
+  const progress = lineProgress(line => process.stderr.write(line + '\n'));
+  return timed(progress, () => renderReports(root, store, input, config, distribution, progress));
+}
+
+async function renderReports(root: string, store: Store, input: Invocation, config: Config, distribution: Distribution | undefined,
+  progress: CommandProgress) {
   const typed = input.args.length > 0;
   const base = typed ? invocationDirectory(input) : root;
   const configured = config.reports.length ? config.reports : ['html'];
@@ -52,25 +63,28 @@ export async function outputReports(root: string, store: Store, input: Invocatio
   const pulls = store.path ? await listPullReviews(store.path) : [];
   const options = { languages: displayLanguages(distribution), sources,
     components: config.components, pulls, readCommitMetadata, branch: input.text('branch') ?? config.branch,
-    title: input.text('title') ?? basename(root), parallel: true, progress: lineProgress(line => process.stderr.write(line + '\n')) };
+    title: input.text('title') ?? basename(root), parallel: true, progress };
   for (const request of requests) {
     if (request.format === 'html') {
-      const started = Date.now();
-      options.progress.phase(`Exporting the HTML report to ${request.path}.`);
+      progress.phase(`Exporting the HTML report to ${request.path}.`);
       await exportSite(store.reader, request.path, options);
-      const seconds = (Date.now() - started) / 1000;
-      if (seconds >= 3) process.stderr.write(`Exported the HTML report in ${seconds.toFixed(1)} s.\n`);
+    }
+    else if (request.format === 'codequality') {
+      const sha = repository === undefined ? (await store.reader.listSummaries?.())?.[0]?.sha : await resolveGitCommit(repository, 'HEAD');
+      if (sha === undefined) throw new Error('No saved commit inspection. Run repometry analyze first.');
+      const report = await store.reader.read({ kind: 'commit', id: sha });
+      await writeReport(request.path, Buffer.from(JSON.stringify(codeQuality(report.findings ?? [])) + '\n'));
     }
     else {
       const rows = await store.reader.listSummaries?.() ?? (await store.reader.list()).filter(report => report.subject.kind === 'commit').map(commitSummary);
       const data = siteSummary(await withCommitMetadata(rows, readCommitMetadata), options);
-      await writeSummary(request.path, data);
+      await writeReport(request.path, data);
     }
   }
   return requests;
 }
 
-async function writeSummary(path: string, data: Buffer): Promise<void> {
+async function writeReport(path: string, data: Buffer): Promise<void> {
   await mkdir(dirname(path), { recursive: true });
   const temporary = `${path}.${randomUUID()}.tmp`;
   try {
@@ -99,11 +113,12 @@ export async function viewTarget(input: Invocation, port: number, distribution?:
   const store = await liveStore(root, target, storeOption, input, repository !== undefined);
   const [pulls, config] = await Promise.all([store.path ? listPullReviews(store.path) : [], readDisplayConfig(root, input, distribution)]);
   const local = repository ? readLocalSources(repository) : undefined;
-  const source = input.remote ? resolveSourceLocator(config.source, { remotes: await sourceRemotes(root), env: {} })
-    : local ? resolveSourceLocator('local', { remotes: [], env: {} }) : undefined;
-  const server = await serveSite(store.reader, port, { languages: displayLanguages(distribution), title: input.text('title') ?? basename(root), components: config.components, pulls,
+  const sourceOption = input.text('source') ?? (input.remote ? config.source : local ? 'local' : 'none');
+  const source = resolveSourceLocator(sourceOption, { remotes: await sourceRemotes(root), env: input.remote ? {} : process.env });
+  const progress = lineProgress(line => process.stderr.write(line + '\n'));
+  const server = await timed(progress, () => serveSite(store.reader, port, { languages: displayLanguages(distribution), title: input.text('title') ?? basename(root), components: config.components, pulls,
     branch: input.text('branch') ?? config.branch, readCommitMetadata: repository ? commitMetadataReader(repository) : undefined,
-    sources: source, progress: lineProgress(line => process.stderr.write(line + '\n')) }, local);
+    sources: source, progress }, local));
   return { ...server, label: `${basename(root)} (live from ${store.path ?? storeOption})` };
 }
 

@@ -21,7 +21,7 @@ export function resolveSourceLocator(option: string | undefined, context: Omit<S
 function namedSourceLocator(option: string, context: Omit<SourceContext, 'option'>, providers: readonly SourcePlugin[]) {
   const colon = option.indexOf(':');
   const id = colon < 0 ? option : option.slice(0, colon);
-  const spec = colon < 0 ? undefined : option.slice(colon + 1);
+  const spec = colon < 0 ? '' : option.slice(colon + 1);
   const provider = providers.find(item => item.id === id);
   if (!provider) throw new Error(`Unknown source provider: ${id}. Choose ${providers.map(item => item.id).join(', ')}.`);
   const locator = provider.locate({ ...context, option: spec });

@@ -39,11 +39,13 @@ import { displayLanguages, outputReports, reporterIds, viewTarget } from './repo
 import { parseRange } from './revisions.js';
 import type { RevisionRange } from './revisions.js';
 import { findRepository, invocationDirectory, selectStore, writableStore } from './store.js';
-import { lineProgress } from '@repometry/core/internal/model/progress.js';
+import { lineProgress, timed } from '@repometry/core/internal/model/progress.js';
+import type { CommandProgress } from '@repometry/core/internal/model/progress.js';
 
 const configOptions = { config: option('FILE|JSON', 'Read a different JSON configuration, or take it inline.'), 'no-config': flag('Skip configuration.') };
 const importOption = option('FORMAT=PATH', 'Import a report produced by another tool. Repeatable.', { multiple: true });
 const excludeOption = option('PATTERN', 'Exclude a path or glob. Repeatable.', { multiple: true });
+const sourceOption = option('auto|none|ID[:SPEC]', 'Select where the report reads source files.');
 const ciOption = option('PROVIDER', 'Send CI output to github or none.');
 const repoOption = option('DIR|URL', 'Run in the given repository.', { short: 'C' });
 const storeOption = option('PATH|git:REF', 'Select a report store.');
@@ -76,12 +78,12 @@ function commands({ distribution, name }: CliDistribution): Readonly<Record<stri
     review: {
       description: 'Report the issues a change adds or makes worse on the lines it changes.', parameters: 'BASE [HEAD]', min: 1, max: 2,
       options: { ...configOptions, repo: repoOption, import: importOption, exclude: excludeOption, ci: ciOption,
-        pull: option('NUMBER', 'Name the pull request in the result.'),
-        markdown: option('PATH', 'Also write the result as Markdown, for a pull request comment.') }, run: input => review(input, distribution),
+        pull: option('NUMBER', 'Name the pull or merge request in the result.'),
+        markdown: option('PATH', 'Also write the result as a Markdown review comment.') }, run: input => review(input, distribution),
     },
     report: {
-      description: 'Render HTML or JSON from saved reports.', parameters: '[FORMAT[=PATH]]...', max: Infinity,
-      options: { ...displayOptions, ...storageOptions, source: option('auto|none|ID[:SPEC]', 'Select where the report reads source files.') },
+      description: 'Render HTML, JSON or Code Quality from saved reports.', parameters: '[FORMAT[=PATH]]...', max: Infinity,
+      options: { ...displayOptions, ...storageOptions, source: sourceOption },
       async run(input) {
         const { root, store } = await context(input);
         const config = await readDisplayConfig(root, input, distribution);
@@ -90,7 +92,7 @@ function commands({ distribution, name }: CliDistribution): Readonly<Record<stri
     },
     view: {
       description: 'Open a repository, store or exported site locally.', parameters: '[TARGET]', max: 1,
-      options: { ...displayOptions, store: storeOption, port: portOption },
+      options: { ...displayOptions, store: storeOption, port: portOption, source: sourceOption },
       async run(input) {
         const listen = port(input.text('port') ?? '0');
         await useRepository(input, input.args[0], async resolved => announce(await viewTarget(resolved, listen, distribution)), false);
@@ -152,7 +154,7 @@ function analyzeAndView(distribution?: Distribution): Shortcut {
   return {
     description: 'Analyze a repository and show its report locally.',
     parameters: '[REVISION | BASE..[HEAD]]', min: 1, max: 2,
-    options: { ...displayOptions, store: storeOption, port: portOption, concurrency: concurrencyOption, exclude: excludeOption },
+    options: { ...displayOptions, store: storeOption, port: portOption, source: sourceOption, concurrency: concurrencyOption, exclude: excludeOption },
     matches(target) {
       return isRepositoryUrl(target) || target === '.' || target === '..' || /^\.\.?[/\\]|^[/\\]|^[a-z]:[/\\]/i.test(target)
         || statSync(target, { throwIfNoEntry: false })?.isDirectory() === true;
@@ -197,7 +199,12 @@ function runAnalysis(input: Invocation, distribution?: Distribution, emit = prin
   return analyze(input, distribution, emit);
 }
 
-async function analyze(input: Invocation, distribution?: Distribution, emit = print): Promise<number> {
+function analyze(input: Invocation, distribution?: Distribution, emit = print): Promise<number> {
+  const progress = lineProgress(line => process.stderr.write(line + '\n'));
+  return timed(progress, () => analyzeCommit(input, progress, distribution, emit));
+}
+
+async function analyzeCommit(input: Invocation, progress: CommandProgress, distribution?: Distribution, emit = print): Promise<number> {
   const { directory, root, store } = await context(input);
   const output = writableStore(store);
   const workingTree = input.flag('working-tree');
@@ -220,7 +227,7 @@ async function analyze(input: Invocation, distribution?: Distribution, emit = pr
   const report = skipped ? await store.reader.read({ kind: 'commit', id: savedId })
     : await inspectWithOptions({ directory, output, source: workingTree ? { workingTree: true } : { revision },
       ...coverage, exclude: listOption(input, 'exclude', config.exclude), ignore: config.ignore, plugins: config.plugins, parsers: config.parsers,
-      licenseInputs, findingInputs: findings, findingRoot }, { inventory, progress: lineProgress(line => process.stderr.write(line + '\n')),
+      licenseInputs, findingInputs: findings, findingRoot }, { inventory, progress,
         threads: fileThreads(configuration, availableParallelism(), distribution) });
   announceMissingLanguages(inventory.results());
   emit({ schema: 'urn:repometry:schema:analysis-result:1', ...inspectionSummary(report), ...(skipped ? { skipped: true } : {}),
@@ -228,7 +235,14 @@ async function analyze(input: Invocation, distribution?: Distribution, emit = pr
   return report.status === 'partial' ? 2 : 0;
 }
 
-async function analyzeRange(input: Invocation, range: RevisionRange, distribution?: Distribution, emit = print): Promise<number> {
+function analyzeRange(input: Invocation, range: RevisionRange, distribution?: Distribution, emit = print): Promise<number> {
+  const progress = lineProgress(line => process.stderr.write(line + '\n'));
+  return timed(progress, () => analyzeCommitRange(input, range, progress, distribution, emit), ({ commits }) => ({ commits, summed: true }))
+    .then(({ code }) => code);
+}
+
+async function analyzeCommitRange(input: Invocation, range: RevisionRange, progress: CommandProgress, distribution?: Distribution,
+  emit = print): Promise<{ code: number; commits: number }> {
   const { directory, root, store } = await context(input);
   const output = writableStore(store);
   if (input.flag('working-tree')) throw new Error('Choose a range or --working-tree');
@@ -248,12 +262,12 @@ async function analyzeRange(input: Invocation, range: RevisionRange, distributio
     // Workers need the distribution module to recreate its executable plugins.
     concurrency: distribution !== undefined && distribution.moduleUrl === undefined ? 1 : concurrency,
     distribution,
-    skipSaved: input.flag('skip-saved'),
+    skipSaved: input.flag('skip-saved'), progress,
   });
   announceMissingLanguages(missingLanguagePlugins);
   emit({ schema: 'urn:repometry:schema:analyze-range:1', range: base ? `${base}..${head}` : head,
     ...results, store: output });
-  return interrupted ? 130 : results.failed.length || results.partial.length ? 2 : 0;
+  return { commits: results.analyzed.length, code: interrupted ? 130 : results.failed.length || results.partial.length ? 2 : 0 };
 }
 
 /** The configuration, and how a worker or thread loads the same plugins again. */
@@ -315,7 +329,7 @@ async function review(input: Invocation, distribution?: Distribution): Promise<n
     profilePath: profileFile === undefined ? undefined : relative(root, profileFile).split(sep).join('/'),
     number: count(input.text('pull'), '--pull', 1) ?? (github ? await gitHubPullRequest() : undefined),
     minimumPercent: config.minCoverage, minimumLines: config.minLines, maxNewIssues: config.maxNewIssues }, revisions);
-  const markdown = pullReviewMarkdown(report);
+  const markdown = pullReviewMarkdown(report, { github });
   if (github) await writeGitHubReview(report, markdown, await gitRoot(root));
   const markdownPath = input.text('markdown');
   if (markdownPath !== undefined) await writeFile(await fileOption(input, root, directory, markdownPath, 'reports'), markdown);

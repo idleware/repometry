@@ -34,11 +34,10 @@ function forgeProject(context: SourceContext, host: string, ciProject?: string, 
     return validProject(explicit, segments);
   }
   if (ciProject) return validProject(projectAt(ciServer ?? 'https://' + host, ciProject), segments);
-  for (const remote of context.remotes) {
-    const project = validProject(remoteProject(remote), segments);
-    if (project && new URL(project.origin).hostname.toLowerCase() === host) return project;
-  }
-  return undefined;
+  const projects = context.remotes.map(remote => validProject(remoteProject(remote), segments));
+  const hosted = projects.find(project => project && new URL(project.origin).hostname.toLowerCase() === host);
+  // An explicit GitLab provider also identifies a self-managed origin from the actual remote.
+  return hosted ?? (context.option === '' && host === 'gitlab.com' ? projects.find(project => project !== undefined) : undefined);
 }
 
 interface Project { readonly origin: string; readonly path: string }
@@ -54,8 +53,9 @@ function projectAt(server: string, path: string): Project | undefined {
     const url = new URL(server);
     if (!['https:', 'http:'].includes(url.protocol) || url.username || url.password) return undefined;
     const project = path.replace(/^\/+|\/+$/g, '').replace(/\.git$/, '');
+    const prefix = url.pathname.replace(/\/+$/, '');
     return project.split('/').every(part => /^[A-Za-z0-9_.-]+$/.test(part) && part !== '.' && part !== '..')
-      ? { origin: url.origin, path: project } : undefined;
+      ? { origin: url.origin + prefix, path: project } : undefined;
   } catch {
     return undefined;
   }
