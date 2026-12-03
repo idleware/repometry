@@ -29,30 +29,29 @@ npm install --global repometry   # or run any command with npx
 
 | Package | Includes | Installed size |
 | --- | --- | --- |
-| `@repometry/core` | The engine: data model, plugin API and analysis pipeline, for use from code; no command, no languages embedded | 4 MB |
-| `@repometry/cli` | + the `repometry` command, built-in inspections and the report viewer; no [languages](docs/native-languages.md) embedded | 8 MB |
-| `repometry` | + JavaScript, TypeScript, Go, Python, Java, PHP | 20 MB |
-| `@repometry/all` | + Ruby, Kotlin, HCL, Lua, Scala, Elixir, Rust, R, Zig, OCaml, Perl, C#, C, C++, Swift, Bash, Dart; dependency advisories, registry metadata and linters | 58 MB |
+| `repometry` | JavaScript, TypeScript, Go, Python, Java, PHP | 20 MB |
+| `@repometry/all` | Every [language](docs/native-languages.md) and [plugin](docs/cli.md#plugins) | 58 MB |
+| `@repometry/cli` | The command without languages | 8 MB |
+| `@repometry/core` | The engine, for use from code | 4 MB |
 
 ## Usage
 
 | Command | What it does |
 | --- | --- |
-| `npx repometry https://github.com/OWNER/REPO.git` | Analyze a remote repository and open its report |
-| `npx repometry git@github.com:microsoft/TypeScript.git HEAD~25..HEAD` | The same over SSH, for the last 25 commits |
+| `repometry https://github.com/OWNER/REPO.git` | Analyze any repository and serve its report |
 | `repometry analyze` | Inspect HEAD and save it under `.repometry/` |
 | `repometry analyze HEAD~50..HEAD --skip-saved` | Inspect the last 50 commits |
-| `repometry analyze --import lcov=coverage/lcov.info` | Add coverage or scanner results |
+| `repometry analyze --import lcov=coverage/lcov.info` | Inspect HEAD with its test coverage |
 | `repometry view` | Open the report |
 | `repometry report html` | Export a static report |
-| `repometry review origin/main` | Check the issues a change adds on its lines |
+| `repometry review origin/main` | Check the issues a change adds |
 | `repometry help` | List every command |
 
-Shared options go in `repometry.config.json`. A report shows everything its store holds; publish it only where that data may go.
+A report shows everything its store holds, so publish it only where that data may go.
 
 ## Docs
 
-[Commands and configuration](docs/cli.md) · [CI](docs/ci.md) · [Languages](docs/native-languages.md) · [Plugins](docs/plugins.md) · [Linters](docs/cli.md#linters) · [Dependencies](docs/cli.md#license-checks) · [Store](docs/store.md) · [Network](docs/network.md) · [Metrics](docs/metrics.md)
+[Commands and configuration](docs/cli.md) · [CI](docs/ci.md) · [Languages](docs/native-languages.md) · [Plugins](docs/plugins.md) · [Metrics](docs/metrics.md) · [Store](docs/store.md) · [Network](docs/network.md)
 
 ## License
 
