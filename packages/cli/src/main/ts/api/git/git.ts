@@ -4,7 +4,7 @@ import type { ChildProcessWithoutNullStreams } from 'node:child_process';
 import { promisify } from 'node:util';
 import { comparePaths, isExcludedDirectory, utf8 } from '@repometry/core/internal/model/snapshot.js';
 import type { SourceSnapshot } from '@repometry/core/internal/model/snapshot.js';
-import { binaryProbeBytes, isClaimedText, maxClaimedFileBytes } from '@repometry/core/internal/model/source.js';
+import { binaryProbeBytes, isClaimedText, maxClaimedFileBytes, maxSourceBytes } from '@repometry/core/internal/model/source.js';
 import type { SupplementalFileSelection } from '@repometry/core/internal/model/source.js';
 import { rootManifestPriority } from '@repometry/core/internal/model/project-metadata.js';
 import { isGeneratedSource } from '@repometry/core/internal/profile/exclusions.js';
@@ -254,17 +254,26 @@ export async function readGitCommit(directory: string, revision: string,
   const notices = foreignCode && foreignCodeInventory(tree.map(({ path }) => path), foreignCode);
   const vendorBanners = new Set((notices ? notices.vendored : []).filter(vendorBannerCandidate));
   const vendorBannerEntries = tree.filter(({ path }) => vendorBanners.has(path));
-  const entries = tracked.filter(({ path }) => isSource(path));
-  const claimed = tracked.filter(({ path }) => !isSource(path) && claims?.(path));
-  const large = claimed.filter(({ size, path }) => size !== undefined && size > claimLimit(path));
+  const oversizedSources: string[] = [];
+  const entries: GitFile[] = [];
+  const requested: GitFile[] = [];
+  const large: GitFile[] = [];
+  for (const file of tracked) {
+    if (isSource(file.path)) {
+      if ((file.size ?? 0) > maxSourceBytes) oversizedSources.push(file.path);
+      else entries.push(file);
+    } else if (claims?.(file.path)) {
+      if (file.size !== undefined && file.size > claimLimit(file.path)) large.push(file);
+      else requested.push(file);
+    }
+  }
   const binary = new Set<string>();
   for (const { path, oid } of large) {
     const probe = () => isBinaryBlob(directory, oid);
     if (await (history ? history.isBinary(oid, probe) : probe())) binary.add(path);
   }
   const oversized = new Set(large.filter(({ path }) => !binary.has(path)).map(({ path }) => path));
-  const skipped = new Set(large.map(({ path }) => path));
-  const requested = claimed.filter(({ path }) => !skipped.has(path));
+  const skipped = new Set([...oversizedSources, ...large.map(({ path }) => path)]);
   const supplementalEntries = supplemental
     ? tracked.filter(({ path, size }) => (size ?? 0) <= maxClaimedFileBytes && supplemental.matches(path)) : [];
   const manifestEntries = tracked.filter(({ path, size }) =>
@@ -321,6 +330,7 @@ export async function readGitCommit(directory: string, revision: string,
     ...(supplementalFiles.length ? { supplementalFiles } : {}),
     ...(unavailableSupplementalFiles.length ? { unavailableSupplementalFiles } : {}),
     ...(projectManifests.length ? { projectManifests } : {}),
+    ...(oversizedSources.length ? { oversizedSources: oversizedSources.sort(comparePaths) } : {}),
     ...(oversized.size ? { oversizedClaims: [...oversized].sort(comparePaths) } : {}) };
 }
 

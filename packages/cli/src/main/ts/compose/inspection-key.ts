@@ -1,4 +1,4 @@
-import { readFile } from 'node:fs/promises';
+import { readTextImport } from '../api/files/bounded.js';
 import { isRecord } from '@repometry/core/internal/engine/plugin.js';
 import { recordIgnoreRules } from '@repometry/core/internal/profile/ignore.js';
 import type { FindingIgnoreRule } from '@repometry/core/internal/model/finding-ignore.js';
@@ -6,6 +6,7 @@ import type { LicenseInput } from '@repometry/core/internal/model/license-eviden
 import { debtModel } from '@repometry/core/internal/model/quality-summary.js';
 import type { FindingInput } from '@repometry/core/internal/model/scanner-import.js';
 import { digest, sourceDirectoriesExcluded } from '@repometry/core/internal/model/snapshot.js';
+import { maxSourceBytes } from '@repometry/core/internal/model/source.js';
 import { defaultSourceExclusions, generatedSourcePolicy, normalizeExclusions } from '@repometry/core/internal/profile/exclusions.js';
 import { duplicationSettings, structuralRules } from '@repometry/core/internal/profile/maintainability.js';
 import { pluginIdentity } from '@repometry/core/internal/usecases/analysis/history-cache.js';
@@ -23,7 +24,7 @@ export function inspectionProfileKey({ plugins, parsers, ignore }: { plugins: re
   ignore: readonly FindingIgnoreRule[] }, exclude: readonly string[]): string {
   const identity = [
     'commit-inspection/v2', process.version, profileForConfiguredPlugins(plugins.map(({ id }) => id)),
-    [...normalizeExclusions(exclude)].sort(), sourceDirectoriesExcluded, defaultSourceExclusions, generatedSourcePolicy,
+    [...normalizeExclusions(exclude)].sort(), sourceDirectoriesExcluded, defaultSourceExclusions, generatedSourcePolicy, maxSourceBytes,
     structuralRules, duplicationSettings, debtModel, recordIgnoreRules(ignore), parsers,
     registeredPlugins(plugins).map(plugin => [pluginIdentity(plugin), pluginRegistration(plugin)]),
   ];
@@ -48,7 +49,7 @@ export async function inspectionImports(root: string, request: ImportRequest) {
   const readImportBytes = (file: string): Promise<Buffer> => {
     const known = bytes.get(file);
     if (known !== undefined) return known;
-    const pending = readFile(file);
+    const pending = readTextImport(file);
     bytes.set(file, pending);
     return pending;
   };

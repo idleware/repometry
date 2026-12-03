@@ -173,12 +173,12 @@ test('legal findings lead to the legal issues, and the license kinds are counted
   renderLead([selected], selected, history({ [sha]: quality({ legal: { grade: 'A', checked: 1, inputs: 1, low: 0, medium: 0, high: 0, unknown: 0 } }) }),
     'legal', details({ project: { license: 'MIT', licenseFile: 'LICENSE' } }));
   const licensed = figures();
-  assert.deepEqual([licensed[0]!.label, licensed[0]!.value, licensed[0]!.link], ['Project license', 'MIT', `#metrics?sha=${sha}&file=LICENSE`]);
+  assert.deepEqual([licensed[0]!.label, licensed[0]!.value, licensed[0]!.link], ['Repo license', 'MIT', `#metrics?sha=${sha}&file=LICENSE`]);
   assert.equal(licensed[1]!.label, 'Legal findings');
   // A license with no file to open reads as text.
   renderLead([selected], selected, history({ [sha]: quality({ legal: { grade: 'A', checked: 1, inputs: 1, low: 0, medium: 0, high: 0, unknown: 0 } }) }),
     'legal', details({ project: { license: 'Apache-2.0' } }));
-  assert.deepEqual([figures()[0]!.label, figures()[0]!.value, figures()[0]!.link], ['Project license', 'Apache-2.0', null]);
+  assert.deepEqual([figures()[0]!.label, figures()[0]!.value, figures()[0]!.link], ['Repo license', 'Apache-2.0', null]);
 });
 
 test('dependencies read a direct count the lockfile did not record as not recorded, and lead to the flagged packages', () => {

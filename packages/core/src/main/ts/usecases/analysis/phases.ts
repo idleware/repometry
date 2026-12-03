@@ -269,8 +269,8 @@ export function selectAnalysisSources(snapshot: SourceSnapshot, withCoverage: bo
   imported?: ImportedLicenseEvidence) {
   const sources: SelectedSource[] = snapshot.files.map(file => ({ file, provider: languages.select(file.path) }));
   const providersByPath = new Map(sources.flatMap(({ file, provider }) => provider ? [[file.path, provider] as const] : []));
-  const unavailableFiles = new Set(sources.filter(({ file, provider }) => !provider && languages.skipped(file.path))
-    .map(({ file }) => file.path));
+  const unavailableFiles = new Set([...(snapshot.oversizedSources ?? []), ...sources
+    .filter(({ file, provider }) => !provider && languages.skipped(file.path)).map(({ file }) => file.path)]);
   const sourceFiles = sources.flatMap(({ file, provider }) => provider ? [file] : []);
   const matchesLicense = licenseFileMatcher(languages);
   const licenseInputs = imported?.files ?? selectLockInputs(

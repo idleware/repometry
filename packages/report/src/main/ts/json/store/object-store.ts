@@ -18,11 +18,18 @@ export class LocalObjectStore {
   /** Writes each object that is missing or fails its check. */
   async write(objects: ReadonlyMap<string, string>): Promise<void> {
     await ensureDirectory(join(this.directory, 'objects'));
+    const directories = new Map<string, Promise<void>>();
     await Promise.all([...objects].map(async ([id, text]) => {
       if (await this.valid(id)) return;
       const path = join(this.directory, objectPath(id));
-      await ensureDirectory(dirname(path));
-      await replaceFile(dirname(path), basename(path), objectContents(id, text));
+      const directory = dirname(path);
+      let ready = directories.get(directory);
+      if (ready === undefined) {
+        ready = ensureDirectory(directory);
+        directories.set(directory, ready);
+      }
+      await ready;
+      await replaceFile(directory, basename(path), objectContents(id, text));
     }));
   }
 

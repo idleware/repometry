@@ -1,13 +1,14 @@
 import { randomUUID } from 'node:crypto';
 import { mkdir, rename, rm, writeFile } from 'node:fs/promises';
-import { basename, dirname, resolve } from 'node:path';
+import { basename, dirname, relative, resolve } from 'node:path';
+import { repositoryPath } from '../api/import/repository-path.js';
 import { resolveGitCommit } from '../api/git/git.js';
 import { codeQuality } from '@repometry/report/internal/json/projections/code-quality.js';
 import { commitMetadataReader } from '../api/git/commit-metadata.js';
 import { readLocalSources, sourceRemotes } from '../api/git/local-sources.js';
 import type { Distribution } from '../compose/distribution.js';
 import { defaultLanguages, languageRegistry } from '../compose/languages.js';
-import { resolveSourceLocator } from '../compose/sources.js';
+import { repositoryName, resolveSourceLocator } from '../compose/sources.js';
 import { commitSummary, withCommitMetadata } from '@repometry/report/internal/json/projections/commit-summary.js';
 import { exportSite, siteSummary } from '../report/html/site/export-site.js';
 import { readExportedSummary, serveExportedSite } from '../report/html/site/exported-server.js';
@@ -44,6 +45,8 @@ async function renderReports(root: string, store: Store, input: Invocation, conf
   const base = typed ? invocationDirectory(input) : root;
   const configured = config.reports.length ? config.reports : ['html'];
   const requested = typed ? input.args : configured;
+  const remoteConfig = input.remote && !typed && input.text('config') === undefined;
+  const reportRoot = resolve(root, '.repometry', 'report');
   const requests = await Promise.all(requested.map(async spec => {
     const equal = spec.indexOf('=');
     const format = equal < 0 ? spec : spec.slice(0, equal);
@@ -51,8 +54,12 @@ async function renderReports(root: string, store: Store, input: Invocation, conf
     if (!Object.hasOwn(reporters, format)) throw new Error(`Unknown reporter: ${format}. Choose ${reporterIds.join(', ')}.`);
     if (path === '') throw new Error('Expected an output path after FORMAT=');
     const name = format as keyof typeof reporters;
-    const destination = typed && !input.remote ? resolve(path === undefined ? root : base, path ?? reporters[name])
-      : await configuredPath(root, path ?? reporters[name], 'reports', input.remote);
+    const fallback = remoteConfig && name === 'codequality' ? relative(root, resolve(reportRoot, reporters[name])) : reporters[name];
+    const destination = typed && !input.remote ? resolve(path === undefined ? root : base, path ?? fallback)
+      : await configuredPath(root, path ?? fallback, 'reports', input.remote);
+    if (remoteConfig && repositoryPath(reportRoot, destination) === null) {
+      throw new Error('Remote configuration must write reports inside .repometry/report. Use --config or an explicit output to choose another path.');
+    }
     return { format: name, path: destination };
   }));
   if (new Set(requests.map(request => request.path)).size !== requests.length) throw new Error('Each report requires a separate output');
@@ -63,7 +70,7 @@ async function renderReports(root: string, store: Store, input: Invocation, conf
   const pulls = store.path ? await listPullReviews(store.path) : [];
   const options = { languages: displayLanguages(distribution), sources,
     components: config.components, pulls, readCommitMetadata, branch: input.text('branch') ?? config.branch,
-    title: input.text('title') ?? basename(root), parallel: true, progress };
+    title: input.text('title') ?? repositoryName(sources) ?? basename(root), parallel: true, progress };
   for (const request of requests) {
     if (request.format === 'html') {
       progress.phase(`Exporting the HTML report to ${request.path}.`);
@@ -106,7 +113,7 @@ export async function viewTarget(input: Invocation, port: number, distribution?:
   }
   const root = repository ?? target;
   if (storeOption?.startsWith('git:') && storeOption.length > 4) {
-    const prepared = await tryGitExport(root, storeOption.slice(4), port, input.text('title') ?? basename(root),
+    const prepared = await tryGitExport(root, storeOption.slice(4), port, input.text('title'),
       repository && !input.remote ? () => readLocalSources(repository) : undefined);
     if (prepared) return { ...prepared, label: `${basename(root)} (exported Git report)` };
   }
@@ -114,9 +121,12 @@ export async function viewTarget(input: Invocation, port: number, distribution?:
   const [pulls, config] = await Promise.all([store.path ? listPullReviews(store.path) : [], readDisplayConfig(root, input, distribution)]);
   const local = repository ? readLocalSources(repository) : undefined;
   const sourceOption = input.text('source') ?? (input.remote ? config.source : local ? 'local' : 'none');
-  const source = resolveSourceLocator(sourceOption, { remotes: await sourceRemotes(root), env: input.remote ? {} : process.env });
+  const context = { remotes: await sourceRemotes(root), env: input.remote ? {} : process.env };
+  const source = resolveSourceLocator(sourceOption, context);
+  // Sources read from the local clone name no repository; its remote does.
+  const title = input.text('title') ?? repositoryName(source?.provider === 'local' ? resolveSourceLocator('auto', context) : source) ?? basename(root);
   const progress = lineProgress(line => process.stderr.write(line + '\n'));
-  const server = await timed(progress, () => serveSite(store.reader, port, { languages: displayLanguages(distribution), title: input.text('title') ?? basename(root), components: config.components, pulls,
+  const server = await timed(progress, () => serveSite(store.reader, port, { languages: displayLanguages(distribution), title, components: config.components, pulls,
     branch: input.text('branch') ?? config.branch, readCommitMetadata: repository ? commitMetadataReader(repository) : undefined,
     sources: source, progress }, local));
   return { ...server, label: `${basename(root)} (live from ${store.path ?? storeOption})` };

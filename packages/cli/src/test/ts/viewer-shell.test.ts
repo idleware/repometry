@@ -192,7 +192,7 @@ test('an optional file is read as JSON, and a missing or broken one reads as not
   assert.deepEqual(asked, ['present.json', 'missing.json', 'broken.json', 'offline.json']);
 });
 
-test('the project name from the export titles the tab and the header; the Digest card stays Repo', () => {
+test('the repo name from the export titles the tab and the header; the Digest card stays Repo', () => {
   const before = document.title;
   showTitle();
   assert.equal(document.title, before);
@@ -201,5 +201,7 @@ test('the project name from the export titles the tab and the header; the Digest
   showTitle();
   assert.equal(document.title, 'idleware/repometry · Repometry');
   assert.equal(byId('project-name').textContent, 'idleware/repometry');
+  // A long name may break after its slash.
+  assert.equal(byId('project-name').innerHTML, 'idleware/<wbr>repometry');
   assert.equal(byId('digest-title').textContent, 'Repo');
 });

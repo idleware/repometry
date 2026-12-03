@@ -8,6 +8,7 @@ const invocation = { argv: ['node', '--version'], files: [], timeoutMs: 5_000, m
 
 test('the tool runner rejects paths outside the snapshot and invalid limits before launching', async () => {
   const runner = new DockerToolRunner('local-analyzer');
+  assert.deepEqual(JSON.parse(runner.implementation)[2], ['--memory', '1073741824', '--cpus', '2', '--pids-limit', '128']);
   await assert.rejects(runner.run({ ...invocation, files: [{ path: '../outside.txt', bytes: Buffer.from('x') }] }), /snapshot path/);
   await assert.rejects(runner.run({ ...invocation, timeoutMs: 0 }), /timeout/);
   await assert.rejects(runner.run({ ...invocation, maxOutputBytes: 0 }), /output limit/);

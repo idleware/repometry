@@ -1,3 +1,4 @@
+import { siteFiles } from './helpers/site-files.js';
 import { decodeViewerSummary } from '@repometry/report/internal/json/wire/viewer-summary.js';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
@@ -10,7 +11,7 @@ import { licenseDependencyInventory } from '@repometry/core/internal/model/licen
 import type { TestContext } from 'node:test';
 import { GitReportReader } from '../../main/ts/api/git/git-reader.js';
 import { inspect } from '../../main/ts/compose/inspect.js';
-import { exportSite, siteFiles } from '../../main/ts/report/html/site/export-site.js';
+import { exportSite } from '../../main/ts/report/html/site/export-site.js';
 import { serveSite } from '../../main/ts/report/html/site/local-server.js';
 import { tryGitExport } from '../../main/ts/cli/git-export.js';
 import { serveExportedSite } from '../../main/ts/report/html/site/exported-server.js';

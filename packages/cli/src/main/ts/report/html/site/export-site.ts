@@ -20,8 +20,7 @@ import { badges } from './badges.js';
 import { loadDependencyAsset } from './dependency-assets.js';
 import { InspectionPathCollector } from '@repometry/report/internal/json/wire/inspection-path-index.js';
 import { writePages } from './inspection-pages.js';
-import type { InspectionDraft } from './inspection-assets.js';
-import type { InspectionAssetStorage } from './inspection-string-table.js';
+import type { InspectionDraft, WriteViewerAsset } from './inspection-assets.js';
 import { encodeViewerSummary } from '@repometry/report/internal/json/wire/viewer-summary.js';
 import { versionAssets } from './asset-versions.js';
 import { appDirectory, readBrowserScript, resourceDirectory } from './viewer-assets.js';
@@ -84,23 +83,6 @@ function writeBadges(files: Map<string, Buffer>, latest: CommitSummary | undefin
   for (const [name, data] of badges(latest, latest?.quality, latest?.counts?.security)) files.set(name, data);
 }
 
-export async function siteFiles(reports: readonly Report[], options: SiteOptions = {},
-  readAdvisory?: ReportReader['readAdvisory']): Promise<Map<string, Buffer>> {
-  const commits = reports.filter(report => report.subject.kind === 'commit');
-  const byId = new Map(commits.map(report => [report.subject.id, report]));
-  const { rows, pathIndex } = await collectSite(commits, options);
-  const files = await viewerAssets(rows, options);
-  const storage: InspectionAssetStorage = {
-    write(name, bytes) { files.set(name, bytes); },
-    read: name => files.get(name)!,
-    remove(name) { files.delete(name); },
-  };
-  const inspections = readInspections(rows, options, async sha => byId.get(sha)!, storage.write, readAdvisory);
-  const details = await writePages(pathIndex, inspections, undefined, storage.write);
-  files.set('summary.json', siteSummary(rows, options, row => details.get(row.sha), 'html'));
-  return versionAssets(files);
-}
-
 async function* commitReports(reader: ReportReader): AsyncIterable<Report> {
   if (reader.subjects === undefined) {
     for (const report of await reader.list()) if (report.subject.kind === 'commit') yield report;
@@ -128,7 +110,7 @@ async function collectSite(reports: Iterable<Report> | AsyncIterable<Report>, op
 }
 
 async function* readInspections(rows: readonly CommitSummary[], options: SiteOptions, read: (sha: string) => Promise<Report>,
-  write: InspectionAssetStorage['write'], readAdvisory?: ReportReader['readAdvisory']): AsyncIterable<InspectionAsset> {
+  write: WriteViewerAsset, readAdvisory?: ReportReader['readAdvisory']): AsyncIterable<InspectionAsset> {
   for (const row of rows) {
     const report = await read(row.sha);
     if (reportRevision(report) !== row.revision) throw exportChanged(row.sha);
@@ -140,7 +122,7 @@ function exportChanged(sha: string): Error {
   return new Error(`Inspection changed during export: ${sha}. Retry the export.`);
 }
 
-async function projectInspection(report: Report, options: SiteOptions, write: InspectionAssetStorage['write'],
+async function projectInspection(report: Report, options: SiteOptions, write: WriteViewerAsset,
   readAdvisory?: ReportReader['readAdvisory'], projection?: ReturnType<typeof metricProjection>) {
   const dependencies = await loadDependencyAsset(report, readAdvisory);
   for (const [name, bytes] of dependencies?.files ?? []) await write(name, bytes);
@@ -169,7 +151,7 @@ export function siteSummary(rows: readonly CommitSummary[], { components, pulls 
 
 /** Holds compact projections until the shared path index is known, spilling larger exports to staging. */
 async function prepareLocalSite(reader: ReportReader, session: ExportReportReader, options: SiteOptions, staging: string,
-  write: InspectionAssetStorage['write'], registerPrepared: (paths: Iterable<string>) => void) {
+  write: WriteViewerAsset, registerPrepared: (paths: Iterable<string>) => void) {
   const paths = new InspectionPathCollector();
   const summaries: CommitSummary[] = [];
   const prepared = new Map<string, { readonly contents: string; readonly bytes?: Buffer }>();
@@ -274,14 +256,6 @@ export async function exportSite(reader: ReportReader, destination: string, opti
       await writeFile(join(staging, name), bytes, { mode: 0o644 });
       staged.add(name);
     };
-    const storage: InspectionAssetStorage = {
-      write: stage,
-      read: name => readFile(join(staging, name)),
-      async remove(name) {
-        await rm(join(staging, name));
-        staged.delete(name);
-      },
-    };
     const indexed = session === undefined ? { ...collected!, inspections: readInspections(collected!.rows, options,
       id => reader.read({ kind: 'commit', id }), stage, reader.readAdvisory?.bind(reader)), drafts: undefined }
       : await prepareLocalSite(reader, session, options, staging, stage, names => {
@@ -292,7 +266,7 @@ export async function exportSite(reader: ReportReader, destination: string, opti
       });
     const { rows, pathIndex, inspections, drafts } = indexed;
     if (session !== undefined) writeBadges(files, rows[0]);
-    const details = await writePages(pathIndex, inspections, drafts, storage.write, (name, content) =>
+    const details = await writePages(pathIndex, inspections, drafts, stage, (name, content) =>
       staged.has(name) || previous.files.has(name) && existingPageMatches(join(destination, name), content));
     files.set('summary.json', siteSummary(rows, options, row => details.get(row.sha), 'html'));
     for (const [name, bytes] of versionAssets(files)) await stage(name, bytes);

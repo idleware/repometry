@@ -1,6 +1,8 @@
+import { basename } from 'node:path';
 import { decodeViewerSummary } from '@repometry/report/internal/json/wire/viewer-summary.js';
 import { validateSummaryIndex } from '@repometry/report/internal/json/validation/summary-validation.js';
 import { GitBlobReader } from '../api/git/git.js';
+import { repositoryName } from '../compose/sources.js';
 import { versionAssets } from '../report/html/site/asset-versions.js';
 import { dataAsset, exportManifestName, ownedPaths } from '../report/html/site/export-destination.js';
 import { viewerAssets } from '../report/html/site/export-site.js';
@@ -8,7 +10,7 @@ import { serveExportedAssets } from '../report/html/site/exported-server.js';
 import type { SourceAccess } from '../report/html/site/source-route.js';
 
 /** A Git tree can hold the same prepared data published to a static host. Serve executable assets from this installation. */
-export async function tryGitExport(directory: string, revision: string, port: number, title: string,
+export async function tryGitExport(directory: string, revision: string, port: number, title: string | undefined,
   localSources?: () => SourceAccess) {
   const blobs = new GitBlobReader(directory);
   let sources: SourceAccess | undefined;
@@ -25,7 +27,7 @@ export async function tryGitExport(directory: string, revision: string, port: nu
     const bytes = await blob('summary.json');
     const summary = bytes && decodeViewerSummary(JSON.parse(bytes.toString('utf8')));
     if (!bytes || !validateSummaryIndex(summary)) throw new Error('Invalid exported Git summary');
-    const assets = await viewerAssets(summary.commits, { title });
+    const assets = await viewerAssets(summary.commits, { title: title ?? repositoryName(summary.sources) ?? basename(directory) });
     assets.set('summary.json', bytes);
     if (paths.has('pulls.json')) {
       const pulls = await blob('pulls.json');

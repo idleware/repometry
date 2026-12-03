@@ -2,7 +2,7 @@
 import type { InspectionDetails } from '../../json/wire/inspection-details-model.js';
 import type { PublicHistoryEntry } from '../../json/wire/public-history-model.js';
 import type { ViewerData } from './viewer-data.js';
-import { byId, count } from './viewer-dom.js';
+import { byId, count, element } from './viewer-dom.js';
 import { labelOf } from './viewer-metrics.js';
 import type { BuiltinMetric, Metric } from './viewer-metrics.js';
 import { href, pages } from './viewer-route.js';
@@ -120,10 +120,10 @@ export async function readOptional<T>(path: string): Promise<T | null> {
   }
 }
 
-/** The project's name, where the export gives one, in the tab and the header. */
+/** The repo's name, where the export gives one, in the tab and the header; a long one may break after a slash. */
 export function showTitle(): void {
   const title = document.querySelector<HTMLMetaElement>('meta[name="repometry-project"]')?.content.trim();
   if (!title) return;
   document.title = `${title} · Repometry`;
-  byId('project-name').textContent = title;
+  byId('project-name').replaceChildren(...title.split(/(?<=\/)/).flatMap((part, index) => index ? [element('wbr'), part] : [part]));
 }

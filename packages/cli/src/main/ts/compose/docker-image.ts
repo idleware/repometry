@@ -1,6 +1,7 @@
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { isRecord } from '@repometry/core/internal/engine/plugin.js';
+import { dockerEnvironment } from '../api/process/docker-tool-runner.js';
 
 const execute = promisify(execFile);
 const imageId = /^sha256:[a-f0-9]{64}$/;
@@ -10,7 +11,7 @@ export async function inspectDockerImage(image: string, base: string) {
   if (!imageReference.test(image)) throw new Error(base + ' must name a local Docker image');
   let stdout: string;
   try {
-    ({ stdout } = await execute('docker', ['image', 'inspect', '--', image], { timeout: 5_000, maxBuffer: 4 * 1024 * 1024 }));
+    ({ stdout } = await execute('docker', ['image', 'inspect', '--', image], { env: dockerEnvironment(), timeout: 5_000, maxBuffer: 4 * 1024 * 1024 }));
   } catch (error) {
     const reason = isRecord(error) && error.code === 'ENOENT'
       ? 'requires Docker on PATH to read its image manifest' : 'could not inspect local Docker image ' + image;

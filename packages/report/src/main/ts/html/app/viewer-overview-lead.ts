@@ -118,7 +118,7 @@ function licenseFigure(details: InspectionDetails | undefined, sha: string): HTM
   if (!project?.license) return [];
   const file = project.licenseFile;
   const value = file ? link(href({ page: 'metrics', sha, file, directory: parentPath(file) }), project.license) : project.license;
-  return [figureNode('Project license', value, element('dd', 'figure-delta'))];
+  return [figureNode('Repo license', value, element('dd', 'figure-delta'))];
 }
 
 function figureValue({ metric, value }: Figure, sha: string, details: InspectionDetails | undefined): string | HTMLElement {

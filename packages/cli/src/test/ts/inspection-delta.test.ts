@@ -1,3 +1,4 @@
+import { siteFiles } from './helpers/site-files.js';
 import { decodeViewerSummary } from '@repometry/report/internal/json/wire/viewer-summary.js';
 import assert from 'node:assert/strict';
 import { mkdtemp, readdir, readFile, rm } from 'node:fs/promises';
@@ -13,8 +14,8 @@ import { inspectionAsset } from '@repometry/report/internal/json/projections/ins
 import { packJson, unpackJson } from '@repometry/report/internal/json/wire/compact-json.js';
 import { inspectionDecoder, inspectionFile, localInspectionFile } from '@repometry/report/internal/json/wire/inspection-delta.js';
 import { InspectionPaths, inspectionPathIndex } from '@repometry/report/internal/json/wire/inspection-path-index.js';
-import { writeInspectionFiles } from '../../main/ts/report/html/site/inspection-assets.js';
-import { exportSite, siteFiles } from '../../main/ts/report/html/site/export-site.js';
+import { writeInspectionFiles } from './helpers/legacy-inspection-files.js';
+import { exportSite } from '../../main/ts/report/html/site/export-site.js';
 import { exportManifest } from '../../main/ts/report/html/site/export-destination.js';
 import { serveSite } from '../../main/ts/report/html/site/local-server.js';
 import { serveExportedSite } from '../../main/ts/report/html/site/exported-server.js';

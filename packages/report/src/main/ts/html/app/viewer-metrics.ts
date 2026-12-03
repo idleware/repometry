@@ -82,7 +82,7 @@ export const metricDefinitions: Record<BuiltinMetric, string> = {
   'other-licenses': 'Checked dependencies under a known license the Open Source Initiative has not approved.',
   'unknown-licenses': 'Checked dependencies whose license is missing or could not be identified.',
   dependencies: 'Packages the lockfiles and imported SBOMs list.',
-  'direct-dependencies': 'Packages the project requires itself, where the lockfile records it.',
+  'direct-dependencies': 'Packages the repo requires itself, where the lockfile records it.',
   lockfiles: 'Lockfiles and imported SBOMs that list packages.',
   'dependencies-with-findings': 'Packages with a finding from the dependency license policy check.',
 };

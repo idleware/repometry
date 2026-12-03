@@ -384,7 +384,7 @@ test('a chosen package is marked in the table, and its panel lists its facts, ch
   assert.deepEqual(all['Install scripts'], ['Not recorded']);
   assert.equal(all.Deprecated, undefined);
   assert.deepEqual([...aside.querySelectorAll('h3')].map(text), ['Chain', 'Findings']);
-  assert.deepEqual([...aside.querySelectorAll('.deps-chain li')].map(text), ['Project', 'symfony/console', 'symfony/string']);
+  assert.deepEqual([...aside.querySelectorAll('.deps-chain li')].map(text), ['repo', 'symfony/console', 'symfony/string']);
   const finding = aside.querySelector('.deps-findings li')!;
   assert.equal(text(finding.querySelector('.fx-state')), 'Medium');
   assert.equal(finding.querySelector<HTMLElement>('.fx-state')!.title, 'GPL-3.0-only is not allowed');
@@ -435,17 +435,17 @@ test('each row of a repeated name opens its own panel, and its URL opens it agai
     return shown(route);
   });
   assert.deepEqual(opened, [
-    ['7.2.0', 'package-lock.json, line 30', 'Project > cliui > string-width'], ['7.2.0', 'package-lock.json, line 40', 'Project > yargs > string-width'],
-    ['21.1.1', 'package-lock.json, line 50', 'Project > cliui > yargs-parser'], ['22.0.0', 'package-lock.json, line 60', 'Project > yargs > yargs-parser'],
+    ['7.2.0', 'package-lock.json, line 30', 'repo > cliui > string-width'], ['7.2.0', 'package-lock.json, line 40', 'repo > yargs > string-width'],
+    ['21.1.1', 'package-lock.json, line 50', 'repo > cliui > yargs-parser'], ['22.0.0', 'package-lock.json, line 60', 'repo > yargs > yargs-parser'],
   ]);
   // A link from before names the package alone and opens its first row, as it always did.
-  assert.deepEqual(shown({ package: 'yargs-parser' }), ['21.1.1', 'package-lock.json, line 50', 'Project > cliui > yargs-parser']);
+  assert.deepEqual(shown({ package: 'yargs-parser' }), ['21.1.1', 'package-lock.json, line 50', 'repo > cliui > yargs-parser']);
 });
 
 test('the package panel says a direct requirement, an advisory with its fix, and what the lockfile does not record', () => {
   const direct = render(both, { package: 'symfony/console' });
   assert.equal(text(direct.querySelector('aside .deps-chain')), '');
-  assert.equal(text(direct.querySelector('aside .fx-aside-section p')), 'Required by the project itself.');
+  assert.equal(text(direct.querySelector('aside .fx-aside-section p')), 'Required by the repo itself.');
   assert.deepEqual(facts(direct.querySelector('aside')!).Direct, ['Yes']);
 
   const indirect = render(both, { package: 'psr/log', lockfile: 'composer.lock' });

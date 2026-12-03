@@ -20,9 +20,16 @@ export interface ProcessResult {
 /** Runs an executable and resolves with its exit code and output; rejects when it cannot start, times out or prints too much. */
 export type RunProcess = (command: string, args: readonly string[], request: ProcessRequest) => Promise<ProcessResult>;
 
+const processVariables = ['PATH', 'PATHEXT', 'HOME', 'USERPROFILE', 'SYSTEMROOT', 'WINDIR', 'COMSPEC', 'TEMP', 'TMP', 'TMPDIR', 'LANG', 'LC_ALL', 'LC_CTYPE'];
+
+export function toolEnvironment(additional: readonly string[] = []): NodeJS.ProcessEnv {
+  const allowed = new Set([...processVariables, ...additional]);
+  return Object.fromEntries(Object.entries(process.env).filter(([name]) => allowed.has(process.platform === 'win32' ? name.toUpperCase() : name)));
+}
+
 export const runProcess: RunProcess = (command, args, { cwd, input, timeoutMs, maxOutputBytes }) => new Promise((resolvePromise, reject) => {
   // Node.js starts a Windows batch file only through the shell. The arguments are fixed options and paths without quotes.
-  const child = spawn(command, args, { cwd, windowsHide: true, shell: /\.(?:bat|cmd)$/i.test(command) });
+  const child = spawn(command, args, { cwd, env: toolEnvironment(), windowsHide: true, shell: /\.(?:bat|cmd)$/i.test(command) });
   const output = { stdout: [] as Buffer[], stderr: [] as Buffer[] };
   let size = 0;
   let failure: Error | undefined;

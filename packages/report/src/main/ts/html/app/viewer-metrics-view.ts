@@ -1,6 +1,5 @@
 import type { InspectionDetails } from '../../json/wire/inspection-details-model.js';
 import { columnMenu, tableColumns } from './viewer-columns.js';
-import type { MetricColumn } from './viewer-columns.js';
 import { pager, pressSegment, segmented } from './viewer-controls.js';
 import { count, element, inside, scrollableTable } from './viewer-dom.js';
 import { directorySummary, fileDetails } from './viewer-file-aside.js';
@@ -11,7 +10,6 @@ import { pageSize } from './viewer-inspection.js';
 import { renderLanguages } from './viewer-language-bar.js';
 import { breadcrumbs, splitView } from './viewer-layout.js';
 import { findingIndex } from './viewer-locations.js';
-import { labelOf } from './viewer-metrics.js';
 import { queryField } from './viewer-query-field.js';
 import { suggest } from './viewer-suggest.js';
 import { markSort, metricsRow, sortableTable, unreadRow } from './viewer-table-cells.js';
@@ -20,12 +18,6 @@ import type { Group, Row } from './viewer-table-rows.js';
 import { aggregate, componentIndex, unreadFolders } from './viewer-totals.js';
 
 const groupChoices = [['folders', 'Folders'], ['files', 'Files'], ['components', 'Components']] as const;
-
-function tableNote(columns: readonly MetricColumn[]): string {
-  const effort = labelOf('effort');
-  return 'A dash marks an unavailable measurement. Totals include measured files.'
-    + (columns.some(column => column.label === effort) ? ` ${effort} is assigned to each finding’s primary file.` : '');
-}
 
 function componentHint(hint: HTMLElement): void {
   hint.hidden = false;
@@ -85,8 +77,7 @@ export function metricsView(details: InspectionDetails, navigation: Navigation, 
   const table = sortableTable(columns, settings, resort);
   const footer = pages.footer();
   const tableWrap = scrollableTable(table.table, 'File and directory metrics');
-  const note = element('p', 'fx-note');
-  main.append(tools, languages, hint, tableWrap, footer, note);
+  main.append(tools, languages, hint, tableWrap, footer);
 
   /** The URL follows the query, without a new history entry per keystroke. */
   function remember(): void {
@@ -153,8 +144,6 @@ export function metricsView(details: InspectionDetails, navigation: Navigation, 
       range: entryRange(display, pages.page * pageSize, visible.length) }, filtering, !hint.hidden);
     tableWrap.hidden = rows.length === 0;
     footer.hidden = !pages.result.textContent;
-    note.hidden = rows.length === 0;
-    note.textContent = tableNote(visibleColumns);
     showAside(sidePanel(files, filtering));
   }
 

@@ -10,6 +10,8 @@ export interface SourceContext {
 export interface SourceProvider {
   readonly id: string;
   locate(context: SourceContext): SourceLocator | undefined;
+  /** The full name of the repository this provider's locator leads to, such as owner/repo. */
+  repository?(locator: SourceLocator): string | undefined;
   read?(revision: string, path: string, signal?: AbortSignal): Promise<Uint8Array | undefined>;
 }
 

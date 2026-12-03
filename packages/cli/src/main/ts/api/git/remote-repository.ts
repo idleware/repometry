@@ -13,6 +13,8 @@ export interface RemoteRepository {
 const scheme = /^[a-z][a-z\d+.-]*:\/\//i;
 const scp = /^([a-z0-9._-]+)@([a-z0-9.-]+|\[[a-f0-9:]+\]):([^\s]+)$/i;
 const pathPart = /^[\p{L}\p{M}\p{N}_.~-]+$/u;
+const gitIdleMs = 120_000;
+const maxGitOutputBytes = 64 * 1024 * 1024;
 const reserved = /^(?:\.git|con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\.|$)/i;
 
 export function isRepositoryUrl(value: string): boolean {
@@ -60,19 +62,44 @@ function invalidUrl(): Error {
   return new Error('Use a folder or an HTTPS or SSH Git URL. Use Git credentials for authentication.');
 }
 
+class GitIdleError extends Error {}
+
 export type RemoteGit = (cwd: string, args: readonly string[], input?: string) => Promise<string>;
 
 // Git writes its own progress and errors to the terminal, so a long clone or fetch shows that it is alive.
-function runGit(cwd: string, args: readonly string[], input?: string): Promise<string> {
+export function runGit(cwd: string, args: readonly string[], input?: string, idleMs = gitIdleMs): Promise<string> {
   return new Promise((resolve, reject) => {
     const child = spawn(gitExecutable(), ['--no-replace-objects', '-c', 'core.hooksPath=/dev/null',
       '-c', 'core.fsmonitor=false', '-c', 'maintenance.auto=false', ...args],
-    { cwd, env: remoteGitEnvironment(), stdio: ['pipe', 'pipe', 'inherit'] });
-    let stdout = '';
-    child.stdout.setEncoding('utf8').on('data', chunk => { stdout += chunk; });
-    child.on('error', reject);
-    child.on('close', code => code === 0 ? resolve(stdout)
-      : reject(Object.assign(new Error(`git ${args.join(' ')} exited with ${code}`), { cmd: 'git', code })));
+    { cwd, env: remoteGitEnvironment(), stdio: ['pipe', 'pipe', 'pipe'] });
+    const output: Buffer[] = [];
+    let bytes = 0;
+    let failure: Error | undefined;
+    const stop = (error: Error) => {
+      failure ??= error;
+      child.stdout.destroy();
+      child.stderr.destroy();
+      child.kill('SIGKILL');
+    };
+    const timer = setTimeout(() => stop(new GitIdleError(`Git made no progress for ${idleMs / 1000} s. Check the connection and retry.`)), idleMs);
+    child.stdout.on('data', (chunk: Buffer) => {
+      timer.refresh();
+      bytes += chunk.length;
+      if (bytes > maxGitOutputBytes) stop(new Error('Git produced more than 64 MiB of command output. Narrow the revision range.'));
+      else output.push(chunk);
+    });
+    child.stderr.on('data', (chunk: Buffer) => {
+      timer.refresh();
+      process.stderr.write(chunk);
+    });
+    child.on('error', error => { clearTimeout(timer); reject(error); });
+    child.on('close', code => {
+      clearTimeout(timer);
+      if (failure) reject(failure);
+      else if (code === 0) resolve(Buffer.concat(output, bytes).toString('utf8'));
+      else reject(Object.assign(new Error(`git ${args.join(' ')} exited with ${code}`), { cmd: 'git', code }));
+    });
+    child.stdin.on('error', () => {});
     child.stdin.end(input);
   });
 }
@@ -91,8 +118,10 @@ export async function prefetchCommits(directory: string, commits: readonly strin
   if (!missing.length) return;
   process.stderr.write(`Fetching ${missing.length} objects for ${commits.length} commits.\n`);
   // Git prints why a fetch failed; the analysis still fetches what it reads one object at a time.
-  await git(directory, ['-c', 'fetch.negotiationAlgorithm=noop', 'fetch', promisor, '--no-tags', '--no-write-fetch-head',
-    '--recurse-submodules=no', '--filter=blob:none', '--stdin'], missing.join('\n') + '\n').catch(() => '');
+  await git(directory, ['-c', 'fetch.negotiationAlgorithm=noop', 'fetch', '--progress', promisor, '--no-tags', '--no-write-fetch-head',
+    '--recurse-submodules=no', '--filter=blob:none', '--stdin'], missing.join('\n') + '\n').catch((error: unknown) => {
+    if (error instanceof GitIdleError) throw error;
+  });
 }
 
 /**
@@ -142,7 +171,7 @@ async function clone(directory: string, url: string, git: RemoteGit): Promise<vo
   const temporary = await mkdtemp(join(parent, '.clone-'));
   const checkout = join(temporary, 'repo');
   try {
-    await git(temporary, ['clone', '--filter=blob:none', '--no-recurse-submodules', '--template=', '--no-checkout', '--', url, checkout]);
+    await git(temporary, ['clone', '--progress', '--filter=blob:none', '--no-recurse-submodules', '--template=', '--no-checkout', '--', url, checkout]);
     await checkoutDefault(checkout, git);
     await rename(checkout, directory);
   } finally {
@@ -156,9 +185,9 @@ async function update(directory: string, url: string, git: RemoteGit): Promise<v
   if (origin !== url) await git(directory, ['remote', 'set-url', 'origin', url]);
   // Git 2.48 and later move the remote default branch during the fetch; older Git needs a second request for it.
   if (await followsRemoteHead(directory, git)) {
-    await git(directory, ['-c', 'remote.origin.followRemoteHEAD=always', 'fetch', '--prune', '--no-recurse-submodules', 'origin']);
+    await git(directory, ['-c', 'remote.origin.followRemoteHEAD=always', 'fetch', '--progress', '--prune', '--no-recurse-submodules', 'origin']);
   } else {
-    await git(directory, ['fetch', '--prune', '--no-recurse-submodules', 'origin']);
+    await git(directory, ['fetch', '--progress', '--prune', '--no-recurse-submodules', 'origin']);
     await git(directory, ['remote', 'set-head', 'origin', '--auto']);
   }
   await checkoutDefault(directory, git);
@@ -181,7 +210,7 @@ async function checkoutDefault(directory: string, git: RemoteGit): Promise<void>
     throw new Error('The remote default branch contains a tracked .repometry path reserved for the report store.');
   }
   await git(directory, [...await disabledFilters(directory, git), '-c', 'submodule.recurse=false',
-    'checkout', '--force', '--no-recurse-submodules', '-B', branch, head, '--']);
+    'checkout', '--progress', '--force', '--no-recurse-submodules', '-B', branch, head, '--']);
 }
 
 async function disabledFilters(directory: string, git: RemoteGit): Promise<string[]> {

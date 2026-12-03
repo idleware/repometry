@@ -12,6 +12,7 @@ export async function configuredPath(root: string, path: string, key: ConfigPath
   const ancestor = await existingAncestor(target);
   const physical = await realpath(ancestor).catch(() => { throw outsideRepository(key); });
   if (physical !== physicalRoot && repositoryPath(physicalRoot, physical) === null) throw outsideRepository(key);
+  if (remote && key === 'reports' && relative(ancestor, physical) !== '') throw new Error('Remote report paths must not follow symlinks');
   if (remote && [contained, relative(physicalRoot, physical)].some(path => path.split(/[/\\]/)[0]?.toLowerCase() === '.git')) {
     throw new Error('Config ' + key + ' paths may not enter Git metadata');
   }

@@ -1,4 +1,4 @@
-import { readFile } from 'node:fs/promises';
+import { importString, readTextImport } from '../files/bounded.js';
 import { comparePaths, digest, utf8 } from '@repometry/core/internal/model/snapshot.js';
 import { coberturaToLcov } from './cobertura.js';
 import { goCoverSource, goCoverToLcov } from './go-cover.js';
@@ -17,7 +17,7 @@ export function hasCoverageInputs({ lcov, goCover, cobertura }: CoverageInputs):
 }
 
 export async function readCoverageFiles({ lcov, goCover, cobertura }: CoverageInputs, source: CoverageSource,
-  readBytes: (path: string) => Promise<Buffer> = readFile) {
+  readBytes: (path: string) => Promise<Buffer> = readTextImport) {
   const lcovPaths = paths(lcov);
   const goPaths = paths(goCover);
   const coberturaPaths = paths(cobertura);
@@ -32,7 +32,8 @@ export async function readCoverageFiles({ lcov, goCover, cobertura }: CoverageIn
   ]);
   const sources = [...lcovSources, ...goSources, ...coberturaSources];
   sources.sort((a, b) => comparePaths(a.digest, b.digest));
-  return { text: sources.map(source => source.text).join('\n'), inputDigests: sources.map(source => source.digest) };
+  return { text: importString('Joined coverage inputs', () => sources.map(source => source.text).join('\n')),
+    inputDigests: sources.map(source => source.digest) };
 }
 
 function paths(input: LcovFiles | undefined): readonly string[] {
@@ -42,21 +43,23 @@ function paths(input: LcovFiles | undefined): readonly string[] {
 async function readGoCoverFiles(files: readonly string[], source: CoverageSource, readBytes: (path: string) => Promise<Buffer>) {
   if (files.length === 0) return [];
   const [goSource, inputs] = await Promise.all([goCoverSource(source), Promise.all(files.map(path => readInput(path, readBytes)))]);
-  return inputs.map((input, index) => ({ ...input, text: goCoverToLcov(input.text, files[index]!, goSource) }));
+  return inputs.map((input, index) => ({ ...input, text: importString(files[index]!, () => goCoverToLcov(input.text, files[index]!, goSource)) }));
 }
 
 async function readCobertura(path: string, source: CoverageSource, readBytes: (path: string) => Promise<Buffer>) {
   const bytes = await readBytes(path);
   let text: string;
   try {
-    text = utf8(bytes);
+    text = importString(path, () => utf8(bytes));
   } catch (error) {
+    if (!(error instanceof TypeError)) throw error;
     throw new Error('Invalid Cobertura report ' + path + ' at line 1: invalid UTF-8', { cause: error });
   }
-  return { text: coberturaToLcov(text, path, source), digest: digest(text) };
+  return { text: importString(path, () => coberturaToLcov(text, path, source)), digest: digest(text) };
 }
 
 async function readInput(path: string, readBytes: (path: string) => Promise<Buffer>) {
-  const text = utf8(await readBytes(path));
+  const bytes = await readBytes(path);
+  const text = importString(path, () => utf8(bytes));
   return { text, digest: digest(text) };
 }

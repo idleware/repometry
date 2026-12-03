@@ -69,16 +69,16 @@ export function advisoryTotalsPanel(list: readonly AdvisoryRow[], inputs: readon
 }
 
 /**
- * The chain from the project down to the package. Without dependency links in this inspection there is no section:
+ * The chain from the repo down to the package. Without dependency links in this inspection there is no section:
  * the viewer cannot tell a lockfile that lacks them from an inspection made before they were read, so it blames neither.
  */
 function chainSection(row: DependencyRow): HTMLElement[] {
   if (!row.input.facts.includes('edges')) return [];
   const known = directness(row);
-  if (known.kind === 'direct') return [asideSection('Chain', element('p', 'fx-note', 'Required by the project itself.'))];
+  if (known.kind === 'direct') return [asideSection('Chain', element('p', 'fx-note', 'Required by the repo itself.'))];
   if (known.kind !== 'via') return [];
   const chain = element('ol', 'deps-chain');
-  chain.append(element('li', '', 'Project'), ...row.chain!.map(name => element('li', '', name)));
+  chain.append(element('li', '', 'repo'), ...row.chain!.map(name => element('li', '', name)));
   return [asideSection('Chain', chain)];
 }
 

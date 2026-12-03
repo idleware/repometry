@@ -14,6 +14,21 @@ test('the process runner returns the exit code and output, and feeds the input',
   assert.deepEqual(await node('process.exit(0)', { input: 'x'.repeat(1024 * 1024) }), { exitCode: 0, stdout: '', stderr: '' });
 });
 
+test('the process runner keeps executable lookup without forwarding credentials', async t => {
+  const previous = process.env.REPOMETRY_TEST_TOKEN;
+  t.after(() => {
+    if (previous === undefined) delete process.env.REPOMETRY_TEST_TOKEN;
+    else process.env.REPOMETRY_TEST_TOKEN = previous;
+  });
+  process.env.REPOMETRY_TEST_TOKEN = 'fixture';
+  const result = await node('console.log(JSON.stringify({ path: process.env.PATH, home: process.env.HOME, profile: process.env.USERPROFILE, token: process.env.REPOMETRY_TEST_TOKEN }))');
+  const actual = JSON.parse(result.stdout);
+  assert.equal(actual.path, process.env.PATH);
+  assert.equal(actual.home, process.env.HOME);
+  assert.equal(actual.profile, process.env.USERPROFILE);
+  assert.equal(actual.token, undefined);
+});
+
 test('the process runner stops a process that runs too long or prints too much, and reports one that cannot start', async () => {
   await assert.rejects(node('setTimeout(() => {}, 10_000)', { timeoutMs: 1000 }), { message: 'timed out after 1 s' });
   await assert.rejects(node('process.stdout.write("x".repeat(3 * 1024 * 1024)); setTimeout(() => {}, 10_000)'), { message: 'printed more than 1 MiB' });

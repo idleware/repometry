@@ -139,8 +139,8 @@ export class LocalReportStore implements ReportStore {
     const previous = session?.previous?.directory === this.directory ? session.previous : undefined;
     const definitions = session === undefined || !isRecord(report.definitions) ? ''
       : JSON.stringify(Object.getOwnPropertyNames(report.definitions).sort());
-    const measured = session !== undefined && report.measurements?.length >= 10_000 && ordinaryReport(report)
-      ? saveMeasurementRuns(report.measurements, previous?.runs ?? new Map()) : undefined;
+    const measured = report.measurements?.length >= 10_000 && ordinaryReport(report)
+      ? saveMeasurementRuns(report.measurements, session === undefined ? undefined : previous?.runs ?? new Map()) : undefined;
     if (measured === undefined || previous?.definitions !== definitions) readReport(report);
     else readReportWithCachedMeasurements(report, measured.runs.filter(run => !run.reused).map(run => run.rows));
     const base = join(this.directory, subjectFolder(report.subject.kind));

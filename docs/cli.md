@@ -10,11 +10,11 @@ repometry analyze --working-tree               # uncommitted changes too
 repometry analyze HEAD~50..HEAD --skip-saved   # history, only what is missing or out of date
 ```
 
-Inspections are saved in `.repometry/`. `repometry TARGET` takes a folder or a Git URL, inspects what is missing and serves the report.
+Inspections are saved in `.repometry/`. `repometry TARGET` takes a folder or a Git URL, inspects what is missing and serves the report. An analysis range exits with 1 when every commit fails, and with 2 for a partial result.
 
 ## Import results
 
-Add coverage, scanner results or an SBOM with `--import FORMAT=PATH`. Repeat it for each file. A range takes no imports.
+Add coverage, scanner results or an SBOM with `--import FORMAT=PATH`. Repeat it for each file. A range takes no imports. Coverage and scanner imports can be as large as Node.js can hold in a string. Each SBOM is limited to 64 MiB.
 
 | Format | File |
 | --- | --- |

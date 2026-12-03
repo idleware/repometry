@@ -1,4 +1,5 @@
 import type { OperationCacheOptions } from '../../engine/operation-cache.js';
+import { maxSourceBytes } from '../../model/source.js';
 import type { Report } from '../../model/report.js';
 import type { AnalysisInput } from '../inspect.js';
 import { collectRepositorySyntax, defaultFilePlan, inspectAfterFiles, inspectFiles, inspectRepositories } from './analysis-steps.js';
@@ -27,6 +28,10 @@ export async function analyzeSnapshot(input: AnalysisInput, languages: AnalysisL
   const reusable = history?.begin(input.snapshot, historyProfile(input, sources, cache?.configurationDigest));
   const reportPlugins = sources.plugins.map(plugin => license.inspectionLicenseMetadata(plugin, sources.projectLicenseInputs.length > 0));
   const results = new AnalysisResults(reportPlugins, input.snapshot.oversizedClaims ?? [], inspectionFileLimit(languages, input.licenseImport === undefined));
+  for (const path of input.snapshot.oversizedSources ?? []) {
+    results.diagnostics.push({ operation: 'source/read', state: 'partial', path,
+      message: `Source inspection skipped a file larger than ${maxSourceBytes / 1048576} MiB` });
+  }
   for (const skipped of input.licenseImport?.skipped ?? []) {
     results.diagnostics.push({ ...skipped, operation: 'legal/import', state: 'partial' });
   }

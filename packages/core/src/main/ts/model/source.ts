@@ -26,6 +26,7 @@ export function isMergedLineRanges(value: unknown): value is readonly SourceLine
 }
 
 export const maxClaimedFileBytes = 1024 * 1024;
+export const maxSourceBytes = 32 * 1024 * 1024;
 
 /** How much of a file's start is searched for the NUL byte that marks it as binary. */
 export const binaryProbeBytes = 8192;
@@ -61,4 +62,5 @@ export interface SourceSnapshot {
   readonly inventory?: readonly InventoryFile[];
   readonly generatedExcluded?: readonly string[];
   readonly oversizedClaims?: readonly string[];
+  readonly oversizedSources?: readonly string[];
 }

@@ -95,7 +95,7 @@ test('a small codebase lists its files flat, the read ones first and the ignored
   assert.equal(view.querySelectorAll('tbody tr').length, 4);
 });
 
-test('the table opens with the columns the folder can fill, and its note explains dashes and effort', () => {
+test('the table opens with the columns the folder can fill', () => {
   const view = render(details());
   assert.deepEqual(visibleHeaders(view), ['Path', 'Code lines', 'Size', 'Peak cyclomatic', 'Cognitive complexity', 'Line coverage', 'Duplication',
     'Remediation time']);
@@ -104,8 +104,6 @@ test('the table opens with the columns the folder can fill, and its note explain
   assert.equal(first.querySelectorAll<HTMLElement>('td')[5]!.title, '3 of 30 code lines');
   // A measured zero is marked as one.
   assert.ok(view.querySelectorAll('tbody tr')[1]!.querySelectorAll('td')[6]!.classList.contains('fx-zero'));
-  assert.equal(view.querySelector('.fx-pager + .fx-note, .fx-main > .fx-note:last-child')?.textContent,
-    'A dash marks an unavailable measurement. Totals include measured files. Remediation time is assigned to each finding’s primary file.');
   assert.deepEqual(texts(view, '.fx-columns .fx-column-toggle'), ['Code lines', 'Physical lines', 'Size', 'Functions', 'Peak cyclomatic',
     'Cognitive complexity', 'Line coverage', 'Duplication', 'Remediation time', 'Diagnostics']);
 });

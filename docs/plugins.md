@@ -123,8 +123,8 @@ docker build -t todos .
 { "plugins": ["docker:todos"] }
 ```
 
-It runs without network access and can't change your files. Repometry never pulls images.
+It runs without network access, with a read-only snapshot and CPU, memory and process limits. Repometry never pulls images.
 
 ## Security
 
-A JavaScript plugin runs with your rights, so list only code you trust. Plugin options are saved with every inspection, so keep secrets out of them.
+A local checkout’s configuration is trusted and JavaScript plugins run with your rights. A repository opened by URL can select only installed `@repometry/*` plugins unless you supply your own `--config`. Plugin options are saved with every inspection, so keep secrets out of them.

@@ -8,7 +8,7 @@ import { join, resolve } from 'node:path';
 import { test } from 'node:test';
 import { siteSummary } from '../../main/ts/report/html/site/export-site.js';
 import { validateSummary } from '@repometry/report/internal/json/validation/summary-validation.js';
-import { resolveSourceLocator } from '../../main/ts/compose/sources.js';
+import { repositoryName, resolveSourceLocator } from '../../main/ts/compose/sources.js';
 import { clearCaches } from '../../main/ts/api/cache/root.js';
 import { cachedBlob } from '../../main/ts/api/git/source-cache.js';
 import { sourceResponse } from '../../main/ts/report/html/site/source-route.js';
@@ -54,6 +54,18 @@ test('an explicit GitLab provider uses the self-managed remote without guessing 
   assert.equal(resolveSourceLocator('gitlab', {
     env: { CI_PROJECT_PATH: 'group/sub/project', CI_SERVER_URL: 'https://git.example/gitlab' }, remotes: [],
   })?.web, 'https://git.example/gitlab/group/sub/project/-/blob/{revision}/{path}#L{line}');
+});
+
+test('a forge source names its repository in full; local files and no source name none', () => {
+  const named = (option: string, remotes: string[], env = {}) => repositoryName(resolveSourceLocator(option, { env, remotes }));
+  assert.equal(named('auto', ['git@github.com:qiwi/pijma.git']), 'qiwi/pijma');
+  assert.equal(named('github', [], { GITHUB_REPOSITORY: 'owner/blob', GITHUB_SERVER_URL: 'https://github.example' }), 'owner/blob');
+  assert.equal(named('auto', ['https://gitlab.com/group/sub/project.git']), 'group/sub/project');
+  // A GitLab server under its own path adds nothing to the group path.
+  assert.equal(named('gitlab', [], { CI_PROJECT_PATH: 'group/sub/project', CI_SERVER_URL: 'https://git.example/gitlab' }), 'group/sub/project');
+  assert.equal(named('auto', ['/tmp/pijma']), undefined);
+  assert.equal(named('none', ['git@github.com:qiwi/pijma.git']), undefined);
+  assert.equal(repositoryName({ provider: 'custom', url: 'https://example.com/{path}' }), undefined);
 });
 
 test('source requests read only listed paths at a full report revision', async () => {

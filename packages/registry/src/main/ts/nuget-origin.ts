@@ -1,3 +1,4 @@
+import { isNuGetConfig } from '@repometry/core/internal/model/dependency-registry.js';
 import { readXml } from '@repometry/core/internal/model/xml.js';
 
 const publicSource = 'https://api.nuget.org/v3/index.json';
@@ -33,8 +34,4 @@ export function hasNuGetOrigin(manifests: Readonly<Record<string, string>> | und
   } catch {
     return false;
   }
-}
-
-function isNuGetConfig(path: string): boolean {
-  return path.slice(path.lastIndexOf('/') + 1).toLowerCase() === 'nuget.config';
 }

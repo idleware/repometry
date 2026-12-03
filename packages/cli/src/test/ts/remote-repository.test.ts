@@ -9,7 +9,7 @@ import type { TestContext } from 'node:test';
 import { promisify } from 'node:util';
 import { clearCaches } from '../../main/ts/api/cache/root.js';
 import { gitExecutable } from '../../main/ts/api/git/git-executable.js';
-import { parseRepositoryUrl, prefetchCommits, withCachedRepository } from '../../main/ts/api/git/remote-repository.js';
+import { parseRepositoryUrl, prefetchCommits, runGit, withCachedRepository } from '../../main/ts/api/git/remote-repository.js';
 import type { RemoteGit } from '../../main/ts/api/git/remote-repository.js';
 import type { Invocation } from '../../main/ts/cli/arguments.js';
 import { loadConfig, readConfig } from '../../main/ts/cli/config.js';
@@ -64,8 +64,8 @@ test('the cache clones once, updates the default branch and keeps its store', as
     assert.equal(await readFile(join(path, '.repometry', 'example'), 'utf8'), 'saved');
   }, git);
   assert.equal(calls.filter(args => args[0] === 'clone').length, 1);
-  assert.deepEqual(calls[0]?.slice(0, -1), ['clone', '--filter=blob:none', '--no-recurse-submodules', '--template=', '--no-checkout', '--', url]);
-  assert.ok(calls.some(args => args.join(' ') === 'fetch --prune --no-recurse-submodules origin'));
+  assert.deepEqual(calls[0]?.slice(0, -1), ['clone', '--progress', '--filter=blob:none', '--no-recurse-submodules', '--template=', '--no-checkout', '--', url]);
+  assert.ok(calls.some(args => args.join(' ') === 'fetch --progress --prune --no-recurse-submodules origin'));
   assert.ok(calls.some(args => args.join(' ') === 'remote set-head origin --auto'));
   // A clone is reused without the network when the caller only reads it.
   const before = calls.length;
@@ -102,8 +102,15 @@ test('a remote config uses installed plugins and cannot follow paths into extern
   const file = join(root, 'repometry.config.json');
   await writeFile(file, JSON.stringify({ plugins: ['./plugin.mjs'] }));
   await writeFile(join(root, 'plugin.mjs'), 'throw new Error("local module loaded");\n');
-  await assert.rejects(readConfig(root, input), /installed plugin or a trusted --config/);
-  await assert.rejects(loadConfig({ plugins: ['docker:example'] }, root, file, false, undefined, { remote: true }), /installed plugin/);
+  for (const metadataOnly of [false, true]) {
+    await assert.rejects(readConfig(root, input, metadataOnly), /installed plugin from @repometry or a trusted --config/);
+    for (const use of ['docker:example', 'npm:semver', 'missing-plugin']) {
+      await assert.rejects(loadConfig({ plugins: [use] }, root, file, metadataOnly, undefined, { remote: true }),
+        /installed plugin from @repometry or a trusted --config/);
+    }
+  }
+  const official = await loadConfig({ plugins: ['npm:@repometry/advisories'] }, root, file, true, undefined, { remote: true });
+  assert.ok(official.plugins.some(({ id }) => id === 'advisories'));
   for (const plugin of [{ use: '@repometry/advisories', options: { baseUrl: 'https://mirror.example' } },
     { use: 'npm:@repometry/registry', options: { mirrors: { npm: 'https://mirror.example' } } }]) {
     await assert.rejects(loadConfig({ plugins: [plugin] }, root, file, false, undefined, { remote: true }), /trusted --config/);
@@ -287,6 +294,30 @@ test('the remote shortcut analyzes then serves the report with one resolution, a
     assert.equal((await run(...args)).skipped, true);
   });
 
+test('Git idle limits stop a silent child and keep a child that reports progress', { skip: process.platform === 'win32' }, async t => {
+  const root = await fixture(t);
+  const shim = join(root, 'git');
+  await writeFile(shim, `#!/usr/bin/env node
+const mode = process.argv.at(-1);
+if (mode === 'silent') setInterval(() => {}, 1_000);
+else {
+  let ticks = 0;
+  process.stdout.write('start');
+  const timer = setInterval(() => {
+    process.stdout.write('.');
+    if (++ticks === 4) clearInterval(timer);
+  }, 700);
+}
+`, { mode: 0o755 });
+  const previous = process.env.PATH;
+  t.after(() => { if (previous === undefined) delete process.env.PATH; else process.env.PATH = previous; });
+  process.env.PATH = root + delimiter + (previous ?? '');
+  const [silent, live] = await Promise.allSettled([runGit(root, ['silent'], undefined, 225), runGit(root, ['live'], undefined, 2000)]);
+  assert.equal(silent.status, 'rejected');
+  if (silent.status === 'rejected') assert.match(silent.reason.message, /made no progress/);
+  assert.deepEqual(live, { status: 'fulfilled', value: 'start....' });
+});
+
 test('a range in a blobless clone fetches every missing object in one request', async t => {
   const root = await fixture(t);
   const source = join(root, 'source');
@@ -341,6 +372,6 @@ test('Git 2.48 and later update the remote default branch in the fetch, so no se
   };
   await withCachedRepository(root, address, async () => {}, git);
   await withCachedRepository(root, address, async () => {}, git);
-  assert.ok(calls.some(args => args.join(' ') === '-c remote.origin.followRemoteHEAD=always fetch --prune --no-recurse-submodules origin'));
+  assert.ok(calls.some(args => args.join(' ') === '-c remote.origin.followRemoteHEAD=always fetch --progress --prune --no-recurse-submodules origin'));
   assert.equal(calls.some(args => args.includes('set-head')), false);
 });

@@ -238,7 +238,7 @@ test('export writes the whole store without working trees and refuses to overwri
   await store.save({ ...report, subject: { kind: 'working-tree', id: 'b'.repeat(64) } });
 
   await writeFile(join(dir, '.repometry', 'components.json'), JSON.stringify([{ name: 'Old component', pathGlobs: ['private-*'] }]));
-  const result = invoke(dir, ['report', 'html=viewer']);
+  const result = invoke(dir, ['report', 'html=viewer', '--source', 'none']);
   assert.equal(result.status, 0, result.stderr);
   const viewer = join(dir, 'viewer');
   const app = await readdir(new URL('.', import.meta.resolve('@repometry/report/internal/html/app/viewer.js')));
@@ -264,7 +264,13 @@ test('export writes the whole store without working trees and refuses to overwri
   assert.equal(summary.commits[0].generatedAt, report.generatedAt);
   assert.equal(summary.commits[0].maxComplexity, 3);
   assert.deepEqual(summary.commits[0].lineCoverage, { covered: 2, total: 4 });
-  assert.equal(invoke(dir, ['report', 'html=viewer']).status, 0);
+  // A recorded source names the report in full; a title the user gives wins.
+  const named = async (...options: string[]) => {
+    assert.equal(invoke(dir, ['report', 'html=viewer', '--source', 'github:acme/tool', ...options]).status, 0);
+    return /name="repometry-project" content="([^"]*)"/.exec(await readFile(join(viewer, 'index.html'), 'utf8'))?.[1];
+  };
+  assert.equal(await named(), 'acme/tool');
+  assert.equal(await named('--title', 'Tool'), 'Tool');
 
   await writeFile(join(dir, 'repometry.config.json'), JSON.stringify({ components: [
     { name: ' Matching component ', include: ['private-*', 'private-*'], description: 'Source files' },

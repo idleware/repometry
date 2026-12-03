@@ -1,10 +1,11 @@
 import { readClaimedFile } from './claimed-source.js';
-import { lstat, readdir, realpath, readFile } from 'node:fs/promises';
+import { lstat, readdir, realpath } from 'node:fs/promises';
+import { FileLimitError, readBoundedFile } from '../files/bounded.js';
 import { isAbsolute, join, posix, relative, sep } from 'node:path';
 import { comparePaths, isExcludedDirectory, workingSnapshot } from '@repometry/core/internal/model/snapshot.js';
 import type { SourceFile, SourceSnapshot } from '@repometry/core/internal/model/snapshot.js';
 import type { SupplementalFileSelection } from '@repometry/core/internal/model/source.js';
-import { isClaimedText, maxClaimedFileBytes } from '@repometry/core/internal/model/source.js';
+import { isClaimedText, maxClaimedFileBytes, maxSourceBytes } from '@repometry/core/internal/model/source.js';
 import { rootManifestPriority } from '@repometry/core/internal/model/project-metadata.js';
 import { isGeneratedSource } from '@repometry/core/internal/profile/exclusions.js';
 
@@ -29,7 +30,17 @@ export async function readWorkingTree(directory: string, output: string, exclude
   const projectManifests: SourceFile[] = [];
   const generatedExcluded: string[] = [];
   const oversizedClaims: string[] = [];
+  const oversizedSources: string[] = [];
   if (containsPath(output, root)) throw new Error('The output directory must be separate from the source root');
+
+  // Overlap bounded file reads without leaving reads in flight after an error.
+  const readsPerBatch = 16;
+  const pending: (() => Promise<void>)[] = [];
+  async function flush(): Promise<void> {
+    const results = await Promise.allSettled(pending.splice(0).map(load => load()));
+    const failed = results.find(result => result.status === 'rejected');
+    if (failed !== undefined) throw failed.reason;
+  }
 
   async function visit(folder: string, prefix: string): Promise<void> {
     for (const entry of await readdir(folder, { withFileTypes: true })) {
@@ -39,7 +50,10 @@ export async function readWorkingTree(directory: string, output: string, exclude
       if (excludes(path)) continue;
       if (entry.isDirectory() && !isExcludedDirectory(entry.name) && absolute !== output) {
         await visit(absolute, `${path}/`);
-      } else if (entry.isFile()) await read(path, absolute);
+      } else if (entry.isFile()) {
+        pending.push(() => read(path, absolute));
+        if (pending.length === readsPerBatch) await flush();
+      }
     }
   }
 
@@ -48,7 +62,14 @@ export async function readWorkingTree(directory: string, output: string, exclude
     const extra = supplemental?.matches(path);
     const project = rootManifestPriority(path) !== undefined;
     if (isSource(path)) {
-      const bytes = await readFile(absolute);
+      let bytes: Buffer;
+      try {
+        bytes = await readBoundedFile(absolute, maxSourceBytes, root);
+      } catch (error) {
+        if (!(error instanceof FileLimitError)) throw error;
+        oversizedSources.push(path);
+        return;
+      }
       if (isGeneratedSource(bytes)) generatedExcluded.push(path);
       else {
         const file = { path, bytes };
@@ -61,7 +82,7 @@ export async function readWorkingTree(directory: string, output: string, exclude
     const claimed = claims?.(path);
     if (!claimed && !extra && !project) return;
     const limit = claimed ? claimLimit(path) : maxClaimedFileBytes;
-    const { bytes, oversized } = await readClaimedFile(absolute, size, limit, claimed === true);
+    const { bytes, oversized } = await readClaimedFile(absolute, root, size, limit, claimed === true);
     if (oversized) oversizedClaims.push(path);
     if (bytes === undefined) return;
     const file = { path, bytes };
@@ -77,14 +98,19 @@ export async function readWorkingTree(directory: string, output: string, exclude
     }
   }
 
-  const directories = new Map<string, boolean>([['.', true]]);
-  async function regularDirectory(path: string): Promise<boolean> {
-    const cached = directories.get(path);
-    if (cached !== undefined) return cached;
-    const allowed = !isExcludedDirectory(posix.basename(path)) && !excludes(path) && await regularDirectory(posix.dirname(path))
-      && (await statIfPresent(join(root, path)))?.isDirectory() === true;
-    directories.set(path, allowed);
+  const directories = new Map<string, Promise<boolean>>([['.', Promise.resolve(true)]]);
+  function regularDirectory(path: string): Promise<boolean> {
+    let allowed = directories.get(path);
+    if (allowed === undefined) {
+      allowed = checkDirectory(path);
+      directories.set(path, allowed);
+    }
     return allowed;
+  }
+
+  async function checkDirectory(path: string): Promise<boolean> {
+    return !isExcludedDirectory(posix.basename(path)) && !excludes(path) && await regularDirectory(posix.dirname(path))
+      && (await statIfPresent(join(root, path)))?.isDirectory() === true;
   }
   if (gitPaths === undefined) {
     await visit(root, '');
@@ -95,11 +121,17 @@ export async function readWorkingTree(directory: string, output: string, exclude
       const absolute = join(root, path);
       if (supplemental?.recordUnavailable?.(path)) unavailableSupplemental.add(path);
       if (excludes(path) || !containsPath(root, absolute) || containsPath(output, absolute)) continue;
-      if (!candidate(path) || !await regularDirectory(posix.dirname(path))) continue;
-      const stat = await statIfPresent(absolute);
-      if (stat?.isFile()) await read(path, absolute, stat.size);
+      if (!candidate(path)) continue;
+      pending.push(async () => {
+        if (!await regularDirectory(posix.dirname(path))) return;
+        const stat = await statIfPresent(absolute);
+        if (stat?.isFile()) await read(path, absolute, stat.size);
+      });
+      if (pending.length === readsPerBatch) await flush();
     }
   }
+  await flush();
+  projectManifests.sort((left, right) => comparePaths(left.path, right.path));
   const references = supplemental?.references?.(supplementalFiles);
   if (references?.size) {
     const selected = new Set(supplementalFiles.map(({ path }) => path));
@@ -111,7 +143,7 @@ export async function readWorkingTree(directory: string, output: string, exclude
       if (!containsPath(root, absolute) || containsPath(output, absolute) || !await regularDirectory(posix.dirname(path))) continue;
       const stat = await statIfPresent(absolute);
       if (!stat?.isFile()) continue;
-      const { bytes } = await readClaimedFile(absolute, stat.size, maxClaimedFileBytes, false);
+      const { bytes } = await readClaimedFile(absolute, root, stat.size, maxClaimedFileBytes, false);
       if (bytes && isClaimedText(bytes)) {
         supplementalFiles.push({ path, bytes });
         unavailableSupplemental.delete(path);
@@ -119,6 +151,7 @@ export async function readWorkingTree(directory: string, output: string, exclude
     }
   }
   return { ...workingSnapshot(files, supplementalFiles, projectManifests), generatedExcluded: generatedExcluded.sort(comparePaths),
+    ...(oversizedSources.length ? { oversizedSources: oversizedSources.sort(comparePaths) } : {}),
     ...(oversizedClaims.length ? { oversizedClaims: oversizedClaims.sort(comparePaths) } : {}),
     ...(unavailableSupplemental.size ? { unavailableSupplementalFiles: [...unavailableSupplemental].sort(comparePaths) } : {}) };
 }

@@ -74,7 +74,7 @@ function filter(text: string): void {
 
 test('the projects page lists every project, highest technical debt first', async () => {
   await open(() => Response.json({ schema: 'urn:repometry:schema:projects:1', projects }));
-  assert.equal(document.querySelector('#project-count')?.textContent, '3 of 3 projects');
+  assert.equal(document.querySelector('#project-count')?.textContent, '3 of 3 repos');
   assert.deepEqual(names(), ['alpha one', 'beta', 'gamma']);
   const rows = [...document.querySelectorAll('#projects tr')];
   assert.equal(rows[0]!.querySelector('a')?.getAttribute('href'), './alpha%20one/');
@@ -108,16 +108,16 @@ test('the filter narrows the list by name and says when nothing matches', async 
   await open(() => Response.json({ schema: 'urn:repometry:schema:projects:1', projects }));
   filter('  BET ');
   assert.deepEqual(names(), ['beta']);
-  assert.equal(document.querySelector('#project-count')?.textContent, '1 of 3 projects');
+  assert.equal(document.querySelector('#project-count')?.textContent, '1 of 3 repos');
   filter('zeta');
   assert.deepEqual(names(), []);
-  assert.equal(document.querySelector('#project-count')?.textContent, 'No matching projects.');
+  assert.equal(document.querySelector('#project-count')?.textContent, 'No matching repos.');
 });
 
 test('the projects page says when the project index is missing or unreadable', async () => {
   await open(() => new Response('Not found', { status: 404 }));
-  assert.equal(document.querySelector('#project-count')?.textContent, 'Could not load project reports.');
+  assert.equal(document.querySelector('#project-count')?.textContent, 'Could not load repo reports.');
   await open(() => Response.json({ schema: 'urn:repometry:schema:other:1', projects: [] }));
-  assert.equal(document.querySelector('#project-count')?.textContent, 'Could not load project reports.');
+  assert.equal(document.querySelector('#project-count')?.textContent, 'Could not load repo reports.');
   assert.equal(document.querySelectorAll('#projects tr').length, 0);
 });

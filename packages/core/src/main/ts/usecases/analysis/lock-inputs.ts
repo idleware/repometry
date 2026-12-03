@@ -1,3 +1,4 @@
+import { isNuGetConfig } from '../../model/dependency-registry.js';
 import type { LicenseEvidenceFile } from '../../model/license-evidence.js';
 import type { SourceFile } from '../../model/source.js';
 
@@ -21,10 +22,6 @@ export function isDependencyManifest(path: string): boolean {
 
 function isYarnConfig(path: string): boolean {
   return path.slice(path.lastIndexOf('/') + 1) === '.yarnrc.yml';
-}
-
-function isNuGetConfig(path: string): boolean {
-  return path.slice(path.lastIndexOf('/') + 1).toLowerCase() === 'nuget.config';
 }
 
 export function recordsRegistryConfig(path: string): boolean {

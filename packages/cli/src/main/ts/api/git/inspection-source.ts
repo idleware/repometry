@@ -1,4 +1,5 @@
-import { lstat, open, realpath } from 'node:fs/promises';
+import { lstat, realpath } from 'node:fs/promises';
+import { withRegularFile } from '../files/bounded.js';
 import { basename, dirname, join, relative, resolve, sep } from 'node:path';
 import { isExcludedDirectory } from '@repometry/core/internal/model/snapshot.js';
 import { binaryProbeBytes } from '@repometry/core/internal/model/source.js';
@@ -52,14 +53,12 @@ async function readVendorHeaders(root: string, paths: readonly string[]): Promis
     const absolute = join(root, path);
     try {
       if (!containsPath(root, absolute) || await realpath(absolute) !== absolute || !(await lstat(absolute)).isFile()) continue;
-      const file = await open(absolute, 'r');
-      try {
+      const hasBanner = await withRegularFile(absolute, root, async file => {
         const bytes = Buffer.alloc(binaryProbeBytes);
         const { bytesRead } = await file.read(bytes);
-        if (hasVendorLicenseBanner(bytes.subarray(0, bytesRead))) licensed.push(path);
-      } finally {
-        await file.close();
-      }
+        return hasVendorLicenseBanner(bytes.subarray(0, bytesRead));
+      });
+      if (hasBanner) licensed.push(path);
     } catch (error) {
       if (!(error instanceof Error && 'code' in error && (error.code === 'ENOENT' || error.code === 'ENOTDIR'))) throw error;
     }

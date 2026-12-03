@@ -2,11 +2,11 @@ import { bundledPlugin, pluginManifestSchema } from '@repometry/core/internal/en
 import type { SourceContext, SourcePlugin, SourceProvider } from '@repometry/core/internal/ports/source-provider.js';
 import type { SourceLocator } from '@repometry/core/internal/model/source-locator.js';
 
-function sourcePlugin(id: string, locate: SourceProvider['locate']): SourcePlugin {
+function sourcePlugin(id: string, locate: SourceProvider['locate'], repository?: SourceProvider['repository']): SourcePlugin {
   return { ...bundledPlugin({
     schema: pluginManifestSchema, id, version: '1.0.0', category: 'source',
     create: () => ({ operations: [], produces: [{ contract: 'repometry.source-locator/v1', persistence: 'transient' }] }),
-  }), locate };
+  }), locate, ...(repository && { repository }) };
 }
 
 export const localSource = sourcePlugin('local', () => ({ provider: 'local', url: './sources/{revision}/{path}' }));
@@ -18,7 +18,7 @@ export const githubSource = sourcePlugin('github', (context): SourceLocator | un
   const url = origin === 'https://github.com' ? `https://raw.githubusercontent.com/${path}/{revision}/{path}`
     : `${origin}/${path}/raw/{revision}/{path}`;
   return { provider: 'github', url, web: `${origin}/${path}/blob/{revision}/{path}#L{line}` };
-});
+}, ({ web }) => /([^/]+\/[^/]+)\/blob\/\{revision\}/.exec(web ?? '')?.[1]);
 
 export const gitlabSource = sourcePlugin('gitlab', (context): SourceLocator | undefined => {
   const project = forgeProject(context, 'gitlab.com', context.env.CI_PROJECT_PATH, context.env.CI_SERVER_URL);
@@ -26,7 +26,8 @@ export const gitlabSource = sourcePlugin('gitlab', (context): SourceLocator | un
   const { origin, path } = project;
   return { provider: 'gitlab', url: `${origin}/api/v4/projects/${encodeURIComponent(path)}/repository/files/{path:component}/raw?ref={revision}`,
     web: `${origin}/${path}/-/blob/{revision}/{path}#L{line}` };
-});
+  // The API address holds the whole group path, apart from any path the server itself is under.
+}, ({ url }) => /\/api\/v4\/projects\/([^/]+)\/repository\//.exec(url)?.[1]?.replaceAll('%2F', '/'));
 
 function forgeProject(context: SourceContext, host: string, ciProject?: string, ciServer?: string, segments?: number) {
   if (context.option !== undefined && context.option !== '') {

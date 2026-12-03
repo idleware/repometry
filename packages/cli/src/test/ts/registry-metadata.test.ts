@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import type { TestContext } from 'node:test';
 import { dependencyInventory } from '@repometry/core/internal/model/dependency-inventory.js';
-import { reportRegistry, reportRegistryRecords } from '@repometry/core/internal/model/dependency-registry.js';
+import { dependencyRegistry, reportRegistryRecords } from '@repometry/core/internal/model/dependency-registry.js';
 import type { Report } from '@repometry/core/internal/model/report.js';
 import { gitText } from '../../main/ts/api/git/git.js';
 import { inspectWithOptions } from '../../main/ts/compose/inspect.js';
@@ -13,6 +13,11 @@ import { loadPlugins } from '../../main/ts/compose/load-plugins.js';
 import { exportSite } from '../../main/ts/report/html/site/export-site.js';
 import { LocalReportStore } from '@repometry/report/internal/json/store/local-store.js';
 import { exportedInventories } from './helpers/dependency-files.js';
+
+function reportRegistry(products: NonNullable<Report['pluginData']>['products'] | undefined) {
+  const value = products?.[dependencyRegistry.id]?.[0]?.value;
+  return dependencyRegistry.accepts(value) ? value : undefined;
+}
 
 const entry = (name: string, version: string, registry = 'https://registry.yarnpkg.com') =>
   `${name}@^${version}:\n  version "${version}"\n  resolved "${registry}/${name}/-/${name}-${version}.tgz#${'0'.repeat(40)}"\n`;

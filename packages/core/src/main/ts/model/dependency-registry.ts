@@ -108,19 +108,15 @@ function fileSegment(value: string): string | undefined {
   return encoded === '' || encoded === '.' || encoded === '..' || encoded.length > 200 ? undefined : encoded;
 }
 
-export function reportRegistry(products: unknown): RegistrySummary | undefined {
-  return registryProduct(products, dependencyRegistry);
+export function isNuGetConfig(path: string): boolean {
+  return path.slice(path.lastIndexOf('/') + 1).toLowerCase() === 'nuget.config';
 }
 
 export function reportRegistryRecords(products: unknown): readonly RegistryRecord[] | undefined {
-  return registryProduct(products, dependencyRegistryRecords);
-}
-
-function registryProduct<T>(products: unknown, contract: DataContract<T>): T | undefined {
   if (!isRecord(products)) return undefined;
-  const records = products[contract.id];
+  const records = products[dependencyRegistryRecords.id];
   const data = Array.isArray(records) && isRecord(records[0]) ? records[0].value : undefined;
-  return contract.accepts(data) ? data : undefined;
+  return dependencyRegistryRecords.accepts(data) ? data : undefined;
 }
 
 function text(value: unknown): value is string {

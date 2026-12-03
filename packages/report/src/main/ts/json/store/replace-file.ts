@@ -8,14 +8,18 @@ export async function replaceFile(directory: string, name: string, contents: str
   const destination = join(directory, name);
   if (onlyIfMissing && await exists(destination)) return;
   const temporary = join(directory, `.repometry-${randomUUID()}.tmp`);
+  let renamed = false;
   try {
     await writeFile(temporary, contents, { flag: 'wx', mode: 0o600 });
     if (onlyIfMissing) await link(temporary, destination).catch(error => {
       if (!hasCode(error, 'EEXIST')) throw error;
     });
-    else await rename(temporary, destination);
+    else {
+      await rename(temporary, destination);
+      renamed = true;
+    }
   } finally {
-    await rm(temporary, { force: true });
+    if (!renamed) await rm(temporary, { force: true });
   }
 }
 

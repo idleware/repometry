@@ -1,4 +1,4 @@
-import { readFile } from 'node:fs/promises';
+import { importString, readTextImport } from '../files/bounded.js';
 import { repositoryPath } from './repository-path.js';
 import { isRecord } from '@repometry/core/internal/engine/plugin.js';
 import { digest } from '@repometry/core/internal/model/snapshot.js';
@@ -23,11 +23,12 @@ export type Parsed = { tools: readonly Scanner[]; items: readonly FindingRecord[
 type MapPath = (path: string) => string | null;
 
 export async function importFindings(input: FindingInput, root: string, excludes: (path: string) => boolean,
-  knownPaths: ReadonlySet<string> | undefined, readBytes: (path: string) => Promise<Buffer> = readFile): Promise<Imported> {
+  knownPaths: ReadonlySet<string> | undefined, readBytes: (path: string) => Promise<Buffer> = readTextImport): Promise<Imported> {
   const bytes = await readBytes(input.file);
+  const json = importString(input.file, () => bytes.toString('utf8'));
   let parsed: Parsed;
   try {
-    const value: unknown = JSON.parse(bytes.toString('utf8'));
+    const value: unknown = JSON.parse(json);
     const map = (path: string) => repositoryPath(root, path);
     parsed = input.format === 'sarif' ? parseSarif(value, input.category, root)
       : input.format === 'eslint' ? parseESLint(value, map) : parseOSV(value, map);

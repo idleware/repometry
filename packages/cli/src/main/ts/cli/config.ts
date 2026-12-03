@@ -1,4 +1,4 @@
-import { readFile } from 'node:fs/promises';
+import { readBoundedFile } from '../api/files/bounded.js';
 import { basename, isAbsolute, resolve } from 'node:path';
 import { isRecord } from '@repometry/core/internal/engine/plugin.js';
 import { normalizeProfile } from '@repometry/core/internal/profile/profile.js';
@@ -97,14 +97,14 @@ export async function loadConfig(value: unknown, root: string, file: string | un
 function requireInstalledPlugins(references: ReturnType<typeof readPluginReferences>, remote: boolean): void {
   for (const [index, { use, options }] of references.entries()) {
     const installed = use.replace(/^npm:/, '');
+    if (remote && !installed.startsWith('@repometry/')) {
+      throw new Error(`Config plugins/${index} requires an installed plugin from @repometry or a trusted --config for a remote repository.`);
+    }
     const mirror = installed === '@repometry/advisories' ? 'baseUrl' : installed === '@repometry/registry' ? 'mirrors' : undefined;
     if (remote && mirror !== undefined && isRecord(options) && Object.hasOwn(options, mirror)) {
       throw new Error(`Config plugins/${index} requires a trusted --config to set an external mirror.`);
     }
     const local = isAbsolute(use) || use.startsWith('./') || use.startsWith('../');
-    if (remote && (local || use.startsWith('docker:'))) {
-      throw new Error('Config plugins/' + index + ' requires an installed plugin or a trusted --config for a remote repository.');
-    }
     if (local) {
       throw new Error('Config plugins/' + index + ' references a checkout file. Review requires an installed plugin or a trusted --config.');
     }
@@ -126,7 +126,7 @@ export async function readConfigValue(root: string, input: Invocation): Promise<
   let json: string;
   try {
     const path = input.remote && explicit === undefined ? await configuredPath(root, file, 'configuration', true) : file;
-    json = await readFile(path, 'utf8');
+    json = (await readBoundedFile(path, 4 * 1024 * 1024)).toString('utf8');
   } catch (error) {
     if (explicit === undefined && error instanceof Error && 'code' in error && error.code === 'ENOENT') return {};
     throw configurationError(file, error);

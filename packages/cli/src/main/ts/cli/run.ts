@@ -284,7 +284,9 @@ async function analyzeCommitRange(input: Invocation, range: RevisionRange, progr
   announceMissingLanguages(missingLanguagePlugins);
   emit({ schema: 'urn:repometry:schema:analyze-range:1', range: base ? `${base}..${head}` : head,
     ...results, store: output });
-  return { commits: results.analyzed.length, code: interrupted ? 130 : results.failed.length || results.partial.length ? 2 : 0 };
+  const code = interrupted ? 130 : results.failed.length > 0 && results.failed.length === commits.length ? 1
+    : results.failed.length || results.partial.length ? 2 : 0;
+  return { commits: results.analyzed.length, code };
 }
 
 /** The configuration, and how a worker or thread loads the same plugins again. */

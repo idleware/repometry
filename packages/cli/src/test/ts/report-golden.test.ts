@@ -1,3 +1,4 @@
+import { siteFiles } from './helpers/site-files.js';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
@@ -42,7 +43,7 @@ test('the report formats and export projections match the fixed baseline', async
 
   const actual: Record<string, string> = {};
   for (const mode of ['private'] as const) {
-    const files = await site.siteFiles([report], { title: 'Fixture' });
+    const files = await siteFiles([report], { title: 'Fixture' });
     assert.equal(files.has('history.json') || files.has('quality-history.json'), false);
     for (const [name, bytes] of files) {
       if (name.endsWith('.json') || name.endsWith('.svg') || name.startsWith('details/')) {
@@ -91,7 +92,7 @@ test('re-export keeps pages compressed differently and repairs a corrupt page', 
 });
 
 test('the exported verdicts show a neutral dash and text before the viewer runs', async () => {
-  const files = await site.siteFiles([], { title: 'Empty fixture' });
+  const files = await siteFiles([], { title: 'Empty fixture' });
   const index = files.get('index.html')?.toString('utf8');
   assert.ok(index);
   for (const [mark, detail, type] of [
@@ -107,9 +108,9 @@ test('the exported verdicts show a neutral dash and text before the viewer runs'
 
 test('viewer URLs identify the content of styles, modules and fetched data', async () => {
   const [first, second, repeat] = await Promise.all([
-    site.siteFiles([report], { title: 'Fixture' }),
-    site.siteFiles([{ ...report, generatedAt: '2026-11-21T00:00:00Z' }], { title: 'Fixture' }),
-    site.siteFiles([report], { title: 'Fixture' }),
+    siteFiles([report], { title: 'Fixture' }),
+    siteFiles([{ ...report, generatedAt: '2026-11-21T00:00:00Z' }], { title: 'Fixture' }),
+    siteFiles([report], { title: 'Fixture' }),
   ]);
   assert.deepEqual(first, repeat);
   const dataUrl = (files: Map<string, Buffer>) => files.get('viewer-data.js')!.toString().match(/summary\.json\?v=[0-9a-f]{64}/)?.[0];
