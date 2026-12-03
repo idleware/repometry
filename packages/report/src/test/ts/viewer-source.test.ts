@@ -40,6 +40,11 @@ test('only usable locators pass: a fetch URL over http(s) or the site, a page li
   assert.deepEqual(sourceLocator({ provider: 'local', url: './sources/{revision}/{path}' }), { provider: 'local', url: './sources/{revision}/{path}' });
   assert.deepEqual(sourceLocator({ ...github, web: 'javascript:alert(1)//{path}' }), { provider: 'github', url: github.url });
   assert.equal(sourceLocator({ provider: 'x', url: 'javascript:fetch("{path}")' }), undefined);
+  for (const url of ['//example.com/{path}', ' //example.com/{path}', '/\t/example.com/{path}', String.raw`/\example.com/{path}`]) {
+    assert.equal(sourceLocator({ provider: 'x', url }), undefined, url);
+  }
+  assert.deepEqual(sourceLocator({ provider: 'local', url: '/sources/{revision}/{path}' }),
+    { provider: 'local', url: '/sources/{revision}/{path}' });
   assert.equal(sourceLocator({ provider: 'x', url: 'https://example.com/raw' }), undefined);
   assert.equal(sourceLocator(undefined), undefined);
   assert.equal(sourceLocator('https://example.com/{path}'), undefined);
@@ -56,6 +61,10 @@ test('sources are fetched once per URL, only when asked, and anything but a succ
   useSources(undefined);
   assert.equal(await loadSource(revision, 'src/a.ts'), null);
   assert.equal(sourcePage(revision, 'src/a.ts', 3), null);
+  assert.equal(calls.length, 0);
+
+  useSources(sourceLocator({ provider: 'local', url: '/{path}' }));
+  assert.equal(await loadSource(revision, '/example.com/a.ts'), null);
   assert.equal(calls.length, 0);
 
   useSources(github);

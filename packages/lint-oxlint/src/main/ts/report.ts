@@ -1,4 +1,5 @@
-import { isAbsolute, relative, resolve, sep } from 'node:path';
+import { comparePaths } from '@repometry/core/internal/model/snapshot.js';
+import { lintPath } from '@repometry/tool-process/internal/lint-snapshot.js';
 import type { Finding } from '@repometry/core';
 import { isRecord } from '@repometry/core/internal/model/plugin-data.js';
 import { scannerText as text } from '@repometry/core/internal/model/scanner-import.js';
@@ -20,8 +21,8 @@ export function oxlintFindings(stdout: string, directory: string, files: Readonl
     return entry && files.has(entry.path) ? [entry] : [];
   });
   // oxlint lints on several threads, so its report order varies from run to run.
-  entries.sort((a, b) => compare(a.path, b.path) || (a.span?.offset ?? -1) - (b.span?.offset ?? -1)
-    || compare(a.check, b.check) || compare(a.message, b.message));
+  entries.sort((a, b) => comparePaths(a.path, b.path) || (a.span?.offset ?? -1) - (b.span?.offset ?? -1)
+    || comparePaths(a.check, b.check) || comparePaths(a.message, b.message));
   const parseErrors = new Set<string>();
   return entries.flatMap(({ path, check, level, message, span }) => {
     // As in an imported ESLint report, a file that does not parse gives one finding.
@@ -34,7 +35,7 @@ export function oxlintFindings(stdout: string, directory: string, files: Readonl
 const parseError = 'parse-error';
 
 function readEntry(diagnostic: Record<string, unknown>, directory: string): Entry | undefined {
-  const path = repositoryPath(diagnostic.filename, directory);
+  const path = lintPath(text(diagnostic.filename), directory);
   const message = text(diagnostic.message);
   if (path === undefined || message === undefined) return undefined;
   // A diagnostic without a rule is the parser's.
@@ -60,18 +61,6 @@ function lastLine(bytes: Uint8Array, { line, offset, length }: Span): number {
   let last = line;
   for (let at = offset; at < end; at++) if (bytes[at] === 0x0a) last++;
   return last;
-}
-
-function repositoryPath(filename: unknown, directory: string): string | undefined {
-  const value = text(filename);
-  if (value === undefined) return undefined;
-  const path = relative(directory, resolve(directory, value));
-  if (!path || isAbsolute(path) || path.split(sep)[0] === '..') return undefined;
-  return path.split(sep).join('/');
-}
-
-function compare(a: string, b: string): number {
-  return a < b ? -1 : a > b ? 1 : 0;
 }
 
 function index(value: unknown): value is number {

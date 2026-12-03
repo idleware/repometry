@@ -112,13 +112,18 @@ test('a chart window stays put while the selection moves inside it', () => {
   assert.deepEqual(stableWindow(reports, 199, 60, 'test'), { start: 140, end: 200 });
 });
 
-test('published summary assets omit author email and the live summary may retain it', () => {
+test('live and HTML viewer summaries carry author names and contributor counts', () => {
   const author = { name: 'Test Author', email: 'author@example.invalid' };
-  const row = { ...commitSummary(report('a', {})), author };
-  const exported = JSON.parse(siteSummary([row], {}).toString('utf8'));
-  const live = JSON.parse(siteSummary([row], {}, undefined, 'live').toString('utf8'));
-  assert.deepEqual(exported.commits[0].author, { name: author.name });
-  assert.deepEqual(live.commits[0].author, author);
+  const reportWithAuthor = { ...report('a', {}), commit: { subject: 'Test', author } };
+  const row = { ...commitSummary(reportWithAuthor), contributorCount: 2 };
+  assert.deepEqual(row.author, author);
+  for (const format of ['json', 'html'] as const) {
+    const text = siteSummary([row], {}, undefined, format).toString('utf8');
+    assert.ok(!text.includes(author.email));
+    const summary = decodeViewerSummary(JSON.parse(text)) as RepositorySummary;
+    assert.deepEqual(summary.commits[0]?.author, { name: author.name });
+    assert.equal(summary.commits[0]?.contributorCount, 2);
+  }
 });
 
 test('HTML summaries share authors and decode to the same rows', () => {
@@ -134,5 +139,8 @@ test('HTML summaries share authors and decode to the same rows', () => {
   assert.deepEqual(decodeViewerSummary(packed), plain);
   const [row] = body.commits;
   assert.equal(decodeViewerSummary(packJson({ ...body, commits: [{ ...row, author: 42 }] })), undefined);
+  const formerAuthor = { ...author, email: 'author@example.invalid' };
+  assert.deepEqual(decodeViewerSummary(packJson({ ...body, authors: [formerAuthor] })), plain);
+  assert.deepEqual(decodeViewerSummary({ ...plain, commits: plain.commits.map(row => ({ ...row, author: formerAuthor })) }), plain);
   assert.deepEqual(decodeViewerSummary(plain), plain);
 });

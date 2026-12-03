@@ -1,6 +1,6 @@
 // The commit picker: a search field over the inspected commits, since a history of thousands cannot be a select.
 import type { PublicHistoryEntry } from '../../json/wire/public-history-model.js';
-import { authorLabel, commitIndex, dayTime, hit, marked, searchCommits, typedWords, when } from './viewer-commits.js';
+import { commitIndex, dayTime, hit, marked, searchCommits, typedWords, when } from './viewer-commits.js';
 import type { CommitMatch } from './viewer-commits.js';
 import { element } from './viewer-dom.js';
 
@@ -28,7 +28,7 @@ export function pickerStatus(total: number, listed: number, typed: string, branc
  */
 function metaLine(entry: PublicHistoryEntry, words: readonly string[]): HTMLElement[] {
   const time = when(entry);
-  const meta = [authorLabel(entry.author, words), entry.subject && time !== null ? dayTime.format(new Date(time)) : null].filter(Boolean).join(' · ');
+  const meta = [entry.author?.name, entry.subject && time !== null ? dayTime.format(new Date(time)) : null].filter(Boolean).join(' · ');
   const tags = [...entry.tags ?? []].sort((a, b) => Number(hit(b, words)) - Number(hit(a, words)));
   if (!meta && !tags.length) return [];
   const line = element('span', 'commit-option-meta');

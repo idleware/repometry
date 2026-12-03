@@ -4,7 +4,7 @@ import { execute } from '@repometry/core/internal/engine/execute.js';
 import { plan } from '@repometry/core/internal/engine/plan.js';
 import { manifestProducts } from '@repometry/core/internal/engine/manifest.js';
 import { ReportProducts } from '@repometry/core/internal/engine/report-products.js';
-import { builtInPlugins } from '../../main/ts/plugins/built-in.js';
+import { builtInPlugins } from '../../main/ts/compose/built-ins.js';
 import { pluginApi } from '@repometry/core/internal/engine/plugin.js';
 import type { DataContract, MetricDescriptor, Plugin } from '@repometry/core/internal/engine/plugin.js';
 

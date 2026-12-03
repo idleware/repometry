@@ -33,8 +33,16 @@ export function sourceLocator(value: unknown): SourceLocator | undefined {
   if (typeof value !== 'object' || value === null) return undefined;
   const { provider, url, web } = value as Record<string, unknown>;
   if (typeof provider !== 'string' || typeof url !== 'string' || !url.includes('{path')) return undefined;
-  if (/^[a-z][a-z\d+.-]*:/i.test(url) && !/^https?:\/\//i.test(url)) return undefined;
-  return { provider, url, ...(typeof web === 'string' && /^https?:\/\//i.test(web) ? { web } : {}) };
+  if (!sourceAddress(url)) return undefined;
+  return { provider, url, ...(typeof web === 'string' && httpAddress.test(web) && sourceAddress(web) ? { web } : {}) };
+}
+
+const httpAddress = /^https?:\/\//i;
+
+function sourceAddress(url: string): boolean {
+  // The URL parser otherwise strips control characters and can turn backslashes into authority separators.
+  return !/[\u0000-\u001f\u007f\\]|^\s|\s$|^\/\//u.test(url)
+    && (httpAddress.test(url) || !/^[a-z][a-z\d+.-]*:/i.test(url));
 }
 
 const providerNames: Readonly<Record<string, string>> = { github: 'GitHub', gitlab: 'GitLab', bitbucket: 'Bitbucket', gitea: 'Gitea' };
@@ -53,6 +61,7 @@ export function useSources(value: SourceLocator | undefined): void {
 export function loadSource(sha: string, path: string): Promise<string | null> {
   if (!locator) return Promise.resolve(null);
   const url = expandLocator(locator.url, { revision: sha, path });
+  if (!sourceAddress(url)) return Promise.resolve(null);
   let request = requests.get(url);
   if (!request) {
     request = fetch(url).then(response => response.ok ? response.text() : null).catch(() => null);

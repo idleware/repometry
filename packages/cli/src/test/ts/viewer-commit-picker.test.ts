@@ -11,7 +11,7 @@ const entry = (sha: string, extra: Partial<PublicHistoryEntry> = {}): PublicHist
 });
 
 const history = [
-  entry('a1b2c3d', { committedAt: '2026-11-20T09:00:00.000Z', subject: 'Fix badge colours', author: { name: 'Ada Lovelace', email: 'ada@example.org' },
+  entry('a1b2c3d', { committedAt: '2026-11-20T09:00:00.000Z', subject: 'Fix badge colours', author: { name: 'Ada Lovelace' },
     tags: ['v2.0.0', 'latest', 'stable', 'release'] }),
   entry('b4a1e5f', { committedAt: '2026-11-19T09:00:00.000Z', subject: 'Release notes', author: { name: 'Grace Hopper' } }),
   entry('c0ffee1', { committedAt: '2026-10-02T09:00:00.000Z', subject: 'Parse headers' }),
@@ -92,7 +92,7 @@ test('an option names the author and date, shows two tags and folds the rest int
 });
 
 test('typing narrows the list, marks the typed words and puts found tags first', () => {
-  const { slot, type, options, status, active } = mount(history, 'main');
+  const { type, options, status, active } = mount(history, 'main');
   type('release');
   assert.deepEqual(options().map(item => item.querySelector('.commit-hash')!.textContent), ['a1b2c3d', 'b4a1e5f']);
   assert.equal(active(), 0);
@@ -100,8 +100,8 @@ test('typing narrows the list, marks the typed words and puts found tags first',
   const tags = [...options()[0]!.querySelectorAll('.commit-tag')].map(tag => tag.textContent);
   assert.equal(tags[0], 'release');
   assert.equal(options()[1]!.querySelector('.commit-subject mark')!.textContent, 'Release');
-  type('example');
-  assert.equal(slot.querySelector('.commit-meta')!.textContent?.startsWith('Ada Lovelace <ada@example.org>'), true);
+  type('lovelace');
+  assert.equal(options()[0]!.querySelector('.commit-meta mark')!.textContent, 'Lovelace');
   type('a1b');
   assert.equal(options()[0]!.querySelector('.commit-hash mark')!.textContent, 'a1b');
 });

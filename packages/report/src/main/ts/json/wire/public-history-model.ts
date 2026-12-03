@@ -8,7 +8,7 @@ export interface PublicHistoryEntry {
   readonly committedAt?: string;
   /** First line of the commit message; absent in exports made before commit metadata was recorded. */
   readonly subject?: string;
-  readonly author?: { readonly name: string; readonly email?: string };
+  readonly author?: { readonly name: string };
   /** Names of the tags pointing at the commit. */
   readonly tags?: readonly string[];
   /** Commits reachable from the inspected commit, itself included; read from Git when the report is built. */

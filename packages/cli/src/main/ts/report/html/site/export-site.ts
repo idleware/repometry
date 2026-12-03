@@ -130,7 +130,7 @@ async function projectInspection(report: Report, options: SiteOptions, write: Wr
 }
 
 export function siteSummary(rows: readonly CommitSummary[], { components, pulls = [], sources, branch }: SiteOptions,
-  inspectionPath?: (row: CommitSummary) => string | undefined, format: 'json' | 'html' | 'live' = 'json'): Buffer {
+  inspectionPath?: (row: CommitSummary) => string | undefined, format: 'json' | 'html' = 'json'): Buffer {
   const ordered = orderSummaries(rows);
   const commits = ordered.map((current, index): CommitSummary => {
     const { counts, detail, revision, profileDigest, profileBoundary, subject, author, tags, ...row } = current;
@@ -138,7 +138,7 @@ export function siteSummary(rows: readonly CommitSummary[], { components, pulls 
     const boundary = !previous ? undefined : !profileDigest || !previous.profileDigest ? 'unavailable'
       : profileDigest === previous.profileDigest ? undefined : 'changed';
     return {
-      ...row, subject, author: author && format !== 'live' ? { name: author.name } : author, tags,
+      ...row, subject, author: author && { name: author.name }, tags,
       detail: inspectionPath?.(current),
       counts: counts && { ...counts, componentCount: components?.length ?? 0 },
       ...(boundary === undefined ? {} : { profileBoundary: boundary }),

@@ -22,7 +22,7 @@ export function commitIndex(entries: readonly PublicHistoryEntry[]): readonly In
   return entries.map(entry => {
     const time = when(entry);
     const tags = (entry.tags ?? []).map(tag => tag.toLowerCase());
-    const text = [entry.subject ?? '', ...tags, entry.author?.name ?? '', entry.author?.email ?? '',
+    const text = [entry.subject ?? '', ...tags, entry.author?.name ?? '',
       time === null ? '' : new Date(time).toISOString().slice(0, 10), time === null ? '' : day.format(new Date(time))]
       .join('\n').toLowerCase();
     return { entry, sha: entry.sha.toLowerCase(), tags, text };
@@ -51,15 +51,6 @@ export function searchCommits(index: readonly Indexed[], query: string, limit = 
 /** The words of a query, as the search matches and marks them. */
 export function typedWords(text: string): string[] {
   return text.trim().toLowerCase().split(/\s+/).filter(Boolean);
-}
-
-/**
- * How a commit's author reads in the list: the name, with the email only when the search found the email and not the
- * name. A history without emails carries the name alone, and then it is the name alone; nothing reads as missing.
- */
-export function authorLabel(author: PublicHistoryEntry['author'], words: readonly string[]): string | null {
-  if (!author?.name) return null;
-  return author.email && hit(author.email, words) && !hit(author.name, words) ? `${author.name} <${author.email}>` : author.name;
 }
 
 export function hit(text: string, words: readonly string[]): boolean {

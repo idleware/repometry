@@ -1,10 +1,10 @@
 // The dependency inventory: counts from the summary for the Overview, and each inspection's packages on demand. Only
 // this module knows how the package list is encoded; every page reads the decoded shape below.
 import { decodeDependencyAsset, dependencyParts } from '../../json/wire/dependency-table.js';
-import type { DependencyAdvisory, DependencyPackage as WirePackage } from '../../json/wire/inspection-details-model.js';
+import type { DependencyAdvisory, DependencyFact, DependencyPackage as WirePackage } from '../../json/wire/inspection-details-model.js';
 import type { PublicHistoryEntry } from '../../json/wire/public-history-model.js';
 
-export type { DependencyAdvisory };
+export type { DependencyAdvisory, DependencyFact };
 
 /**
  * The summary's counts at a commit. `direct` is absent where no lockfile records which packages are direct; the
@@ -48,9 +48,6 @@ export interface DependencyPackage {
   /** Positions in the inventory's advisories. */
   readonly advisories?: readonly number[];
 }
-
-/** What a lockfile's format records; a flag a package leaves out means "no" where its fact is listed. */
-export type DependencyFact = 'direct' | 'integrity' | 'installScripts' | 'deprecated' | 'edges' | 'license';
 
 /** A lockfile or SBOM with its packages and, where recorded, the graph from the project down to them. */
 export interface DependencyInput {

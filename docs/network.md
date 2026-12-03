@@ -10,7 +10,17 @@ Repometry works offline. It makes these requests only when you ask for them:
 
 The registries are `registry.npmjs.org`, `pypi.org`, `crates.io`, `rubygems.org`, `api.nuget.org`, `repo.packagist.org`, `hex.pm`, `pub.dev` and `crandb.r-pkg.org`. Packages from other registries stay local, unless you set one as a [mirror](#mirrors). A JavaScript plugin of your own can make any request.
 
-A published report loads source files from GitHub or GitLab in the reader's browser. `--source none` turns that off.
+An HTML export can select GitHub or GitLab from CI or Git remote metadata. The reader’s browser sends the commit and file path to that forge when opening a source file. Use `--source none` to disable those requests.
+
+## Publishing from CI
+
+| Output | Destination | What it contains |
+| --- | --- | --- |
+| HTML export | GitHub Pages or GitLab Pages | Commit titles and author names, file paths, findings and dependency data |
+| Inspection store | The `repometry` branch on the forge | Full saved inspections and history |
+| Review | GitHub annotations, summary and PR comment, or GitLab Code Quality, Markdown artifact and optional MR note | Findings and coverage for the change. GitLab’s history job also uploads Code Quality from the store. |
+
+Check who can read each destination before enabling the [CI templates](ci.md). `--source none` disables source loading while leaving the exported data available to report readers.
 
 ## Mirrors
 
@@ -24,6 +34,8 @@ A published report loads source files from GitHub or GitLab in the reader's brow
 ```
 
 The `mirrors` keys are `npm`, `pypi`, `cargo`, `rubygems`, `nuget`, `composer`, `hex`, `pub` and `cran`.
+
+Successful registry lookups remain in the local cache, with separate directories for each mirror. For a private mirror on a shared runner, set `REPOMETRY_CACHE_DIR` to a job-owned directory and remove that directory at the end of the job.
 
 ## Proxy
 

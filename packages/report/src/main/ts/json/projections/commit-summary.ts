@@ -51,7 +51,7 @@ export function orderSummaries(rows: readonly CommitSummary[]): CommitSummary[] 
   return [...rows].sort(compareHistoryEntries);
 }
 
-export type CommitMetadata = Pick<PublicHistoryEntry, 'subject' | 'author' | 'tags' | 'committedAt' | 'commitCount' | 'contributorCount'>;
+export type CommitMetadata = Pick<CommitSummary, 'subject' | 'author' | 'tags' | 'committedAt' | 'commitCount' | 'contributorCount'>;
 export type ReadCommitMetadata = (revisions: readonly string[]) => Promise<ReadonlyMap<string, CommitMetadata>>;
 
 /** Values recorded at analysis win; Git fills in missing metadata and adds current tag names. */

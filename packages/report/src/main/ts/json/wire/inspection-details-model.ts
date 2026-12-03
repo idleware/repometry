@@ -3,11 +3,13 @@ import type { FileMetricsReport } from './file-metrics-model.js';
 import type { InspectionContext } from './inspection-context-model.js';
 import type { ComplexFunction } from './public-history-model.js';
 import type { ComponentMetrics } from './component-model.js';
-import type { DependencySource, Dependency, DependencyFact } from '@repometry/core/internal/model/dependency-inventory.js';
+import type { DependencySource, Dependency, DependencyFact, dependencyFacts as domainFacts } from '@repometry/core/internal/model/dependency-inventory.js';
 import type { LicenseKind, LicenseInputSummary } from '@repometry/core/internal/model/license-evidence.js';
 import type { LineCoverage } from '@repometry/core/internal/model/line-coverage.js';
 import type { RootProjectLicense } from '@repometry/core/internal/model/project-license-scope.js';
 import type { ProjectMetadata } from '@repometry/core/internal/model/project-metadata.js';
+
+export type { DependencyFact };
 
 export interface InspectionDetails {
   readonly project?: Partial<ProjectMetadata> & RootProjectLicense;
@@ -80,7 +82,7 @@ export function dependencyAssetSchema(inputs: DependencyAsset['inputs']): Depend
     licenseSource !== undefined && licenseSource !== 'go-module-cache'))
     ? localLicensesDependenciesSchema : dependenciesSchema;
 }
-export const dependencyFacts = ['direct', 'integrity', 'installScripts', 'deprecated', 'edges', 'license'] as const satisfies readonly DependencyFact[];
+export const dependencyFacts = ['direct', 'integrity', 'installScripts', 'deprecated', 'edges', 'license'] as const satisfies typeof domainFacts;
 
 export interface DependencyPackage extends Omit<Dependency, 'source' | 'direct' | 'integrity'> {
   readonly licenseKind: LicenseKind;

@@ -1,4 +1,5 @@
-import { isAbsolute, relative, resolve, sep } from 'node:path';
+import { comparePaths } from '@repometry/core/internal/model/snapshot.js';
+import { lintPath } from '@repometry/tool-process/internal/lint-snapshot.js';
 import type { Finding } from '@repometry/core';
 import { isRecord } from '@repometry/core/internal/model/plugin-data.js';
 import { scannerText as text } from '@repometry/core/internal/model/scanner-import.js';
@@ -22,14 +23,14 @@ export function shellcheckFindings(stdout: string, directory: string, paths: Rea
     const entry = isRecord(comment) ? readEntry(comment, directory, local) : undefined;
     return entry && paths.has(entry.path) ? [entry] : [];
   });
-  entries.sort((a, b) => compare(a.path, b.path) || (a.line ?? 0) - (b.line ?? 0) || a.column - b.column
-    || compare(a.check, b.check) || compare(a.message, b.message));
+  entries.sort((a, b) => comparePaths(a.path, b.path) || (a.line ?? 0) - (b.line ?? 0) || a.column - b.column
+    || comparePaths(a.check, b.check) || comparePaths(a.message, b.message));
   return entries.map(({ path, check, level, message, line, endLine }) =>
     ({ check, level, message, path, ...(line === undefined ? {} : { line, endLine: endLine! }) }));
 }
 
 function readEntry(comment: Record<string, unknown>, directory: string, local: (text: string) => string): Entry | undefined {
-  const path = repositoryPath(comment.file, directory);
+  const path = lintPath(text(comment.file), directory);
   const message = text(comment.message);
   const code = comment.code;
   if (path === undefined || message === undefined || !index(code)) return undefined;
@@ -47,18 +48,6 @@ function level(severity: unknown): Finding['level'] {
     case 'style': return 'low';
     default: return 'unknown';
   }
-}
-
-function repositoryPath(filename: unknown, directory: string): string | undefined {
-  const value = text(filename);
-  if (value === undefined) return undefined;
-  const path = relative(directory, resolve(directory, value));
-  if (!path || isAbsolute(path) || path.split(sep)[0] === '..') return undefined;
-  return path.split(sep).join('/');
-}
-
-function compare(a: string, b: string): number {
-  return a < b ? -1 : a > b ? 1 : 0;
 }
 
 function index(value: unknown): value is number {

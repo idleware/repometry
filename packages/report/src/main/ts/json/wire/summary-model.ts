@@ -32,6 +32,7 @@ export interface DependencyCounts {
 }
 
 export interface CommitSummary extends PublicHistoryEntry {
+  readonly author?: { readonly name: string; readonly email?: string };
   readonly quality: QualitySummary;
   readonly counts?: InspectionCounts;
   readonly detail?: string;

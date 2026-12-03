@@ -10,7 +10,7 @@ import { analysisPhases, diffCoveragePhases } from '@repometry/core/internal/use
 import { structureMeasures } from '@repometry/core/internal/model/code-structure.js';
 import { fileTypes } from '@repometry/core/internal/model/file-types.js';
 import { findingCategories } from '@repometry/core/internal/model/finding.js';
-import { builtInPlugins } from '../../main/ts/plugins/built-in.js';
+import { builtInPlugins } from '../../main/ts/compose/built-ins.js';
 import { babelProvider, jsSecurity } from '@repometry/language-javascript';
 import summarySchema from '@repometry/report/internal/schemas/repository-summary-v1.schema.json' with { type: 'json' };
 
@@ -213,10 +213,9 @@ function allowed({ from, to, kind }: Edge): boolean {
   const target = moduleOf(to);
   const sharedModelType = kind === 'type' && origin === 'report/json/wire' && to.startsWith('core/model/');
   const summaryType = kind === 'type' && origin === 'api/git' && to === reportPackagePrefix + 'json/wire/summary-model.ts';
-  // The one edge from compose to plugins: compose reads the built-ins from the composition root only.
-  const compositionRoot = from === 'compose/built-ins.ts' && to === 'plugins/built-in.ts';
+  const composesPlugins = from === compositionRoot && target === 'plugins';
   const lockfileReader = from.startsWith(inspectionPackagePrefix + 'legal/') && target === 'lockparse';
-  return origin === target || (origin === 'entry' && target !== 'plugins') || sharedModelType || summaryType || compositionRoot || lockfileReader
+  return origin === target || (origin === 'entry' && target !== 'plugins') || sharedModelType || summaryType || composesPlugins || lockfileReader
     || (dependencies[origin]?.includes(target) ?? false);
 }
 
@@ -252,7 +251,7 @@ test('module imports match their declared boundaries and runtime imports are acy
 // Core and compose name no plugin: ids come from the composition root, never from a list kept here. The JavaScript
 // plugins left the built-ins for a package and stay off limits too.
 const pluginIds = new Set([...builtInPlugins, babelProvider, jsSecurity].map(({ id }) => id));
-const compositionRoot = { from: 'compose/built-ins.ts', to: 'plugins/built-in.ts' };
+const compositionRoot = 'compose/built-ins.ts';
 
 // Core's own words that happen to equal a plugin id. Each is allowed everywhere in core and compose, for its reason.
 const vocabulary = new Map<string, string>([
@@ -294,7 +293,7 @@ interface Violation { readonly file: string; readonly line: number; readonly wha
  * built-in plugin, and compose writes no contract id.
  */
 function pluginBoundaryViolations(file: string, text: string): Violation[] {
-  const inCompose = file.startsWith('compose/');
+  const inCompose = file.startsWith('compose/') && file !== compositionRoot;
   const namesChecked = inCompose || file.startsWith('core/');
   if (!namesChecked && file.includes('/')) return [];
   const found: Violation[] = [];
@@ -302,10 +301,9 @@ function pluginBoundaryViolations(file: string, text: string): Violation[] {
   // Any literal path counts: an import, a re-export, `import()`, `require`, `import x = require`, `new URL` or `import.meta.resolve`.
   const path = (node: Node, value: string) => {
     const target = value.startsWith('.') ? posix.normalize(posix.join(dirname(file), value)).replace(/\.js$/, '.ts') : '';
-    const allowed = file === compositionRoot.from && target === compositionRoot.to;
     const namedPlugin = value === '@repometry/inspections' || value.startsWith('@repometry/inspections/');
     if (namedPlugin) report(node, `refers to ${value}`);
-    else if (/^plugins(\/|$)/.test(target) && !allowed) report(node, `refers to ${target}`);
+    else if (/^plugins(\/|$)/.test(target)) report(node, `refers to ${target}`);
   };
   const keys = new Set<Node>();
   const literal = (node: Node, value: string) => {
@@ -365,7 +363,7 @@ const mustPass: readonly (readonly [file: string, snippet: string])[] = [
   ['compose/sources.ts', "const words = ['localhost', 'structured', 'github-actions', 'my-maintainability'];"],
   ['cli/main.ts', "import { structure } from '../plugins/structure/structure.js'; const id = 'maintainability';"],
   ['report/json/projections/inspection-context.ts', "export const legacySyntaxPlugin = 'babel-syntax';"],
-  ['compose/built-ins.ts', "import { builtInPlugins } from '../plugins/built-in.js';"],
+  ['compose/built-ins.ts', "import { structure } from '@repometry/inspections/internal/structure/structure.js';"],
   ['core/model/coverage-input.ts', "export const lcovInput = { id: 'repometry.lcov-input/v1' };"],
   ['compose/analysis-files.ts', "import { plan } from '../core/engine/plan.js'; import { extname } from 'node:path';"],
   ['plugin.ts', "export { pluginApi } from './core/engine/plugin.js'; const name = 'maintainability';"],

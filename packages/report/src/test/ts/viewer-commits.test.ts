@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { authorLabel, commitIndex, searchCommits } from '../../main/ts/html/app/viewer-commits.js';
+import { commitIndex, searchCommits } from '../../main/ts/html/app/viewer-commits.js';
 import type { PublicHistoryEntry } from '@repometry/report/internal/json/wire/public-history-model.js';
 
 const entry = (sha: string, extra: Partial<PublicHistoryEntry>): PublicHistoryEntry => ({
@@ -8,7 +8,7 @@ const entry = (sha: string, extra: Partial<PublicHistoryEntry>): PublicHistoryEn
   lines: 1, functions: 1, maxComplexity: 1, lineCoverage: null, ...extra,
 });
 
-test('a public history names authors without emails, and search and labels still read them by name', () => {
+test('a public history names authors without emails, and searches still find them by name', () => {
   const history = [
     entry('a1b2c3d', { committedAt: '2026-11-20T09:00:00.000Z', subject: 'Fix badge colours', author: { name: 'Ada Lovelace' } }),
     entry('b4a1e5f', { committedAt: '2026-11-19T09:00:00.000Z', subject: 'Release notes', author: { name: 'Grace Hopper' } }),
@@ -20,14 +20,4 @@ test('a public history names authors without emails, and search and labels still
   assert.deepEqual(shas('grace hopper'), ['b4a1e5f']);
   assert.deepEqual(shas('undefined'), []);
   assert.deepEqual(shas('@'), []);
-  assert.equal(authorLabel(history[0]!.author, ['ada']), 'Ada Lovelace');
-  assert.equal(authorLabel(history[0]!.author, []), 'Ada Lovelace');
-  assert.equal(authorLabel(undefined, ['ada']), null);
-});
-
-test('a detailed history shows the email only where the search found it and not the name', () => {
-  const author = { name: 'Ada Lovelace', email: 'ada@example.org' };
-  assert.equal(authorLabel(author, ['example']), 'Ada Lovelace <ada@example.org>');
-  assert.equal(authorLabel(author, ['ada']), 'Ada Lovelace');
-  assert.equal(authorLabel(author, []), 'Ada Lovelace');
 });

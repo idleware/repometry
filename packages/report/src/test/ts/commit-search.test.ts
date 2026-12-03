@@ -7,19 +7,21 @@ const entry = (sha: string, extra: Partial<PublicHistoryEntry>): PublicHistoryEn
   sha: sha.padEnd(40, '0'), generatedAt: '2026-11-21T10:00:00.000Z', status: 'complete', files: 1, parsed: 1,
   lines: 1, functions: 1, maxComplexity: 1, lineCoverage: null, ...extra,
 });
+const ada = { name: 'Ada Lovelace', email: 'ada@example.org' };
+const grace = { name: 'Grace Hopper', email: 'grace@example.org' };
 const history = [
-  entry('a1b2c3d', { committedAt: '2026-11-20T09:00:00.000Z', subject: 'Fix badge colours', author: { name: 'Ada Lovelace', email: 'ada@example.org' }, tags: ['v1.2.0'] }),
-  entry('b4a1e5f', { committedAt: '2026-11-19T09:00:00.000Z', subject: 'Release v1.2.0 notes', author: { name: 'Grace Hopper', email: 'grace@example.org' } }),
-  entry('c0ffee1', { committedAt: '2026-10-02T09:00:00.000Z', subject: 'Parse a1b2 headers', author: { name: 'Ada Lovelace', email: 'ada@example.org' } }),
+  entry('a1b2c3d', { committedAt: '2026-11-20T09:00:00.000Z', subject: 'Fix badge colours', author: ada, tags: ['v1.2.0'] }),
+  entry('b4a1e5f', { committedAt: '2026-11-19T09:00:00.000Z', subject: 'Release v1.2.0 notes', author: grace }),
+  entry('c0ffee1', { committedAt: '2026-10-02T09:00:00.000Z', subject: 'Parse a1b2 headers', author: ada }),
 ];
 const index = commitIndex(history);
 const shas = (query: string) => searchCommits(index, query).matches.map(match => match.entry.sha.slice(0, 7));
 
-test('commit search covers subject, tag, author, email, date and hash', () => {
+test('commit search covers subject, tag, author name, date and hash', () => {
   assert.deepEqual(shas(''), ['a1b2c3d', 'b4a1e5f', 'c0ffee1']);
   assert.deepEqual(shas('badge'), ['a1b2c3d']);
   assert.deepEqual(shas('lovelace'), ['a1b2c3d', 'c0ffee1']);
-  assert.deepEqual(shas('grace@example'), ['b4a1e5f']);
+  assert.deepEqual(shas('grace@example'), []);
   assert.deepEqual(shas('2026-10'), ['c0ffee1']);
   assert.deepEqual(shas('c0ff'), ['c0ffee1']);
   assert.deepEqual(shas('ada headers'), ['c0ffee1']);

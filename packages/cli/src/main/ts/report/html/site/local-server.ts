@@ -25,7 +25,7 @@ export async function serveSite(reader: ReportReader, port: number,
   const files = await viewerAssets(rows, options);
   files.set('index.html', Buffer.from(files.get('index.html')!.toString('utf8')
     .replace('name="repometry-view" content="private"', 'name="repometry-view" content="local"')));
-  files.set('summary.json', siteSummary(rows, options, liveInspectionPath, 'live'));
+  files.set('summary.json', siteSummary(rows, options, liveInspectionPath));
   versionAssets(files);
   // Resolve advertised inventory files, index and parts, through a report that lists them. No inventory is loaded at
   // startup. The inventories of the inspections served last stay encoded, by revision, since a page asks for an index
@@ -72,7 +72,7 @@ export async function serveSite(reader: ReportReader, port: number,
       return report !== undefined && sourceListed(report, path);
     });
     if (name === 'summary.json' && reader.listSummaries) {
-      return siteSummary(await withCommitMetadata(await reader.listSummaries(), options.readCommitMetadata), options, liveInspectionPath, 'live');
+      return siteSummary(await withCommitMetadata(await reader.listSummaries(), options.readCommitMetadata), options, liveInspectionPath);
     }
     if (dependencyAssetRoute.test(name)) return dependencyFile(name);
     const versioned = /^inspection\/([a-f0-9]+)-([a-f0-9]{64})\.json$/.exec(name);

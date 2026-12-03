@@ -14,6 +14,7 @@ import { readParserOrder, selectParsers } from '@repometry/core/internal/usecase
 import { invocationDirectory } from './store.js';
 import { configuredPath } from './config-path.js';
 import { GitBlobReader } from '../api/git/git.js';
+import configSchema from '../../resources/report/json/config-v2.schema.json' with { type: 'json' };
 
 const defaultConfigName = 'repometry.config.json';
 // --config takes a path or the configuration itself as JSON. Inline JSON acts as a file in the folder a path would be read
@@ -21,8 +22,7 @@ const defaultConfigName = 'repometry.config.json';
 const inlineConfigName = '(--config)';
 const isInlineConfig = (value: string) => value.trimStart().startsWith('{');
 
-const keys = new Set(['$schema', 'exclude', 'ignore', 'imports', 'reports', 'source', 'branch',
-  'minCoverage', 'minLines', 'maxNewIssues', 'plugins', 'components', 'parsers']);
+const keys = new Set(Object.keys(configSchema.properties));
 
 export function parseConfig(value: unknown, distribution?: Distribution) {
   if (!isRecord(value)) throw new Error('Config must be an object');

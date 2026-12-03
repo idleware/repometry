@@ -15,13 +15,14 @@ function entry(index: number, extra: Partial<PublicHistoryEntry> = {}): PublicHi
     lineCoverage: null, ...extra };
 }
 
-test('the commit picker shows the email only when the search found it, and folds tags past two', () => {
+test('the commit picker ignores legacy email, finds author names and folds tags past two', () => {
   resetDom();
   const slot = document.createElement('div');
   document.body.append(slot);
+  const ada = { name: 'Ada', email: 'ada@lab.org' };
   const commits = [
-    entry(1, { subject: 'Release', committedAt: '2026-01-02T10:00:00.000Z', author: { name: 'Ada', email: 'ada@lab.org' }, tags: ['v1', 'beta', 'rc'] }),
-    entry(2, { subject: 'Start', committedAt: '2026-01-01T10:00:00.000Z', author: { name: 'Grace', email: 'grace@navy.mil' } }),
+    entry(1, { subject: 'Release', committedAt: '2026-01-02T10:00:00.000Z', author: ada, tags: ['v1', 'beta', 'rc'] }),
+    entry(2, { subject: 'Start', committedAt: '2026-01-01T10:00:00.000Z', author: { name: 'Grace' } }),
   ];
   createCommitPicker(slot, commits, () => undefined);
   const input = slot.querySelector<HTMLInputElement>('.commit-search')!;
@@ -30,16 +31,14 @@ test('the commit picker shows the email only when the search found it, and folds
     input.dispatchEvent(new Event('input'));
     return [...slot.querySelectorAll('[role="option"]')];
   };
-  const [byEmail] = search('lab.org');
-  assert.match(byEmail!.querySelector('.commit-meta')?.textContent ?? '', /^Ada <ada@lab\.org> · /);
-  assert.equal(byEmail!.querySelector('.commit-meta mark')?.textContent, 'lab.org');
+  assert.equal(search('lab.org').length, 0);
   const [byName] = search('ada');
   assert.match(byName!.querySelector('.commit-meta')?.textContent ?? '', /^Ada · /);
   const [byTag] = search('rc');
   assert.deepEqual([...byTag!.querySelectorAll('.commit-tag')].map(tag => tag.textContent), ['rc', 'v1', '+1'],
     'the tag the search found comes first');
   assert.equal(byTag!.querySelector<HTMLElement>('.commit-tag-more')?.title, 'beta');
-  assert.equal(search('navy').length, 1);
+  assert.equal(search('grace').length, 1);
 });
 
 test('a set of files totals its duplication and remediation time, and leaves out what none of them measured', () => {
