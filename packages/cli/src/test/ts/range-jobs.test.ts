@@ -8,10 +8,10 @@ import type { TestContext } from 'node:test';
 import { reportSchema } from '@repometry/core/internal/model/report.js';
 import type { Report } from '@repometry/core/internal/model/report.js';
 import { loadConfig } from '../../main/ts/cli/config.js';
-import { LocalReportStore } from '../../main/ts/report/json/store/local-store.js';
+import { LocalReportStore } from '@repometry/report/internal/json/store/local-store.js';
 import { analyzeCommits, fitsAnotherWorker, isSaved, RangePlan, ThreadShares } from '../../main/ts/cli/range-jobs.js';
-import { analysisProfile } from '../../main/ts/compose/analysis-report.js';
-import { packJson } from '../../main/ts/report/json/wire/compact-json.js';
+import { analysisProfile } from '@repometry/core/internal/usecases/analysis/analysis-report.js';
+import { packJson } from '@repometry/report/internal/json/wire/compact-json.js';
 
 const mib = 1024 * 1024;
 const gib = 1024 * mib;

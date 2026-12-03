@@ -1,17 +1,17 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import type { Finding } from '../../main/ts/report/json/wire/domain-types.js';
-import type { PublicHistoryEntry } from '../../main/ts/report/json/wire/public-history-model.js';
-import { loadDependencies, loadedDependencies } from '../../main/ts/report/html/app/viewer-dependency-data.js';
-import type { DependencyAdvisory, DependencyCounts, DependencyInput, DependencyInventory, DependencyPackage } from '../../main/ts/report/html/app/viewer-dependency-data.js';
+import type { Finding } from '@repometry/report/internal/json/wire/domain-types.js';
+import type { PublicHistoryEntry } from '@repometry/report/internal/json/wire/public-history-model.js';
+import { loadDependencies, loadedDependencies } from '@repometry/report/internal/html/app/viewer-dependency-data.js';
+import type { DependencyAdvisory, DependencyCounts, DependencyInput, DependencyInventory, DependencyPackage } from '@repometry/report/internal/html/app/viewer-dependency-data.js';
 import { advisoryLabel, advisoryNote, columnSpecs, findingLevels, findingsSort, dependencyRows, dependencyTotals, directness, filterRows, findRow,
-  groupKey, groupOptions, groupsLabel, inGroups, packageRoute, showOptions } from '../../main/ts/report/html/app/viewer-dependency-rows.js';
-import { labelSets } from '../../main/ts/report/html/app/viewer-dependency-ring.js';
-import { metricValue } from '../../main/ts/report/html/app/viewer-metrics.js';
-import { href, readRoute } from '../../main/ts/report/html/app/viewer-route.js';
+  groupKey, groupOptions, groupsLabel, inGroups, packageRoute, showOptions } from '@repometry/report/internal/html/app/viewer-dependency-rows.js';
+import { labelSets } from '@repometry/report/internal/html/app/viewer-dependency-ring.js';
+import { metricValue } from '@repometry/report/internal/html/app/viewer-metrics.js';
+import { href, readRoute } from '@repometry/report/internal/html/app/viewer-route.js';
 import { encodeDependencies, partResponses, servedInventory } from './helpers/dependency-files.js';
-import { dependenciesSchema } from '../../main/ts/report/json/wire/inspection-details-model.js';
-import type { DependencyAsset } from '../../main/ts/report/json/wire/inspection-details-model.js';
+import { dependenciesSchema } from '@repometry/report/internal/json/wire/inspection-details-model.js';
+import type { DependencyAsset } from '@repometry/report/internal/json/wire/inspection-details-model.js';
 
 const sha = 'a'.repeat(40);
 

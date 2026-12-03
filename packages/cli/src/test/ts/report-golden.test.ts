@@ -3,10 +3,10 @@ import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { definitions } from '@repometry/core/internal/model/measurement.js';
-import type { ObjectSource } from '../../main/ts/report/json/store/report-tree.js';
-import { readStoredReport, reportSchema } from '../../main/ts/report/json/validation/report.js';
-import type { Report } from '../../main/ts/report/json/validation/report.js';
-import { packJson } from '../../main/ts/report/json/wire/compact-json.js';
+import type { ObjectSource } from '@repometry/report/internal/json/store/report-tree.js';
+import { readStoredReport, reportSchema } from '@repometry/report/internal/json/validation/report.js';
+import type { Report } from '@repometry/report/internal/json/validation/report.js';
+import { packJson } from '@repometry/report/internal/json/wire/compact-json.js';
 
 const site = await import(new URL('../../../main/ts/report/html/site/export-site.js', import.meta.url).href) as
   typeof import('../../main/ts/report/html/site/export-site.js');
@@ -40,7 +40,7 @@ test('the report formats and export projections match the fixed baseline', async
     const files = await site.siteFiles([report], { title: 'Fixture' });
     assert.equal(files.has('history.json') || files.has('quality-history.json'), false);
     for (const [name, bytes] of files) {
-      if (name.endsWith('.json') || name.endsWith('.svg') || name.startsWith('details/paths-')) {
+      if (name.endsWith('.json') || name.endsWith('.svg') || name.startsWith('details/')) {
         actual[mode + '/' + name] = createHash('sha256').update(bytes).digest('hex');
       }
     }

@@ -1,0 +1,100 @@
+import { gzipSync } from 'node:zlib';
+import { digest } from '@repometry/core/internal/model/snapshot.js';
+import { recordChanges } from '@repometry/report/internal/json/wire/inspection-changes.js';
+import { inspectionColumns } from '@repometry/report/internal/json/wire/inspection-columns.js';
+import { inspectionPagesSchema } from '@repometry/report/internal/json/wire/inspection-pages.js';
+import { InspectionPaths, inspectionPathIndex } from '@repometry/report/internal/json/wire/inspection-path-index.js';
+import { inspectionRecords, isInspectionPathKey } from '@repometry/report/internal/json/wire/inspection-records.js';
+import type { InspectionAsset } from '@repometry/report/internal/json/wire/inspection-details-model.js';
+import type { InspectionRecords } from '@repometry/report/internal/json/wire/inspection-records.js';
+import { shareSections } from './inspection-assets.js';
+import type { InspectionDraft, WriteViewerAsset } from './inspection-assets.js';
+
+type Page = { base: string; events: string[]; length: number; id?: string };
+type Cursor = readonly [Page, number];
+
+function encodePage(base: string, events: string[]): Buffer {
+  const rows: InspectionRecords = JSON.parse(base);
+  const columns = JSON.stringify(inspectionColumns(Object.values(rows)));
+  return gzipSync('[' + JSON.stringify(Object.keys(rows)) + ',' + columns + ',[' + events.join(',') + ']]', { level: 6 });
+}
+
+/** A live request already selects one revision. Its page and path index travel in that response. */
+export function liveInspectionPage(asset: InspectionAsset): Buffer {
+  const index = inspectionPathIndex([asset]);
+  const records = inspectionRecords(asset, new InspectionPaths(index));
+  const inline = encodePage(JSON.stringify(records), []).toString('base64');
+  return Buffer.from(JSON.stringify({ schema: inspectionPagesSchema, sha: asset.sha, index, inline }));
+}
+
+/** Keep one open page per group. A cursor can reference an open page before its content hash is known.
+ * Flushing releases the payload; history retains only the page identity and the event count at each revision.
+ */
+export async function writePages(text: string, inspections: AsyncIterable<InspectionAsset> | undefined,
+  prepared: AsyncIterable<InspectionDraft> | undefined, write: WriteViewerAsset) {
+  const paths = new InspectionPaths(text);
+  const index = 'details/paths-' + digest(text) + '.txt';
+  const span = Math.max(1024, Math.ceil(paths.size / 16));
+  const group = (key: string) => isInspectionPathKey(key) && Number(key) >= 0 ? 1 + Math.floor(Number(key) / span) : 0;
+  const shared = new Set<string>();
+  async function* drafts() {
+    for await (const asset of inspections!) {
+      yield { sha: asset.sha, records: await shareSections(inspectionRecords(asset, paths), shared, write) };
+    }
+  }
+  const pages = new Map<number, Page>();
+  const revisions = new Map<string, Cursor[]>();
+  async function flush(page: Page) {
+    const bytes = encodePage(page.base, page.events);
+    const id = digest(bytes);
+    await write('details/page-' + id + '.gz', bytes);
+    page.id = id;
+    page.base = '';
+    page.events = [];
+  }
+  let previous: InspectionRecords | undefined;
+  for await (const draft of (prepared ?? drafts()) as AsyncIterable<InspectionDraft>) {
+    const { sha, records } = draft;
+    if (!previous) await write(index, Buffer.from(text));
+    const changes = previous ? draft.changes ?? recordChanges(previous, records) : { set: records, drop: [] };
+    const groups = new Map<number, { set: Record<string, unknown>; drop: string[] }>();
+    function changed(key: string) {
+      const n = group(key);
+      if (!groups.has(n)) groups.set(n, { set: Object.create(null), drop: [] });
+      return groups.get(n)!;
+    }
+    for (const [key, value] of Object.entries(changes.set)) changed(key).set[key] = value;
+    for (const key of changes.drop) changed(key).drop.push(key);
+    const reset = new Map<number, Record<string, unknown>>();
+    for (const [n, change] of groups) {
+      const page = pages.get(n);
+      const event = page && JSON.stringify([change.set, change.drop]);
+      if (page && event && page.length + event.length <= page.base.length && page.events.length < 256) {
+        page.events.push(event);
+        page.length += event.length;
+      } else {
+        if (page) await flush(page);
+        reset.set(n, Object.create(null));
+      }
+    }
+    if (reset.size) {
+      for (const [key, value] of Object.entries(records)) {
+        const base = reset.get(group(key));
+        if (base) base[key] = value;
+      }
+      for (const [n, base] of reset) pages.set(n, { base: JSON.stringify(base), events: [], length: 0 });
+    }
+    revisions.set(sha, [...pages.values()].map(page => [page, page.events.length]));
+    previous = records;
+  }
+  for (const page of pages.values()) await flush(page);
+  const refs = new Map<string, string>();
+  for (const [sha, cursors] of revisions) {
+    const pages = cursors.map(([page, end]) => [page.id, end]);
+    const bytes = Buffer.from(JSON.stringify({ schema: inspectionPagesSchema, sha, index, pages }) + '\n');
+    const route = 'details/' + sha + '-' + digest(bytes) + '.json';
+    await write(route, bytes);
+    refs.set(sha, route);
+  }
+  return refs;
+}

@@ -1,34 +1,33 @@
-import { decodeViewerSummary } from '../../main/ts/report/json/wire/viewer-summary.js';
+import { decodeViewerSummary } from '@repometry/report/internal/json/wire/viewer-summary.js';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { spawnSync } from 'node:child_process';
 import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { basename, join, posix, resolve } from 'node:path';
+import { basename, join, posix } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { parse } from '@babel/parser';
 import { traverseFast } from '@babel/types';
 import { Ajv2020 } from 'ajv/dist/2020.js';
-import metricCatalog from '../../main/resources/report/json/metric-catalog-v1.schema.json' with { type: 'json' };
-import inspectionV5 from '../../main/resources/report/json/viewer-inspection-v5.schema.json' with { type: 'json' };
-import inspectionRowsV1 from '../../main/resources/report/json/viewer-inspection-rows-v1.schema.json' with { type: 'json' };
-import inspectionV1 from '../../main/resources/report/json/viewer-inspection-v1.schema.json' with { type: 'json' };
-import summaryV1 from '../../main/resources/report/json/repository-summary-v1.schema.json' with { type: 'json' };
-import compactV1 from '../../main/resources/report/json/compact-json-v1.schema.json' with { type: 'json' };
-import fileMetricsV1 from '../../main/resources/report/json/file-metrics-v1.schema.json' with { type: 'json' };
-import reportV2 from '../../main/resources/report/json/report-v2.schema.json' with { type: 'json' };
+import metricCatalog from '@repometry/report/internal/schemas/metric-catalog-v1.schema.json' with { type: 'json' };
+import inspectionV6 from '@repometry/report/internal/schemas/viewer-inspection-v6.schema.json' with { type: 'json' };
+import inspectionV1 from '@repometry/report/internal/schemas/viewer-inspection-v1.schema.json' with { type: 'json' };
+import summaryV1 from '@repometry/report/internal/schemas/repository-summary-v1.schema.json' with { type: 'json' };
+import compactV1 from '@repometry/report/internal/schemas/compact-json-v1.schema.json' with { type: 'json' };
+import fileMetricsV1 from '@repometry/report/internal/schemas/file-metrics-v1.schema.json' with { type: 'json' };
+import reportV2 from '@repometry/report/internal/schemas/report-v2.schema.json' with { type: 'json' };
 import { dockerfileSyntax } from '@repometry/core/internal/model/file-type-syntax.js';
 import { definitions } from '@repometry/core/internal/model/measurement.js';
 import { qualitySummary } from '@repometry/core/internal/model/quality-summary.js';
 import { defaultSourceExclusions, generatedSourcePolicy } from '@repometry/core/internal/profile/exclusions.js';
 import { babelProvider } from '@repometry/language-javascript';
-import { reportSchema } from '../../main/ts/report/json/validation/report.js';
-import type { Report } from '../../main/ts/report/json/validation/report.js';
-import { LocalReportStore } from '../../main/ts/report/json/store/local-store.js';
-import { unpackJson } from '../../main/ts/report/json/wire/compact-json.js';
-import type { RepositorySummary } from '../../main/ts/report/json/wire/summary-model.js';
-import { inspectionDecoder } from '../../main/ts/report/json/wire/inspection-delta.js';
+import { reportSchema } from '@repometry/report/internal/json/validation/report.js';
+import type { Report } from '@repometry/report/internal/json/validation/report.js';
+import { LocalReportStore } from '@repometry/report/internal/json/store/local-store.js';
+import { unpackJson } from '@repometry/report/internal/json/wire/compact-json.js';
+import type { RepositorySummary } from '@repometry/report/internal/json/wire/summary-model.js';
+import { inspectionDecoder } from '@repometry/report/internal/json/wire/inspection-delta.js';
 import { defaultCli as cli } from './helpers/wasm-plugin.js';
 
 const jsSyntax = babelProvider.providesLanguages[0]!.syntax;
@@ -242,9 +241,9 @@ test('export writes the whole store without working trees and refuses to overwri
   const result = invoke(dir, ['report', 'html=viewer']);
   assert.equal(result.status, 0, result.stderr);
   const viewer = join(dir, 'viewer');
-  const app = await readdir(resolve('target/main/ts/report/html/app'));
-  const wire = await readdir(resolve('target/main/ts/report/json/wire'));
-  const resources = await readdir(resolve('target/main/resources/viewer'));
+  const app = await readdir(new URL('.', import.meta.resolve('@repometry/report/internal/html/app/viewer.js')));
+  const wire = await readdir(new URL('.', import.meta.resolve('@repometry/report/internal/json/wire/summary-model.js')));
+  const resources = await readdir(new URL('.', import.meta.resolve('@repometry/report/internal/assets/index.html')));
   const scripts = [...app, ...wire].filter(name => name.endsWith('.js'));
   const assets = [...scripts, ...resources.filter(name => name.endsWith('.css') || name === 'index.html')];
   assert.deepEqual((await readdir(viewer)).sort(),
@@ -283,21 +282,12 @@ test('export writes the whole store without working trees and refuses to overwri
   const firstPath = initialSummary.commits[0]!.detail as string;
   assert.match(firstPath, new RegExp(`^details/${sha}-[a-f0-9]{64}\\.json$`));
   const rawFirstDetail = await readFile(join(dir, 'private-viewer', firstPath), 'utf8');
-  const validCompact = schemas.compile(compactV1);
   const validInspection = schemas.compile(inspectionV1);
   assert.ok(validSummary(initialSummary), JSON.stringify(validSummary.errors));
-  assert.ok(validCompact(JSON.parse(rawFirstDetail)), JSON.stringify(validCompact.errors));
-  const validWire = schemas.compile(inspectionV5);
-  const firstWire = unpackJson(JSON.parse(rawFirstDetail)) as { parts?: string[] };
-  assert.ok(validWire(firstWire), JSON.stringify(validWire.errors));
-  const validRows = schemas.compile(inspectionRowsV1);
-  assert.ok(firstWire.parts?.length);
-  for (const part of firstWire.parts) {
-    const rows = JSON.parse(await readFile(join(dir, 'private-viewer', part), 'utf8'));
-    assert.ok(validCompact(rows), JSON.stringify(validCompact.errors));
-    assert.ok(validRows(unpackJson(rows)), JSON.stringify(validRows.errors));
-  }
-  const detail = await inspectionDecoder(name => readFile(join(dir, 'private-viewer', name), 'utf8'))(firstPath);
+  const validWire = schemas.compile(inspectionV6);
+  assert.ok(validWire(JSON.parse(rawFirstDetail)), JSON.stringify(validWire.errors));
+  const detail = await inspectionDecoder(name => readFile(join(dir, 'private-viewer', name), 'utf8'),
+    name => readFile(join(dir, 'private-viewer', name)))(firstPath);
   assert.ok(validInspection(detail), JSON.stringify(validInspection.errors));
   assert.deepEqual(detail.context?.exclusions?.paths, ['private-path/**']);
   const { files, languages } = detail.inspection.metrics;
@@ -398,6 +388,7 @@ async function expectShippedModules(directory: string, html: string, scripts: re
   }
   for (const entry of entryPoints) check('index.html', entry[1]!);
   for (const [name, code] of shipped) {
+    assert.doesNotMatch(code, /^\/\/# sourceMappingURL=/m, name);
     const ast = parse(code, { sourceType: 'module', createImportExpressions: true });
     traverseFast(ast, node => {
       if (node.type === 'ImportDeclaration' || node.type === 'ExportNamedDeclaration' || node.type === 'ExportAllDeclaration') {

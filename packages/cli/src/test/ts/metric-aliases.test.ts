@@ -3,12 +3,12 @@ import { test } from 'node:test';
 import { analyzeSnapshot } from './helpers/analysis.js';
 import { qualitySummary } from '@repometry/core/internal/model/quality-summary.js';
 import type { Report } from '@repometry/core/internal/model/report.js';
-import { commitSummary, repositorySummary } from '../../main/ts/report/json/projections/commit-summary.js';
-import { fileMetrics } from '../../main/ts/report/json/projections/file-metrics.js';
-import { complexFunctions } from '../../main/ts/report/json/projections/inspection-details.js';
-import type { ObjectSource } from '../../main/ts/report/json/store/report-tree.js';
-import { readStoredReport } from '../../main/ts/report/json/validation/report.js';
-import { packJson } from '../../main/ts/report/json/wire/compact-json.js';
+import { commitSummary, repositorySummary } from '@repometry/report/internal/json/projections/commit-summary.js';
+import { fileMetrics } from '@repometry/report/internal/json/projections/file-metrics.js';
+import { complexFunctions } from '@repometry/report/internal/json/projections/inspection-details.js';
+import type { ObjectSource } from '@repometry/report/internal/json/store/report-tree.js';
+import { readStoredReport } from '@repometry/report/internal/json/validation/report.js';
+import { packJson } from '@repometry/report/internal/json/wire/compact-json.js';
 
 const formerIds = new Map([
   ['repometry.cyclomatic-complexity/v1', 'repometry.cyclomatic-babel/v1'],

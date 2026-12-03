@@ -3,9 +3,9 @@ import { test } from 'node:test';
 import { analyzeSnapshot } from './helpers/analysis.js';
 import { definitions } from '@repometry/core/internal/model/measurement.js';
 import { workingSnapshot } from '@repometry/core/internal/model/snapshot.js';
-import { mapCoverage } from '../../main/ts/plugins/coverage/coverage.js';
-import { inspectionDetails } from '../../main/ts/report/json/projections/inspection-details.js';
-import { readReport } from '../../main/ts/report/json/validation/report.js';
+import { mapCoverage } from '@repometry/inspections/internal/coverage/coverage.js';
+import { inspectionDetails } from '@repometry/report/internal/json/projections/inspection-details.js';
+import { readReport } from '@repometry/report/internal/json/validation/report.js';
 
 const hits = (map: ReadonlyMap<unknown, number> | undefined) => [...map ?? []].filter(([, hit]) => hit).length;
 

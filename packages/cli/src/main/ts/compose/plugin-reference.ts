@@ -1,14 +1,10 @@
 import { isRecord } from '@repometry/core/internal/engine/plugin.js';
 import { isJsonValue } from '@repometry/core/internal/model/plugin-data.js';
-import type { JsonValue } from '@repometry/core/internal/model/plugin-data.js';
 import { normalizeExclusions } from '@repometry/core/internal/profile/exclusions.js';
 
-export interface PluginReference {
-  readonly use: string;
-  readonly options?: JsonValue;
-  readonly include?: readonly string[];
-  readonly exclude?: readonly string[];
-}
+import type { PluginReference } from '@repometry/core/internal/usecases/analysis/registered-plugin.js';
+
+export type { PluginReference } from '@repometry/core/internal/usecases/analysis/registered-plugin.js';
 
 export function readPluginReferences(value: unknown): readonly PluginReference[] {
   if (value === undefined) return [];

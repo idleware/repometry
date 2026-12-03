@@ -17,7 +17,7 @@ import { withLicenseChanges } from './built-ins.js';
 import { measureChangedLines } from './diff-coverage.js';
 import { HistoryCache } from './history-cache.js';
 import { inspectWithOptions } from './inspect.js';
-import type { ParserOrder } from './parser-order.js';
+import type { ParserOrder } from '@repometry/core/internal/usecases/analysis/parser-order.js';
 
 export { projectReview, reviewExitCode, reviewReason } from '@repometry/core/internal/usecases/review.js';
 

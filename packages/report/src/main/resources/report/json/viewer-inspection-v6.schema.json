@@ -1,0 +1,60 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:repometry:schema:viewer-inspection:6",
+  "title": "Repometry inspection page cursors",
+  "type": "object",
+  "required": [
+    "schema",
+    "sha",
+    "index"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "schema": {
+      "const": "urn:repometry:schema:viewer-inspection:6"
+    },
+    "sha": {
+      "type": "string",
+      "pattern": "^(?:[a-f0-9]{40}|[a-f0-9]{64})$"
+    },
+    "index": {
+      "type": "string"
+    },
+    "inline": {
+      "type": "string",
+      "contentEncoding": "base64"
+    },
+    "pages": {
+      "type": "array",
+      "maxItems": 17,
+      "items": {
+        "type": "array",
+        "minItems": 2,
+        "maxItems": 2,
+        "prefixItems": [
+          {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$"
+          },
+          {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 256
+          }
+        ]
+      }
+    }
+  },
+  "oneOf": [
+    {
+      "required": [
+        "pages"
+      ]
+    },
+    {
+      "required": [
+        "inline"
+      ]
+    }
+  ]
+}

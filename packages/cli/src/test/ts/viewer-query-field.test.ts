@@ -1,9 +1,9 @@
 import { resetDom } from './helpers/viewer-dom.js';
 import assert from 'node:assert/strict';
 import { beforeEach, test } from 'node:test';
-import { queryField } from '../../main/ts/report/html/app/viewer-query-field.js';
-import type { Clause } from '../../main/ts/report/html/app/viewer-filter.js';
-import type { Suggestion } from '../../main/ts/report/html/app/viewer-suggest.js';
+import { queryField } from '@repometry/report/internal/html/app/viewer-query-field.js';
+import type { Clause } from '@repometry/report/internal/html/app/viewer-filter.js';
+import type { Suggestion } from '@repometry/report/internal/html/app/viewer-suggest.js';
 
 const offered: readonly Suggestion[] = [
   { group: 'Languages', label: 'TypeScript', detail: '12 files', color: '#3178c6', clause: { kind: 'lang', value: 'TypeScript' } },

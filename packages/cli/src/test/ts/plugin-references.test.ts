@@ -7,10 +7,10 @@ import { test } from 'node:test';
 import type { TestContext } from 'node:test';
 import { inspect } from 'repometry';
 import { codeStructure, findingResult, pluginManifestSchema, sourceFile } from 'repometry/plugin';
-import { inspectionProfileDigest } from '../../main/ts/report/json/projections/inspection-context.js';
+import { inspectionProfileDigest } from '@repometry/report/internal/json/projections/inspection-context.js';
 import type { Report } from 'repometry/report';
 import type { PluginManifest } from '@repometry/core';
-import { inspectionAsset } from '../../main/ts/report/json/projections/inspection-details.js';
+import { inspectionAsset } from '@repometry/report/internal/json/projections/inspection-details.js';
 import { loadPlugins } from '../../main/ts/compose/load-plugins.js';
 
 import { defaultCli as cli } from './helpers/wasm-plugin.js';

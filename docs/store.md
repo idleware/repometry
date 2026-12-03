@@ -24,11 +24,11 @@ All files are UTF-8 JSON. Repometry writes each file under a temporary name and 
 A commit's report file has two lines. The first opens the object with the schema and the summary row and ends with a comma; the second holds the rest.
 
 ```text
-{"schema":"urn:repometry:schema:report-store:1","summary":{"sha":"…","revision":"…",…},
+{"schema":"urn:repometry:schema:report-store:3","summary":{"sha":"…","revision":"…",…},
 "profile":"…","tree":"…","report":{…}}
 ```
 
-To read only the summary row, replace the first line's final comma with `}` and parse it. The row is the one `summary.json` lists, with the commit's own metric catalog. Its `revision` is the SHA-256 digest of the rebuilt report serialized with `JSON.stringify`; compare the two. A working tree's report file is one line without a summary row.
+To read only the summary row, replace the first line's final comma with `}` and parse it. The row is the one `summary.json` lists, with the commit's own metric catalog. In versions 2 and 3, hash the storage schema, an LF, and the serialized body with SHA-256 to verify `revision`. The body excludes the schema and summary. Version 1 hashes the rebuilt report. A working tree's report file is one line without a summary row.
 
 | Field | Value |
 | --- | --- |
@@ -50,7 +50,7 @@ Saved field names predate the [config](cli.md#configuration) and [plugin](plugin
 | plugin `settings` | `options` |
 | plugin `providesLanguages` | `languages` |
 
-The row lists are `measurements`, `findings`, `ruleSkips`, `pluginData.inventory` and each list under `pluginData.products`. A row without a file stays as it is. File rows become `[first, count]` entries: `count` consecutive files from index `first` in the tree's sorted paths (UTF-16 code unit order), each contributing its next run of rows. Expanding the entries in order restores the saved order. Shared products are not split this way.
+The row lists are `measurements`, `diagnostics` (since version 3), `findings`, `ruleSkips`, `pluginData.inventory` and each list under `pluginData.products`. A row without a file stays as it is. File rows become `[first, count]` entries: `count` consecutive files from index `first` in the tree's sorted paths (UTF-16 code unit order), each contributing its next run of rows. Expanding the entries in order restores the saved order. Shared products are not split this way.
 
 Line coverage, the `repometry.lcov-lines/v1` product, stays in the report file. The `repometry.license-dependencies/v2` product is a shared object for identical inventories, and its `report.pluginData.products` entry is then `null`. Older reports may carry it inline; saving again moves it to an object.
 
@@ -67,8 +67,10 @@ The `objects/` subfolder is the first two digits of the path hint. Objects never
 | --- | --- |
 | Profile | `{"appliedConfig": …, "definitions": …, "catalog": …}`: the applied configuration with `churnWindow` `null`, the metric definitions, and any `pluginData` catalog entries. It lists the plugins that took part, their tools with versions, and the file selectors of the languages present; a parser counts only if it parsed a file. Any change starts a new profile, marked in Trends. See [Profile](native-languages.md#profile). |
 | Directory | An array of `[name, entry]` pairs sorted by name. A subdirectory's name ends with `/`, and its entry is its object ID. A file's entry has an optional `inventory` (its inventory rows) and an optional `data` (its data object ID). |
-| Data | Maps `measurements`, `findings`, `ruleSkips` and `products/<contract>` to the file's runs of rows, in the order the report's entries use them. Each row has `"path": 0` in place of the path, keys in order. Inventory rows in directory objects use the same runs. |
+| Data | Maps `measurements`, `diagnostics` (since version 3), `findings`, `ruleSkips` and `products/<contract>` to the file's runs of rows, in the order the report's entries use them. Each row has `"path": 0` in place of the path, keys in order. Inventory rows in directory objects use the same runs. |
 | Shared product | The complete row array of one repository product. |
+
+Readers also accept a directory split across several objects. Its parent lists the name once per block in sorted order. Each block contains a disjoint range of children.
 
 To rebuild a report: read the profile and root directory objects, walk the directories to collect paths, inventory rows and data objects, expand each `[first, count]` entry in order, set each row's `path`, restore the profile's parts, and load each shared product named in `products`.
 
@@ -148,8 +150,9 @@ A static report's files:
 | File | Content |
 | --- | --- |
 | `summary.json` | A `urn:repometry:schema:viewer-summary:2` object in [compact JSON](#reports-saved-before-080). Commit rows reference authors by position in a shared table and point to each commit's detail file. |
-| `details/<sha>-<digest>.json` | One detail file per commit, a `urn:repometry:schema:viewer-inspection:5` object. The reader also accepts versions 2 to 4. |
-| `details/rows-<digest>.json` | A `urn:repometry:schema:viewer-inspection-rows:1` part: the path records of a keyframe for a run of positions. Keyframes share the parts whose records did not change. |
+| `details/<sha>-<digest>.json` | One detail file per commit, a version 6 manifest with the path index and a list of page cursors. The decoder also reads versions 2 through 5. |
+| `details/page-<digest>.gz` | A gzip member containing one group of path records and its changes over time. |
+| `details/rows-<digest>.json` | A legacy version 5 part containing the path records of a keyframe for a run of positions. Keyframes share the parts whose records did not change. |
 | `details/paths-<digest>.txt` | The path index of the export. |
 | `details/sections-<digest>.json` | Sections shared by inspections with the same profile, components, metric catalog and languages. |
 | `details/strings-<digest>.json` | Optional shared string table, referenced through the `urn:repometry:schema:inspection-shared-json:1` wrapper; numeric entries in a wrapper's string table index it. |
@@ -159,7 +162,7 @@ Digests in file names cover the exact bytes. Keep the data files and the viewer 
 
 The path index starts with `urn:repometry:schema:viewer-inspection-paths:1`. The other UTF-8 lines are sorted by path and grouped by directory: `./` starts a directory line, a tab starts a file name in it, and an only child uses its full path. A line's zero-based position after the header is its ID. Backslash escapes a backslash, tab (`\t`), carriage return (`\r`), LF (`\n`), or the leading dot of a path that starts with `./`.
 
-A detail file names its commit in `sha`, the path index in `index`, and its records in `set`, keyed by path position:
+A detail file names its commit in `sha`, the path index in `index`, and its cursors in `pages`. Records use the following keys.
 
 | Record | Holds |
 | --- | --- |
@@ -170,4 +173,16 @@ A detail file names its commit in `sha`, the path index in `index`, and its reco
 | `sections` | The shared section bundle, when present. |
 | `findings`, `diagnostics` | The position of the first run, or `null` for an empty list. `findings` is absent when the report has no finding list. |
 
-The original order of findings and diagnostics follows the runs from the first one; a path's runs are taken in their order. The reader derives directory totals and hotspot ranks from file rows; a detail file stores only the values they cannot reproduce. Coverage keeps hit counts and omits ranges the hits reproduce. The newest inspection is a keyframe: `parts` lists the part files that hold its path records, cut after fixed positions, and `set` holds the other records. Every eighth older one is an anchor, a change against the previous anchor or the keyframe; the ones between are changes against their nearest newer anchor. `chain` lists the paths from the keyframe through the anchors to the one a change applies to, `set` adds or replaces, `drop` removes records, and a `null` value removes a field. A new keyframe starts when a chain would exceed 16 links, or when the changes a reader fetches for one inspection would outgrow the keyframe with its parts. `view` on a local store serves self-contained keyframes without parts.
+The original order of findings and diagnostics follows the runs from the first one; a path's runs are taken in their order. The reader derives directory totals and hotspot ranks from file rows; a detail file stores only the values they cannot reproduce. Coverage keeps hit counts and omits ranges the hits reproduce.
+
+A page decompresses to `[keys, columns, events]`. Records with the same keys store each field in a column. Fixed-width tuples transpose into columns. Ragged arrays store lengths and their concatenated contents. The shape order restores mixed records in their original positions. Each event holds `[set, drop]` relative to the preceding state of that group. A cursor holds the page's SHA-256 and the number of events to apply. Path positions occupy at most sixteen contiguous groups with a minimum span of 1,024 positions. Repository-level records and position -1 occupy one more group. Only the groups touched by a change accumulate events. The writer starts a new base in a group when the next event would exceed its base's serialized length in UTF-16 code units, or after 256 events. A page may contain changes on either side of the requested commit. All records have already passed through the export projection.
+
+Reading any commit requires its manifest, the path index, at most seventeen pages, and at most one shared section file. A dependency inventory and source text have separate, lazy readers. A live server reads only the selected canonical report and returns its index and one base64-encoded gzip page inline. The browser applies the same page decoder in both modes. Stored gzip pages must be served as files with their bytes intact.
+
+### Compact canonical objects and prepared Git reports
+
+This release reads canonical store v4, writes canonical store v3, and exports static reports in v6 by default. Update all readers before a later release begins writing v4.
+
+In v4, identical file data can share one object across paths. Directory blocks carry inventory and file rows up to 8 KiB inline. Larger files use object references. A directory can cut after 8 KiB on a boundary selected by the child name and cuts at 64 KiB when possible. All references for one child stay together. The root has one block. Objects from 256 bytes through 16 MiB use Zstandard frames with a bounded decoded length. IDs digest the uncompressed UTF-8 bytes. Where a row-order list has at least 32 entries, its referenced object stores signed distances from the preceding run end, run lengths, and literal pathless records. The ordered rows and their values round-trip.
+
+For a published report, serve the contents of the HTML export from a static host. Locally, `repometry view --store git:<ref>` can open a canonical store or a prepared HTML export at the root of a Git tree. A canonical ref computes details for the selected revision. A prepared ref reads the exported summary and detail assets directly from the pinned tree and serves the installed viewer. New analyses appear in a prepared ref after the owner updates the export and reopens the viewer. The export source policy still applies. An export that allows local source links can resolve listed paths in an available source repository.

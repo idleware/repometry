@@ -1,13 +1,13 @@
 import { loadShell, resetDom } from './helpers/viewer-dom.js';
 import assert from 'node:assert/strict';
 import { beforeEach, test } from 'node:test';
-import type { QualitySummary } from '../../main/ts/report/json/wire/domain-types.js';
-import type { Metrics } from '../../main/ts/report/json/wire/file-metrics-model.js';
-import { fileMetricsSchema } from '../../main/ts/report/json/wire/file-metrics-model.js';
-import type { InspectionContext } from '../../main/ts/report/json/wire/inspection-context-model.js';
-import type { InspectionDetails } from '../../main/ts/report/json/wire/inspection-details-model.js';
-import type { ComplexFunction, PublicHistoryEntry } from '../../main/ts/report/json/wire/public-history-model.js';
-import { renderLead } from '../../main/ts/report/html/app/viewer-overview-lead.js';
+import type { QualitySummary } from '@repometry/report/internal/json/wire/domain-types.js';
+import type { Metrics } from '@repometry/report/internal/json/wire/file-metrics-model.js';
+import { fileMetricsSchema } from '@repometry/report/internal/json/wire/file-metrics-model.js';
+import type { InspectionContext } from '@repometry/report/internal/json/wire/inspection-context-model.js';
+import type { InspectionDetails } from '@repometry/report/internal/json/wire/inspection-details-model.js';
+import type { ComplexFunction, PublicHistoryEntry } from '@repometry/report/internal/json/wire/public-history-model.js';
+import { renderLead } from '@repometry/report/internal/html/app/viewer-overview-lead.js';
 
 const sha = 'a'.repeat(40);
 const before = 'b'.repeat(40);

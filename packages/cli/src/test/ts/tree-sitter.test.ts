@@ -12,8 +12,8 @@ import type { CodeStructure } from '@repometry/core/internal/model/code-structur
 import { qualitySummary } from '@repometry/core/internal/model/quality-summary.js';
 import { workingSnapshot } from '@repometry/core/internal/model/snapshot.js';
 import { languageRegistry } from '../../main/ts/compose/languages.js';
-import { inspectionDetails } from '../../main/ts/report/json/projections/inspection-details.js';
-import { inspectionProfileDigest } from '../../main/ts/report/json/projections/inspection-context.js';
+import { inspectionDetails } from '@repometry/report/internal/json/projections/inspection-details.js';
+import { inspectionProfileDigest } from '@repometry/report/internal/json/projections/inspection-context.js';
 import { effectivePlugins } from '../../main/ts/compose/plugin-list.js';
 import { inspect } from 'repometry';
 import { bundledLanguages, languagePlugins, wasmParser } from './helpers/wasm-plugin.js';

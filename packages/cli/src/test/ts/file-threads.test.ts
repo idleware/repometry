@@ -6,8 +6,9 @@ import type { CodeStructure } from '@repometry/core/internal/model/code-structur
 import { digest } from '@repometry/core/internal/model/snapshot.js';
 import type { AnalysisInput } from '@repometry/core/internal/usecases/inspect.js';
 import { minimumFilesPerThread, startFileThreads } from '../../main/ts/compose/file-threads.js';
-import type { FileJob, FileThreads } from '../../main/ts/compose/file-threads.js';
-import { filePlan, filesStep } from '../../main/ts/compose/phases.js';
+import type { FileJob } from '@repometry/core/internal/usecases/analysis/file-execution.js';
+import type { FileThreads } from '../../main/ts/compose/file-threads.js';
+import { filePlan, filesStep } from '@repometry/core/internal/usecases/analysis/phases.js';
 import { analyzeSnapshot } from './helpers/analysis.js';
 import { threadLanguages } from './helpers/thread-plugins.js';
 

@@ -1,4 +1,4 @@
-import { rangeSaveSession } from '../report/json/store/local-store.js';
+import { rangeSaveSession } from '@repometry/report/internal/json/store/local-store.js';
 import type { Distribution } from '../compose/distribution.js';
 import type { FileThreads } from '../compose/file-threads.js';
 import { HistoryCache } from '../compose/history-cache.js';

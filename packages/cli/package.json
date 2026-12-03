@@ -59,19 +59,21 @@
     "access": "public"
   },
   "scripts": {
-    "build": "node -e \"require('node:fs').rmSync('target/main', { recursive: true, force: true })\" && tsc -p tsconfig.json && tsc -p tsconfig.browser.json && node -e \"const fs = require('node:fs'); fs.chmodSync('target/main/ts/cli/main.js', 0o755); fs.cpSync('src/main/resources', 'target/main/resources', { recursive: true }); for (const file of ['README.md', 'LICENSE']) fs.cpSync('../../' + file, file)\"",
+    "build": "node -e \"require('node:fs').rmSync('target/main', { recursive: true, force: true })\" && tsc -p tsconfig.json && node -e \"const fs = require('node:fs'); fs.chmodSync('target/main/ts/cli/main.js', 0o755); fs.cpSync('src/main/resources', 'target/main/resources', { recursive: true }); for (const file of ['README.md', 'LICENSE']) fs.cpSync('../../' + file, file)\"",
     "build:test": "npm run build && node -e \"require('node:fs').rmSync('target/verification', { recursive: true, force: true })\" && tsc -p tsconfig.test.json && node -e \"require('node:fs').cpSync('src/main/resources', 'target/verification/main/resources', { recursive: true })\"",
     "test": "npm run build:test && node --test 'target/verification/test/ts/*.test.js'"
   },
   "dependencies": {
     "@repometry/core": "0.0.0",
-    "@repometry/lockparse": "0.0.0",
+    "@repometry/inspections": "0.0.0",
+    "@repometry/report": "0.0.0",
     "ajv": "8.20.0",
     "semver": "7.8.6"
   },
   "devDependencies": {
     "@babel/parser": "7.29.15",
     "@babel/types": "7.29.15",
+    "@repometry/lockparse": "0.0.0",
     "@types/semver": "7.8.0"
   }
 }

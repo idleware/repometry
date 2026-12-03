@@ -1,4 +1,4 @@
-import { decodeViewerSummary } from '../../main/ts/report/json/wire/viewer-summary.js';
+import { decodeViewerSummary } from '@repometry/report/internal/json/wire/viewer-summary.js';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
@@ -12,14 +12,15 @@ import { GitReportReader } from '../../main/ts/api/git/git-reader.js';
 import { inspect } from '../../main/ts/compose/inspect.js';
 import { exportSite, siteFiles } from '../../main/ts/report/html/site/export-site.js';
 import { serveSite } from '../../main/ts/report/html/site/local-server.js';
+import { tryGitExport } from '../../main/ts/cli/git-export.js';
 import { serveExportedSite } from '../../main/ts/report/html/site/exported-server.js';
-import { dependencyDetails } from '../../main/ts/report/json/projections/dependencies.js';
-import { commitSummary } from '../../main/ts/report/json/projections/commit-summary.js';
-import { LocalReportStore } from '../../main/ts/report/json/store/local-store.js';
-import { legacyStoredReportSchema } from '../../main/ts/report/json/store/report-tree.js';
-import { validateSummaryIndex } from '../../main/ts/report/json/validation/summary-validation.js';
-import { inspectionDecoder } from '../../main/ts/report/json/wire/inspection-delta.js';
-import { decodeDependencyAsset, dependencyParts } from '../../main/ts/report/json/wire/dependency-table.js';
+import { dependencyDetails } from '@repometry/report/internal/json/projections/dependencies.js';
+import { commitSummary } from '@repometry/report/internal/json/projections/commit-summary.js';
+import { LocalReportStore } from '@repometry/report/internal/json/store/local-store.js';
+import { legacyStoredReportSchema } from '@repometry/report/internal/json/store/report-tree.js';
+import { validateSummaryIndex } from '@repometry/report/internal/json/validation/summary-validation.js';
+import { inspectionDecoder } from '@repometry/report/internal/json/wire/inspection-delta.js';
+import { decodeDependencyAsset, dependencyParts } from '@repometry/report/internal/json/wire/dependency-table.js';
 
 async function fixture(t: TestContext, withComposer = true, withNpmMarks = true) {
   const directory = await mkdtemp(join(tmpdir(), 'repometry-dependencies-'));
@@ -65,7 +66,7 @@ test('an export references a compact dependency asset and reports only counts in
   assert.deepEqual(row.dependencies, counts);
   assert.equal(older.dependencies, undefined);
   assert.ok(!files.get('summary.json')!.includes('demo/library'));
-  const decode = inspectionDecoder(async name => files.get(name)?.toString());
+  const decode = inspectionDecoder(async name => files.get(name)?.toString(), async name => files.get(name));
   const details = await decode(row.detail!);
   const olderDetails = await decode(older.detail!);
   assert.equal(olderDetails.inspection.dependencyAsset, undefined);
@@ -273,4 +274,27 @@ test('older npm inventories keep directness unrecorded when their snapshot has n
   const npm = dependencyDetails(data)?.inputs[0];
   assert.deepEqual(npm?.facts, ['integrity', 'installScripts', 'deprecated', 'license']);
   assert.deepEqual(commitSummary(data).dependencies, { total: 3, inputs: 1, withFindings: 1 });
+});
+
+test('a prepared Git tree serves its exported data with the installed viewer', async t => {
+  const { directory, store } = await fixture(t);
+  const destination = join(directory, 'export');
+  await exportSite(store, destination);
+  const summary = await readFile(join(destination, 'summary.json'));
+  await writeFile(join(destination, 'index.html'), 'untrusted html');
+  await writeFile(join(destination, 'viewer.js'), 'untrusted javascript');
+  await writeFile(join(destination, 'private.json'), 'private');
+  const git = (...args: string[]) => execFileSync('git', ['-C', destination, ...args], { encoding: 'utf8' }).trim();
+  git('init', '-q');
+  git('add', '-A');
+  const server = await tryGitExport(destination, git('write-tree'), 0, 'local title',
+    () => { throw new Error('Public export requested local source access'); });
+  assert.ok(server);
+  t.after(() => server.close());
+  const get = (path: string) => fetch(new URL(path, server.url));
+  assert.deepEqual(Buffer.from(await (await get('summary.json')).arrayBuffer()), summary);
+  assert.match(await (await get('/')).text(), /<html/);
+  assert.doesNotMatch(await (await get('viewer.js')).text(), /untrusted javascript/);
+  assert.equal((await get('private.json')).status, 404);
+  assert.equal((await get('export-files.json')).status, 404);
 });

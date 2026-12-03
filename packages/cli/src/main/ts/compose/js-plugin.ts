@@ -6,7 +6,7 @@ import { isRecord } from '@repometry/core/internal/engine/plugin.js';
 import type { PluginManifest } from '@repometry/core/internal/engine/plugin-manifest.js';
 import { checkManifest, dockerFields, manifestScope } from './plugin-manifest.js';
 import type { PluginReference } from './plugin-reference.js';
-import { pathScope } from './plugin-scope.js';
+import { pathScope } from '@repometry/core/internal/usecases/analysis/plugin-scope.js';
 import { validatePluginOptions } from './plugin-options.js';
 import { readRequirements, unmetRequirement } from './plugin-requirements.js';
 import type { Distribution } from './distribution.js';

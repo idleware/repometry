@@ -1,18 +1,22 @@
 import type { JsonValue } from '@repometry/core/internal/model/plugin-data.js';
-import { licenses, rejectRemovedLicenseOptions } from './legal/licenses.js';
-import { notices } from './legal/notices.js';
+import { licenses, rejectRemovedLicenseOptions } from '@repometry/inspections/internal/legal/licenses.js';
+import { notices } from '@repometry/inspections/internal/legal/notices.js';
 import type { Plugin } from '@repometry/core/internal/engine/plugin.js';
 import { bundledPlugin } from '@repometry/core/internal/engine/plugin-manifest.js';
-import { coverage } from './coverage/coverage.js';
-import { diffCoverage } from './coverage/diff-coverage.js';
-import { duplication } from './duplication/duplication.js';
-import { maintainability } from './maintainability/maintainability.js';
-import { actionsSecurity } from './security/actions-security.js';
-import { dockerfile } from './security/dockerfile.js';
-import { npmSupplyChain } from './security/npm-supply-chain.js';
-import { secrets } from './security/secrets.js';
-import { githubSource, gitlabSource, localSource } from './source/forges.js';
-import { structure } from './structure/structure.js';
+import { createCoverage } from '@repometry/inspections/internal/coverage/coverage.js';
+import { diffCoverage } from '@repometry/inspections/internal/coverage/diff-coverage.js';
+import { duplication } from '@repometry/inspections/internal/duplication/duplication.js';
+import { maintainability } from '@repometry/inspections/internal/maintainability/maintainability.js';
+import { actionsSecurity } from '@repometry/inspections/internal/security/actions-security.js';
+import { dockerfile } from '@repometry/inspections/internal/security/dockerfile.js';
+import { npmSupplyChain } from '@repometry/inspections/internal/security/npm-supply-chain.js';
+import { secrets } from '@repometry/inspections/internal/security/secrets.js';
+import { githubSource, gitlabSource, localSource } from '@repometry/inspections/internal/source/forges.js';
+import { structure } from '@repometry/inspections/internal/structure/structure.js';
+import reportSchema from '@repometry/report/internal/schemas/report-v2.schema.json' with { type: 'json' };
+
+const { lcovLines, lcovLineRanges, lcovHitRuns, lcovFunctionCalls } = reportSchema.$defs;
+export const coverage = createCoverage({ ...lcovLines, $defs: { lcovLineRanges, lcovHitRuns, lcovFunctionCalls } });
 
 // The review path uses the importer kind, which is also part of existing inspection profiles.
 const licensePlugin = licenses();
@@ -29,7 +33,7 @@ export const builtInPlugins: readonly Plugin[] = [bundledPlugin(structure), main
  * reports and inspection profiles keep their plugin order.
  */
 export const formerBuiltInPlaces: ReadonlyMap<string, string> = new Map([['babel-syntax', 'structure'], ['js-security', 'actions-security']]);
-export { inspectionLicenseMetadata, withRegistryLicenses } from './legal/licenses.js';
-export { readProjectManifest } from './legal/project-manifest.js';
-export { withLicenseChanges } from './legal/review-license.js';
-export { legacyLockMetadata, lockReportClaims, lockReportData } from './legal/lock-report-metadata.js';
+export { inspectionLicenseMetadata, withRegistryLicenses } from '@repometry/inspections/internal/legal/licenses.js';
+export { readProjectManifest } from '@repometry/inspections/internal/legal/project-manifest.js';
+export { withLicenseChanges } from '@repometry/inspections/internal/legal/review-license.js';
+export { legacyLockMetadata, lockReportClaims, lockReportData } from '@repometry/inspections/internal/legal/lock-report-metadata.js';

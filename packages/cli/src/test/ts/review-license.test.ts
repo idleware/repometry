@@ -7,8 +7,8 @@ import type { TestContext } from 'node:test';
 import type { FindingIgnoreRule } from '@repometry/core/internal/model/ignore-rule.js';
 import { projectReview } from '@repometry/core/internal/usecases/review.js';
 import { inspect } from '../../main/ts/compose/inspect.js';
-import { withLicenseChanges } from '../../main/ts/plugins/legal/review-license.js';
-import { pullReviewMarkdown } from '../../main/ts/report/markdown/pull-review.js';
+import { withLicenseChanges } from '@repometry/inspections/internal/legal/review-license.js';
+import { pullReviewMarkdown } from '@repometry/report/internal/markdown/pull-review.js';
 
 const lockfile = 'package-lock.json';
 

@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { profileSettings } from '../../main/ts/report/json/projections/inspection-details.js';
+import { profileSettings } from '@repometry/report/internal/json/projections/inspection-details.js';
 import { badges } from '../../main/ts/report/html/site/badges.js';
 import type { Grade, QualitySummary } from '@repometry/core/internal/model/quality-summary.js';
-import type { PublicHistoryEntry } from '../../main/ts/report/json/wire/public-history-model.js';
+import type { PublicHistoryEntry } from '@repometry/report/internal/json/wire/public-history-model.js';
 
 test('the applied profile is projected field by field, and malformed parts are left out', () => {
   const profile = profileSettings({

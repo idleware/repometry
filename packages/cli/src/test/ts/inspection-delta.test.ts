@@ -1,4 +1,4 @@
-import { decodeViewerSummary } from '../../main/ts/report/json/wire/viewer-summary.js';
+import { decodeViewerSummary } from '@repometry/report/internal/json/wire/viewer-summary.js';
 import assert from 'node:assert/strict';
 import { mkdtemp, readdir, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -6,19 +6,19 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { definitions } from '@repometry/core/internal/model/measurement.js';
 import type { Finding } from '@repometry/core/internal/model/finding.js';
-import type { RepositorySummary } from '../../main/ts/report/json/wire/summary-model.js';
-import type { Report } from '../../main/ts/report/json/validation/report.js';
-import { reportSchema } from '../../main/ts/report/json/validation/report.js';
-import { inspectionAsset } from '../../main/ts/report/json/projections/inspection-details.js';
-import { packJson, unpackJson } from '../../main/ts/report/json/wire/compact-json.js';
-import { inspectionDecoder, inspectionDeltaSchema, inspectionFile, localInspectionFile } from '../../main/ts/report/json/wire/inspection-delta.js';
-import { InspectionPaths, inspectionPathIndex } from '../../main/ts/report/json/wire/inspection-path-index.js';
+import type { RepositorySummary } from '@repometry/report/internal/json/wire/summary-model.js';
+import type { Report } from '@repometry/report/internal/json/validation/report.js';
+import { reportSchema } from '@repometry/report/internal/json/validation/report.js';
+import { inspectionAsset } from '@repometry/report/internal/json/projections/inspection-details.js';
+import { packJson, unpackJson } from '@repometry/report/internal/json/wire/compact-json.js';
+import { inspectionDecoder, inspectionFile, localInspectionFile } from '@repometry/report/internal/json/wire/inspection-delta.js';
+import { InspectionPaths, inspectionPathIndex } from '@repometry/report/internal/json/wire/inspection-path-index.js';
 import { writeInspectionFiles } from '../../main/ts/report/html/site/inspection-assets.js';
 import { exportSite, siteFiles } from '../../main/ts/report/html/site/export-site.js';
 import { exportManifest } from '../../main/ts/report/html/site/export-destination.js';
 import { serveSite } from '../../main/ts/report/html/site/local-server.js';
 import { serveExportedSite } from '../../main/ts/report/html/site/exported-server.js';
-import { LocalReportStore } from '../../main/ts/report/json/store/local-store.js';
+import { LocalReportStore } from '@repometry/report/internal/json/store/local-store.js';
 
 const issue = (message: string, path?: string): Finding => ({
   tool: 'fixture', rule: 'sample', category: 'structure', level: 'low', message,
@@ -82,24 +82,17 @@ test('exported details round-trip keyframes, additions, removals, renames and re
   assert.deepEqual(await siteFiles([older, first, second, third], options), files);
   const summary = decodeViewerSummary(JSON.parse(files.get('summary.json')!.toString())) as RepositorySummary;
   const paths = new Map<string, string>(summary.commits.map(row => [row.sha, row.detail!]));
-  const read = (report: Report) => unpackJson(JSON.parse(files.get(paths.get(report.subject.id)!)!.toString())) as {
-    schema: string; index: string; chain?: string[]; drop?: string[]; parts?: string[]; set: Record<string, unknown>;
+  const read = (report: Report) => JSON.parse(files.get(paths.get(report.subject.id)!)!.toString()) as {
+    schema: string; index: string; pages: [string, number][];
   };
-  assert.equal(read(first).schema, inspectionDeltaSchema);
-  // Both change against the keyframe, their nearest newer anchor.
-  assert.deepEqual(read(first).chain, [paths.get(third.subject.id)]);
-  assert.deepEqual(read(second).chain, [paths.get(third.subject.id)]);
-  assert.ok(read(first).drop?.length);
-  assert.equal(read(third).chain, undefined);
-  assert.equal(read(older).chain, undefined);
-  for (const report of [first, second]) assert.equal(read(report).parts, undefined);
-  const frameParts = [...read(third).parts!, ...read(older).parts!];
-  assert.ok(frameParts.every(part => /^details\/rows-[a-f0-9]{64}\.json$/.test(part) && files.has(part)));
-  assert.ok(Object.keys(read(third).set).every(key => !/^-?\d+$/.test(key)));
-  assert.equal(read(second).set['inspection.diagnostics'], undefined);
   const index = read(second).index;
-  assert.equal(read(first).index, index);
-  assert.equal(read(third).index, index);
+  const frameParts = new Set<string>();
+  for (const report of [first, second, third, older]) {
+    const header = read(report);
+    assert.equal(header.schema, 'urn:repometry:schema:viewer-inspection:6');
+    assert.equal(header.index, index);
+    for (const [id] of header.pages) frameParts.add('details/page-' + id + '.gz');
+  }
   assert.match(index, /^details\/paths-[a-f0-9]{64}\.txt$/);
   assert.match(files.get(index)!.toString(), /moved\/renamed\.js\n/);
   assert.doesNotMatch(files.get(paths.get(second.subject.id)!)!.toString(), /moved\/renamed\.js|related\.js/);
@@ -108,17 +101,16 @@ test('exported details round-trip keyframes, additions, removals, renames and re
   const decode = inspectionDecoder(async name => {
     requests.push(name);
     return files.get(name)?.toString();
-  });
+  }, async name => { requests.push(name); return files.get(name); });
   for (const report of [first, third, second, older]) {
     assert.deepEqual(await decode(paths.get(report.subject.id)!), expanded(inspectionAsset(report, options)));
   }
   const bundles = [...files.keys()].filter(name => name.startsWith('details/sections-'));
   assert.ok(bundles.length < 4);
-  assert.equal(requests.length, 5 + bundles.length + new Set(frameParts).size);
+  assert.equal(requests.length, 5 + bundles.length + frameParts.size);
   assert.equal(new Set(requests).size, requests.length);
   assert.equal(requests.filter(name => name === index).length, 1);
-  const frameLength = [paths.get(third.subject.id)!, ...read(third).parts!].reduce((sum, name) => sum + files.get(name)!.length, 0);
-  assert.ok(files.get(paths.get(first.subject.id)!)!.length + files.get(paths.get(second.subject.id)!)!.length <= frameLength);
+
 });
 
 test('anchors every eight commits keep chains within 16 links, keyframes share parts and changes carry touched paths', async () => {
@@ -326,7 +318,7 @@ test('local keyframes and exported source authorization use the same decoder', a
     const decode = inspectionDecoder(async name => {
       const reply = await read(name);
       return reply.ok ? reply.text() : undefined;
-    });
+    }, async name => new Uint8Array(await (await read(name)).arrayBuffer()));
     assert.deepEqual(await decode(detail), expanded(inspectionAsset(second, options)));
     if (server === exported) {
       const { index } = unpackJson(await (await read(detail)).json()) as { index: string };
@@ -395,7 +387,7 @@ test('a change updates and removes coverage fields independently of the rest of 
   assert.deepEqual(await decode(references.get(two.sha)!), expanded(two));
 });
 
-test('large exports share repeated strings once and keep the rewritten inspection chains readable', async t => {
+test('exported pages retain repeated finding text and serve it through the local HTTP reader', async t => {
   const count = 36;
   const message = 'Finding text repeated across full frames. '.repeat(1000);
   const reports = Array.from({ length: count }, (_, index) => {
@@ -406,10 +398,6 @@ test('large exports share repeated strings once and keep the rewritten inspectio
   t.after(() => rm(dir, { recursive: true, force: true }));
   await exportSite({ list: async () => reports, read: async subject => reports.find(report => report.subject.id === subject.id)! }, dir);
   const files = await siteFiles(reports);
-  const tables = [...files.keys()].filter(name => /^details\/strings-/.test(name));
-  assert.equal(tables.length, 1);
-  const table = tables[0]!;
-  assert.deepEqual(await readFile(join(dir, table)), files.get(table));
   const server = await serveExportedSite(dir, 0);
   t.after(server.close);
   const read = async (path: string) => {
@@ -425,20 +413,16 @@ test('large exports share repeated strings once and keep the rewritten inspectio
   const decode = inspectionDecoder(async path => {
     fetched.push(path);
     return read(path);
+  }, async path => {
+    fetched.push(path);
+    const bytes = new Uint8Array(await (await fetch(new URL(path, server.url))).arrayBuffer());
+    assert.deepEqual(Buffer.from(bytes), files.get(path));
+    return bytes;
   });
-  const detail = files.get(oldest)!.toString();
-  assert.ok(detail.includes(table));
-  assert.ok(!detail.includes(message));
-  const parts = [...files.keys()].filter(name => name.startsWith('details/rows-'));
-  assert.ok(parts.length >= 2);
-  for (const part of parts) {
-    const text = files.get(part)!.toString();
-    assert.ok(text.includes(table) && !text.includes(message));
-    assert.deepEqual(await readFile(join(dir, part)), files.get(part));
-  }
+  assert.ok(!files.get(oldest)!.includes(message));
   assert.deepEqual(await decode(oldest), expanded(inspectionAsset(report)));
   assert.deepEqual(await decode(newest), expanded(inspectionAsset(reports.at(-1)!)));
-  assert.equal(fetched.filter(path => path === table).length, 1);
+  assert.ok(fetched.some(path => path.endsWith('.gz')));
   assert.equal(new Set(fetched).size, fetched.length);
 });
 

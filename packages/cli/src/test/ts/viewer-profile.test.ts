@@ -1,13 +1,13 @@
 import { resetDom } from './helpers/viewer-dom.js';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import type { QualitySummary } from '../../main/ts/report/json/wire/domain-types.js';
-import type { InspectionContext } from '../../main/ts/report/json/wire/inspection-context-model.js';
-import type { InspectionDetails, ProfileSettings } from '../../main/ts/report/json/wire/inspection-details-model.js';
-import type { PublicHistoryEntry } from '../../main/ts/report/json/wire/public-history-model.js';
-import { renderProfile } from '../../main/ts/report/html/app/viewer-profile.js';
-import type { ProfileData } from '../../main/ts/report/html/app/viewer-profile.js';
-import type { Latest } from '../../main/ts/report/html/app/viewer-profile-badges.js';
+import type { QualitySummary } from '@repometry/report/internal/json/wire/domain-types.js';
+import type { InspectionContext } from '@repometry/report/internal/json/wire/inspection-context-model.js';
+import type { InspectionDetails, ProfileSettings } from '@repometry/report/internal/json/wire/inspection-details-model.js';
+import type { PublicHistoryEntry } from '@repometry/report/internal/json/wire/public-history-model.js';
+import { renderProfile } from '@repometry/report/internal/html/app/viewer-profile.js';
+import type { ProfileData } from '@repometry/report/internal/html/app/viewer-profile.js';
+import type { Latest } from '@repometry/report/internal/html/app/viewer-profile-badges.js';
 
 const report: PublicHistoryEntry = { sha: 'e'.repeat(40), generatedAt: '2026-11-01T00:00:00Z', status: 'complete', files: 10, parsed: 10,
   lines: 1000, functions: 40, maxComplexity: 12, lineCoverage: { covered: 85, total: 100 } };

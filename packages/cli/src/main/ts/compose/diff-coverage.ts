@@ -12,14 +12,14 @@ import { lcovInput } from '@repometry/core/internal/model/coverage-input.js';
 import { diffCoverageResult } from '@repometry/core/internal/model/diff-coverage.js';
 import type { DiffCoverageResult } from '@repometry/core/internal/model/diff-coverage.js';
 import { builtInPluginIds, builtInPlugins, registeredPlugins } from './built-ins.js';
-import { candidatesOf, diffCoveragePhases, phaseInputs, selectOperations } from './phases.js';
+import { candidatesOf, diffCoveragePhases, phaseInputs, selectOperations } from '@repometry/core/internal/usecases/analysis/phases.js';
 import { diffMethod, findMergeBase, readChanges } from '../api/git/changes.js';
 import { gitText, physicalGitRoot, readGitCommit, resolveGitCommit } from '../api/git/git.js';
 import { readInspectionCoverage } from './inspection-coverage.js';
 import type { CoverageInputs } from '../api/import/lcov-files.js';
 import { claimMatcher, defaultLanguages, languageRegistry } from './languages.js';
-import { pluginScope, scopedMatcher } from './plugin-scope.js';
-import type { ParserOrder } from './parser-order.js';
+import { pluginScope, scopedMatcher } from '@repometry/core/internal/usecases/analysis/plugin-scope.js';
+import type { ParserOrder } from '@repometry/core/internal/usecases/analysis/parser-order.js';
 
 export { diffCoverageSchema } from '@repometry/core/internal/usecases/diff-coverage.js';
 export type { DiffCoverageReport } from '@repometry/core/internal/usecases/diff-coverage.js';
@@ -35,7 +35,7 @@ export interface DiffCoverageRequest extends CoverageInputs {
   readonly parsers?: ParserOrder;
 }
 
-const { changedLines } = selectOperations(builtInPlugins, diffCoveragePhases, new Set(defaultLanguages.providers.map(({ key }) => key)));
+const { changedLines } = selectOperations(builtInPlugins, diffCoveragePhases, new Set(defaultLanguages.providers.map(({ key }) => key)), defaultLanguages.diffCoveragePlugins);
 const { plugin: measurer, key: operation } = changedLines.find(({ operation }) => operation.output === diffCoverageResult)!;
 // The result records the version of the import-kind plugin that reads the coverage input.
 const { plugin: importer } = changedLines.find(({ plugin, operation }) => plugin.kinds.includes('import')
@@ -50,7 +50,7 @@ function diffPlan(operations: typeof changedLines) {
 function coveragePlan(plugins: readonly Plugin[] = []) {
   if (!plugins.some(plugin => builtInPluginIds.has(plugin.id) && pluginScope(plugin))) return steps;
   const registered = registeredPlugins(plugins).filter(plugin => builtInPluginIds.has(plugin.id));
-  return diffPlan(selectOperations(registered, diffCoveragePhases, new Set(defaultLanguages.providers.map(({ key }) => key))).changedLines);
+  return diffPlan(selectOperations(registered, diffCoveragePhases, new Set(defaultLanguages.providers.map(({ key }) => key)), defaultLanguages.diffCoveragePlugins).changedLines);
 }
 
 export async function measureDiffCoverage(request: DiffCoverageRequest, overrides?: Partial<DiffCoveragePorts>): Promise<DiffCoverageReport> {

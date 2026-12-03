@@ -18,8 +18,8 @@ import { codeStructure, codeStructures } from '@repometry/core/internal/model/co
 import type { ProvidedLanguage } from '@repometry/core/internal/model/language.js';
 import type { Report } from '@repometry/core/internal/model/report.js';
 import { sourceFile, sourceFiles, workingSnapshot } from '@repometry/core/internal/model/snapshot.js';
-import { inspectionProfileDigest } from '../../main/ts/report/json/projections/inspection-context.js';
-import { commitSummary } from '../../main/ts/report/json/projections/commit-summary.js';
+import { inspectionProfileDigest } from '@repometry/report/internal/json/projections/inspection-context.js';
+import { commitSummary } from '@repometry/report/internal/json/projections/commit-summary.js';
 
 const javascript = { id: 'javascript', label: 'Alternate JS', extensions: ['.js'] };
 const go = { id: 'go', label: 'Alternate Go', extensions: ['.go'] };

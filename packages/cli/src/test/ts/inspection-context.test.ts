@@ -1,12 +1,12 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { analyzeSnapshot } from './helpers/analysis.js';
-import { inspectionContext, inspectionProfileDigest } from '../../main/ts/report/json/projections/inspection-context.js';
+import { inspectionContext, inspectionProfileDigest } from '@repometry/report/internal/json/projections/inspection-context.js';
 import { siteSummary } from '../../main/ts/report/html/site/export-site.js';
-import { commitSummary } from '../../main/ts/report/json/projections/commit-summary.js';
-import type { RepositorySummary } from '../../main/ts/report/json/wire/summary-model.js';
-import { reportSchema } from '../../main/ts/report/json/validation/report.js';
-import type { Report } from '../../main/ts/report/json/validation/report.js';
+import { commitSummary } from '@repometry/report/internal/json/projections/commit-summary.js';
+import type { RepositorySummary } from '@repometry/report/internal/json/wire/summary-model.js';
+import { reportSchema } from '@repometry/report/internal/json/validation/report.js';
+import type { Report } from '@repometry/report/internal/json/validation/report.js';
 
 const source = { extensions: ['.js', '.ts'], excludedDirectories: ['.git', 'node_modules'], excludedOutput: null };
 const profile = { profile: 'js-ts/v1', source, coverage: null };

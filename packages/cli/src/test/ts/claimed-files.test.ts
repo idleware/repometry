@@ -7,7 +7,7 @@ import { gitText } from '../../main/ts/api/git/git.js';
 import { inspect } from '../../main/ts/compose/inspect.js';
 import type { InspectRequest } from '../../main/ts/compose/inspect.js';
 import { withLanguageJs } from './helpers/analysis.js';
-import { commitSummary } from '../../main/ts/report/json/projections/commit-summary.js';
+import { commitSummary } from '@repometry/report/internal/json/projections/commit-summary.js';
 
 test('claimed text reaches the matching inspections without attempting language analysis', async t => {
   const directory = await mkdtemp(join(tmpdir(), 'repometry-claims-'));

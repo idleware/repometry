@@ -6,13 +6,14 @@ import { readLocalSources, sourceRemotes } from '../api/git/local-sources.js';
 import type { Distribution } from '../compose/distribution.js';
 import { defaultLanguages, languageRegistry } from '../compose/languages.js';
 import { resolveSourceLocator } from '../compose/sources.js';
-import { commitSummary, withCommitMetadata } from '../report/json/projections/commit-summary.js';
+import { commitSummary, withCommitMetadata } from '@repometry/report/internal/json/projections/commit-summary.js';
 import { exportSite, siteSummary } from '../report/html/site/export-site.js';
 import { readExportedSummary, serveExportedSite } from '../report/html/site/exported-server.js';
 import { serveSite } from '../report/html/site/local-server.js';
-import { listPullReviews } from '../report/json/store/pull-review-store.js';
+import { listPullReviews } from '@repometry/report/internal/json/store/pull-review-store.js';
 import { readDisplayConfig } from './config.js';
 import { configuredPath } from './config-path.js';
+import { tryGitExport } from './git-export.js';
 import type { Invocation } from './arguments.js';
 import { findRepository, invocationDirectory, isDirectory, selectStore } from './store.js';
 import type { Store } from './store.js';
@@ -90,6 +91,11 @@ export async function viewTarget(input: Invocation, port: number, distribution?:
     return { ...await serveExportedSite(target, port, local), label: target + ' (exported report)' };
   }
   const root = repository ?? target;
+  if (storeOption?.startsWith('git:') && storeOption.length > 4) {
+    const prepared = await tryGitExport(root, storeOption.slice(4), port, input.text('title') ?? basename(root),
+      repository && !input.remote ? () => readLocalSources(repository) : undefined);
+    if (prepared) return { ...prepared, label: `${basename(root)} (exported Git report)` };
+  }
   const store = await liveStore(root, target, storeOption, input, repository !== undefined);
   const [pulls, config] = await Promise.all([store.path ? listPullReviews(store.path) : [], readDisplayConfig(root, input, distribution)]);
   const local = repository ? readLocalSources(repository) : undefined;

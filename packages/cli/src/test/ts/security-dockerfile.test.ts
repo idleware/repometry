@@ -7,7 +7,7 @@ import type { DataContract } from '@repometry/core/internal/engine/plugin.js';
 import { findingResult } from '@repometry/core/internal/model/finding.js';
 import type { Finding } from '@repometry/core/internal/model/finding.js';
 import { sourceFile, workingSnapshot } from '@repometry/core/internal/model/snapshot.js';
-import { dockerfile } from '../../main/ts/plugins/security/dockerfile.js';
+import { dockerfile } from '@repometry/inspections/internal/security/dockerfile.js';
 
 const digest = (char: string): string => `sha256:${char.repeat(64)}`;
 

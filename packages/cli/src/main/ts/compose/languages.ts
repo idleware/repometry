@@ -3,27 +3,19 @@ import { plan } from '@repometry/core/internal/engine/plan.js';
 import type { Operation, Plugin } from '@repometry/core/internal/engine/plugin.js';
 import { fileTypeId, fileTypes } from '@repometry/core/internal/model/file-types.js';
 import { codeStructure, codeStructures } from '@repometry/core/internal/model/code-structure.js';
+import type { LanguageProvider } from '@repometry/core/internal/usecases/analysis/languages.js';
 import type { ProvidedLanguage } from '@repometry/core/internal/model/language.js';
 import { isExcludedDirectory } from '@repometry/core/internal/model/snapshot.js';
-import { describeProvider, selectedSyntax, selectParsers } from './parser-order.js';
-import type { ParserOrder, ParserPlugin } from './parser-order.js';
-import { languageMeasures, restrictStructureMeasures, structureImplementation } from './structure-measures.js';
+import { describeProvider, selectedSyntax, selectParsers } from '@repometry/core/internal/usecases/analysis/parser-order.js';
+import type { ParserOrder, ParserPlugin } from '@repometry/core/internal/usecases/analysis/parser-order.js';
+import { languageMeasures, restrictStructureMeasures, structureImplementation } from '@repometry/core/internal/usecases/analysis/structure-measures.js';
 import { builtInPluginIds, builtInPlugins, registeredPlugins } from './built-ins.js';
-import { pluginRegistration } from './registered-plugin.js';
-import { languageFileSelection } from './file-selection.js';
-import { pluginScope } from './plugin-scope.js';
-import { pathMemo } from './path-memo.js';
+import { pluginRegistration } from '@repometry/core/internal/usecases/analysis/registered-plugin.js';
+import { languageFileSelection } from '@repometry/core/internal/usecases/analysis/file-selection.js';
+import { pluginScope } from '@repometry/core/internal/usecases/analysis/plugin-scope.js';
+import { pathMemo } from '@repometry/core/internal/usecases/analysis/path-memo.js';
 
-export { claimMatcher } from './file-selection.js';
-
-export interface LanguageProvider {
-  readonly plugin: Plugin;
-  readonly operation: Operation;
-  readonly key: string;
-  readonly batch: boolean;
-  readonly language: (path: string) => string | undefined;
-  readonly implementationFor: (present: ReadonlySet<string>) => string | undefined;
-}
+export { claimMatcher } from '@repometry/core/internal/usecases/analysis/file-selection.js';
 
 const fileTypeSyntax = new Map(fileTypes.flatMap(({ id, syntax }) => syntax === undefined ? [] : [[id, syntax] as const]));
 
@@ -49,7 +41,7 @@ export function languageRegistry(plugins: readonly Plugin[], parsers?: ParserOrd
   const match = pathMemo(matchOnce);
   return { select: (path: string) => match(path)?.provider, isSource: (path: string) => match(path) !== undefined,
     id: (path: string) => match(path)?.identify(path) ?? fileTypeId(path), extensions, globs, catalog,
-    providers: active, plugins: bound,
+    providers: active, plugins: bound, diffCoveragePlugins: builtInPluginIds,
     reportSelection: (present: ReadonlySet<string>) => languageSelection(
       entries.filter(entry => !entry.requiresSource || present.has(entry.id))),
     describe: (plugin: ParserPlugin) => describeProvider(plugin, byProvider, competing),

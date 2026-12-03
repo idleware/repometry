@@ -6,10 +6,10 @@ import { dirname, join, resolve } from 'node:path';
 import { test } from 'node:test';
 import type { TestContext } from 'node:test';
 import { Ajv2020 } from 'ajv/dist/2020.js';
-import diffCoverageSchema from '../../main/resources/report/json/diff-coverage-v1.schema.json' with { type: 'json' };
-import metricCatalog from '../../main/resources/report/json/metric-catalog-v1.schema.json' with { type: 'json' };
-import reportSchema from '../../main/resources/report/json/report-v2.schema.json' with { type: 'json' };
-import pullReviewSchema from '../../main/resources/report/json/pull-review-v2.schema.json' with { type: 'json' };
+import diffCoverageSchema from '@repometry/report/internal/schemas/diff-coverage-v1.schema.json' with { type: 'json' };
+import metricCatalog from '@repometry/report/internal/schemas/metric-catalog-v1.schema.json' with { type: 'json' };
+import reportSchema from '@repometry/report/internal/schemas/report-v2.schema.json' with { type: 'json' };
+import pullReviewSchema from '@repometry/report/internal/schemas/pull-review-v2.schema.json' with { type: 'json' };
 
 const cli = resolve('target/main/ts/cli/main.js');
 const identity = { GIT_AUTHOR_NAME: 'Test', GIT_AUTHOR_EMAIL: 'test@example.com',

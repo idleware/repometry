@@ -1,16 +1,16 @@
 import { resetDom } from './helpers/viewer-dom.js';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import type { InspectionDetails } from '../../main/ts/report/json/wire/inspection-details-model.js';
-import type { DirectoryMetrics, Metrics } from '../../main/ts/report/json/wire/file-metrics-model.js';
-import type { MetricDescriptor } from '../../main/ts/report/json/wire/summary-model.js';
-import { renderSunburst } from '../../main/ts/report/html/app/viewer-code-map.js';
-import type { SunburstOptions } from '../../main/ts/report/html/app/viewer-code-map.js';
-import { useDetails } from '../../main/ts/report/html/app/viewer-inspection.js';
-import { mapShape, mapStub } from '../../main/ts/report/html/app/viewer-map-shape.js';
-import { useCatalog } from '../../main/ts/report/html/app/viewer-metrics.js';
-import type { PluginMetric } from '../../main/ts/report/html/app/viewer-metrics.js';
-import { collapseChain, fit, squarify } from '../../main/ts/report/html/app/viewer-treemap.js';
+import type { InspectionDetails } from '@repometry/report/internal/json/wire/inspection-details-model.js';
+import type { DirectoryMetrics, Metrics } from '@repometry/report/internal/json/wire/file-metrics-model.js';
+import type { MetricDescriptor } from '@repometry/report/internal/json/wire/summary-model.js';
+import { renderSunburst } from '@repometry/report/internal/html/app/viewer-code-map.js';
+import type { SunburstOptions } from '@repometry/report/internal/html/app/viewer-code-map.js';
+import { useDetails } from '@repometry/report/internal/html/app/viewer-inspection.js';
+import { mapShape, mapStub } from '@repometry/report/internal/html/app/viewer-map-shape.js';
+import { useCatalog } from '@repometry/report/internal/html/app/viewer-metrics.js';
+import type { PluginMetric } from '@repometry/report/internal/html/app/viewer-metrics.js';
+import { collapseChain, fit, squarify } from '@repometry/report/internal/html/app/viewer-treemap.js';
 
 type Quality = NonNullable<Metrics['quality']>;
 

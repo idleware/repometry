@@ -19,7 +19,7 @@ import { isExcludedDirectory } from '@repometry/core/internal/model/snapshot.js'
 import { exclusionMatcher, normalizeExclusions } from '@repometry/core/internal/profile/exclusions.js';
 import { executeInspection } from '@repometry/core/internal/usecases/inspect.js';
 import type { InspectionPorts } from '@repometry/core/internal/usecases/inspect.js';
-import { LocalReportStore } from '../report/json/store/local-store.js';
+import { LocalReportStore } from '@repometry/report/internal/json/store/local-store.js';
 import { analyzeSnapshot, inspectionFileLimit, inspectionFileMatcher } from './analyze-snapshot.js';
 import { attachChurn } from './attach-churn.js';
 import type { HistoryCache } from './history-cache.js';
@@ -27,8 +27,8 @@ import { silentProgress } from '@repometry/core/internal/model/progress.js';
 import type { Progress } from '@repometry/core/internal/model/progress.js';
 import type { FileThreads } from './file-threads.js';
 import { languageRegistry } from './languages.js';
-import { foreignCodeSelection, supplementalLicenseSelection } from './phases.js';
-import type { ParserOrder } from './parser-order.js';
+import { foreignCodeSelection, supplementalLicenseSelection } from '@repometry/core/internal/usecases/analysis/phases.js';
+import type { ParserOrder } from '@repometry/core/internal/usecases/analysis/parser-order.js';
 
 export interface InspectRequest extends CoverageInputs {
   readonly directory: string;

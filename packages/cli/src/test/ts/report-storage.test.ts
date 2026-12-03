@@ -7,14 +7,14 @@ import { test } from 'node:test';
 import { definitions } from '@repometry/core/internal/model/measurement.js';
 import { recoveredSourceOperation } from '@repometry/core/internal/model/report.js';
 import { GitReportReader } from '../../main/ts/api/git/git-reader.js';
-import { LocalReportStore, rangeSaveSession } from '../../main/ts/report/json/store/local-store.js';
-import { commitSummary } from '../../main/ts/report/json/projections/commit-summary.js';
-import { legacyStoredReportSchema, ObjectError, objectPath, storedReportSchema } from '../../main/ts/report/json/store/report-tree.js';
-import { checkStore } from '../../main/ts/report/json/store/store-check.js';
-import { readStoredReport, reportSchema } from '../../main/ts/report/json/validation/report.js';
-import { validateSummaryIndex, validateSummaryRow } from '../../main/ts/report/json/validation/summary-validation.js';
-import { packJson } from '../../main/ts/report/json/wire/compact-json.js';
-import type { Report } from '../../main/ts/report/json/validation/report.js';
+import { LocalReportStore, rangeSaveSession } from '@repometry/report/internal/json/store/local-store.js';
+import { commitSummary } from '@repometry/report/internal/json/projections/commit-summary.js';
+import { legacyStoredReportSchema, ObjectError, objectPath, storedReportSchema } from '@repometry/report/internal/json/store/report-tree.js';
+import { checkStore } from '@repometry/report/internal/json/store/store-check.js';
+import { readStoredReport, reportSchema } from '@repometry/report/internal/json/validation/report.js';
+import { validateSummaryIndex, validateSummaryRow } from '@repometry/report/internal/json/validation/summary-validation.js';
+import { packJson } from '@repometry/report/internal/json/wire/compact-json.js';
+import type { Report } from '@repometry/report/internal/json/validation/report.js';
 
 function report(char: string, committedAt: string, lines: number): Report {
   return {
@@ -462,4 +462,51 @@ test('range saves expose complete commit reports before publishing the combined 
   await store.refreshSummary();
   const summary = JSON.parse(await readFile(join(output, 'summary.json'), 'utf8'));
   assert.deepEqual(summary.commits.map(({ sha }: { sha: string }) => sha), [second.subject.id, first.subject.id]);
+});
+
+test('store writes v3 and reads mixed versions with compressed v4 objects', async t => {
+  const dir = await mkdtemp(join(tmpdir(), 'repometry-compact-store-'));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const store = new LocalReportStore(dir);
+  const old = detailed('a', 1);
+  await store.save(old);
+  assert.equal(JSON.parse(await store.text(old.subject)).schema, 'urn:repometry:schema:report-store:3');
+
+  const base = detailed('b', 2);
+  const measurements = Array.from({ length: 96 }, (_, i) =>
+    i % 8 === 0 ? base.measurements[3]! : { ...base.measurements[0]!, path: i % 2 ? 'a/"file.ts' : 'b/ю.ts' });
+  const current = { ...base, measurements };
+  // Frozen bytes from the v4 prototype, including a compressed order object and inline file records.
+  const fixture = JSON.parse(await readFile('src/test/resources/store-v4.json', 'utf8')) as {
+    report: string;
+    objects: Record<string, string>;
+  };
+  const folder = join(dir, 'commits', current.subject.id);
+  await mkdir(folder, { recursive: true });
+  await writeFile(join(folder, 'report.json'), fixture.report);
+  const backupDirectory = join(dir, 'copy');
+  await Promise.all(Object.entries(fixture.objects).map(async ([name, data]) => {
+    const path = join('objects', name);
+    for (const root of [dir, backupDirectory]) {
+      await mkdir(join(root, dirname(path)), { recursive: true });
+      await writeFile(join(root, path), Buffer.from(data, 'base64'));
+    }
+  }));
+  assert.deepEqual(await store.read(old.subject), old);
+  assert.deepEqual(await store.read(current.subject), current);
+  assert.equal(await store.savedProfile(current.subject.id), current.appliedConfig.profile);
+  await store.refreshSummary();
+  assert.equal((await store.list()).length, 2);
+  assert.deepEqual((await checkStore(dir)).problems, []);
+
+  const backup = new LocalReportStore(backupDirectory);
+  const object = (await backup.objects.ids()).find(id => id.endsWith('z'));
+  assert.ok(object);
+  await writeFile(join(dir, objectPath(object)), 'damaged frame');
+  assert.equal(await store.objects.valid(object), false);
+  assert.equal((await checkStore(dir)).problems[0]?.problem, 'corrupt-objects');
+  const fixed = await checkStore(dir, { from: backup.objects.source() });
+  assert.equal(fixed.repaired?.restored, 1);
+  assert.deepEqual(fixed.problems, []);
+  assert.deepEqual(await new LocalReportStore(dir).read(current.subject), current);
 });

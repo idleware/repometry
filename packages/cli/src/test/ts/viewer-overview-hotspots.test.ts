@@ -2,13 +2,13 @@ import { loadShell, resetDom } from './helpers/viewer-dom.js';
 import assert from 'node:assert/strict';
 import { beforeEach, test } from 'node:test';
 import type { TestContext } from 'node:test';
-import type { Finding, QualitySummary } from '../../main/ts/report/json/wire/domain-types.js';
-import type { DirectoryMetrics, Metrics } from '../../main/ts/report/json/wire/file-metrics-model.js';
-import { fileMetricsSchema } from '../../main/ts/report/json/wire/file-metrics-model.js';
-import { dependenciesSchema } from '../../main/ts/report/json/wire/inspection-details-model.js';
-import type { DependencyAsset, InspectionDetails } from '../../main/ts/report/json/wire/inspection-details-model.js';
+import type { Finding, QualitySummary } from '@repometry/report/internal/json/wire/domain-types.js';
+import type { DirectoryMetrics, Metrics } from '@repometry/report/internal/json/wire/file-metrics-model.js';
+import { fileMetricsSchema } from '@repometry/report/internal/json/wire/file-metrics-model.js';
+import { dependenciesSchema } from '@repometry/report/internal/json/wire/inspection-details-model.js';
+import type { DependencyAsset, InspectionDetails } from '@repometry/report/internal/json/wire/inspection-details-model.js';
 import { encodeDependencies, servedInventory } from './helpers/dependency-files.js';
-import { overviewStub, renderOverviewHotspots } from '../../main/ts/report/html/app/viewer-overview-hotspots.js';
+import { overviewStub, renderOverviewHotspots } from '@repometry/report/internal/html/app/viewer-overview-hotspots.js';
 
 const sha = 'd'.repeat(40);
 

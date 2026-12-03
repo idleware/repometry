@@ -1,8 +1,8 @@
 import { resetDom } from './helpers/viewer-dom.js';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import type { PullReview } from '../../main/ts/report/json/wire/pull-review-model.js';
-import { renderPulls } from '../../main/ts/report/html/app/viewer-pulls.js';
+import type { PullReview } from '@repometry/report/internal/json/wire/pull-review-model.js';
+import { renderPulls } from '@repometry/report/internal/html/app/viewer-pulls.js';
 
 const base = 'b'.repeat(40);
 const head = 'c'.repeat(40);

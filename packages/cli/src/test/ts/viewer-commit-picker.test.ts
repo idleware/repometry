@@ -1,9 +1,9 @@
 import { resetDom } from './helpers/viewer-dom.js';
 import assert from 'node:assert/strict';
 import { beforeEach, test } from 'node:test';
-import { createCommitPicker, pickerStatus } from '../../main/ts/report/html/app/viewer-commit-picker.js';
-import { dayTime } from '../../main/ts/report/html/app/viewer-commits.js';
-import type { PublicHistoryEntry } from '../../main/ts/report/json/wire/public-history-model.js';
+import { createCommitPicker, pickerStatus } from '@repometry/report/internal/html/app/viewer-commit-picker.js';
+import { dayTime } from '@repometry/report/internal/html/app/viewer-commits.js';
+import type { PublicHistoryEntry } from '@repometry/report/internal/json/wire/public-history-model.js';
 
 const entry = (sha: string, extra: Partial<PublicHistoryEntry> = {}): PublicHistoryEntry => ({
   sha: sha.padEnd(40, '0'), generatedAt: '2026-11-21T10:00:00.000Z', status: 'complete', files: 1, parsed: 1,

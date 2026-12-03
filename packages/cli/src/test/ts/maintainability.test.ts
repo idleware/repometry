@@ -5,7 +5,7 @@ import { isFinding } from '@repometry/core/internal/model/finding.js';
 import { definitions } from '@repometry/core/internal/model/measurement.js';
 import { qualitySummary } from '@repometry/core/internal/model/quality-summary.js';
 import { workingSnapshot } from '@repometry/core/internal/model/snapshot.js';
-import { readReport } from '../../main/ts/report/json/validation/report.js';
+import { readReport } from '@repometry/report/internal/json/validation/report.js';
 
 function scan(sources: Record<string, string>) {
   const snapshot = workingSnapshot(Object.entries(sources).map(([path, source]) => ({ path, bytes: Buffer.from(source) })));

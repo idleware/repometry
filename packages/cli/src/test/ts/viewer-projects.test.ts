@@ -2,13 +2,12 @@ import { resetDom } from './helpers/viewer-dom.js';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { fileURLToPath } from 'node:url';
-import type { ProjectEntry } from '../../main/ts/report/json/wire/project-model.js';
-import type { PublicHistoryEntry } from '../../main/ts/report/json/wire/public-history-model.js';
+import type { ProjectEntry } from '@repometry/report/internal/json/wire/project-model.js';
+import type { PublicHistoryEntry } from '@repometry/report/internal/json/wire/public-history-model.js';
 
 // The projects page runs once on load, so each case imports its own copy of the module.
-const moduleUrl = new URL('../../main/ts/report/html/app/viewer-projects.js', import.meta.url).href;
-const pageFile = fileURLToPath(new URL('../../../../src/main/resources/viewer/projects.html', import.meta.url));
+const moduleUrl = import.meta.resolve('@repometry/report/internal/html/app/viewer-projects.js');
+const pageFile = new URL(import.meta.resolve('@repometry/report/internal/assets/projects.html'));
 let copies = 0;
 
 async function open(response: () => Response): Promise<void> {

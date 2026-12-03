@@ -9,7 +9,7 @@ import type { CodeStructure } from '@repometry/core/internal/model/code-structur
 import { lcovInput } from '@repometry/core/internal/model/coverage-input.js';
 import { findingResult } from '@repometry/core/internal/model/finding.js';
 import { sourceFile, sourceFiles } from '@repometry/core/internal/model/snapshot.js';
-import { coverage as lcov } from '../../main/ts/plugins/coverage/coverage.js';
+import { coverage as lcov } from '../../main/ts/plugins/built-in.js';
 
 // One rule for every plugin: an operation runs in the phase that offers, or whose operations output, all it reads.
 

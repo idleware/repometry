@@ -1,8 +1,8 @@
 import { resetDom } from './helpers/viewer-dom.js';
 import assert from 'node:assert/strict';
 import { afterEach, beforeEach, test } from 'node:test';
-import { element } from '../../main/ts/report/html/app/viewer-dom.js';
-import { breadcrumbs, liftToTitle, splitter, stickToFit } from '../../main/ts/report/html/app/viewer-layout.js';
+import { element } from '@repometry/report/internal/html/app/viewer-dom.js';
+import { breadcrumbs, liftToTitle, splitter, stickToFit } from '@repometry/report/internal/html/app/viewer-layout.js';
 
 // happy-dom does no layout: the tests give the boxes the module measures, and drive the resize observer by hand.
 type Box = Partial<DOMRect>;

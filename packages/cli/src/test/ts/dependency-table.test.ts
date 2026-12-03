@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { decodeDependencyAsset, dependencyIndexSchema, dependencyPartSchema, dependencyParts } from '../../main/ts/report/json/wire/dependency-table.js';
-import { dependenciesSchema } from '../../main/ts/report/json/wire/inspection-details-model.js';
-import type { DependencyAsset, DependencyPackage } from '../../main/ts/report/json/wire/inspection-details-model.js';
+import { decodeDependencyAsset, dependencyIndexSchema, dependencyPartSchema, dependencyParts } from '@repometry/report/internal/json/wire/dependency-table.js';
+import { dependenciesSchema } from '@repometry/report/internal/json/wire/inspection-details-model.js';
+import type { DependencyAsset, DependencyPackage } from '@repometry/report/internal/json/wire/inspection-details-model.js';
 import { decodeDependencies, encodeDependencies } from './helpers/dependency-files.js';
 
 type Input = DependencyAsset['inputs'][number];

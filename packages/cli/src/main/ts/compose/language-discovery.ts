@@ -3,7 +3,7 @@ import type { Plugin } from '@repometry/core/internal/engine/plugin.js';
 import { fileTypes } from '@repometry/core/internal/model/file-types.js';
 import catalog from '../../resources/language-catalog.json' with { type: 'json' };
 import { registeredPlugins } from './built-ins.js';
-import { languageFileSelection } from './file-selection.js';
+import { languageFileSelection } from '@repometry/core/internal/usecases/analysis/file-selection.js';
 
 const fileTypesByExtension = new Map(fileTypes.flatMap(type =>
   (type.extensions ?? []).map(extension => [extension, type.id] as const)));

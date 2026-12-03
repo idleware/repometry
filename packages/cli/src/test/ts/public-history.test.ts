@@ -1,15 +1,15 @@
-import { decodeViewerSummary, encodeViewerSummary, viewerSummarySchema } from '../../main/ts/report/json/wire/viewer-summary.js';
-import { packJson, unpackJson } from '../../main/ts/report/json/wire/compact-json.js';
-import type { RepositorySummary } from '../../main/ts/report/json/wire/summary-model.js';
+import { decodeViewerSummary, encodeViewerSummary, viewerSummarySchema } from '@repometry/report/internal/json/wire/viewer-summary.js';
+import { packJson, unpackJson } from '@repometry/report/internal/json/wire/compact-json.js';
+import type { RepositorySummary } from '@repometry/report/internal/json/wire/summary-model.js';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { siteSummary } from '../../main/ts/report/html/site/export-site.js';
-import { commitSummary } from '../../main/ts/report/json/projections/commit-summary.js';
-import { axisLabels, tickLabels, timeTicks } from '../../main/ts/report/html/app/viewer-chart-time.js';
-import { stableWindow } from '../../main/ts/report/html/app/viewer-trend-data.js';
-import { plantFlags } from '../../main/ts/report/html/app/viewer-trend-points.js';
-import { reportSchema } from '../../main/ts/report/json/validation/report.js';
-import type { Report } from '../../main/ts/report/json/validation/report.js';
+import { commitSummary } from '@repometry/report/internal/json/projections/commit-summary.js';
+import { axisLabels, tickLabels, timeTicks } from '@repometry/report/internal/html/app/viewer-chart-time.js';
+import { stableWindow } from '@repometry/report/internal/html/app/viewer-trend-data.js';
+import { plantFlags } from '@repometry/report/internal/html/app/viewer-trend-points.js';
+import { reportSchema } from '@repometry/report/internal/json/validation/report.js';
+import type { Report } from '@repometry/report/internal/json/validation/report.js';
 
 test('commit summaries prefer the explicit commit time and recover it from saved churn windows', () => {
   const endingAt = '2026-07-23T20:10:36.000Z';

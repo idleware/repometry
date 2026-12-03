@@ -1,7 +1,7 @@
 import { resetDom } from './helpers/viewer-dom.js';
 import assert from 'node:assert/strict';
 import { beforeEach, test } from 'node:test';
-import { advisoryHref, withAdvisoryLinks } from '../../main/ts/report/html/app/viewer-advisory-links.js';
+import { advisoryHref, withAdvisoryLinks } from '@repometry/report/internal/html/app/viewer-advisory-links.js';
 
 beforeEach(() => resetDom());
 

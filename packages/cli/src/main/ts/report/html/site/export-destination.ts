@@ -2,12 +2,13 @@ import { readFile, readdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { isRecord } from '@repometry/core/internal/model/plugin-data.js';
 import { comparePaths } from '@repometry/core/internal/model/snapshot.js';
-import { validateSummaryIndex } from '../../json/validation/summary-validation.js';
-import { inspectionSectionsRoute } from '../../json/wire/inspection-sections.js';
-import { inspectionStringsRoute } from '../../json/wire/inspection-strings.js';
-import { decodeViewerSummary } from '../../json/wire/viewer-summary.js';
-import { inspectionPathRoute } from '../../json/wire/inspection-path-index.js';
-import { inspectionRowsRoute } from '../../json/wire/inspection-parts.js';
+import { validateSummaryIndex } from '@repometry/report/internal/json/validation/summary-validation.js';
+import { inspectionSectionsRoute } from '@repometry/report/internal/json/wire/inspection-sections.js';
+import { inspectionStringsRoute } from '@repometry/report/internal/json/wire/inspection-strings.js';
+import { decodeViewerSummary } from '@repometry/report/internal/json/wire/viewer-summary.js';
+import { inspectionPathRoute } from '@repometry/report/internal/json/wire/inspection-path-index.js';
+import { inspectionPageRoute } from '@repometry/report/internal/json/wire/inspection-pages.js';
+import { inspectionRowsRoute } from '@repometry/report/internal/json/wire/inspection-parts.js';
 import { dependencyAssetRoute } from './dependency-assets.js';
 
 export const exportManifestName = 'export-files.json';
@@ -16,10 +17,10 @@ const assetDirectories = new Set(['details', 'dependencies']);
 const legacyModuleName = /^viewer(?:-[a-z0-9]+)*\.js$/;
 const rootAssetName = /^[a-z0-9][a-z0-9.-]*\.(?:js|css|json|html|svg)$/;
 
-function dataAsset(path: string): boolean {
+export function dataAsset(path: string): boolean {
   return /^(?:details\/(?:[a-f0-9]{40}|[a-f0-9]{64})-[a-f0-9]{64}\.json)$/.test(path)
     || inspectionSectionsRoute.test(path) || inspectionStringsRoute.test(path) || inspectionPathRoute.test(path)
-    || inspectionRowsRoute.test(path) || dependencyAssetRoute.test(path);
+    || inspectionPageRoute.test(path) || inspectionRowsRoute.test(path) || dependencyAssetRoute.test(path);
 }
 
 export function exportManifest(paths: Iterable<string>): Buffer {
@@ -27,7 +28,7 @@ export function exportManifest(paths: Iterable<string>): Buffer {
   return Buffer.from(JSON.stringify({ schema: exportManifestSchema, files }) + '\n');
 }
 
-function ownedPaths(value: unknown): ReadonlySet<string> {
+export function ownedPaths(value: unknown): ReadonlySet<string> {
   if (!isRecord(value) || value.schema !== exportManifestSchema || !Array.isArray(value.files)
     || !value.files.every(path => typeof path === 'string' && (rootAssetName.test(path) || dataAsset(path)))) {
     throw new Error('Invalid viewer export file list');

@@ -2,36 +2,34 @@ import { randomUUID } from 'node:crypto';
 import { lstat, mkdir, readFile, readdir, rename, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { deserialize, serialize } from 'node:v8';
-import { inspectionAsset, inspectionDetails } from '../../json/projections/inspection-details.js';
-import { commitSummary, orderSummaries, projectCommitSummary, repositorySummary, withCommitMetadata } from '../../json/projections/commit-summary.js';
-import type { ReadCommitMetadata } from '../../json/projections/commit-summary.js';
-import type { CommitSummary, SourceLocator } from '../../json/wire/summary-model.js';
-import type { InspectionAsset } from '../../json/wire/inspection-details-model.js';
-import { metricProjection } from '../../json/projections/metric-values.js';
+import { inspectionAsset, inspectionDetails } from '@repometry/report/internal/json/projections/inspection-details.js';
+import { commitSummary, orderSummaries, projectCommitSummary, repositorySummary, withCommitMetadata } from '@repometry/report/internal/json/projections/commit-summary.js';
+import type { ReadCommitMetadata } from '@repometry/report/internal/json/projections/commit-summary.js';
+import type { CommitSummary, SourceLocator } from '@repometry/report/internal/json/wire/summary-model.js';
+import type { InspectionAsset } from '@repometry/report/internal/json/wire/inspection-details-model.js';
+import { metricProjection } from '@repometry/report/internal/json/projections/metric-values.js';
 import { comparePaths } from '@repometry/core/internal/model/snapshot.js';
-import type { ExportReportReader, Report, ReportReader } from '../../json/validation/report.js';
-import { reportRevision } from '../../json/validation/report.js';
-import { hasCode } from '../../json/store/directory.js';
-import { pullReviewsSchema } from '../../json/wire/pull-review-model.js';
-import type { PullReview } from '../../json/wire/pull-review-model.js';
-import type { InspectionOptions } from '../../json/projections/inspection-details.js';
+import type { ExportReportReader, Report, ReportReader } from '@repometry/report/internal/json/validation/report.js';
+import { reportRevision } from '@repometry/report/internal/json/validation/report.js';
+import { hasCode } from '@repometry/report/internal/json/store/directory.js';
+import { pullReviewsSchema } from '@repometry/report/internal/json/wire/pull-review-model.js';
+import type { PullReview } from '@repometry/report/internal/json/wire/pull-review-model.js';
+import type { InspectionOptions } from '@repometry/report/internal/json/projections/inspection-details.js';
 import { badges } from './badges.js';
 import { loadDependencyAsset } from './dependency-assets.js';
-import { InspectionPathCollector } from '../../json/wire/inspection-path-index.js';
-import { writeInspectionDrafts, writeInspectionFiles } from './inspection-assets.js';
+import { InspectionPathCollector } from '@repometry/report/internal/json/wire/inspection-path-index.js';
+import { writePages } from './inspection-pages.js';
 import type { InspectionDraft } from './inspection-assets.js';
-import { inspectionStringFrequency, shareInspectionStrings } from './inspection-string-table.js';
 import type { InspectionAssetStorage } from './inspection-string-table.js';
-import { encodeViewerSummary } from '../../json/wire/viewer-summary.js';
+import { encodeViewerSummary } from '@repometry/report/internal/json/wire/viewer-summary.js';
 import { versionAssets } from './asset-versions.js';
+import { appDirectory, readBrowserScript, resourceDirectory } from './viewer-assets.js';
 import { exportManifest, exportManifestName, readExportDestination } from './export-destination.js';
 import { prepareInWorkers, prepareRecordsInWorkers } from './local-export.js';
 import { count, silentProgress } from '@repometry/core/internal/model/progress.js';
 import type { Progress } from '@repometry/core/internal/model/progress.js';
 
-const appDirectory = new URL('../app/', import.meta.url);
-const wireDirectory = new URL('../../json/wire/', import.meta.url);
-const resourceDirectory = new URL('../../../../resources/viewer/', import.meta.url);
+const wireDirectory = new URL('.', import.meta.resolve('@repometry/report/internal/json/wire/summary-model.js'));
 
 async function listViewerAssets() {
   const groups = await Promise.all([
@@ -65,12 +63,13 @@ export interface SiteOptions extends InspectionOptions {
 
 export async function viewerAssets(rows: readonly CommitSummary[], { title = '', pulls = [] }: SiteOptions) {
   const files = new Map<string, Buffer>(await Promise.all((await listViewerAssets()).map(async ([name, source]) => {
-    const bytes = await readFile(source);
+    if (!name.endsWith('.js')) return [name, await readFile(source)] as const;
+    const script = await readBrowserScript(source);
     // The published viewer keeps its existing flat URLs for static hosts and open tabs.
     const contents = source.href.startsWith(appDirectory.href)
-      ? Buffer.from(bytes.toString('utf8').replace(/(\b(?:from|import)\s*['"]|\bimport\(\s*['"])\.\.\/\.\.\/json\/wire\//g, '$1./'))
-      : bytes;
-    return [name, contents] as const;
+      ? script.replace(/(\b(?:from|import)\s*['"]|\bimport\(\s*['"])\.\.\/\.\.\/json\/wire\//g, '$1./')
+      : script;
+    return [name, Buffer.from(contents)] as const;
   })));
   const index = files.get('index.html')!.toString('utf8')
     .replace('name="repometry-project" content=""', () => `name="repometry-project" content="${escapeAttribute(title)}"`);
@@ -96,7 +95,7 @@ export async function siteFiles(reports: readonly Report[], options: SiteOptions
     remove(name) { files.delete(name); },
   };
   const inspections = readInspections(rows, options, async sha => byId.get(sha)!, storage.write, readAdvisory);
-  const details = await siteDetails(pathIndex, inspections, storage);
+  const details = await writePages(pathIndex, inspections, undefined, storage.write);
   files.set('summary.json', siteSummary(rows, options, row => details.get(row.sha), 'html'));
   return versionAssets(files);
 }
@@ -145,19 +144,6 @@ async function projectInspection(report: Report, options: SiteOptions, write: In
   const dependencies = await loadDependencyAsset(report, readAdvisory);
   for (const [name, bytes] of dependencies?.files ?? []) await write(name, bytes);
   return inspectionAsset(report, options, dependencies?.path, projection);
-}
-
-async function siteDetails(pathIndex: string, inspections: AsyncIterable<InspectionAsset> | undefined, storage: InspectionAssetStorage,
-  drafts?: AsyncIterable<InspectionDraft>, prewrittenBytes = 0) {
-  let detailBytes = prewrittenBytes;
-  const write: InspectionAssetStorage['write'] = async (name, bytes) => {
-    detailBytes += bytes.length;
-    await storage.write(name, bytes);
-  };
-  const strings = inspectionStringFrequency();
-  const refs = drafts === undefined ? await writeInspectionFiles(pathIndex, inspections!, write, strings.add)
-    : await writeInspectionDrafts(pathIndex, drafts, write, strings.add);
-  return shareInspectionStrings(refs, detailBytes, storage, strings);
 }
 
 export function siteSummary(rows: readonly CommitSummary[], { components, pulls = [], sources, branch }: SiteOptions,
@@ -248,7 +234,7 @@ async function prepareLocalSite(reader: ReportReader, session: ExportReportReade
         for (const frame of bytes) yield deserialize(frame) as InspectionDraft;
       }
     }
-    return { rows, pathIndex, drafts: drafts(), inspections: undefined, prewrittenBytes: sections.bytes };
+    return { rows, pathIndex, drafts: drafts(), inspections: undefined };
   }
   async function* inspections(): AsyncIterable<InspectionAsset> {
     for (const { sha } of rows) {
@@ -258,7 +244,7 @@ async function prepareLocalSite(reader: ReportReader, session: ExportReportReade
       yield deserialize(bytes ?? await readFile(join(spool, sha))) as InspectionAsset;
     }
   }
-  return { rows, pathIndex, inspections: inspections(), drafts: undefined, prewrittenBytes: 0 };
+  return { rows, pathIndex, inspections: inspections(), drafts: undefined };
 }
 
 export async function exportSite(reader: ReportReader, destination: string, options: SiteOptions = {}): Promise<void> {
@@ -296,16 +282,16 @@ export async function exportSite(reader: ReportReader, destination: string, opti
       },
     };
     const indexed = session === undefined ? { ...collected!, inspections: readInspections(collected!.rows, options,
-      id => reader.read({ kind: 'commit', id }), stage, reader.readAdvisory?.bind(reader)), drafts: undefined, prewrittenBytes: 0 }
+      id => reader.read({ kind: 'commit', id }), stage, reader.readAdvisory?.bind(reader)), drafts: undefined }
       : await prepareLocalSite(reader, session, options, staging, stage, names => {
         for (const name of names) {
           staged.add(name);
           requiredDirectories.add(name.slice(0, name.indexOf('/')));
         }
       });
-    const { rows, pathIndex, inspections, drafts, prewrittenBytes } = indexed;
+    const { rows, pathIndex, inspections, drafts } = indexed;
     if (session !== undefined) writeBadges(files, rows[0]);
-    const details = await siteDetails(pathIndex, inspections, storage, drafts, prewrittenBytes);
+    const details = await writePages(pathIndex, inspections, drafts, storage.write);
     files.set('summary.json', siteSummary(rows, options, row => details.get(row.sha), 'html'));
     for (const [name, bytes] of versionAssets(files)) await stage(name, bytes);
     const retired = [...previous.files].filter(name => !name.includes('/') && name !== exportManifestName && !staged.has(name));

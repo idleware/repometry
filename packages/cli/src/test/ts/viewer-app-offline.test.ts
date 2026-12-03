@@ -1,9 +1,9 @@
 import { loadShell, resetDom } from './helpers/viewer-dom.js';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import type { InspectionAsset } from '../../main/ts/report/json/wire/inspection-details-model.js';
-import { localInspectionFile } from '../../main/ts/report/json/wire/inspection-delta.js';
-import type { RepositorySummary } from '../../main/ts/report/json/wire/summary-model.js';
+import type { InspectionAsset } from '@repometry/report/internal/json/wire/inspection-details-model.js';
+import { localInspectionFile } from '@repometry/report/internal/json/wire/inspection-delta.js';
+import type { RepositorySummary } from '@repometry/report/internal/json/wire/summary-model.js';
 
 // A report whose saved reviews and package list are missing from the export, though the summary counts them.
 const sha = 'f'.repeat(40);
@@ -54,7 +54,7 @@ test('a report missing its saved reviews and package list says so on each page',
     if (input === `./${detail}`) return new Response(localInspectionFile(asset));
     return new Response('Not found', { status: 404 });
   }) as typeof fetch;
-  await import('../../main/ts/report/html/app/viewer.js');
+  await import('@repometry/report/internal/html/app/viewer.js');
   await settle();
 
   await t.test('the project name titles the report', () => {

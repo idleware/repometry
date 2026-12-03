@@ -2,13 +2,13 @@ import { loadShell, resetDom } from './helpers/viewer-dom.js';
 import assert from 'node:assert/strict';
 import { afterEach, beforeEach, test } from 'node:test';
 import { areaMetrics, areaOf, firstArea, readOptional, renderTrend, showPage, showTab, showTitle, updateDetailsTabs, updateTabs, verdictTabs }
-  from '../../main/ts/report/html/app/viewer-shell.js';
-import type { ViewerData } from '../../main/ts/report/html/app/viewer-data.js';
-import type { BuiltinMetric } from '../../main/ts/report/html/app/viewer-metrics.js';
-import type { TrendData } from '../../main/ts/report/html/app/viewer-trend-data.js';
-import type { InspectionDetails } from '../../main/ts/report/json/wire/inspection-details-model.js';
-import type { QualitySummary } from '../../main/ts/report/json/wire/domain-types.js';
-import type { PublicHistoryEntry } from '../../main/ts/report/json/wire/public-history-model.js';
+  from '@repometry/report/internal/html/app/viewer-shell.js';
+import type { ViewerData } from '@repometry/report/internal/html/app/viewer-data.js';
+import type { BuiltinMetric } from '@repometry/report/internal/html/app/viewer-metrics.js';
+import type { TrendData } from '@repometry/report/internal/html/app/viewer-trend-data.js';
+import type { InspectionDetails } from '@repometry/report/internal/json/wire/inspection-details-model.js';
+import type { QualitySummary } from '@repometry/report/internal/json/wire/domain-types.js';
+import type { PublicHistoryEntry } from '@repometry/report/internal/json/wire/public-history-model.js';
 
 const entry = (sha: string, extra: Partial<PublicHistoryEntry> = {}): PublicHistoryEntry => ({
   sha: sha.padEnd(40, '0'), generatedAt: '2026-11-21T10:00:00.000Z', status: 'complete', files: 1, parsed: 1,

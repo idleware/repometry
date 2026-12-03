@@ -16,8 +16,8 @@ import { processPlugin } from '../../main/ts/api/process/plugin.js';
 import { pluginApi } from '@repometry/core/internal/engine/plugin.js';
 import { codeStructures } from '@repometry/core/internal/model/code-structure.js';
 import { sourceFiles } from '@repometry/core/internal/model/snapshot.js';
-import { LocalReportStore } from '../../main/ts/report/json/store/local-store.js';
-import type { FileMetricsReport } from '../../main/ts/report/json/wire/file-metrics-model.js';
+import { LocalReportStore } from '@repometry/report/internal/json/store/local-store.js';
+import type { FileMetricsReport } from '@repometry/report/internal/json/wire/file-metrics-model.js';
 import type { Report } from '@repometry/core/internal/model/report.js';
 
 const cli = resolve('target/main/ts/cli/main.js');

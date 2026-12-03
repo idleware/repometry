@@ -1,17 +1,15 @@
 import { Worker } from 'node:worker_threads';
 import type { MessagePort } from 'node:worker_threads';
-import { execute } from '@repometry/core/internal/engine/execute.js';
 import type { Outcome } from '@repometry/core/internal/engine/execute.js';
-import type { OperationCacheOptions } from '@repometry/core/internal/engine/operation-cache.js';
 import type { PlannedOperation } from '@repometry/core/internal/engine/plan.js';
 import { isRecord } from '@repometry/core/internal/engine/plugin.js';
-import type { Product } from '@repometry/core/internal/engine/plugin.js';
 import { codeStructure, recoveredSyntax } from '@repometry/core/internal/model/code-structure.js';
 import type { CodeStructure } from '@repometry/core/internal/model/code-structure.js';
 import { sourceFile } from '@repometry/core/internal/model/snapshot.js';
-import type { SourceFile } from '@repometry/core/internal/model/source.js';
+import { executeFile } from '@repometry/core/internal/usecases/analysis/file-execution.js';
+import type { FileJob, FileRun } from '@repometry/core/internal/usecases/analysis/file-execution.js';
 import type { LanguageRegistry } from './languages.js';
-import { filePlan, filesStep } from './phases.js';
+import { filePlan, filesStep } from '@repometry/core/internal/usecases/analysis/phases.js';
 
 // Inspecting the files of a commit on several threads. Each thread recreates the plugins and runs whole file plans; the
 // caller records the outcomes in file order, so the report does not depend on which thread finished first.
@@ -24,33 +22,11 @@ export interface FileThreads {
   readonly data: unknown;
 }
 
-/** A file to inspect with its plan, which `plan` names for the thread to rebuild: provider, inspections and claiming plugins. */
-export interface FileJob {
-  readonly file: SourceFile;
-  readonly plan: string;
-  readonly tasks: readonly PlannedOperation[];
-  readonly facts: CodeStructure | undefined;
-}
-
 /** A thread starts only with at least this many files to inspect, so its start-up stays a small part of its work. */
 export const minimumFilesPerThread = 256;
 
-/** Runs a file's plan on its bytes and, when a repository provider read it, its structure. */
-export function executeFile(file: SourceFile, tasks: readonly PlannedOperation[], facts: CodeStructure | undefined,
-  cache?: OperationCacheOptions): Promise<ReadonlyMap<string, Outcome>> {
-  const products = new Map<string, Product>([['file', { contract: sourceFile.id, value: file }]]);
-  if (facts) products.set('syntax', { contract: codeStructure.id, value: facts });
-  return execute(tasks, products, cache);
-}
-
-export interface FileThreadRun {
-  /** The outcomes of the job at this index, once a thread has inspected it. */
-  outcomes(index: number): Promise<ReadonlyMap<string, Outcome>>;
-  close(): Promise<void>;
-}
-
 /** Starts threads for the jobs, one per {@link minimumFilesPerThread} files up to `count`; none when fewer than two would start. */
-export function startFileThreads(threads: FileThreads, jobs: readonly FileJob[]): FileThreadRun | undefined {
+export function startFileThreads(threads: FileThreads, jobs: readonly FileJob[]): FileRun | undefined {
   const size = Math.min(threads.count, Math.floor(jobs.length / minimumFilesPerThread));
   if (size < 2) return undefined;
   const settled = jobs.map(() => {

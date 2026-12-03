@@ -17,9 +17,9 @@ import { python } from '@repometry/language-python';
 import { bundledLanguages } from './helpers/wasm-plugin.js';
 import { languageRegistry } from '../../main/ts/compose/languages.js';
 import { babelProvider } from '@repometry/language-javascript';
-import { languageIdOf, syntaxOf, useLanguages } from '../../main/ts/report/html/app/viewer-languages.js';
-import { sourceTokenizer, tokenizer } from '../../main/ts/report/html/app/viewer-tokenizer.js';
-import type { LanguageSyntax } from '../../main/ts/report/json/wire/file-metrics-model.js';
+import { languageIdOf, syntaxOf, useLanguages } from '@repometry/report/internal/html/app/viewer-languages.js';
+import { sourceTokenizer, tokenizer } from '@repometry/report/internal/html/app/viewer-tokenizer.js';
+import type { LanguageSyntax } from '@repometry/report/internal/json/wire/file-metrics-model.js';
 
 const jsSyntax = babelProvider.providesLanguages[0]!.syntax;
 const [goSyntax, pythonSyntax] = [go.language.syntax!, python.language.syntax!];

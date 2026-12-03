@@ -1,14 +1,16 @@
+import type { RepositorySummary } from '@repometry/report/internal/json/wire/summary-model.js';
 import { lstat, readFile, realpath } from 'node:fs/promises';
 import { join, sep } from 'node:path';
 import { isRecord } from '@repometry/core/internal/engine/plugin.js';
-import { inspectionDecoder } from '../../json/wire/inspection-delta.js';
-import { inspectionSectionsRoute } from '../../json/wire/inspection-sections.js';
-import { inspectionStringsRoute } from '../../json/wire/inspection-strings.js';
-import { decodeViewerSummary } from '../../json/wire/viewer-summary.js';
-import { inspectionPathRoute } from '../../json/wire/inspection-path-index.js';
-import { inspectionRowsRoute } from '../../json/wire/inspection-parts.js';
-import { unpackJson } from '../../json/wire/compact-json.js';
-import { validateSummaryIndex } from '../../json/validation/summary-validation.js';
+import { inspectionDecoder } from '@repometry/report/internal/json/wire/inspection-delta.js';
+import { inspectionSectionsRoute } from '@repometry/report/internal/json/wire/inspection-sections.js';
+import { inspectionStringsRoute } from '@repometry/report/internal/json/wire/inspection-strings.js';
+import { decodeViewerSummary } from '@repometry/report/internal/json/wire/viewer-summary.js';
+import { inspectionPathRoute } from '@repometry/report/internal/json/wire/inspection-path-index.js';
+import { inspectionPageRoute } from '@repometry/report/internal/json/wire/inspection-pages.js';
+import { inspectionRowsRoute } from '@repometry/report/internal/json/wire/inspection-parts.js';
+import { unpackJson } from '@repometry/report/internal/json/wire/compact-json.js';
+import { validateSummaryIndex } from '@repometry/report/internal/json/validation/summary-validation.js';
 import { dependencyAssetRoute } from './dependency-assets.js';
 import { serveAssets } from './server.js';
 import { sourceResponse } from './source-route.js';
@@ -31,14 +33,13 @@ export async function serveExportedSite(directory: string, port: number, access?
   const root = await realpath(directory);
   const summary = await readExportedSummary(root);
   if (!summary) throw new Error(`No exported report at ${directory}`);
-  const details = new Map(summary.commits.map(row => [row.sha, row.detail]));
   const local = summary.sources?.provider === 'local' && summary.sources.url === './sources/{revision}/{path}' ? access : undefined;
 
   async function file(name: string): Promise<Buffer | undefined> {
     if (name !== 'summary.json' && name !== 'pulls.json' && !/^[A-Za-z0-9_-]+\.(?:html|css|js|svg)$/.test(name)
       && !/^details\/[a-f0-9]+-[a-f0-9]{64}\.json$/.test(name)
       && !inspectionSectionsRoute.test(name) && !inspectionStringsRoute.test(name) && !inspectionPathRoute.test(name)
-      && !inspectionRowsRoute.test(name) && !dependencyAssetRoute.test(name)) {
+      && !inspectionPageRoute.test(name) && !inspectionRowsRoute.test(name) && !dependencyAssetRoute.test(name)) {
       return undefined;
     }
     const path = join(root, name);
@@ -51,7 +52,13 @@ export async function serveExportedSite(directory: string, port: number, access?
     }
   }
 
-  const decode = inspectionDecoder(async name => (await file(name))?.toString('utf8'));
+  return serveExportedAssets(summary, file, port, local, access?.close);
+}
+
+export async function serveExportedAssets(summary: RepositorySummary, file: (name: string) => Promise<Buffer | undefined>,
+  port: number, local?: SourceAccess, cleanup?: () => void) {
+  const details = new Map(summary.commits.map(row => [row.sha, row.detail]));
+  const decode = inspectionDecoder(async name => (await file(name))?.toString('utf8'), file);
   return serveAssets(port, async name => {
     if (!name.startsWith('sources/')) return file(name);
     return sourceResponse(name, local, async (revision, path) => {
@@ -68,7 +75,7 @@ export async function serveExportedSite(directory: string, port: number, access?
       const { metrics, findings, diagnostics } = asset.inspection;
       return (isRecord(metrics) && listsPath(metrics.files, path)) || listsPath(findings, path) || listsPath(diagnostics, path);
     });
-  }, access?.close);
+  }, cleanup);
 }
 
 function listsPath(rows: unknown, path: string): boolean {

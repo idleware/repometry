@@ -1,14 +1,14 @@
 import { resetDom } from './helpers/viewer-dom.js';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { useCatalog } from '../../main/ts/report/html/app/viewer-metrics.js';
-import type { TrendData } from '../../main/ts/report/html/app/viewer-trend-data.js';
+import { useCatalog } from '@repometry/report/internal/html/app/viewer-metrics.js';
+import type { TrendData } from '@repometry/report/internal/html/app/viewer-trend-data.js';
 import { debtChanges, plantFlags, previousOf, seriesPoints, signedDuration, tickUnit, trendLegend }
-  from '../../main/ts/report/html/app/viewer-trend-points.js';
-import { companions, profileLines, renderSeries } from '../../main/ts/report/html/app/viewer-trend-series.js';
-import type { InspectionContext } from '../../main/ts/report/json/wire/inspection-context-model.js';
-import type { QualitySummary } from '../../main/ts/report/json/wire/domain-types.js';
-import type { PublicHistoryEntry } from '../../main/ts/report/json/wire/public-history-model.js';
+  from '@repometry/report/internal/html/app/viewer-trend-points.js';
+import { companions, profileLines, renderSeries } from '@repometry/report/internal/html/app/viewer-trend-series.js';
+import type { InspectionContext } from '@repometry/report/internal/json/wire/inspection-context-model.js';
+import type { QualitySummary } from '@repometry/report/internal/json/wire/domain-types.js';
+import type { PublicHistoryEntry } from '@repometry/report/internal/json/wire/public-history-model.js';
 
 useCatalog([]);
 

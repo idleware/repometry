@@ -18,15 +18,15 @@ import type { CodeStructure } from '@repometry/core/internal/model/code-structur
 import { definitions, measurements } from '@repometry/core/internal/model/measurement.js';
 import { sourceFile, sourceFiles, sourceLineCounts, workingSnapshot } from '@repometry/core/internal/model/snapshot.js';
 import type { ToolRunner } from '@repometry/core/internal/ports/tool-runner.js';
-import { maintainability } from '../../main/ts/plugins/maintainability/maintainability.js';
+import { maintainability } from '@repometry/inspections/internal/maintainability/maintainability.js';
 import { findingResult } from '@repometry/core/internal/model/finding.js';
-import { structure } from '../../main/ts/plugins/structure/structure.js';
+import { structure } from '@repometry/inspections/internal/structure/structure.js';
 import { bundledPlugin } from '@repometry/core/internal/engine/plugin-manifest.js';
-import { unmeasuredStructure } from '../../main/ts/compose/structure-measures.js';
-import { commitSummary } from '../../main/ts/report/json/projections/commit-summary.js';
-import { inspectionDetails } from '../../main/ts/report/json/projections/inspection-details.js';
-import { fileMetrics } from '../../main/ts/report/json/projections/file-metrics.js';
-import { readReport } from '../../main/ts/report/json/validation/report.js';
+import { unmeasuredStructure } from '@repometry/core/internal/usecases/analysis/structure-measures.js';
+import { commitSummary } from '@repometry/report/internal/json/projections/commit-summary.js';
+import { inspectionDetails } from '@repometry/report/internal/json/projections/inspection-details.js';
+import { fileMetrics } from '@repometry/report/internal/json/projections/file-metrics.js';
+import { readReport } from '@repometry/report/internal/json/validation/report.js';
 
 function structureFacts(path: string): CodeStructure {
   return {

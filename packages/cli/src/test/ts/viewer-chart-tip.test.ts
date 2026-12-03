@@ -1,7 +1,7 @@
 import { resetDom } from './helpers/viewer-dom.js';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import type { ChartPoint } from '../../main/ts/report/html/app/viewer-chart.js';
+import type { ChartPoint } from '@repometry/report/internal/html/app/viewer-chart.js';
 
 // A resize observer the test can drive: happy-dom does no layout, so it never reports a width by itself.
 type Resized = (entries: { target: Element; contentRect: { width: number } }[]) => void;
@@ -13,7 +13,7 @@ const observedTargets: Element[] = [];
   unobserve(): void {}
   disconnect(): void {}
 };
-const { renderBarChart, renderKindChart, renderLineChart } = await import('../../main/ts/report/html/app/viewer-chart.js');
+const { renderBarChart, renderKindChart, renderLineChart } = await import('@repometry/report/internal/html/app/viewer-chart.js');
 
 const day = 86_400_000;
 const start = Date.UTC(2026, 0, 5, 12);

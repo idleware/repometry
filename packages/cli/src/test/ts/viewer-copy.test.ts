@@ -1,8 +1,8 @@
 import { resetDom } from './helpers/viewer-dom.js';
 import assert from 'node:assert/strict';
 import { afterEach, beforeEach, test } from 'node:test';
-import { copyIcon, copyOnClick, copyPathButton } from '../../main/ts/report/html/app/viewer-copy.js';
-import { element } from '../../main/ts/report/html/app/viewer-dom.js';
+import { copyIcon, copyOnClick, copyPathButton } from '@repometry/report/internal/html/app/viewer-copy.js';
+import { element } from '@repometry/report/internal/html/app/viewer-dom.js';
 
 const nav = navigator as unknown as Record<string, unknown>;
 const original = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(navigator), 'clipboard');

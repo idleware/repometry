@@ -1,11 +1,11 @@
-import { reportRevision, validSubjectId } from '../../json/validation/report.js';
-import type { Report, ReportReader } from '../../json/validation/report.js';
+import { reportRevision, validSubjectId } from '@repometry/report/internal/json/validation/report.js';
+import type { Report, ReportReader } from '@repometry/report/internal/json/validation/report.js';
 import { siteSummary, viewerAssets } from './export-site.js';
 import type { SiteOptions } from './export-site.js';
-import { inspectionAsset } from '../../json/projections/inspection-details.js';
-import { localInspectionFile } from '../../json/wire/inspection-delta.js';
-import { commitSummary, orderSummaries, withCommitMetadata } from '../../json/projections/commit-summary.js';
-import type { CommitSummary } from '../../json/wire/summary-model.js';
+import { inspectionAsset } from '@repometry/report/internal/json/projections/inspection-details.js';
+import { liveInspectionPage } from './inspection-pages.js';
+import { commitSummary, orderSummaries, withCommitMetadata } from '@repometry/report/internal/json/projections/commit-summary.js';
+import type { CommitSummary } from '@repometry/report/internal/json/wire/summary-model.js';
 
 import { dependencyAssetRoute, loadDependencyAsset } from './dependency-assets.js';
 import type { DependencyAssetFiles } from './dependency-assets.js';
@@ -80,7 +80,7 @@ export async function serveSite(reader: ReportReader, port: number,
       const inspection = await read(versioned[1]!);
       if (!inspection || reportRevision(inspection) !== versioned[2]) return undefined;
       const asset = await dependencies(inspection, versioned[2]!);
-      return Buffer.from(localInspectionFile(inspectionAsset(inspection, options, asset?.path)));
+      return liveInspectionPage(inspectionAsset(inspection, options, asset?.path));
     }
     return files.get(name);
   }

@@ -11,10 +11,10 @@ import { legalSummary } from '@repometry/core/internal/model/quality-summary.js'
 import { projectReview } from '@repometry/core/internal/usecases/review.js';
 import { inspect } from '../../main/ts/compose/inspect.js';
 import { loadPlugins } from '../../main/ts/compose/load-plugins.js';
-import { readReport } from '../../main/ts/report/json/validation/report.js';
-import { LocalReportStore } from '../../main/ts/report/json/store/local-store.js';
-import { dependencyCounts, dependencyDetails } from '../../main/ts/report/json/projections/dependencies.js';
-import { inspectionAsset } from '../../main/ts/report/json/projections/inspection-details.js';
+import { readReport } from '@repometry/report/internal/json/validation/report.js';
+import { LocalReportStore } from '@repometry/report/internal/json/store/local-store.js';
+import { dependencyCounts, dependencyDetails } from '@repometry/report/internal/json/projections/dependencies.js';
+import { inspectionAsset } from '@repometry/report/internal/json/projections/inspection-details.js';
 import { decodeDependencies, dependencyText, encodeDependencies } from './helpers/dependency-files.js';
 
 const lock = (packages: Record<string, unknown>) => JSON.stringify({ lockfileVersion: 3, packages }, null, 2);

@@ -7,7 +7,7 @@ import { test } from 'node:test';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { definitions } from '@repometry/core/internal/model/measurement.js';
 import plugin from '@repometry/language-csharp';
-import { readReport } from '../../main/ts/report/json/validation/report.js';
+import { readReport } from '@repometry/report/internal/json/validation/report.js';
 import { cases, fixtureDirectory, parser } from './helpers/language.js';
 import { defaultCli } from './helpers/wasm-plugin.js';
 

@@ -2,7 +2,6 @@
 // globals, so viewer modules that touch `document` at load time see one. Each test file runs in its own process.
 import { readFileSync } from 'node:fs';
 import { after } from 'node:test';
-import { fileURLToPath } from 'node:url';
 
 /** Globals Node already has and the tests rely on: timers, the console, the process, Node's own fetch and crypto. */
 const keep = new Set(['undefined', 'NaN', 'Infinity', 'globalThis', 'global', 'console', 'process', 'performance', 'crypto',
@@ -59,7 +58,7 @@ after(async () => {
   await window.happyDOM.close();
 });
 
-const shellFile = fileURLToPath(new URL('../../../../../src/main/resources/viewer/index.html', import.meta.url));
+const shellFile = new URL(import.meta.resolve('@repometry/report/internal/assets/index.html'));
 
 /** Puts the viewer's real page skeleton (index.html without its scripts) into the document. */
 export function loadShell(): void {

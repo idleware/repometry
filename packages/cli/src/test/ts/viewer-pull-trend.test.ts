@@ -1,8 +1,8 @@
 import { resetDom } from './helpers/viewer-dom.js';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { formatPercent, lineCount, renderDiffCoverageTrend } from '../../main/ts/report/html/app/viewer-pull-trend.js';
-import type { PullReview } from '../../main/ts/report/json/wire/pull-review-model.js';
+import { formatPercent, lineCount, renderDiffCoverageTrend } from '@repometry/report/internal/html/app/viewer-pull-trend.js';
+import type { PullReview } from '@repometry/report/internal/json/wire/pull-review-model.js';
 
 /** A saved review of pull request `number`, made on the given day of November 2026, with its changed-line coverage. */
 function review(number: number | null, dayOfMonth: number, diff: Partial<PullReview['diff']>): PullReview {

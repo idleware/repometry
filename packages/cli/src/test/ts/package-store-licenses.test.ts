@@ -6,10 +6,10 @@ import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import type { TestContext } from 'node:test';
 import { inspect } from '../../main/ts/compose/inspect.js';
-import { dependencyDetails } from '../../main/ts/report/json/projections/dependencies.js';
+import { dependencyDetails } from '@repometry/report/internal/json/projections/dependencies.js';
 import { decodeDependencies, dependencyText, encodeDependencies } from './helpers/dependency-files.js';
-import { LocalReportStore } from '../../main/ts/report/json/store/local-store.js';
-import { readReport } from '../../main/ts/report/json/validation/report.js';
+import { LocalReportStore } from '@repometry/report/internal/json/store/local-store.js';
+import { readReport } from '@repometry/report/internal/json/validation/report.js';
 
 test('the CLI resolves offline package licenses without adding packages to a lockfile graph', async t => {
   const fixture = await mkdtemp(join(tmpdir(), 'repometry-package-stores-'));

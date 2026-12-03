@@ -2,12 +2,12 @@ import { randomUUID } from 'node:crypto';
 import { lstat, mkdir, readFile, readdir, rename, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { versionAssets } from './asset-versions.js';
+import { appDirectory, readBrowserScript, resourceDirectory } from './viewer-assets.js';
 import { readExportedSummary } from './exported-server.js';
 
-import type { ProjectEntry } from '../../json/wire/project-model.js';
+import type { ProjectEntry } from '@repometry/report/internal/json/wire/project-model.js';
 
 const indexMarker = '<meta name="repometry-projects" content="1">';
-const resources = '../../../../resources/viewer/';
 export async function exportProjects(directory: string): Promise<number> {
   const folders = await readdir(directory, { withFileTypes: true });
   const candidates = folders.filter(entry => (entry.isDirectory() || entry.isSymbolicLink()) && !entry.name.startsWith('.'));
@@ -16,10 +16,10 @@ export async function exportProjects(directory: string): Promise<number> {
   entries.sort((left, right) => left.name.localeCompare(right.name));
   const marker = await readOptional(join(directory, 'index.html'));
   const files = versionAssets(new Map<string, Buffer>([
-    ['styles.css', await readFile(new URL(resources + 'styles.css', import.meta.url))],
-    ['projects.js', await readFile(new URL('../app/viewer-projects.js', import.meta.url))],
+    ['styles.css', await readFile(new URL('styles.css', resourceDirectory))],
+    ['projects.js', Buffer.from(await readBrowserScript(new URL('viewer-projects.js', appDirectory)))],
     ['projects.json', Buffer.from(JSON.stringify({ schema: 'urn:repometry:schema:projects:1', projects: entries }) + '\n')],
-    ['index.html', await readFile(new URL(resources + 'projects.html', import.meta.url))],
+    ['index.html', await readFile(new URL('projects.html', resourceDirectory))],
   ]));
   if (marker !== null && !marker.includes(indexMarker)) throw new Error('Directory already contains another site index');
   for (const name of files.keys()) {

@@ -1,13 +1,13 @@
 import { resetDom } from './helpers/viewer-dom.js';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import type { Finding } from '../../main/ts/report/json/wire/domain-types.js';
-import type { InspectionDetails } from '../../main/ts/report/json/wire/inspection-details-model.js';
-import { dependenciesView } from '../../main/ts/report/html/app/viewer-dependencies.js';
-import type { DependencyRoute } from '../../main/ts/report/html/app/viewer-dependencies.js';
-import type { Links } from '../../main/ts/report/html/app/viewer-dependency-aside.js';
-import type { DependencyAdvisory, DependencyCounts, DependencyInput, DependencyInventory, DependencyPackage } from '../../main/ts/report/html/app/viewer-dependency-data.js';
-import { href, readRoute } from '../../main/ts/report/html/app/viewer-route.js';
+import type { Finding } from '@repometry/report/internal/json/wire/domain-types.js';
+import type { InspectionDetails } from '@repometry/report/internal/json/wire/inspection-details-model.js';
+import { dependenciesView } from '@repometry/report/internal/html/app/viewer-dependencies.js';
+import type { DependencyRoute } from '@repometry/report/internal/html/app/viewer-dependencies.js';
+import type { Links } from '@repometry/report/internal/html/app/viewer-dependency-aside.js';
+import type { DependencyAdvisory, DependencyCounts, DependencyInput, DependencyInventory, DependencyPackage } from '@repometry/report/internal/html/app/viewer-dependency-data.js';
+import { href, readRoute } from '@repometry/report/internal/html/app/viewer-route.js';
 
 const sha = 'c'.repeat(40);
 const links: Links = route => href({ ...route, sha });

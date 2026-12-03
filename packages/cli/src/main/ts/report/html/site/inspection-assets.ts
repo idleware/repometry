@@ -1,13 +1,13 @@
 import { digest } from '@repometry/core/internal/model/snapshot.js';
-import { recordChanges } from '../../json/wire/inspection-changes.js';
-import { packedInspectionFile, maxInspectionLinks } from '../../json/wire/inspection-delta.js';
-import { packJson } from '../../json/wire/compact-json.js';
-import { inspectionPartSpan, inspectionRowsSchema, splitInspectionRows } from '../../json/wire/inspection-parts.js';
-import { inspectionSectionsSchema, sharedInspectionSections, withSharedInspectionSections } from '../../json/wire/inspection-sections.js';
-import { InspectionPaths } from '../../json/wire/inspection-path-index.js';
-import { inspectionRecords } from '../../json/wire/inspection-records.js';
-import type { InspectionRecords } from '../../json/wire/inspection-records.js';
-import type { InspectionAsset } from '../../json/wire/inspection-details-model.js';
+import { recordChanges } from '@repometry/report/internal/json/wire/inspection-changes.js';
+import { packedInspectionFile, maxInspectionLinks } from '@repometry/report/internal/json/wire/inspection-delta.js';
+import { packJson } from '@repometry/report/internal/json/wire/compact-json.js';
+import { inspectionPartSpan, inspectionRowsSchema, splitInspectionRows } from '@repometry/report/internal/json/wire/inspection-parts.js';
+import { inspectionSectionsSchema, sharedInspectionSections, withSharedInspectionSections } from '@repometry/report/internal/json/wire/inspection-sections.js';
+import { InspectionPaths } from '@repometry/report/internal/json/wire/inspection-path-index.js';
+import { inspectionRecords } from '@repometry/report/internal/json/wire/inspection-records.js';
+import type { InspectionRecords } from '@repometry/report/internal/json/wire/inspection-records.js';
+import type { InspectionAsset } from '@repometry/report/internal/json/wire/inspection-details-model.js';
 
 export type WriteViewerAsset = (name: string, bytes: Buffer) => void | Promise<void>;
 

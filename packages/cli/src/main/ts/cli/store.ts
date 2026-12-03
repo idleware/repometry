@@ -2,9 +2,9 @@ import { lstat } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { GitReportReader } from '../api/git/git-reader.js';
 import { gitRoot } from '../api/git/git.js';
-import { LocalReportStore } from '../report/json/store/local-store.js';
+import { LocalReportStore } from '@repometry/report/internal/json/store/local-store.js';
 import type { Invocation } from './arguments.js';
-import type { ReportReader } from '../report/json/validation/report.js';
+import type { ReportReader } from '@repometry/report/internal/json/validation/report.js';
 
 export type Store = { readonly reader: ReportReader; readonly path?: string };
 

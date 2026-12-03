@@ -13,10 +13,10 @@ import { codeStructure } from '@repometry/core/internal/model/code-structure.js'
 import { lcovInput } from '@repometry/core/internal/model/coverage-input.js';
 import { findingResult } from '@repometry/core/internal/model/finding.js';
 import { sourceFile } from '@repometry/core/internal/model/snapshot.js';
-import { LocalReportStore } from '../../main/ts/report/json/store/local-store.js';
-import { inspectionAsset } from '../../main/ts/report/json/projections/inspection-details.js';
-import { commitSummary, repositorySummary } from '../../main/ts/report/json/projections/commit-summary.js';
-import { validateSummary } from '../../main/ts/report/json/validation/summary-validation.js';
+import { LocalReportStore } from '@repometry/report/internal/json/store/local-store.js';
+import { inspectionAsset } from '@repometry/report/internal/json/projections/inspection-details.js';
+import { commitSummary, repositorySummary } from '@repometry/report/internal/json/projections/commit-summary.js';
+import { validateSummary } from '@repometry/report/internal/json/validation/summary-validation.js';
 
 const metric: MetricDescriptor = {
   id: 'fixture.todo-count/v1', label: 'TODO comments', unit: 'count', scope: 'file', aggregate: 'sum', better: 'lower',

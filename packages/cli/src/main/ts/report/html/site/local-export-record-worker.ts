@@ -2,12 +2,12 @@ import { readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { deserialize, serialize } from 'node:v8';
 import { parentPort, workerData } from 'node:worker_threads';
-import { hasCode } from '../../json/store/directory.js';
-import { recordChanges } from '../../json/wire/inspection-changes.js';
-import type { InspectionAsset } from '../../json/wire/inspection-details-model.js';
-import { InspectionPaths } from '../../json/wire/inspection-path-index.js';
-import { inspectionRecords } from '../../json/wire/inspection-records.js';
-import type { InspectionRecords } from '../../json/wire/inspection-records.js';
+import { hasCode } from '@repometry/report/internal/json/store/directory.js';
+import { recordChanges } from '@repometry/report/internal/json/wire/inspection-changes.js';
+import type { InspectionAsset } from '@repometry/report/internal/json/wire/inspection-details-model.js';
+import { InspectionPaths } from '@repometry/report/internal/json/wire/inspection-path-index.js';
+import { inspectionRecords } from '@repometry/report/internal/json/wire/inspection-records.js';
+import type { InspectionRecords } from '@repometry/report/internal/json/wire/inspection-records.js';
 import { shareSections } from './inspection-assets.js';
 import type { InspectionDraft } from './inspection-assets.js';
 
@@ -24,7 +24,7 @@ export interface RecordWorkerInput {
 async function prepare({ shas, pathIndex, staging, raw, spool, done }: RecordWorkerInput) {
   const paths = new InspectionPaths(pathIndex);
   const sections = new Set<string>();
-  const assets = new Map<string, number>();
+  const assets = new Set<string>();
   let previous: InspectionRecords | undefined;
   // Every immutable record is compared with up to two adjacent records.
   const serializedFields = new WeakMap<object, string>();
@@ -42,7 +42,7 @@ async function prepare({ shas, pathIndex, staging, raw, spool, done }: RecordWor
     } catch (error) {
       if (!hasCode(error, 'EEXIST')) throw error;
     }
-    assets.set(name, bytes.length);
+    assets.add(name);
   }
   for (const sha of shas) {
     const asset = deserialize(await readFile(join(raw, sha))) as InspectionAsset;

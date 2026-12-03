@@ -10,7 +10,7 @@ import { changesInput } from '@repometry/core/internal/model/changes.js';
 import { lcovInput } from '@repometry/core/internal/model/coverage-input.js';
 import type { CoverageInput } from '@repometry/core/internal/model/coverage-input.js';
 import { diffCoverageResult } from '@repometry/core/internal/model/diff-coverage.js';
-import { diffCoverage } from '../../main/ts/plugins/coverage/diff-coverage.js';
+import { diffCoverage } from '@repometry/inspections/internal/coverage/diff-coverage.js';
 import { bundledPlugin } from '@repometry/core/internal/engine/plugin-manifest.js';
 
 test('Git changes preserve paths and use only the added side of hunks', () => {

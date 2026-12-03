@@ -1,13 +1,13 @@
 import { resetDom } from './helpers/viewer-dom.js';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import type { Metrics } from '../../main/ts/report/json/wire/file-metrics-model.js';
-import type { PublicHistoryEntry } from '../../main/ts/report/json/wire/public-history-model.js';
-import type { MetricDescriptor } from '../../main/ts/report/json/wire/summary-model.js';
-import { createCommitPicker } from '../../main/ts/report/html/app/viewer-commit-picker.js';
-import { useCatalog } from '../../main/ts/report/html/app/viewer-metrics.js';
-import { aggregate } from '../../main/ts/report/html/app/viewer-totals.js';
-import { groups, isTrendView, windowOf } from '../../main/ts/report/html/app/viewer-trend-data.js';
+import type { Metrics } from '@repometry/report/internal/json/wire/file-metrics-model.js';
+import type { PublicHistoryEntry } from '@repometry/report/internal/json/wire/public-history-model.js';
+import type { MetricDescriptor } from '@repometry/report/internal/json/wire/summary-model.js';
+import { createCommitPicker } from '@repometry/report/internal/html/app/viewer-commit-picker.js';
+import { useCatalog } from '@repometry/report/internal/html/app/viewer-metrics.js';
+import { aggregate } from '@repometry/report/internal/html/app/viewer-totals.js';
+import { groups, isTrendView, windowOf } from '@repometry/report/internal/html/app/viewer-trend-data.js';
 
 function entry(index: number, extra: Partial<PublicHistoryEntry> = {}): PublicHistoryEntry {
   const sha = index.toString(16).padStart(40, '0');

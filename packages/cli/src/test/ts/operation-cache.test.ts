@@ -9,7 +9,7 @@ import { pluginApi } from '@repometry/core/internal/engine/plugin.js';
 import type { DataContract, Plugin } from '@repometry/core/internal/engine/plugin.js';
 import { measurements } from '@repometry/core/internal/model/measurement.js';
 import { sourceFile } from '@repometry/core/internal/model/snapshot.js';
-import { LocalOperationCache } from '../../main/ts/report/json/store/operation-cache.js';
+import { LocalOperationCache } from '@repometry/report/internal/json/store/operation-cache.js';
 
 test('inspection reuses validated cached products only for the same inputs, settings, and toolchain', async t => {
   const directory = await mkdtemp(join(tmpdir(), 'repometry-operation-cache-'));

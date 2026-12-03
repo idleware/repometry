@@ -1,14 +1,14 @@
 import { resetDom } from './helpers/viewer-dom.js';
 import assert from 'node:assert/strict';
 import { beforeEach, test } from 'node:test';
-import { fileMetricsSchema } from '../../main/ts/report/json/wire/file-metrics-model.js';
-import type { FileMetricsReport } from '../../main/ts/report/json/wire/file-metrics-model.js';
-import type { InspectionDetails } from '../../main/ts/report/json/wire/inspection-details-model.js';
-import type { MetricDescriptor } from '../../main/ts/report/json/wire/summary-model.js';
-import { diagnosticsView } from '../../main/ts/report/html/app/viewer-diagnostics.js';
-import { hotspotView } from '../../main/ts/report/html/app/viewer-hotspots.js';
-import type { HotspotMetric, LinkOptions, Metrics, Navigation, Preferences, View } from '../../main/ts/report/html/app/viewer-inspection.js';
-import { useDetails } from '../../main/ts/report/html/app/viewer-inspection.js';
+import { fileMetricsSchema } from '@repometry/report/internal/json/wire/file-metrics-model.js';
+import type { FileMetricsReport } from '@repometry/report/internal/json/wire/file-metrics-model.js';
+import type { InspectionDetails } from '@repometry/report/internal/json/wire/inspection-details-model.js';
+import type { MetricDescriptor } from '@repometry/report/internal/json/wire/summary-model.js';
+import { diagnosticsView } from '@repometry/report/internal/html/app/viewer-diagnostics.js';
+import { hotspotView } from '@repometry/report/internal/html/app/viewer-hotspots.js';
+import type { HotspotMetric, LinkOptions, Metrics, Navigation, Preferences, View } from '@repometry/report/internal/html/app/viewer-inspection.js';
+import { useDetails } from '@repometry/report/internal/html/app/viewer-inspection.js';
 
 function href(view: View, options: LinkOptions = {}): string {
   const query = Object.entries(options).filter(([, value]) => value !== undefined && value !== '').map(([key, value]) => `${key}=${value}`).join('&');

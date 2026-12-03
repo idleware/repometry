@@ -1,5 +1,5 @@
 import type { Plugin } from '@repometry/core/internal/engine/plugin.js';
-import { pluginRegistration } from './registered-plugin.js';
+import { pluginRegistration } from '@repometry/core/internal/usecases/analysis/registered-plugin.js';
 import { builtInConfigurations, builtInOptionChecks, builtInPlugins, formerBuiltInPlaces, inspectionLicenseMetadata, legacyLockMetadata, lockReportClaims, lockReportData, readProjectManifest, withLicenseChanges, withRegistryLicenses } from '../plugins/built-in.js';
 
 // The one edge from compose to plugins: everything else in compose reads the built-ins from here.

@@ -1,8 +1,8 @@
 import { digest } from '@repometry/core/internal/model/snapshot.js';
-import { compactJsonSchema, packJson, unpackJson } from '../../json/wire/compact-json.js';
-import type { CompactJson } from '../../json/wire/compact-json.js';
-import { inspectionRowsRoute } from '../../json/wire/inspection-parts.js';
-import { inspectionStringsSchema, sharedInspectionJson, sharedInspectionJsonSchema } from '../../json/wire/inspection-strings.js';
+import { compactJsonSchema, packJson, unpackJson } from '@repometry/report/internal/json/wire/compact-json.js';
+import type { CompactJson } from '@repometry/report/internal/json/wire/compact-json.js';
+import { inspectionRowsRoute } from '@repometry/report/internal/json/wire/inspection-parts.js';
+import { inspectionStringsSchema, sharedInspectionJson, sharedInspectionJsonSchema } from '@repometry/report/internal/json/wire/inspection-strings.js';
 import type { WriteViewerAsset } from './inspection-assets.js';
 
 export interface InspectionAssetStorage {

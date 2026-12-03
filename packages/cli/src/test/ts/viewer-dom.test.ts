@@ -2,7 +2,7 @@ import { loadShell, resetDom } from './helpers/viewer-dom.js';
 import assert from 'node:assert/strict';
 import { beforeEach, test } from 'node:test';
 import { basename, byId, collator, contains, count, element, externalLink, fact, inside, link, notice, parentPath, percent, quantity,
-  scrollableTable, store, stored, svgElement } from '../../main/ts/report/html/app/viewer-dom.js';
+  scrollableTable, store, stored, svgElement } from '@repometry/report/internal/html/app/viewer-dom.js';
 
 beforeEach(() => resetDom());
 

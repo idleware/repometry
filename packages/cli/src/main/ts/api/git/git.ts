@@ -149,6 +149,11 @@ export class GitBlobReader {
     return Promise.all(names.map(name => this.request(name, 'blob') as Promise<Buffer | undefined>));
   }
 
+  /** Finish the batch once outstanding requests drain. */
+  close(): void {
+    this.child?.stdin.end();
+  }
+
   /** The ID of the object a name resolves to, such as the tree of `<revision>^{tree}`. */
   id(name: string): Promise<string | undefined> {
     return this.request(name, 'id') as Promise<string | undefined>;

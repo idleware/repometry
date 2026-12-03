@@ -1,0 +1,6 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "exclude": [
+    "src/main/ts/html/app/**/*.ts"
+  ]
+}

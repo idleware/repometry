@@ -1,12 +1,12 @@
 import { resetDom } from './helpers/viewer-dom.js';
 import assert from 'node:assert/strict';
 import { beforeEach, mock, test } from 'node:test';
-import type { Finding } from '../../main/ts/report/json/wire/domain-types.js';
-import { fileMetricsSchema } from '../../main/ts/report/json/wire/file-metrics-model.js';
-import type { InspectionDetails } from '../../main/ts/report/json/wire/inspection-details-model.js';
-import type { LinkOptions, Metrics, Navigation, View } from '../../main/ts/report/html/app/viewer-inspection.js';
-import { issuesView } from '../../main/ts/report/html/app/viewer-issues.js';
-import { issueGroup } from '../../main/ts/report/html/app/viewer-issue-group.js';
+import type { Finding } from '@repometry/report/internal/json/wire/domain-types.js';
+import { fileMetricsSchema } from '@repometry/report/internal/json/wire/file-metrics-model.js';
+import type { InspectionDetails } from '@repometry/report/internal/json/wire/inspection-details-model.js';
+import type { LinkOptions, Metrics, Navigation, View } from '@repometry/report/internal/html/app/viewer-inspection.js';
+import { issuesView } from '@repometry/report/internal/html/app/viewer-issues.js';
+import { issueGroup } from '@repometry/report/internal/html/app/viewer-issue-group.js';
 
 /** Links as the tests read them: the view, then the options in the order given. */
 function href(view: View, options: LinkOptions = {}): string {

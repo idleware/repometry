@@ -3,7 +3,7 @@ import type { BundledManifest } from '@repometry/core/internal/engine/plugin-man
 import type { Plugin } from '@repometry/core/internal/engine/plugin.js';
 import type { ProvidedLanguage } from '@repometry/core/internal/model/language.js';
 import { duplicationSettings } from '@repometry/core/internal/profile/maintainability.js';
-import type { ParserOrder } from './parser-order.js';
+import type { ParserOrder } from '@repometry/core/internal/usecases/analysis/parser-order.js';
 
 export interface Distribution {
   readonly bundled: readonly Plugin[];

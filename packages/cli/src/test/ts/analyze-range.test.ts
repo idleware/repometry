@@ -1,4 +1,4 @@
-import { decodeViewerSummary } from '../../main/ts/report/json/wire/viewer-summary.js';
+import { decodeViewerSummary } from '@repometry/report/internal/json/wire/viewer-summary.js';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { mkdir, mkdtemp, readFile, readdir, realpath, rm, writeFile } from 'node:fs/promises';

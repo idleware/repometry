@@ -1,17 +1,17 @@
 import { loadShell, resetDom } from './helpers/viewer-dom.js';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import type { DependencyPackage } from '../../main/ts/report/html/app/viewer-dependency-data.js';
+import type { DependencyPackage } from '@repometry/report/internal/html/app/viewer-dependency-data.js';
 import { encodeDependencies, partResponses } from './helpers/dependency-files.js';
-import { dependenciesSchema } from '../../main/ts/report/json/wire/inspection-details-model.js';
-import type { DependencyAsset, InspectionAsset, InspectionDetails } from '../../main/ts/report/json/wire/inspection-details-model.js';
-import { localInspectionFile } from '../../main/ts/report/json/wire/inspection-delta.js';
-import type { PullReview } from '../../main/ts/report/json/wire/pull-review-model.js';
-import type { CommitSummary, RepositorySummary } from '../../main/ts/report/json/wire/summary-model.js';
+import { dependenciesSchema } from '@repometry/report/internal/json/wire/inspection-details-model.js';
+import type { DependencyAsset, InspectionAsset, InspectionDetails } from '@repometry/report/internal/json/wire/inspection-details-model.js';
+import { localInspectionFile } from '@repometry/report/internal/json/wire/inspection-delta.js';
+import type { PullReview } from '@repometry/report/internal/json/wire/pull-review-model.js';
+import type { CommitSummary, RepositorySummary } from '@repometry/report/internal/json/wire/summary-model.js';
 
 // The app starts once on load, so each case loads its own copy of the entry module. The copy that starts the app stays
 // subscribed to the address, so the routes are driven through one copy, in order.
-const moduleUrl = new URL('../../main/ts/report/html/app/viewer.js', import.meta.url).href;
+const moduleUrl = import.meta.resolve('@repometry/report/internal/html/app/viewer.js');
 let copies = 0;
 
 const newest = 'a'.repeat(40);

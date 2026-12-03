@@ -10,9 +10,9 @@ import type { TestContext } from 'node:test';
 import { reportAdvisories, reportAdvisoryRecords } from '@repometry/core/internal/model/dependency-advisory.js';
 import { inspectWithOptions } from '../../main/ts/compose/inspect.js';
 import { loadPlugins } from '../../main/ts/compose/load-plugins.js';
-import { LocalReportStore } from '../../main/ts/report/json/store/local-store.js';
-import { commitSummary } from '../../main/ts/report/json/projections/commit-summary.js';
-import { validateSummaryRow } from '../../main/ts/report/json/validation/summary-validation.js';
+import { LocalReportStore } from '@repometry/report/internal/json/store/local-store.js';
+import { commitSummary } from '@repometry/report/internal/json/projections/commit-summary.js';
+import { validateSummaryRow } from '@repometry/report/internal/json/validation/summary-validation.js';
 import { exportSite } from '../../main/ts/report/html/site/export-site.js';
 import { exportedInventories } from './helpers/dependency-files.js';
 

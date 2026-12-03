@@ -2,8 +2,8 @@ import { resetDom } from './helpers/viewer-dom.js';
 import assert from 'node:assert/strict';
 import { beforeEach, test } from 'node:test';
 import { choice, choices, chosenLabel, dismissible, multiChoice, navigationButtons, pager, pressSegment, searchField, segmented }
-  from '../../main/ts/report/html/app/viewer-controls.js';
-import { element } from '../../main/ts/report/html/app/viewer-dom.js';
+  from '@repometry/report/internal/html/app/viewer-controls.js';
+import { element } from '@repometry/report/internal/html/app/viewer-dom.js';
 
 beforeEach(() => resetDom());
 

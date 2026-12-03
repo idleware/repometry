@@ -67,17 +67,15 @@ export async function prepareRecordsInWorkers(shas: readonly string[], pathIndex
   const done = sharedCounter();
   const report = reportProgress(done, shas.length, 'commits written', progress);
   try {
-    const jobs: Promise<Map<string, number>>[] = [];
+    const jobs: Promise<Set<string>>[] = [];
     for (let start = 0; start < shas.length; start += batchSize) {
       const input: RecordWorkerInput = { shas: shas.slice(start, start + batchSize), pathIndex, staging, raw, spool, done };
       const worker = new Worker(new URL('./local-export-record-worker.js', import.meta.url), { workerData: input, execArgv: [] });
       fleet.push(worker);
       jobs.push(workerResult(worker));
     }
-    const sizes = new Map((await Promise.all(jobs)).flatMap(assets => [...assets]));
-    let bytes = 0;
-    for (const size of sizes.values()) bytes += size;
-    return { spool, paths: sizes.keys(), bytes };
+    const paths = new Set((await Promise.all(jobs)).flatMap(assets => [...assets]));
+    return { spool, paths };
   } finally {
     clearInterval(report);
     await Promise.all(fleet.map(worker => worker.terminate()));

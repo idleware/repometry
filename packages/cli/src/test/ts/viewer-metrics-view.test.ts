@@ -1,15 +1,15 @@
 import { resetDom } from './helpers/viewer-dom.js';
 import assert from 'node:assert/strict';
 import { beforeEach, test } from 'node:test';
-import { fileMetricsSchema } from '../../main/ts/report/json/wire/file-metrics-model.js';
-import type { FileMetricsReport } from '../../main/ts/report/json/wire/file-metrics-model.js';
-import type { InspectionDetails } from '../../main/ts/report/json/wire/inspection-details-model.js';
-import { columnMenu, tableColumns } from '../../main/ts/report/html/app/viewer-columns.js';
-import type { Directory, LinkOptions, Metrics, Navigation, Preferences, View } from '../../main/ts/report/html/app/viewer-inspection.js';
-import { useDetails } from '../../main/ts/report/html/app/viewer-inspection.js';
-import { metricsView } from '../../main/ts/report/html/app/viewer-metrics-view.js';
-import { markSort, metricsRow, sortableTable, unreadRow } from '../../main/ts/report/html/app/viewer-table-cells.js';
-import type { RowContext } from '../../main/ts/report/html/app/viewer-table-cells.js';
+import { fileMetricsSchema } from '@repometry/report/internal/json/wire/file-metrics-model.js';
+import type { FileMetricsReport } from '@repometry/report/internal/json/wire/file-metrics-model.js';
+import type { InspectionDetails } from '@repometry/report/internal/json/wire/inspection-details-model.js';
+import { columnMenu, tableColumns } from '@repometry/report/internal/html/app/viewer-columns.js';
+import type { Directory, LinkOptions, Metrics, Navigation, Preferences, View } from '@repometry/report/internal/html/app/viewer-inspection.js';
+import { useDetails } from '@repometry/report/internal/html/app/viewer-inspection.js';
+import { metricsView } from '@repometry/report/internal/html/app/viewer-metrics-view.js';
+import { markSort, metricsRow, sortableTable, unreadRow } from '@repometry/report/internal/html/app/viewer-table-cells.js';
+import type { RowContext } from '@repometry/report/internal/html/app/viewer-table-cells.js';
 
 function href(view: View, options: LinkOptions = {}): string {
   const query = Object.entries(options).filter(([, value]) => value !== undefined && value !== '').map(([key, value]) => `${key}=${value}`).join('&');

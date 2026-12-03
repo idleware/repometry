@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import { fileTypeId, fileTypes } from '@repometry/core/internal/model/file-types.js';
 import { reportSchema } from '@repometry/core/internal/model/report.js';
 import type { Report } from '@repometry/core/internal/model/report.js';
-import { fileMetrics } from '../../main/ts/report/json/projections/file-metrics.js';
+import { fileMetrics } from '@repometry/report/internal/json/projections/file-metrics.js';
 
 const descriptors = new Map(fileTypes.map(type => [type.id, type]));
 

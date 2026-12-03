@@ -1,0 +1,47 @@
+{
+  "name": "@repometry/report",
+  "version": "0.0.0",
+  "description": "Stored reports, projections, schemas and the HTML viewer for Repometry",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/idleware/repometry.git"
+  },
+  "homepage": "https://github.com/idleware/repometry#readme",
+  "bugs": {
+    "url": "https://github.com/idleware/repometry/issues"
+  },
+  "keywords": [
+    "repometry",
+    "reports",
+    "metrics"
+  ],
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "exports": {
+    "./internal/*.js": {
+      "types": "./target/main/ts/*.d.ts",
+      "default": "./target/main/ts/*.js"
+    },
+    "./internal/schemas/*.json": "./target/main/resources/report/json/*.json",
+    "./internal/assets/*": "./target/main/resources/viewer/*"
+  },
+  "files": [
+    "target/main",
+    "!target/main/**/*.map"
+  ],
+  "publishConfig": {
+    "access": "public"
+  },
+  "scripts": {
+    "build": "node -e \"require('node:fs').rmSync('target/main', { recursive: true, force: true })\" && tsc -p tsconfig.json && tsc -p tsconfig.browser.json && node -e \"require('node:fs').cpSync('../../LICENSE', 'LICENSE')\" && node -e \"require('node:fs').cpSync('src/main/resources', 'target/main/resources', { recursive: true })\"",
+    "build:test": "npm run build && node -e \"require('node:fs').rmSync('target/verification', { recursive: true, force: true })\" && tsc -p tsconfig.test.json && node -e \"require('node:fs').cpSync('src/main/resources', 'target/verification/main/resources', { recursive: true })\"",
+    "test": "npm run build:test && node --test 'target/verification/test/ts/*.test.js'"
+  },
+  "dependencies": {
+    "@repometry/core": "0.0.0",
+    "ajv": "8.20.0"
+  }
+}

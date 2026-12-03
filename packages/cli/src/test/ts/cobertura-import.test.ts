@@ -14,9 +14,9 @@ import { lcovLines } from '@repometry/core/internal/model/line-coverage.js';
 import { definitions } from '@repometry/core/internal/model/measurement.js';
 import type { Report } from '@repometry/core/internal/model/report.js';
 import { digest, sourceLineCounts, workingSnapshot } from '@repometry/core/internal/model/snapshot.js';
-import { mapCoverage } from '../../main/ts/plugins/coverage/coverage.js';
-import { inspectionDetails } from '../../main/ts/report/json/projections/inspection-details.js';
-import { LocalReportStore } from '../../main/ts/report/json/store/local-store.js';
+import { mapCoverage } from '@repometry/inspections/internal/coverage/coverage.js';
+import { inspectionDetails } from '@repometry/report/internal/json/projections/inspection-details.js';
+import { LocalReportStore } from '@repometry/report/internal/json/store/local-store.js';
 
 const source = Buffer.from('1;\n'.repeat(8));
 

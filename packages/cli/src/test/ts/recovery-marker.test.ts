@@ -8,7 +8,7 @@ import { codeStructure, sourceFile, pluginManifestSchema } from '@repometry/core
 import type { PluginManifest } from '@repometry/core';
 import { pluginApi } from '@repometry/core/internal/engine/plugin.js';
 import { codeStructure as storedStructure, recoveredSyntax } from '@repometry/core/internal/model/code-structure.js';
-import { AnalysisResults } from '../../main/ts/compose/analysis-results.js';
+import { AnalysisResults } from '@repometry/core/internal/usecases/analysis/analysis-results.js';
 
 test('a third-party provider cannot turn its own warning into a non-blocking recovery', async t => {
   const directory = await mkdtemp(join(tmpdir(), 'repometry-recovery-marker-'));

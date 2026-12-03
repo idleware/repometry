@@ -1,12 +1,12 @@
 import { resetDom } from './helpers/viewer-dom.js';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { definitionOf, useCatalog } from '../../main/ts/report/html/app/viewer-metrics.js';
-import { renderTrendsPage } from '../../main/ts/report/html/app/viewer-trends.js';
-import type { Period, TrendData, TrendView } from '../../main/ts/report/html/app/viewer-trends.js';
-import type { InspectionContext } from '../../main/ts/report/json/wire/inspection-context-model.js';
-import type { QualitySummary } from '../../main/ts/report/json/wire/domain-types.js';
-import type { PublicHistoryEntry } from '../../main/ts/report/json/wire/public-history-model.js';
+import { definitionOf, useCatalog } from '@repometry/report/internal/html/app/viewer-metrics.js';
+import { renderTrendsPage } from '@repometry/report/internal/html/app/viewer-trends.js';
+import type { Period, TrendData, TrendView } from '@repometry/report/internal/html/app/viewer-trends.js';
+import type { InspectionContext } from '@repometry/report/internal/json/wire/inspection-context-model.js';
+import type { QualitySummary } from '@repometry/report/internal/json/wire/domain-types.js';
+import type { PublicHistoryEntry } from '@repometry/report/internal/json/wire/public-history-model.js';
 
 useCatalog([]);
 

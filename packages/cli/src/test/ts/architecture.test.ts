@@ -1,17 +1,18 @@
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
+import { isBuiltin } from 'node:module';
 import { dirname, join, posix, resolve } from 'node:path';
 import { test } from 'node:test';
 import { parse } from '@babel/parser';
 import { traverseFast } from '@babel/types';
 import type { Node } from '@babel/types';
-import { analysisPhases, diffCoveragePhases } from '../../main/ts/compose/phases.js';
+import { analysisPhases, diffCoveragePhases } from '@repometry/core/internal/usecases/analysis/phases.js';
 import { structureMeasures } from '@repometry/core/internal/model/code-structure.js';
 import { fileTypes } from '@repometry/core/internal/model/file-types.js';
 import { findingCategories } from '@repometry/core/internal/model/finding.js';
 import { builtInPlugins } from '../../main/ts/plugins/built-in.js';
 import { babelProvider, jsSecurity } from '@repometry/language-javascript';
-import summarySchema from '../../main/resources/report/json/repository-summary-v1.schema.json' with { type: 'json' };
+import summarySchema from '@repometry/report/internal/schemas/repository-summary-v1.schema.json' with { type: 'json' };
 
 /**
  * Every package's sources under the module path they had in one tree, so the layer rules below read the same. The rank is
@@ -27,6 +28,9 @@ const engineOwners = new Map<string, readonly string[]>([
 const dependencyFields = ['dependencies', 'optionalDependencies', 'peerDependencies', 'devDependencies'] as const;
 type DependencyField = (typeof dependencyFields)[number];
 
+const inspectionPackagePrefix = 'inspections-package/';
+const reportPackagePrefix = 'report-package/';
+
 const packages = [
   { name: '@repometry/core', dir: '../core', prefix: 'core/', rank: 0 },
   { name: '@repometry/lockparse', dir: '../lockparse', prefix: 'lockparse/', rank: 0 },
@@ -34,9 +38,11 @@ const packages = [
   ...languageProviders,
   { name: '@repometry/advisories', dir: '../advisories', prefix: 'advisories/', rank: 2 },
   { name: '@repometry/registry', dir: '../registry', prefix: 'registry/', rank: 2 },
-  { name: '@repometry/cli', dir: '.', prefix: '', rank: 3 },
-  { name: 'repometry', dir: '../repometry', prefix: 'distributions/default/', rank: 4 },
-  { name: '@repometry/all', dir: '../all', prefix: 'distributions/all/', rank: 4 },
+  { name: '@repometry/inspections', dir: '../inspections', prefix: inspectionPackagePrefix, rank: 2 },
+  { name: '@repometry/report', dir: '../report', prefix: reportPackagePrefix, rank: 2 },
+  { name: '@repometry/cli', dir: '.', prefix: '', rank: 4 },
+  { name: 'repometry', dir: '../repometry', prefix: 'distributions/default/', rank: 5 },
+  { name: '@repometry/all', dir: '../all', prefix: 'distributions/all/', rank: 5 },
 ].map(entry => {
   const manifest = JSON.parse(readFileSync(resolve(entry.dir, 'package.json'), 'utf8')) as
     Partial<Record<DependencyField, Record<string, string>>> & { exports?: Record<string, unknown> };
@@ -114,6 +120,8 @@ const dependencies: Readonly<Record<string, readonly string[]>> = {
 type Edge = { readonly from: string; readonly to: string; readonly kind: 'runtime' | 'type' };
 
 function moduleOf(file: string): string {
+  if (file.startsWith(reportPackagePrefix)) file = 'report/' + file.slice(reportPackagePrefix.length);
+  if (file.startsWith(inspectionPackagePrefix)) file = 'plugins/' + file.slice(inspectionPackagePrefix.length);
   if (!file.includes('/')) return 'entry';
   const parts = file.split('/');
   const prefix = Object.keys(dependencies).find(name => file.startsWith(name + '/'));
@@ -131,6 +139,7 @@ function imports(files: readonly string[]): Edge[] {
     function add(specifier: string | undefined, kind: Edge['kind']): void {
       if (specifier === undefined) return;
       assertEngineOwner(owner, specifier, from);
+      if (moduleOf(from) === 'report/html/app') assert.ok(!isBuiltin(specifier), `Node import into the browser: ${from} to ${specifier}`);
       if (from.startsWith('core/')) {
         assert.ok(!/^(?:node:)?(?:fs|child_process|http|https|net|tls|dgram|dns|worker_threads)(?:\/|$)/.test(specifier),
           `Platform I/O in ${from}: ${specifier}`);
@@ -182,7 +191,10 @@ function packageTarget(from: string, owner: Package, name: string, subpath: stri
   assert.ok(owner.dependencies.includes(target.name), `${from} imports ${target.name}, which ${owner.name} does not declare`);
   if (subpath === '') return target.prefix + 'index.ts';
   if (/^\/internal\/.+\.js$/.test(subpath)) return target.prefix + subpath.slice('/internal/'.length, -3) + '.ts';
-  const resource = target.exports['.' + subpath];
+  const schema = /^\/internal\/schemas\/([a-z0-9-]+[.]schema)[.]json$/.exec(subpath);
+  const schemaPattern = target.exports['./internal/schemas/*.json'];
+  const resource = target.exports['.' + subpath] ??
+    (schema && typeof schemaPattern === 'string' ? schemaPattern.replace('*', schema[1]!) : undefined);
   if (resource && typeof resource === 'object' && 'default' in resource && typeof resource.default === 'string') {
     const moduleName = /^\.\/target\/main\/ts\/(.+)\.js$/.exec(resource.default)?.[1];
     if (moduleName !== undefined) return target.prefix + moduleName + '.ts';
@@ -198,10 +210,10 @@ function allowed({ from, to, kind }: Edge): boolean {
   const origin = moduleOf(from);
   const target = moduleOf(to);
   const sharedModelType = kind === 'type' && origin === 'report/json/wire' && to.startsWith('core/model/');
-  const summaryType = kind === 'type' && origin === 'api/git' && to === 'report/json/wire/summary-model.ts';
+  const summaryType = kind === 'type' && origin === 'api/git' && to === reportPackagePrefix + 'json/wire/summary-model.ts';
   // The one edge from compose to plugins: compose reads the built-ins from the composition root only.
   const compositionRoot = from === 'compose/built-ins.ts' && to === 'plugins/built-in.ts';
-  const lockfileReader = from.startsWith('plugins/legal/') && target === 'lockparse';
+  const lockfileReader = from.startsWith(inspectionPackagePrefix + 'legal/') && target === 'lockparse';
   return origin === target || (origin === 'entry' && target !== 'plugins') || sharedModelType || summaryType || compositionRoot || lockfileReader
     || (dependencies[origin]?.includes(target) ?? false);
 }
@@ -289,7 +301,9 @@ function pluginBoundaryViolations(file: string, text: string): Violation[] {
   const path = (node: Node, value: string) => {
     const target = value.startsWith('.') ? posix.normalize(posix.join(dirname(file), value)).replace(/\.js$/, '.ts') : '';
     const allowed = file === compositionRoot.from && target === compositionRoot.to;
-    if (/^plugins(\/|$)/.test(target) && !allowed) report(node, `refers to ${target}`);
+    const namedPlugin = value === '@repometry/inspections' || value.startsWith('@repometry/inspections/');
+    if (namedPlugin) report(node, `refers to ${value}`);
+    else if (/^plugins(\/|$)/.test(target) && !allowed) report(node, `refers to ${target}`);
   };
   const keys = new Set<Node>();
   const literal = (node: Node, value: string) => {
@@ -312,6 +326,8 @@ function pluginBoundaryViolations(file: string, text: string): Violation[] {
 }
 
 const mustReport: readonly (readonly [file: string, snippet: string])[] = [
+  ['compose/review.ts', "import { structure } from '@repometry/inspections/internal/structure/structure.js';"],
+  ['core/model/report.ts', "const source = import.meta.resolve('@repometry/inspections/internal/source/forges.js');"],
   ['compose/review.ts', "import { structure } from '../plugins/structure/structure.js';"],
   ['core/engine/plan.ts', "import type { Plugin } from '../../plugins/built-in.js';"],
   ['compose/inspect.ts', "export { coverage } from '../plugins/coverage/coverage.js';"],

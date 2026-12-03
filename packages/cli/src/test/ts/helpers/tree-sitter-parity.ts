@@ -12,7 +12,7 @@ import type { Candidate, CloneSource } from '@repometry/core/internal/model/clon
 import type { Finding, FindingResult } from '@repometry/core/internal/model/finding.js';
 import type { SourceFile } from '@repometry/core/internal/model/source.js';
 import { sourceFile, sourceFiles } from '@repometry/core/internal/model/snapshot.js';
-import { duplication } from '../../../main/ts/plugins/duplication/duplication.js';
+import { duplication } from '@repometry/inspections/internal/duplication/duplication.js';
 import { wasmParser } from './wasm-plugin.js';
 
 const extensions = { go: '.go', python: '.py' };

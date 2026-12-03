@@ -1,11 +1,11 @@
 import { loadShell, resetDom } from './helpers/viewer-dom.js';
 import assert from 'node:assert/strict';
 import { beforeEach, test } from 'node:test';
-import type { Finding, QualitySummary } from '../../main/ts/report/json/wire/domain-types.js';
-import type { InspectionContext } from '../../main/ts/report/json/wire/inspection-context-model.js';
-import type { PublicHistoryEntry } from '../../main/ts/report/json/wire/public-history-model.js';
+import type { Finding, QualitySummary } from '@repometry/report/internal/json/wire/domain-types.js';
+import type { InspectionContext } from '@repometry/report/internal/json/wire/inspection-context-model.js';
+import type { PublicHistoryEntry } from '@repometry/report/internal/json/wire/public-history-model.js';
 import { advisoriesOnly, renderInspection, renderQuality, renderRepository, renderScannerContext,
-  repositoryHome } from '../../main/ts/report/html/app/viewer-overview-cards.js';
+  repositoryHome } from '@repometry/report/internal/html/app/viewer-overview-cards.js';
 
 const sha = 'c'.repeat(40);
 

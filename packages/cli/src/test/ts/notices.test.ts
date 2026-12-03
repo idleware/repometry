@@ -13,9 +13,9 @@ import { sourceExclusionMatcher } from '@repometry/core/internal/profile/exclusi
 import { analyzeSnapshot } from '../../main/ts/compose/analyze-snapshot.js';
 import { languageRegistry } from '../../main/ts/compose/languages.js';
 import { inspect } from '../../main/ts/compose/inspect.js';
-import { checkNotices } from '../../main/ts/plugins/legal/notices.js';
-import { headerSummary, LocalReportStore } from '../../main/ts/report/json/store/local-store.js';
-import { validateSummaryIndex } from '../../main/ts/report/json/validation/summary-validation.js';
+import { checkNotices } from '@repometry/inspections/internal/legal/notices.js';
+import { headerSummary, LocalReportStore } from '@repometry/report/internal/json/store/local-store.js';
+import { validateSummaryIndex } from '@repometry/report/internal/json/validation/summary-validation.js';
 
 test('binary licenses can be inherited from the root while vendor licenses stop at the vendor root', () => {
   const result = checkNotices({

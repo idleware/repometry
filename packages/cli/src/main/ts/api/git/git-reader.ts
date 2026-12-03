@@ -1,20 +1,20 @@
-import { checkMetaManifest } from '../../report/json/validation/metabranch.js';
+import { checkMetaManifest } from '@repometry/report/internal/json/validation/metabranch.js';
 import { GitBlobReader, gitTreeFiles } from './git.js';
 import { qualitySummary } from '@repometry/core/internal/model/quality-summary.js';
 import { utf8 } from '@repometry/core/internal/model/snapshot.js';
 import type { Subject } from '@repometry/core/internal/model/snapshot.js';
-import { compareReports, readStoredReport, validSubjectId } from '../../report/json/validation/report.js';
-import { headerSummary } from '../../report/json/store/local-store.js';
-import { advisoryPath } from '../../report/json/store/advisory-files.js';
+import { compareReports, readStoredReport, validSubjectId } from '@repometry/report/internal/json/validation/report.js';
+import { headerSummary } from '@repometry/report/internal/json/store/local-store.js';
+import { advisoryPath } from '@repometry/report/internal/json/store/advisory-files.js';
 import { readAdvisoryRecord } from '@repometry/core/internal/model/dependency-advisory.js';
 import type { AdvisoryRecord } from '@repometry/core/internal/model/dependency-advisory.js';
-import { ObjectCache, objectPath, storedObjects } from '../../report/json/store/report-tree.js';
-import type { ObjectSource } from '../../report/json/store/report-tree.js';
-import type { Report, ReportReader } from '../../report/json/validation/report.js';
-import { commitSummary, expandSummaryCatalog, needsMaintainabilityRefresh, orderSummaries } from '../../report/json/projections/commit-summary.js';
-import type { CommitSummary } from '../../report/json/wire/summary-model.js';
-import { validateSummaryIndex } from '../../report/json/validation/summary-validation.js';
-import { dependencyCounts, needsDependencyCountRefresh } from '../../report/json/projections/dependencies.js';
+import { ObjectCache, objectPath, storedObjects } from '@repometry/report/internal/json/store/report-tree.js';
+import type { ObjectSource } from '@repometry/report/internal/json/store/report-tree.js';
+import type { Report, ReportReader } from '@repometry/report/internal/json/validation/report.js';
+import { commitSummary, expandSummaryCatalog, needsMaintainabilityRefresh, orderSummaries } from '@repometry/report/internal/json/projections/commit-summary.js';
+import type { CommitSummary } from '@repometry/report/internal/json/wire/summary-model.js';
+import { validateSummaryIndex } from '@repometry/report/internal/json/validation/summary-validation.js';
+import { dependencyCounts, needsDependencyCountRefresh } from '@repometry/report/internal/json/projections/dependencies.js';
 
 /** Reads a report store straight from a Git revision of a storage branch, without a checkout. */
 export class GitReportReader implements ReportReader {
