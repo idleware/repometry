@@ -1,10 +1,12 @@
 import { phaseTimer } from '@repometry/core/internal/model/progress.js';
 import type { PhaseTimes } from '@repometry/core/internal/model/progress.js';
-import { rangeSaveSession } from '@repometry/report/internal/json/store/local-store.js';
+import { LocalReportStore, rangeSaveSession } from '@repometry/report/internal/json/store/local-store.js';
 import type { Distribution } from '../compose/distribution.js';
 import type { FileThreads } from '../compose/file-threads.js';
 import { HistoryCache } from '../compose/history-cache.js';
 import { inspectWithOptions } from '../compose/inspect.js';
+import { inspectionKey } from '../compose/inspection-key.js';
+import { savedImports } from '../compose/saved-imports.js';
 import { detectMissingLanguages } from '../compose/language-discovery.js';
 import type { MissingLanguagePlugin } from '../compose/language-discovery.js';
 import type { Report } from '@repometry/core/internal/model/report.js';
@@ -14,6 +16,7 @@ export interface RangeInspection {
   readonly directory: string;
   readonly output: string;
   readonly exclude: readonly string[];
+  readonly profileKey: string;
 }
 
 export type CommitOutcome =
@@ -63,14 +66,27 @@ export function rangeInspector(inspection: RangeInspection, config: Awaited<Retu
   const { plugins, ...profile } = config;
   const history = new HistoryCache(profile);
   const save = rangeSaveSession();
-  const { directory, output, exclude } = inspection;
+  const { directory, output, exclude, profileKey } = inspection;
+  const store = new LocalReportStore(output);
   return async (revision: string): Promise<ObservedCommit> => {
     const inventory = detectMissingLanguages(plugins);
     const timer = phaseTimer();
+    const carried = await savedImports(store, revision, await savedCommitConfig(store, revision));
+    const key = inspectionKey(profileKey, carried?.key);
     const report = await save(() => inspectWithOptions({ directory, output, source: { revision }, exclude,
-      ignore: config.ignore, plugins, parsers: config.parsers }, { history, deferSummary: true, inventory, progress: timer, threads: threads() }));
+      ignore: config.ignore, plugins, parsers: config.parsers }, { history, deferSummary: true, inventory, progress: timer, threads: threads(), inspectionKey: key, importKey: carried?.key, carried }));
     return { report, missingLanguagePlugins: inventory.results(), times: timer.times() };
   };
+}
+
+/** Older packed reports are loaded only when their evidence is needed. */
+export async function savedCommitConfig(store: LocalReportStore, id: string, includeLegacy = true): Promise<Report['appliedConfig'] | undefined> {
+  try {
+    return await store.hasReport({ kind: 'commit', id }) ? await store.savedAppliedConfig(id, includeLegacy) : undefined;
+  } catch (error) {
+    if (error instanceof Error && 'code' in error && (error.code === 'ENOENT' || error.code === 'ENOTDIR')) return undefined;
+    throw error;
+  }
 }
 
 interface ObservedCommit {

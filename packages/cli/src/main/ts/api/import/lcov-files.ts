@@ -16,7 +16,8 @@ export function hasCoverageInputs({ lcov, goCover, cobertura }: CoverageInputs):
   return lcov !== undefined || goCover !== undefined || cobertura !== undefined;
 }
 
-export async function readCoverageFiles({ lcov, goCover, cobertura }: CoverageInputs, source: CoverageSource) {
+export async function readCoverageFiles({ lcov, goCover, cobertura }: CoverageInputs, source: CoverageSource,
+  readBytes: (path: string) => Promise<Buffer> = readFile) {
   const lcovPaths = paths(lcov);
   const goPaths = paths(goCover);
   const coberturaPaths = paths(cobertura);
@@ -25,9 +26,9 @@ export async function readCoverageFiles({ lcov, goCover, cobertura }: CoverageIn
   if (cobertura !== undefined && coberturaPaths.length === 0) throw new Error('Provide at least one Cobertura file');
   if (lcovPaths.length === 0 && goPaths.length === 0 && coberturaPaths.length === 0) throw new Error('Provide at least one coverage input');
   const [lcovSources, goSources, coberturaSources] = await Promise.all([
-    Promise.all(lcovPaths.map(readInput)),
-    readGoCoverFiles(goPaths, source),
-    Promise.all(coberturaPaths.map(file => readCobertura(file, source))),
+    Promise.all(lcovPaths.map(path => readInput(path, readBytes))),
+    readGoCoverFiles(goPaths, source, readBytes),
+    Promise.all(coberturaPaths.map(file => readCobertura(file, source, readBytes))),
   ]);
   const sources = [...lcovSources, ...goSources, ...coberturaSources];
   sources.sort((a, b) => comparePaths(a.digest, b.digest));
@@ -38,14 +39,14 @@ function paths(input: LcovFiles | undefined): readonly string[] {
   return typeof input === 'string' ? [input] : input ?? [];
 }
 
-async function readGoCoverFiles(files: readonly string[], source: CoverageSource) {
+async function readGoCoverFiles(files: readonly string[], source: CoverageSource, readBytes: (path: string) => Promise<Buffer>) {
   if (files.length === 0) return [];
-  const [goSource, inputs] = await Promise.all([goCoverSource(source), Promise.all(files.map(readInput))]);
+  const [goSource, inputs] = await Promise.all([goCoverSource(source), Promise.all(files.map(path => readInput(path, readBytes)))]);
   return inputs.map((input, index) => ({ ...input, text: goCoverToLcov(input.text, files[index]!, goSource) }));
 }
 
-async function readCobertura(path: string, source: CoverageSource) {
-  const bytes = await readFile(path);
+async function readCobertura(path: string, source: CoverageSource, readBytes: (path: string) => Promise<Buffer>) {
+  const bytes = await readBytes(path);
   let text: string;
   try {
     text = utf8(bytes);
@@ -55,7 +56,7 @@ async function readCobertura(path: string, source: CoverageSource) {
   return { text: coberturaToLcov(text, path, source), digest: digest(text) };
 }
 
-async function readInput(path: string) {
-  const text = utf8(await readFile(path));
+async function readInput(path: string, readBytes: (path: string) => Promise<Buffer>) {
+  const text = utf8(await readBytes(path));
   return { text, digest: digest(text) };
 }

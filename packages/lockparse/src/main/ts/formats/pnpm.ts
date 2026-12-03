@@ -5,7 +5,7 @@ import { referenceKey } from './pnpm-keys.js';
 import type { PnpmMajor } from './pnpm-keys.js';
 import { readPnpmLock } from './pnpm-lock.js';
 import type { DependencyKind, Entry, Importer } from './pnpm-lock.js';
-import { registryHost } from './public-registry.js';
+import { configuredMirror, registryHost } from './public-registry.js';
 import type { LockEdge, LockFormat, LockGraph, LockInput, LockPackage, Loss } from '../model.js';
 
 export const pnpm: LockFormat = { id: 'pnpm', ecosystem: 'npm', files: ['pnpm-lock.yaml'],
@@ -137,6 +137,7 @@ export function readPnpm(input: LockInput): LockGraph {
       return { id, name, ...(version === undefined ? {} : { version }), source,
         ...(input.detectPublicRegistry && source === 'registry' && registryHost(tarball, 'registry.npmjs.org')
           ? { publicRegistry: true as const } : {}),
+        ...((source === 'registry' || source === 'url') && configuredMirror(tarball, input.registryMirrors?.npm) ? { mirrorRegistry: true as const } : {}),
         ...(input.recordLocalPackageEvidence && revision !== undefined ? { sourceRevision: revision } : {}),
         ...(integrity === undefined ? {} : { integrity }),
         // pnpm 5 and 6 record dev and optional on every package; later lockfiles leave them to the graph.

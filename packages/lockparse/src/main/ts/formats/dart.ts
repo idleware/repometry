@@ -1,3 +1,4 @@
+import { configuredMirror } from './public-registry.js';
 import { readLines } from './lines.js';
 import type { LockFormat, LockGraph, LockInput, LockPackage, Loss, PackageSource } from '../model.js';
 
@@ -101,7 +102,7 @@ function packageRows(text: string): Iterable<Row> {
   return table.rows.values();
 }
 
-function packageOf({ name, line, endLine, details, description }: Row, detectPublicRegistry: boolean): LockPackage {
+function packageOf({ name, line, endLine, details, description }: Row, input: LockInput): LockPackage {
   const version = details.get('version');
   const source = details.get('source');
   if (!version || !packageVersion.test(version) || !source) throw new Error('Incomplete Dart package record');
@@ -111,12 +112,13 @@ function packageOf({ name, line, endLine, details, description }: Row, detectPub
   const direct = dependency === 'transitive' ? false : dependency?.startsWith('direct ') ? true : 'unknown';
   return { name, id: 'pkg:pub/' + encodeURIComponent(name) + '@' + encodeURIComponent(version), version,
     source: kinds.get(source) ?? 'unknown', direct, line, endLine, groups: dependency === undefined ? [] : [dependency],
-    ...(detectPublicRegistry && source === 'hosted' && officialRegistry.has(description.get('url') ?? '') ? { publicRegistry: true as const } : {}),
+    ...(input.detectPublicRegistry && source === 'hosted' && officialRegistry.has(description.get('url') ?? '') ? { publicRegistry: true as const } : {}),
+    ...(source === 'hosted' && configuredMirror(description.get('url'), input.registryMirrors?.pub) ? { mirrorRegistry: true as const } : {}),
     ...(integrity === undefined ? {} : { integrity }) };
 }
 
-export function readDart({ text, detectPublicRegistry = false }: LockInput): LockGraph {
-  const packages = Array.from(packageRows(text), row => packageOf(row, detectPublicRegistry));
+export function readDart(input: LockInput): LockGraph {
+  const packages = Array.from(packageRows(input.text), row => packageOf(row, input));
   const losses: Loss[] = ['edges', 'roots'];
   if (packages.some(pkg => pkg.direct === 'unknown')) losses.push('direct');
   if (packages.some(pkg => pkg.groups.length === 0)) losses.push('groups');

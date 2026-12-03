@@ -16,11 +16,19 @@ const exactCompanions = new Map([
 ]);
 
 export function isDependencyManifest(path: string): boolean {
-  return manifestNames.has(path.slice(path.lastIndexOf('/') + 1));
+  return manifestNames.has(path.slice(path.lastIndexOf('/') + 1)) || isNuGetConfig(path);
 }
 
-export function isYarnConfig(path: string): boolean {
+function isYarnConfig(path: string): boolean {
   return path.slice(path.lastIndexOf('/') + 1) === '.yarnrc.yml';
+}
+
+function isNuGetConfig(path: string): boolean {
+  return path.slice(path.lastIndexOf('/') + 1).toLowerCase() === 'nuget.config';
+}
+
+export function recordsRegistryConfig(path: string): boolean {
+  return isYarnConfig(path) || isNuGetConfig(path);
 }
 
 export function selectLockInputs(locks: readonly SourceFile[], manifests: readonly SourceFile[],
@@ -37,9 +45,10 @@ export function selectLockInputs(locks: readonly SourceFile[], manifests: readon
     if (name === 'go.mod' && !companion) return [];
     const workspace = workspaceLocks.get(name);
     const companions = workspace !== undefined ? named(workspace).filter(row => row.path.startsWith(folder)) : companion ? [companion] : [];
-    const applies = (path: string) => isYarnConfig(path) && folder.startsWith(path.slice(0, path.lastIndexOf('/') + 1));
-    if (name === 'yarn.lock') companions.push(...manifests.filter(({ path }) => applies(path)));
-    const missing = name === 'yarn.lock' ? unavailable.filter(applies) : [];
+    const registryConfig = name === 'yarn.lock' ? isYarnConfig : name === 'packages.lock.json' ? isNuGetConfig : undefined;
+    const applies = (path: string) => registryConfig?.(path) === true && folder.startsWith(path.slice(0, path.lastIndexOf('/') + 1));
+    if (registryConfig !== undefined) companions.push(...manifests.filter(({ path }) => applies(path)));
+    const missing = registryConfig === undefined ? [] : unavailable.filter(applies);
     return [{ ...file, ...(companions.length ? { companions } : {}), ...(missing.length ? { unavailableCompanions: missing } : {}) }];
   });
 }

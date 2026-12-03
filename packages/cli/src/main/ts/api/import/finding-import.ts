@@ -14,6 +14,7 @@ export type { FindingInput } from '@repometry/core/internal/model/scanner-import
 interface Imported {
   readonly findings: readonly Finding[];
   readonly metadata: ImportMetadata;
+  readonly evidence: { readonly metadata: ImportMetadata; readonly findings: readonly Finding[] };
 }
 
 type Level = Finding['level'];
@@ -22,8 +23,8 @@ export type Parsed = { tools: readonly Scanner[]; items: readonly FindingRecord[
 type MapPath = (path: string) => string | null;
 
 export async function importFindings(input: FindingInput, root: string, excludes: (path: string) => boolean,
-  knownPaths: ReadonlySet<string> | undefined): Promise<Imported> {
-  const bytes = await readFile(input.file);
+  knownPaths: ReadonlySet<string> | undefined, readBytes: (path: string) => Promise<Buffer> = readFile): Promise<Imported> {
+  const bytes = await readBytes(input.file);
   let parsed: Parsed;
   try {
     const value: unknown = JSON.parse(bytes.toString('utf8'));
@@ -38,8 +39,11 @@ export async function importFindings(input: FindingInput, root: string, excludes
   if (settingsDigest !== null && !/^[a-f0-9]{64}$/.test(settingsDigest)) throw new Error('Invalid scanner configuration digest');
   const tools = toolVersion === undefined ? parsed.tools : [{ name: parsed.tools[0]!.name, version: toolVersion }];
   const { findings, unmapped } = mappedFindings(parsed.items, excludes, knownPaths);
-  return { findings, metadata: { format: input.format, category: input.category, inputDigest: digest(bytes), tools, settingsDigest, scope,
-    imported: findings.length, reported: parsed.items.length, unmapped, units: parsed.units } };
+  const metadata = { format: input.format, category: input.category, inputDigest: digest(bytes), tools, settingsDigest, scope,
+    imported: findings.length, reported: parsed.items.length, unmapped, units: parsed.units };
+  const full = mappedFindings(parsed.items, () => false, knownPaths);
+  return { findings, metadata, evidence: { findings: full.findings,
+    metadata: { ...metadata, imported: full.findings.length, unmapped: full.unmapped } } };
 }
 
 function mappedFindings(items: readonly FindingRecord[], excludes: (path: string) => boolean,

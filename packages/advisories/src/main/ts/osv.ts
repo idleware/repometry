@@ -1,5 +1,6 @@
 import { advisoryDate, advisoryId } from '@repometry/core/internal/model/dependency-advisory.js';
 import type { AdvisoryReference } from '@repometry/core/internal/model/dependency-advisory.js';
+import { networkBase, repometryUserAgent } from '@repometry/core/internal/model/network-client.js';
 import { isRecord } from '@repometry/core/internal/model/plugin-data.js';
 
 export const osvBatchSize = 1000;
@@ -32,7 +33,13 @@ function parsePage(value: unknown): Page {
 }
 
 export class OsvClient {
-  constructor(private readonly origin = 'https://api.osv.dev') {}
+  private readonly base: URL;
+  private readonly userAgent: string;
+
+  constructor(origin = 'https://api.osv.dev', version?: string) {
+    this.base = networkBase(origin);
+    this.userAgent = repometryUserAgent(version);
+  }
 
   async query(purls: readonly string[], signal: AbortSignal): Promise<ReadonlyMap<string, readonly AdvisoryReference[]>> {
     const results = new Map<string, readonly AdvisoryReference[]>();
@@ -45,7 +52,7 @@ export class OsvClient {
 
   advisory(id: string, signal: AbortSignal): Promise<unknown> {
     if (!advisoryId(id)) throw new Error('Invalid OSV advisory ID');
-    return this.read('/v1/vulns/' + encodeURIComponent(id), { method: 'GET' }, signal);
+    return this.read('v1/vulns/' + encodeURIComponent(id), { method: 'GET' }, signal);
   }
 
   private async queryBatch(purls: readonly string[], results: Map<string, readonly AdvisoryReference[]>, signal: AbortSignal): Promise<void> {
@@ -56,7 +63,7 @@ export class OsvClient {
       const body = JSON.stringify({ queries: pending.map(({ purl, token }) => ({
         package: { purl }, ...(token === undefined ? {} : { page_token: token }),
       })) });
-      const reply = await this.read('/v1/querybatch', { method: 'POST', headers: { 'content-type': 'application/json' }, body }, signal);
+      const reply = await this.read('v1/querybatch', { method: 'POST', headers: { 'content-type': 'application/json' }, body }, signal);
       if (!isRecord(reply) || !Array.isArray(reply.results) || reply.results.length !== pending.length) {
         throw new Error('OSV returned a different number of results than queried packages');
       }
@@ -80,9 +87,11 @@ export class OsvClient {
 
   private async read(path: string, request: RequestInit, signal: AbortSignal): Promise<unknown> {
     const deadline = AbortSignal.any([signal, AbortSignal.timeout(osvRequestTimeout)]);
+    const headers = new Headers(request.headers);
+    headers.set('user-agent', this.userAgent);
     let response: Response;
     try {
-      response = await fetch(new URL(path, this.origin), { ...request, signal: deadline, redirect: 'error' });
+      response = await fetch(new URL(path, this.base), { ...request, headers, signal: deadline, redirect: 'error' });
     } catch {
       throw new Error(deadline.aborted ? 'OSV check timed out' : 'Could not reach OSV');
     }

@@ -78,7 +78,11 @@ async function readInventory(context: InspectionInputs, registry: readonly Regis
   const decoder = new TextDecoder('utf-8', { fatal: true });
   const inventory: DependencySource[] = [];
   for (const input of context.read('licenseFiles', licenseFiles)) {
-    const { path, bytes, format } = input;
+    const { path, bytes, format, normalized } = input;
+    if (normalized !== undefined) {
+      inventory.push(normalized);
+      continue;
+    }
     try {
       const text = decoder.decode(bytes);
       const found = new Map(registry.filter(row => row.path === path).map(row => [row.id, row.license]));

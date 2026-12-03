@@ -114,7 +114,7 @@ Before 0.8.0, a report file held the whole report without objects. Its first lin
 - `strings` lists the strings, and `shapes` the key lists of objects.
 - In `data`, `null`, booleans and numbers stand for themselves; `[0, i]` is string `i`, `[1, …]` an array, and `[k, …]` with `k` ≥ 2 an object with the keys of shape `k − 2`.
 
-Repometry reads these files, and a plain report with schema `urn:repometry:schema:report:2`, as they are; a store can mix all types. Analysing such a commit again without `--skip-saved` saves it in the current layout.
+Repometry reads these files, and a plain report with schema `urn:repometry:schema:report:2`, as they are; a store can mix all types. Analysing such a commit again saves it in the current layout.
 
 ## Checking a store
 

@@ -6,7 +6,9 @@ import { isRecord } from '@repometry/core/internal/model/plugin-data.js';
 import { MetadataCache } from './cache.js';
 import type { Answer, Key } from './cache.js';
 import type { Get } from './http.js';
-import { resolvers } from './resolvers.js';
+import { digest } from '@repometry/core/internal/model/snapshot.js';
+import type { RegistryMirrors } from './mirrors.js';
+import { resolverFor } from './resolvers.js';
 import type { Coordinate, Resolver } from './resolvers.js';
 
 export type Lookup = Key & { readonly coordinate: Coordinate };
@@ -18,7 +20,8 @@ export type Lookup = Key & { readonly coordinate: Coordinate };
 export class RegistrySession {
   private readonly answers = new Map<string, Promise<Answer>>();
 
-  constructor(private readonly directory: () => string = () => join(cacheRoot(), 'registry')) {}
+  constructor(private readonly directory: () => string = () => join(cacheRoot(), 'registry'),
+    private readonly mirrors: RegistryMirrors = new Map()) {}
 
   lookup(key: Lookup, get: Get, now: () => number = Date.now): Promise<Answer> {
     const id = JSON.stringify([key.ecosystem, key.name, key.version]);
@@ -34,10 +37,14 @@ export class RegistrySession {
 
   private async resolve({ ecosystem, name, version, coordinate }: Lookup, get: Get, now: () => number): Promise<Answer> {
     const key = { ecosystem, name, version };
-    const cache = new MetadataCache(this.directory());
+    const mirror = this.mirrors.get(ecosystem);
+    const directory = mirror === undefined ? this.directory() : join(this.directory(), 'mirrors', digest(mirror.href));
+    const cache = new MetadataCache(directory);
     const cached = await cache.read(key, now());
     if (cached !== undefined) return cached;
-    const metadata = await fetchMetadata(resolvers[key.ecosystem], coordinate, get);
+    const resolver = resolverFor(ecosystem);
+    if (resolver === undefined) throw new Error('No registry resolver for ' + ecosystem);
+    const metadata = await fetchMetadata(resolver, coordinate, get, mirror);
     const fetchedAt = new Date(now()).toISOString();
     if (metadata === undefined) {
       await cache.write({ ...key, fetchedAt, notFound: true });
@@ -50,9 +57,10 @@ export class RegistrySession {
 }
 
 /** Reads one version's metadata: undefined when the registry does not know it; an error for a failed or malformed answer. */
-export async function fetchMetadata(resolver: Resolver, coordinate: Coordinate, get: Get): Promise<RegistryMetadata | undefined> {
-  const url = resolver.url(coordinate);
-  if (url === undefined) throw new Error('The registry cannot name ' + coordinate.name);
+export async function fetchMetadata(resolver: Resolver, coordinate: Coordinate, get: Get, mirror?: URL): Promise<RegistryMetadata | undefined> {
+  const official = resolver.url(coordinate);
+  if (official === undefined) throw new Error('The registry cannot name ' + coordinate.name);
+  const url = mirror === undefined ? official : new URL(new URL(official).pathname.slice(1), mirror).href;
   const host = new URL(url).host;
   const malformed = () => new Error(host + ' returned malformed data');
   const first = await get(url, resolver.text ? 'text' : 'json');

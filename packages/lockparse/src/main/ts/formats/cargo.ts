@@ -1,3 +1,4 @@
+import { configuredMirror } from './public-registry.js';
 import { readCargoLock } from './cargo-lock.js';
 import { cargoEvidence } from './cargo-roots.js';
 import type { LockEdge, LockFormat, LockGraph, LockInput, LockPackage, Loss, PackageSource } from '../model.js';
@@ -33,7 +34,7 @@ function identity(name: string, version: string, sourceId: string | undefined, s
 type ParsedLock = ReturnType<typeof readCargoLock>;
 
 function readEntry({ fields, line, endLine }: ParsedLock['packages'][number],
-  metadata: ParsedLock['metadata'], detectPublicRegistry: boolean): CargoEntry {
+  metadata: ParsedLock['metadata'], input: LockInput): CargoEntry {
   const name = fields.get('name');
   const version = fields.get('version');
   if (typeof name !== 'string' || !namePattern.test(name) || typeof version !== 'string' || !versionPattern.test(version)) {
@@ -50,9 +51,10 @@ function readEntry({ fields, line, endLine }: ParsedLock['packages'][number],
     throw new Error('Invalid Cargo dependency list at line ' + line);
   }
   const dependencies = replacement === undefined ? deps : [...deps, replacement];
-  const publicRegistry = detectPublicRegistry && source === 'registry' && cratesIo.has(sourceId!);
+  const mirrorRegistry = source === 'registry' && configuredMirror(sourceId?.replace(/^(?:registry|sparse)\+/, ''), input.registryMirrors?.cargo);
+  const publicRegistry = input.detectPublicRegistry && source === 'registry' && cratesIo.has(sourceId!);
   return { sourceId, dependencies, locked: { name, version, source, id: identity(name, version, sourceId, source),
-    line, endLine, ...(integrity === undefined ? {} : { integrity }), ...(publicRegistry ? { publicRegistry: true as const } : {}) } };
+    line, endLine, ...(integrity === undefined ? {} : { integrity }), ...(publicRegistry ? { publicRegistry: true as const } : {}), ...(mirrorRegistry ? { mirrorRegistry: true as const } : {}) } };
 }
 
 function dependencyIndex(entries: readonly CargoEntry[]): ReadonlyMap<string, string | null> {
@@ -87,9 +89,8 @@ function readEdges(entries: readonly CargoEntry[]) {
 
 export function readCargo(input: LockInput): LockGraph {
   const lock = readCargoLock(input.text);
-  const detect = input.detectPublicRegistry === true;
-  const root = lock.root === undefined ? undefined : readEntry(lock.root, lock.metadata, detect);
-  const entries = lock.packages.map(entry => readEntry(entry, lock.metadata, detect));
+  const root = lock.root === undefined ? undefined : readEntry(lock.root, lock.metadata, input);
+  const entries = lock.packages.map(entry => readEntry(entry, lock.metadata, input));
   if (root !== undefined) entries.unshift(root);
   if (new Set(entries.map(({ locked }) => locked.id)).size !== entries.length) throw new Error('Duplicate Cargo package identity');
   const { edges, incomplete } = readEdges(entries);

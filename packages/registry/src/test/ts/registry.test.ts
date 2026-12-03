@@ -5,12 +5,14 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import type { TestContext } from 'node:test';
 import { registryRecordPath } from '@repometry/core/internal/model/dependency-registry.js';
-import type { RegistryEcosystem } from '@repometry/core/internal/model/dependency-registry.js';
 import { MetadataCache, notFoundLifetime } from '../../main/ts/cache.js';
 import { registryGet } from '../../main/ts/http.js';
 import type { Get } from '../../main/ts/http.js';
 import { fetchMetadata, RegistrySession } from '../../main/ts/lookup.js';
-import { expandComposer, goEscape, resolvers } from '../../main/ts/resolvers.js';
+import { expandComposer, resolvers } from '../../main/ts/resolvers.js';
+import type { RegistryKind } from '../../main/ts/resolvers.js';
+import { registryMirrors } from '../../main/ts/mirrors.js';
+import { registryTargets } from '../../main/ts/targets.js';
 import { scanRegistries } from '../../main/ts/scan.js';
 
 const fixtures = new URL('../../../../src/test/fixtures/', import.meta.url);
@@ -30,7 +32,7 @@ function served(documents: Readonly<Record<string, string | undefined>>) {
   return { get, asked };
 }
 
-async function resolve(ecosystem: RegistryEcosystem, name: string, version: string, documents: Readonly<Record<string, string | undefined>>, id = '') {
+async function resolve(ecosystem: RegistryKind, name: string, version: string, documents: Readonly<Record<string, string | undefined>>, id = '') {
   const { get, asked } = served(documents);
   const metadata = await fetchMetadata(resolvers[ecosystem], { name, version, id }, get);
   assert.deepEqual(asked, Object.keys(documents));
@@ -53,24 +55,19 @@ test('PyPI prefers the license expression, then a short license, then classifier
 });
 
 test('registries map known license names to SPDX, and keep a list as declared when one name is unknown', () => {
-  const pypi = (info: Record<string, unknown>) => resolvers.pypi.extract({ info }, { name: 'a', version: '1', id: '' })?.license;
+  const pypi = (info: Record<string, unknown>) => resolvers.pypi.extract({ info })?.license;
   const classifier = (name: string) => 'License :: OSI Approved :: ' + name;
   assert.equal(pypi({ license: 'MIT License' }), 'MIT');
   assert.equal(pypi({ classifiers: [classifier('MIT License'), classifier('GNU General Public License v2 or later (GPLv2+)')] }),
     'GPL-2.0-or-later AND MIT');
   assert.equal(pypi({ classifiers: [classifier('MIT License'), classifier('Apache Software License')] }),
     '(Apache Software License) AND (MIT License)');
-  const gems = resolvers.rubygems.extract({ licenses: ['Apache License 2.0', 'MIT'] }, { name: 'a', version: '1', id: '' });
+  const gems = resolvers.rubygems.extract({ licenses: ['Apache License 2.0', 'MIT'] });
   assert.equal(gems?.license, 'Apache-2.0 AND MIT');
-  const cpan = (license: string[]) => resolvers.cpan.extract({ release: { license } }, { name: 'a', version: '1', id: '' })?.license;
-  assert.equal(cpan(['perl_5']), 'Artistic-1.0-Perl OR GPL-1.0-or-later');
-  assert.equal(cpan(['apache_2_0', 'mit']), 'Apache-2.0 AND mit');
-  assert.equal(cpan(['bsd', 'open_source']), 'bsd AND open_source');
-  // CPAN strings mean nothing elsewhere.
-  assert.equal(resolvers.npm.extract({ license: 'bsd' }, { name: 'a', version: '1', id: '' })?.license, 'bsd');
+  assert.equal(resolvers.npm.extract({ license: 'bsd' })?.license, 'bsd');
 });
 
-test('crates.io, RubyGems, Pub, the Go proxy and CRAN read one document each', async () => {
+test('crates.io, RubyGems, Pub and CRAN read one document each', async () => {
   assert.deepEqual(await resolve('cargo', 'serde', '1.0.200', { 'https://crates.io/api/v1/crates/serde/1.0.200': 'cargo-serde.json' }),
     { license: 'MIT OR Apache-2.0', authors: ['David Tolnay'], publishedAt: '2024-05-01T16:00:47.131Z' });
   assert.deepEqual(await resolve('rubygems', 'rake', '13.0.6', { 'https://rubygems.org/api/v2/rubygems/rake/versions/13.0.6.json': 'rubygems-rake.json' }),
@@ -78,9 +75,6 @@ test('crates.io, RubyGems, Pub, the Go proxy and CRAN read one document each', a
   // Pub publishes no license.
   assert.deepEqual(await resolve('pub', 'http', '1.2.0', { 'https://pub.dev/api/packages/http/versions/1.2.0': 'pub-http.json' }),
     { publishedAt: '2024-01-16T22:46:38.816Z' });
-  assert.equal(goEscape('github.com/BurntSushi/toml'), 'github.com/!burnt!sushi/toml');
-  assert.deepEqual(await resolve('go', 'github.com/BurntSushi/toml', 'v1.3.2',
-    { 'https://proxy.golang.org/github.com/!burnt!sushi/toml/@v/v1.3.2.info': 'go-toml.json' }), { publishedAt: '2023-06-08T06:14:45.000Z' });
   assert.deepEqual(await resolve('cran', 'jsonlite', '1.8.8', { 'https://crandb.r-pkg.org/jsonlite/1.8.8': 'cran-jsonlite.json' }),
     { license: 'MIT + file LICENSE', authors: ['Jeroen Ooms', 'Duncan Temple Lang', 'Lloyd Hilaiel'], publishedAt: '2023-12-04T15:20:02.000Z' });
 });
@@ -111,35 +105,6 @@ test('Hex reads the licenses and the release date from the package document', as
   assert.equal(await resolve('hex', 'jason', '0.0.1', { [url]: 'hex-jason.json' }), undefined);
 });
 
-test('Maven reads licenses and developers from the POM text, without following its parent', async () => {
-  const junit = 'https://repo1.maven.org/maven2/junit/junit/4.13.2/junit-4.13.2.pom';
-  assert.deepEqual(await resolve('maven', 'junit:junit', '4.13.2', { [junit]: 'maven-junit.pom' }),
-    { license: 'EPL-1.0', authors: ['David Saff', 'Kevin Cooney', 'Stefan Birkner', 'Marc Philipp'] });
-  // Guava inherits its license from a parent POM, so its own POM yields nothing.
-  const guava = 'https://repo1.maven.org/maven2/com/google/guava/guava/33.0.0-jre/guava-33.0.0-jre.pom';
-  assert.deepEqual(await resolve('maven', 'com.google.guava:guava', '33.0.0-jre', { [guava]: 'maven-guava.pom' }), {});
-  const broken: Get = async () => '<project><licenses><license><name>MIT</name></license></project>';
-  await assert.rejects(fetchMetadata(resolvers.maven, { name: 'a:b', version: '1', id: '' }, broken), /repo1\.maven\.org returned malformed data/);
-  const dual: Get = async () => `<?xml version="1.0"?><!-- comment --><project><licenses>
-    <license><name>Apache License, Version 2.0</name></license><license><name><![CDATA[MIT]]></name></license></licenses></project>`;
-  assert.deepEqual(await fetchMetadata(resolvers.maven, { name: 'a:b', version: '1', id: '' }, dual),
-    { license: 'Apache-2.0 OR MIT' });
-  // A license URL identifies the license alone; a name and a URL that disagree, or an unknown name, keep the list as declared.
-  const pom = (licenses: string) => async () => `<project><licenses>${licenses}</licenses></project>`;
-  assert.deepEqual(await fetchMetadata(resolvers.maven, { name: 'a:b', version: '1', id: '' },
-    pom('<license><url>https://www.apache.org/licenses/LICENSE-2.0.txt</url></license>')), { license: 'Apache-2.0' });
-  assert.deepEqual(await fetchMetadata(resolvers.maven, { name: 'a:b', version: '1', id: '' },
-    pom('<license><name>MIT</name><url>https://www.apache.org/licenses/LICENSE-2.0</url></license><license><name>Apache 2</name></license>')),
-    { license: 'MIT OR (Apache 2)' });
-});
-
-test('CPAN names a release by the author the snapshot records', async () => {
-  assert.deepEqual(await resolve('cpan', 'Moose', '2.2207', { 'https://fastapi.metacpan.org/v1/release/ETHER/Moose-2.2207': 'cpan-moose.json' },
-    'pkg:cpan/Moose@2.2207?author=ETHER'), { license: 'Artistic-1.0-Perl OR GPL-1.0-or-later', authors: ['Stevan Little', 'Dave Rolsky', 'Jesse Luehrs'],
-    publishedAt: '2024-01-21T01:10:45.000Z' });
-  assert.equal(resolvers.cpan.url({ name: 'Moose', version: '2.2207', id: 'pkg:cpan/Moose@2.2207' }), undefined);
-});
-
 test('an unknown version is undefined and a malformed document is an error', async () => {
   assert.equal(await resolve('cargo', 'serde', '0.0.0', { 'https://crates.io/api/v1/crates/serde/0.0.0': undefined }), undefined);
   for (const body of [[], 'text', null]) {
@@ -157,7 +122,7 @@ function respond(t: TestContext, reply: (url: URL, init: RequestInit) => Respons
   return requests;
 }
 
-test('the client sends a generic User-Agent, retries once, and reads 404 as not found', async t => {
+test('the client sends a versioned User-Agent, retries once, and reads 404 as not found', async t => {
   let calls = 0;
   const requests = respond(t, url => {
     calls++;
@@ -169,10 +134,10 @@ test('the client sends a generic User-Agent, retries once, and reads 404 as not 
     if (url.pathname === '/away') return new Response(null, { status: 302, headers: { location: 'https://elsewhere.example/' } });
     return Response.json({ ok: true });
   });
-  const get = registryGet(AbortSignal.timeout(5000));
+  const get = registryGet(AbortSignal.timeout(5000), undefined, '1.2.3');
   assert.deepEqual(await get('https://registry.example/flaky', 'json'), { ok: true });
   assert.equal(calls, 2);
-  assert.ok(requests.every(({ agent }) => agent === 'repometry'));
+  assert.ok(requests.every(({ agent }) => agent === 'repometry/1.2.3'));
   assert.equal(await get('https://registry.example/missing', 'json'), undefined);
   await assert.rejects(get('https://registry.example/broken', 'json'), /registry\.example returned malformed data/);
   await assert.rejects(get('https://registry.example/down', 'json'), /registry\.example returned HTTP 500/);
@@ -310,4 +275,47 @@ source = "sparse+https://cargo.private.example/index/"
   const cold = await scanRegistries(files, { session: new RegistrySession(() => join(directory, 'cold')) });
   assert.deepEqual(cold.summary, { resolved: 0, notFound: 0, unresolved: 4, skipped: 2, reason: 'The 60 s registry time budget ran out' });
   assert.equal(asked.length, 4);
+});
+
+test('mirror settings reject unsupported kinds, credentials and non-loopback HTTP', () => {
+  for (const options of [{ go: 'https://proxy.example' }, { npm: 'https://auth:secret@mirror.example' },
+    { npm: 'https://mirror.example/?token=secret' }, { pypi: 'http://mirror.example' }]) {
+    assert.throws(() => registryMirrors(options), /registry mirror/);
+  }
+  assert.equal(registryMirrors({ npm: 'https://mirror.example/api/npm' }).get('npm')?.href, 'https://mirror.example/api/npm/');
+});
+
+test('registry cache entries and recorded origins are scoped to the configured endpoint', async t => {
+  const cache = await mkdtemp(join(tmpdir(), 'repometry-registry-mirrors-'));
+  t.after(() => rm(cache, { recursive: true, force: true }));
+  const files = [{ path: 'package-lock.json', bytes: Buffer.from(JSON.stringify({ lockfileVersion: 3, packages: {
+    '': { name: 'project' }, 'node_modules/dep': { version: '1.0.0', resolved: 'https://mirror.example/tarballs/dep.tgz' },
+  } })) }];
+  assert.deepEqual(await registryTargets(files, () => true), { targets: [], skipped: 1 });
+  const a = registryMirrors({ npm: 'https://mirror.example/first' });
+  assert.equal((await registryTargets(files, () => true, a)).targets.length, 1);
+  assert.equal((await registryTargets(files, () => true, registryMirrors({ npm: 'https://mirror.example.other/first' }))).targets.length, 0);
+  const target = (await registryTargets(files, () => true, a)).targets[0]!;
+  const calls: string[] = [];
+  const get: Get = async url => { calls.push(url); return { license: 'MIT' }; };
+  await new RegistrySession(() => cache, a).lookup(target, get);
+  await new RegistrySession(() => cache, a).lookup(target, get);
+  const b = registryMirrors({ npm: 'https://mirror.example/second' });
+  await new RegistrySession(() => cache, b).lookup(target, get);
+  assert.deepEqual(calls, ['https://mirror.example/first/dep/1.0.0', 'https://mirror.example/second/dep/1.0.0']);
+});
+
+test('NuGet can query only one source selected by a committed clear and single feed', async () => {
+  const bytes = Buffer.from(JSON.stringify({ version: 1, dependencies: { net8: {
+    'Newtonsoft.Json': { type: 'Direct', resolved: '13.0.3' }, Local: { type: 'Project' },
+  } } }));
+  const config = (sources: string) => Buffer.from('<configuration><packageSources>' + sources + '</packageSources></configuration>');
+  const source = '<add key="nuget.org" value="https://api.nuget.org/v3/index.json"/>';
+  const list = (files: readonly { path: string; bytes: Buffer }[], unavailableCompanions?: readonly string[]) =>
+    registryTargets([{ path: 'packages.lock.json', bytes, companions: files, unavailableCompanions }], () => true);
+  assert.equal((await list([{ path: 'NuGet.Config', bytes: config('<clear/>' + source) }])).targets[0]?.name, 'Newtonsoft.Json');
+  assert.equal((await list([{ path: 'NuGet.Config', bytes: config(source) }])).targets.length, 0);
+  assert.equal((await list([{ path: 'NuGet.Config', bytes: config('<clear/>' + source) }], ['sub/nuget.config'])).targets.length, 0);
+  assert.equal((await list([{ path: 'NuGet.Config', bytes: config('<clear/>' + source
+    + '<add key="private" value="https://mirror.example/v3/index.json"/>') }])).targets.length, 0);
 });

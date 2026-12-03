@@ -9,9 +9,12 @@ import { reportSchema } from '@repometry/core/internal/model/report.js';
 import type { Report } from '@repometry/core/internal/model/report.js';
 import { loadConfig } from '../../main/ts/cli/config.js';
 import { LocalReportStore } from '@repometry/report/internal/json/store/local-store.js';
-import { analyzeCommits, fitsAnotherWorker, isSaved, RangePlan, ThreadShares } from '../../main/ts/cli/range-jobs.js';
+import { analyzeCommits, fitsAnotherWorker, RangePlan, ThreadShares } from '../../main/ts/cli/range-jobs.js';
 import { analysisProfile } from '@repometry/core/internal/usecases/analysis/analysis-report.js';
-import { profileForConfiguredPlugins } from '../../main/ts/compose/inspect.js';
+import { inspectionKey, inspectionProfileKey } from '../../main/ts/compose/inspection-key.js';
+import { savedCommitConfig } from '../../main/ts/cli/range-inspection.js';
+import { savedImports } from '../../main/ts/compose/saved-imports.js';
+import { registeredPlugin } from '@repometry/core/internal/usecases/analysis/registered-plugin.js';
 import { packJson } from '@repometry/report/internal/json/wire/compact-json.js';
 
 const mib = 1024 * 1024;
@@ -185,9 +188,9 @@ async function rangeFixture(t: TestContext) {
   t.after(() => rm(root, { recursive: true, force: true }));
   const configuration = { value: {}, root, file: undefined };
   const config = await loadConfig(configuration.value, root, undefined);
-  const inspection = { directory: join(root, 'missing-repository'), output: join(root, 'reports'), exclude: [] };
+  const inspection = { directory: join(root, 'missing-repository'), output: join(root, 'reports'), exclude: [], profileKey: inspectionProfileKey(config, []) };
   t.mock.method(process.stderr, 'write', () => true);
-  return { inspection, config, configuration, skipSaved: false, concurrency: 1 };
+  return { inspection, config, configuration, concurrency: 1 };
 }
 
 test('a saved report is skipped and the summary remains available when a pending revision fails', async t => {
@@ -195,16 +198,15 @@ test('a saved report is skipped and the summary remains available when a pending
   const { output } = options.inspection;
   const saved = revisions[0]!, pending = revisions[1]!, outdated = revisions[2]!;
   const store = new LocalReportStore(output);
-  const report = (id: string, profile: string): Report => ({ schema: reportSchema, subject: { kind: 'commit', id },
-    generatedAt: '2026-11-30T00:00:00.000Z', status: 'complete', appliedConfig: { profile },
+  const importKey = 'external-evidence';
+  const key = inspectionKey(options.inspection.profileKey, importKey);
+  const report = (id: string, profile: string, inspectionKey: string): Report => ({ schema: reportSchema, subject: { kind: 'commit', id },
+    generatedAt: '2026-11-30T00:00:00.000Z', status: 'complete', appliedConfig: { profile, inspectionKey, importKey },
     definitions: {}, scope: { files: 0, parsed: 0 }, measurements: [], diagnostics: [] });
-  await store.save(report(saved, analysisProfile));
+  await store.save(report(saved, analysisProfile, key));
   // An inspection from a Repometry with another analysis profile is inspected again.
-  await store.save(report(outdated, 'repository/v1'));
+  await store.save(report(outdated, 'repository/v1', 'old-key'));
   await rm(join(output, 'summary.json'));
-  assert.equal(await isSaved(output, saved), true);
-  assert.equal(await isSaved(output, pending), false);
-  assert.equal(await isSaved(output, outdated), false);
 
   const result = await analyzeCommits([saved, pending, outdated], { ...options, skipSaved: true });
   assert.deepEqual(result.skipped, [saved]);
@@ -213,7 +215,7 @@ test('a saved report is skipped and the summary remains available when a pending
   assert.match(await readFile(join(output, 'summary.json'), 'utf8'), new RegExp(saved));
 });
 
-test('skip-saved preserves older inspections with imports in both current and legacy stores', async t => {
+test('older reports expose their normalized imports for re-inspection in all store formats', async t => {
   const options = await rangeFixture(t);
   const { output } = options.inspection;
   const store = new LocalReportStore(output);
@@ -231,25 +233,25 @@ test('skip-saved preserves older inspections with imports in both current and le
       await writeFile(join(output, 'commits', id, 'report.json'), JSON.stringify(stored));
       assert.equal(await store.savedProfile(id), undefined);
     }
-    assert.equal(await isSaved(output, id), true);
-  }
-  const result = await analyzeCommits(commits, { ...options, skipSaved: true });
-  assert.deepEqual(result.skipped, commits);
-  assert.deepEqual(result.failed, []);
-  const reports = await store.list();
-  for (const [index, report] of reports.entries()) {
-    assert.deepEqual(report.appliedConfig, { profile: 'repository/v3', ...importedConfigs[index] });
+    const config = await savedCommitConfig(store, id);
+    assert.deepEqual(config, { profile: 'repository/v3', ...importedConfigs[index] });
+    const retained = await savedImports(store, id, config);
+    assert.equal(retained?.origin, report.generatedAt);
+    assert.ok(retained?.key);
+    if ('coverage' in importedConfigs[index]!) assert.deepEqual(retained.coverage?.config, report.appliedConfig.coverage);
   }
 });
 
 test('only regular report files count as saved', async t => {
   const { inspection: { output } } = await rangeFixture(t);
   const directory = revisions[0]!, file = revisions[1]!;
+  const store = new LocalReportStore(output);
   await mkdir(join(output, 'commits', directory, 'report.json'), { recursive: true });
   await writeFile(join(output, 'commits', file), '');
-  assert.equal(await isSaved(output, directory), false);
-  assert.equal(await isSaved(output, file), false);
-  await assert.rejects(isSaved(output, '\0'), { code: 'ERR_INVALID_ARG_VALUE' });
+  assert.equal(await savedCommitConfig(store, directory), undefined);
+  assert.equal(await savedCommitConfig(store, file), undefined);
+  t.mock.method(store, 'hasReport', async () => { throw Object.assign(new Error('permission denied'), { code: 'EACCES' }); });
+  await assert.rejects(savedCommitConfig(store, file), { code: 'EACCES' });
 });
 
 test('parallel workers report each failed revision in input order', async t => {
@@ -286,25 +288,21 @@ test('an interrupt stops pending revisions and releases the signal listener', as
   });
 });
 
-test('a saved inspection without a plugin the config now lists is inspected again', async t => {
-  const options = await rangeFixture(t);
-  const { output } = options.inspection;
-  const store = new LocalReportStore(output);
-  const [before, withRegistry, imported, olderRegistry] = revisions.slice(10, 14) as [string, string, string, string];
-  const save = (id: string, extra: Record<string, unknown>) => store.save({ schema: reportSchema, subject: { kind: 'commit', id },
-    generatedAt: '2026-11-30T00:00:00.000Z', status: 'complete', appliedConfig: { profile: analysisProfile, ...extra },
-    definitions: {}, scope: { files: 0, parsed: 0 }, measurements: [], diagnostics: [] });
-  await save(before, {});
-  await save(withRegistry, { profile: profileForConfiguredPlugins(['registry']), configuredPlugins: ['registry'] });
-  await save(olderRegistry, { configuredPlugins: ['registry', 'advisories'] });
-  await save(imported, { coverage: { inputDigest: 'lcov' } });
-  // No plugin listed: everything saved with this profile stays.
-  for (const id of [before, withRegistry, imported, olderRegistry]) assert.equal(await isSaved(output, id, []), true, id);
-  // A newly listed plugin reaches the commits saved without it; imports still keep their inspection.
-  assert.equal(await isSaved(output, before, ['registry']), false);
-  assert.equal(await isSaved(output, withRegistry, ['registry']), true);
-  assert.equal(await isSaved(output, withRegistry, ['registry', 'advisories']), false);
-  assert.equal(await isSaved(output, olderRegistry, ['registry']), false);
-  assert.equal(await isSaved(output, olderRegistry, ['advisories']), false);
-  assert.equal(await isSaved(output, imported, ['registry']), true);
+test('the inspection key includes exclusions, plugin identity, options and imports', async t => {
+  const { config } = await rangeFixture(t);
+  const plugin = { id: 'example', api: '1', version: '1', operations: [], produces: [], kinds: ['analysis'] as const };
+  const registration = { use: 'example', builtIn: false, versionSource: 'manifest' };
+  const withPlugin = (version: string, options: { first: number; second: number }) => ({
+    ...config, plugins: [registeredPlugin({ ...plugin, version }, { ...registration, options })],
+  });
+  const a = withPlugin('1', { first: 1, second: 2 });
+  const same = withPlugin('1', { second: 2, first: 1 });
+  const key = inspectionProfileKey(a, ['test', 'vendor']);
+  assert.equal(inspectionProfileKey(same, ['./vendor/', 'test', 'vendor']), key);
+  assert.notEqual(inspectionProfileKey(config, ['test', 'vendor']), key);
+  assert.notEqual(inspectionProfileKey(a, ['vendor']), key);
+  assert.notEqual(inspectionKey(key, 'import-key'), key);
+  assert.notEqual(inspectionKey(key, 'replacement-import'), inspectionKey(key, 'import-key'));
+  assert.notEqual(inspectionProfileKey(withPlugin('1', { first: 0, second: 2 }), ['test', 'vendor']), key);
+  assert.notEqual(inspectionProfileKey(withPlugin('2', { first: 1, second: 2 }), ['test', 'vendor']), key);
 });

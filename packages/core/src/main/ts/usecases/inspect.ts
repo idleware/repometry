@@ -41,6 +41,7 @@ export interface InspectionPorts {
   readLicenseImports?(source: Pick<InspectionSource, 'root'>): Promise<ImportedLicenseEvidence>;
   readCoverage?(source: Pick<InspectionSource, 'root' | 'snapshot'>): Promise<InspectionCoverage>;
   importFindings?(report: Report, root: string, excludes: Excludes): Promise<Report>;
+  carryImports?(report: Report, source: SourceSnapshot, excludes: Excludes): Report;
   recordChurn?(report: Report, root: string, paths: readonly string[]): Promise<Report>;
 }
 
@@ -67,9 +68,10 @@ export async function executeInspection(options: InspectionOptions, ports: Inspe
     throw new Error('Analysis result does not record the requested source exclusions');
   }
   const covered = lcov && lcov.inputDigests.length > 1 ? withLcovDigests(report, lcov) : report;
-  const findings = ports.importFindings
-    ? await ports.importFindings(covered, root, sourceExclusionMatcher(excludedPaths, snapshot.generatedExcluded)) : covered;
-  const filtered = applyIgnore(findings, ignore);
+  const excludes = sourceExclusionMatcher(excludedPaths, snapshot.generatedExcluded);
+  const findings = ports.importFindings ? await ports.importFindings(covered, root, excludes) : covered;
+  const carried = ports.carryImports ? ports.carryImports(findings, snapshot, excludes) : findings;
+  const filtered = applyIgnore(carried, ignore);
   const result = snapshot.subject.kind === 'commit' && ports.recordChurn
     ? await ports.recordChurn(filtered, root, snapshot.files.map(file => file.path)) : filtered;
   await source.save(result);

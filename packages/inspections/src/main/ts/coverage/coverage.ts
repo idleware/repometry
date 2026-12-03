@@ -4,7 +4,9 @@ import type { DataContract, MetricDescriptor } from '@repometry/core/internal/en
 import { pluginManifestSchema } from '@repometry/core/internal/engine/plugin-manifest.js';
 import type { BundledManifest } from '@repometry/core/internal/engine/plugin-manifest.js';
 import { comparePaths } from '@repometry/core/internal/model/snapshot.js';
-import { definitions, measurements } from '@repometry/core/internal/model/measurement.js';
+import { coverageMeasurements, coverageMetricKinds as kinds } from '@repometry/core/internal/model/coverage-measurements.js';
+import type { CoverageRow } from '@repometry/core/internal/model/coverage-measurements.js';
+import { measurements } from '@repometry/core/internal/model/measurement.js';
 import type { Measurement } from '@repometry/core/internal/model/measurement.js';
 import { lcovLines } from '@repometry/core/internal/model/line-coverage.js';
 import type { FileLineCoverage, FunctionCallCount, HitRun, LineCoverage } from '@repometry/core/internal/model/line-coverage.js';
@@ -24,14 +26,6 @@ const coverageResult: DataContract<CoverageResult> = {
     && lcovLines.accepts(value.lineCoverage),
 };
 
-const kinds = [
-  { ids: [definitions.coverage, definitions.coveredLines, definitions.coverableLines],
-    labels: ['Line coverage', 'Covered lines', 'Measured lines'], includeEmpty: true },
-  { ids: [definitions.branchCoverage, definitions.coveredBranches, definitions.coverableBranches],
-    labels: ['Branch coverage', 'Covered branches', 'Measured branches'] },
-  { ids: [definitions.functionCoverage, definitions.coveredFunctions, definitions.coverableFunctions],
-    labels: ['Function coverage', 'Covered functions', 'Measured functions'] },
-] as const;
 const [lineMetrics, branchMetrics, functionMetrics] = kinds;
 
 export const createCoverage = (valueSchema: Readonly<Record<string, unknown>>): BundledManifest => ({
@@ -241,30 +235,16 @@ function mergedHits(hits: ReadonlyMap<number, number>): readonly HitRun[] {
 
 /** Per-file and repository ratios with their counts, for a kind the LCOV reports; nothing when it reports none. */
 function hitRows<Key>(files: ReadonlyMap<string, ReadonlyMap<Key, number>>, gaps: ReadonlyMap<string, string>,
-  { ids: [ratioId, coveredId, totalId], includeEmpty = false }: { ids: readonly [string, string, string]; includeEmpty?: boolean },
-  coveredCount?: (path: string, hits: ReadonlyMap<Key, number>) => number): Measurement[] {
-  const rows: Measurement[] = [];
-  let totalCovered = 0;
-  let totalCount = 0;
+  kind: (typeof kinds)[number], coveredCount?: (path: string, hits: ReadonlyMap<Key, number>) => number): Measurement[] {
+  const rows: CoverageRow[] = [];
   for (const [path, hits] of [...files].sort(([left], [right]) => comparePaths(left, right))) {
-    if (gaps.has(path) || (!hits.size && !includeEmpty)) continue;
+    if (gaps.has(path) || (!hits.size && !kind.includeEmpty)) continue;
     let covered = 0;
     if (coveredCount) covered = coveredCount(path, hits);
     else for (const hit of hits.values()) if (hit) covered++;
-    totalCovered += covered;
-    totalCount += hits.size;
-    rows.push({ definition: ratioId, target: 'file', path, covered, total: hits.size, value: ratio(covered, hits.size) });
+    rows.push({ path, covered, total: hits.size });
   }
-  if (totalCount === 0 && !includeEmpty) return [];
-  rows.push({ definition: ratioId, target: 'repository', covered: totalCovered, total: totalCount, value: ratio(totalCovered, totalCount) });
-  return [...rows, ...rows.flatMap(({ target, path, covered, total }): Measurement[] => [
-    { definition: coveredId, target, path, value: covered ?? null },
-    { definition: totalId, target, path, value: total ?? null },
-  ])];
-}
-
-function ratio(covered: number, total: number): number | null {
-  return total === 0 ? null : covered / total;
+  return coverageMeasurements(rows, kind);
 }
 
 function normalizeLcovPath(root: string, path: string): string {

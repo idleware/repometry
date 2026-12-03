@@ -82,9 +82,9 @@ The file has three jobs: `review` on a pull request, and `history` then `pages` 
 
 One `history` job runs at a time, so two never push from the same tip. Up to 100 wait in arrival order, and none is cancelled. Do not cancel default-branch runs in your CI workflow either.
 
-Each run's catch-up analyses up to 20 earlier first-parent commits that the branch lacks: commits whose run failed or was cancelled, commits pushed with `[skip ci]`, and on the first run the history before setup. It stops before the root commit.
+Each run's catch-up inspects up to 20 earlier first-parent commits. It reuses matching reports and carries imported evidence when refreshing a report under a different profile. The range covers commits whose run failed or was cancelled, commits pushed with `[skip ci]`, and on the first run the history before setup. It stops before the root commit.
 
-Caught-up inspections have no coverage, and the report shows it as missing, not zero. A commit's own run later replaces a caught-up inspection; a caught-up inspection never replaces one already saved.
+A newly caught-up commit has no coverage until a run supplies it. Later catch-up runs retain that commit's imported coverage.
 
 ## Permissions and the token
 
@@ -159,6 +159,8 @@ repometry-review:
 ```
 
 The root file needs the merge request rule to enable merge request pipelines. [GitLab merge request pipelines](https://docs.gitlab.com/ci/pipelines/merge_request_pipelines/#configure-merge-request-pipelines)
+
+The template keeps queued pipelines for pushes to the default branch. If you already define `workflow: rules` in your root file, add `auto_cancel: { on_new_commit: none }` to its rule for those pushes. The history job runs one at a time through its resource group. [GitLab workflow rules](https://docs.gitlab.com/ci/yaml/#workflowrulesauto_cancel)
 
 The jobs use Node.js 24 and a full Git checkout. Pin `npx --yes repometry` in the template to a release that includes the `codequality` reporter. Adjust its stage or artifact dependencies for your pipeline. To add LCOV, pass `--import lcov=coverage/lcov.info` to the current-commit analysis and to the merge request review after downloading coverage for that exact commit.
 

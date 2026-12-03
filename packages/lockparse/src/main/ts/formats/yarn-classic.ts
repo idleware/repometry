@@ -6,7 +6,7 @@ import type { Qualifier } from './js-package.js';
 import { splitDescriptor, sriIntegrity } from './yarn-graph.js';
 import type { EdgeKind, Entry, Link, YarnDraft } from './yarn-graph.js';
 import type { LockInput, PackageSource } from '../model.js';
-import { registryHost } from './public-registry.js';
+import { configuredMirror, registryHost } from './public-registry.js';
 
 interface Block {
   readonly descriptors: readonly string[];
@@ -137,7 +137,7 @@ function packageName(descriptor: string, line: number): { readonly name: string;
   return target === undefined ? parts : { name: target.name, range: target.range };
 }
 
-function readEntry(block: Block, detectPublicRegistry: boolean): Entry {
+function readEntry(block: Block, input: LockInput): Entry {
   const version = block.fields.get('version');
   if (version === undefined) throw new Error('Missing version for the entry on line ' + block.line);
   const parsed = block.descriptors.map(descriptor => packageName(descriptor, block.line));
@@ -149,11 +149,12 @@ function readEntry(block: Block, detectPublicRegistry: boolean): Entry {
   const fragment = sha1 !== null && (source === 'registry' || source === 'url') ? 'sha1:' + sha1[1]!.toLowerCase() : undefined;
   const digest = recorded ?? fragment;
   const location = resolved?.replace(/#.*$/, '') ?? '';
-  const publicRegistry = detectPublicRegistry && source === 'registry'
+  const publicRegistry = input.detectPublicRegistry && source === 'registry'
     && (registryHost(location, 'registry.yarnpkg.com') || registryHost(location, 'registry.npmjs.org'));
   return { name: parsed[0]!.name, version, source, qualifiers, identity: location,
     fallback: ['download_url', location], line: block.line, endLine: block.endLine,
-    ...(digest === undefined ? {} : { integrity: digest }), ...(publicRegistry ? { publicRegistry: true as const } : {}) };
+    ...(digest === undefined ? {} : { integrity: digest }), ...(publicRegistry ? { publicRegistry: true as const } : {}),
+    ...(source === 'registry' && configuredMirror(location, input.registryMirrors?.npm) ? { mirrorRegistry: true as const } : {}) };
 }
 
 interface Root {
@@ -189,7 +190,7 @@ function declaredRanges(manifest: Manifest, name: string, kind: EdgeKind): strin
 export function readClassic(input: LockInput): YarnDraft {
   const { blocks, header } = readBlocks(input.text);
   if (!header && !blocks.length) throw new Error('Not a Yarn lockfile');
-  const entries = blocks.map(block => readEntry(block, input.detectPublicRegistry === true));
+  const entries = blocks.map(block => readEntry(block, input));
   const descriptors = new Map<string, number>();
   blocks.forEach((block, index) => {
     for (const descriptor of block.descriptors) {

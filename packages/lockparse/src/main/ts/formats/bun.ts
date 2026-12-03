@@ -1,7 +1,7 @@
 import { isRecord, readJson } from '../json.js';
 import { dev, npmGroups, npmPurl, optional, peer } from './js-package.js';
 import type { KindEdge } from './js-package.js';
-import { registryHost } from './public-registry.js';
+import { configuredMirror, registryHost } from './public-registry.js';
 import { readBunLock } from './bun-lock.js';
 import type { BunDeclarations, BunEntry, BunWorkspace } from './bun-lock.js';
 import type { LockEdge, LockFormat, LockGraph, LockInput, LockPackage, Loss } from '../model.js';
@@ -177,6 +177,7 @@ export function readBun(input: LockInput): LockGraph {
     listed.add(id);
     packages.push({ id, name, ...(kind === 'registry' ? { version: resolution } : {}), source: kind,
       ...(input.detectPublicRegistry && kind === 'registry' && registryHost(registry, 'registry.npmjs.org') ? { publicRegistry: true as const } : {}),
+      ...((kind === 'registry' || kind === 'url') && configuredMirror(registry, input.registryMirrors?.npm) ? { mirrorRegistry: true as const } : {}),
       ...(integrity === undefined ? {} : { integrity }), groups: groups(id) ?? [], direct: direct.has(id), line, endLine });
   }
   const edges: LockEdge[] = [];

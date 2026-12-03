@@ -1,6 +1,6 @@
 import { pypi, pythonName } from './python-package.js';
 import { projectFor } from './python-project.js';
-import { registryHost } from './public-registry.js';
+import { configuredMirror, registryHost } from './public-registry.js';
 import { readUvLock } from './uv-lock.js';
 import type { Reference, UvEntry } from './uv-lock.js';
 import type { LockEdge, LockFormat, LockGraph, LockInput, LockPackage, Loss } from '../model.js';
@@ -78,12 +78,13 @@ class Graph {
 }
 
 function packageRow(pkg: UvEntry, declared: ReadonlyMap<string, ReadonlySet<string>>, complete: boolean,
-  detectPublicRegistry: boolean): LockPackage {
+  input: LockInput): LockPackage {
   const groups = declared.get(pkg.id);
   const { name, id, version, ranges, source, digests } = pkg;
   return { id, name, ...(version === undefined ? {} : { version }), ...ranges, source: source.kind,
     groups: [...groups ?? []].sort(), direct: groups !== undefined ? true : complete ? false : 'unknown',
-    ...(detectPublicRegistry && registryHost(source.registry, 'pypi.org') ? { publicRegistry: true as const } : {}),
+    ...(input.detectPublicRegistry && registryHost(source.registry, 'pypi.org') ? { publicRegistry: true as const } : {}),
+    ...(configuredMirror(source.registry, input.registryMirrors?.pypi) ? { mirrorRegistry: true as const } : {}),
     ...(digests.length === 1 ? { integrity: digests[0] } : {}) };
 }
 
@@ -98,7 +99,7 @@ export function readUv(input: LockInput): LockGraph {
   }
   if (manifestRoot === undefined) graph.record(undefined, lock.manifestRequests, true);
   const completeDirect = complete && !graph.incomplete;
-  const packages = lock.packages.map(pkg => packageRow(pkg, graph.declared, completeDirect, input.detectPublicRegistry === true));
+  const packages = lock.packages.map(pkg => packageRow(pkg, graph.declared, completeDirect, input));
   const losses: Loss[] = [];
   if (graph.incomplete || (lock.manifestRequests.length > 0 && roots.size !== 1)) losses.push('edges');
   if (!complete) losses.push('roots');

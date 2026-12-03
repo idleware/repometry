@@ -50,7 +50,7 @@ async function fixture(t: TestContext) {
   const fetch = t.mock.method(globalThis, 'fetch', async (url: URL, init: RequestInit) => {
     init.signal?.throwIfAborted();
     requests.push(url.href);
-    assert.equal(new Headers(init.headers).get('user-agent'), 'repometry');
+    assert.match(new Headers(init.headers).get('user-agent') ?? '', /^repometry\/\d+\.\d+\.\d+/);
     const document = documents[url.href];
     return document === undefined ? new Response('Not Found', { status: 404 }) : Response.json(document);
   });

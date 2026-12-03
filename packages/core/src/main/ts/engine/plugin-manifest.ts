@@ -41,7 +41,7 @@ export interface PluginManifest<Options = JsonValue> {
     readonly localRepository?: true;
   };
   readonly checks?: readonly Check[];
-  create(options: Options | undefined, context: { readonly root: string; readonly matchesPath?: (path: string) => boolean }):
+  create(options: Options | undefined, context: { readonly root: string; readonly matchesPath?: (path: string) => boolean; readonly repometryVersion?: string }):
     PluginOperations | Promise<PluginOperations>;
 }
 

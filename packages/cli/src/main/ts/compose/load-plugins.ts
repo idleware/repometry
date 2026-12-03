@@ -29,7 +29,7 @@ export async function loadPlugins(entries: readonly PluginInput[], root: string,
     const previous = configured.get(plugin.id) ?? (!builtIn && builtIns.has(plugin.id) ? plugin.id + ' (built-in)' : undefined);
     if (previous !== undefined) throw new Error(base + ' plugin ' + plugin.id + ' from ' + use + ' duplicates ' + previous);
     configured.set(plugin.id, use);
-    plugins.push(registeredPlugin(plugin, { use, include: include ?? defaultInclude, exclude: exclude ?? defaultExclude,
+    plugins.push(registeredPlugin(plugin, { use, options: entry.options, include: include ?? defaultInclude, exclude: exclude ?? defaultExclude,
       builtIn, versionSource, requires, image }));
   }
   return withBundled(distribution, plugins);

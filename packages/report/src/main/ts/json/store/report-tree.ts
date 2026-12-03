@@ -3,6 +3,7 @@ import { types } from 'node:util';
 import type { MeasurementRun } from './saved-measurements.js';
 import { dependencyAdvisoryRecords } from '@repometry/core/internal/model/dependency-advisory.js';
 import { dependencyRegistryRecords } from '@repometry/core/internal/model/dependency-registry.js';
+import { savedCoverageEvidence, savedLicenseEvidence, savedScannerEvidence } from '@repometry/core/internal/model/saved-imports.js';
 import { licenseDependencyInventory } from '@repometry/core/internal/model/license-evidence.js';
 import { isRecord } from '@repometry/core/internal/model/plugin-data.js';
 import { comparePaths, digest } from '@repometry/core/internal/model/snapshot.js';
@@ -182,7 +183,8 @@ export function storedObjects(load: (ids: readonly string[]) => Promise<readonly
 }
 
 // Dependency data repeats from commit to commit, so each is one object that unchanged commits share.
-const sharedProducts = new Set([licenseDependencyInventory, dependencyAdvisoryRecords.id, dependencyRegistryRecords.id].map(id => `products/${id}`));
+const sharedProducts = new Set([licenseDependencyInventory, dependencyAdvisoryRecords.id, dependencyRegistryRecords.id,
+  savedCoverageEvidence, savedLicenseEvidence, savedScannerEvidence].map(id => `products/${id}`));
 
 export type ObjectsByPath = ReadonlyMap<string, { readonly id: string; readonly text: string }>;
 

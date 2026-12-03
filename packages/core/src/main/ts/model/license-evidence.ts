@@ -2,6 +2,7 @@ import { isRecord } from './plugin-data.js';
 import type { DataContract } from '../engine/plugin.js';
 import { sourceFiles } from './snapshot.js';
 import type { SourceFile } from './source.js';
+import type { DependencySource } from './dependency-inventory.js';
 
 export const maxLicenseLength = 256;
 export const maxLicenseFileBytes = 64 * 1024 * 1024;
@@ -105,6 +106,7 @@ export const licenseImportFormats = ['cyclonedx', 'spdx'] as const;
 export type LicenseImportFormat = typeof licenseImportFormats[number];
 export interface LicenseImportFile extends SourceFile {
   readonly format: LicenseImportFormat;
+  readonly normalized?: DependencySource;
 }
 export interface LicenseInput {
   readonly format: LicenseImportFormat;
@@ -117,6 +119,7 @@ export interface ImportedLicenseEvidence {
 }
 export type LicenseEvidenceFile = SourceFile & {
   readonly format?: LicenseImportFormat;
+  readonly normalized?: DependencySource;
   readonly companions?: readonly SourceFile[];
   readonly unavailableCompanions?: readonly string[];
   /** Host context for offline lookups. It is never persisted. */

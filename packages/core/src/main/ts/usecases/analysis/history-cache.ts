@@ -57,7 +57,7 @@ export function historyProfile(input: AnalysisInput, sources: AnalysisSources, o
     sources.languages.providers.map(({ plugin }) => sources.languages.describe(plugin).providesLanguages?.map(({ id }) => id))]);
 }
 
-function pluginIdentity(plugin: Plugin) {
+export function pluginIdentity(plugin: Plugin) {
   const { operations, ...manifest } = plugin;
   return { ...manifest, ...pluginScope(plugin), operations: operations.map(({ execute, inputs, output, ...operation }) => ({ ...operation,
     inputs: Object.entries(inputs).map(([port, contract]) => [port, contract.id]), output: output.id,

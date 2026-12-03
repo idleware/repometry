@@ -1,14 +1,14 @@
 import { posix } from 'node:path';
-import type { LockInput, YarnRegistryOrigin } from '../model.js';
+import type { LockInput, LockPackage, YarnRegistryOrigin } from '../model.js';
 import { readYamlDocuments } from './pnpm-yaml.js';
 import type { YamlValue } from './pnpm-yaml.js';
-import { registryHost } from './public-registry.js';
+import { configuredMirror, registryHost } from './public-registry.js';
 
 const yarnRegistry = 'https://registry.yarnpkg.com';
 const publicHosts = ['registry.yarnpkg.com', 'registry.npmjs.org'];
 
 /** Resolve only the registry settings present in the repository snapshot. */
-export function yarnRegistryFor({ path, manifests, unavailableManifests }: LockInput) {
+export function yarnRegistryFor({ path, manifests, unavailableManifests, detectPublicRegistry, registryMirrors }: LockInput) {
   const directories = posix.dirname(path).split('/').filter(part => part && part !== '.');
   const configs = ['.yarnrc.yml', ...directories.map((_, index) => directories.slice(0, index + 1).join('/') + '/.yarnrc.yml')];
   const unavailable = new Set(unavailableManifests);
@@ -39,11 +39,14 @@ export function yarnRegistryFor({ path, manifests, unavailableManifests }: LockI
       return undefined;
     }
   }
-  return (name: string): YarnRegistryOrigin | undefined => {
+  return (name: string): Pick<LockPackage, 'publicRegistry' | 'mirrorRegistry' | 'registryOrigin'> | undefined => {
     const scope = /^@([^/]+)\//.exec(name)?.[1];
     const scoped = scope !== undefined && scopes.has(scope);
     const url = scoped ? scopes.get(scope) : registry;
-    return typeof url === 'string' && !url.includes('${') && publicHosts.some(host => registryHost(url, host))
-      ? scoped ? '.yarnrc.yml' : evidence : undefined;
+    if (typeof url !== 'string' || url.includes('${')) return undefined;
+    const registryOrigin = scoped ? '.yarnrc.yml' : evidence;
+    if (detectPublicRegistry && publicHosts.some(host => registryHost(url, host))) return { publicRegistry: true, registryOrigin };
+    return registryOrigin === '.yarnrc.yml' && configuredMirror(url, registryMirrors?.npm)
+      ? { mirrorRegistry: true, registryOrigin } : undefined;
   };
 }

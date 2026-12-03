@@ -4,7 +4,7 @@ import type { LockError, LockFormat, LockGraph, LockInput, LockPackage, Loss, Pa
 import { npmPurl } from './js-package.js';
 import { npmEdges, npmPackageName } from './npm-graph.js';
 import type { NpmEntry } from './npm-graph.js';
-import { registryHost } from './public-registry.js';
+import { configuredMirror, registryHost } from './public-registry.js';
 
 export const npm: LockFormat = { id: 'npm', ecosystem: 'npm', files: ['package-lock.json', 'npm-shrinkwrap.json'],
   edges: true, direct: true, licenses: true, integrity: true };
@@ -44,7 +44,7 @@ function resolution(ref: string | undefined, root: boolean, version: 1 | 2 | 3):
 
 function evidence(entry: NpmEntry, ref: string | undefined, source: PackageSource, installName: string | undefined,
   version: 1 | 2 | 3, input: LockInput): Pick<LockPackage, 'license' | 'integrity' | 'hasIntegrity' | 'installScripts'
-    | 'deprecated' | 'publicRegistry' | 'sourceRevision' | 'installName'> {
+    | 'deprecated' | 'publicRegistry' | 'mirrorRegistry' | 'sourceRevision' | 'installName'> {
   const license = version === 1 ? undefined : declaredLicense(entry.license ?? entry.licenses);
   const integrity = nonblank(entry.integrity);
   const revision = source === 'git' ? /#([a-f0-9]{40}|[a-f0-9]{64})$/i.exec(ref ?? '')?.[1] : undefined;
@@ -53,6 +53,7 @@ function evidence(entry: NpmEntry, ref: string | undefined, source: PackageSourc
     ...(typeof entry.hasInstallScript === 'boolean' ? { installScripts: entry.hasInstallScript } : {}),
     ...(typeof entry.deprecated === 'string' ? { deprecated: entry.deprecated } : {}),
     ...(input.detectPublicRegistry && source === 'registry' && registryHost(ref, registry) ? { publicRegistry: true } : {}),
+    ...((source === 'registry' || source === 'url') && configuredMirror(ref, input.registryMirrors?.npm) ? { mirrorRegistry: true } : {}),
     ...(input.recordLocalPackageEvidence && revision !== undefined ? { sourceRevision: revision } : {}),
     ...(input.recordLocalPackageEvidence && installName !== undefined ? { installName } : {}) };
 }

@@ -13,6 +13,7 @@ export interface LockPackage {
   readonly version?: string;
   readonly source: PackageSource;
   readonly publicRegistry?: true;
+  readonly mirrorRegistry?: true;
   readonly registryOrigin?: YarnRegistryOrigin;
   /** Exact checkout revision, when requested for local package evidence. */
   readonly sourceRevision?: string;
@@ -51,6 +52,8 @@ export interface LockInput {
   readonly unavailableManifests?: readonly string[];
   /** Record cases where the lockfile and repository manifests establish a public source. */
   readonly detectPublicRegistry?: boolean;
+  /** Trusted registry origins, supplied by the caller, which can match a source recorded in the lockfile. */
+  readonly registryMirrors?: Readonly<Partial<Record<Ecosystem, string>>>;
   /** Retain lockfile fields that identify the package in a local store. */
   readonly recordLocalPackageEvidence?: boolean;
 }

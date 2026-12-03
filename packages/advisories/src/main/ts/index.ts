@@ -6,6 +6,7 @@ import { isRecord } from '@repometry/core/internal/model/plugin-data.js';
 import { dependencyAdvisories, dependencyAdvisoryRecords } from '@repometry/core/internal/model/dependency-advisory.js';
 import { advisoryRule, scanAdvisories } from './scan.js';
 import type { AdvisoryScan } from './scan.js';
+import { OsvClient } from './osv.js';
 import { AdvisorySession } from './lookup.js';
 import { publicRegistryOrigins } from './public-registry-origins.js';
 
@@ -36,12 +37,12 @@ const resultSchema = {
   else: { required: ['reason'], not: { anyOf: [{ required: ['checkedAt'] }, { required: ['links'] }] } },
 };
 
-const manifest: PluginManifest<{ readonly groups?: readonly string[] }> = {
+const manifest: PluginManifest<{ readonly groups?: readonly string[]; readonly baseUrl?: string }> = {
   schema: pluginManifestSchema, id: 'advisories', category: 'security', tools: { osv: 'v1' },
   checks: [{ id: advisoryRule, description: 'A public registry dependency version matches a known advisory.' }],
-  optionsSchema: { type: 'object', additionalProperties: false, properties: { groups: groupsSchema } },
-  create(options, { matchesPath }): Awaited<ReturnType<PluginManifest['create']>> {
-    const lookup = new AdvisorySession();
+  optionsSchema: { type: 'object', additionalProperties: false, properties: { groups: groupsSchema, baseUrl: { type: 'string', minLength: 1 } } },
+  create(options, { matchesPath, repometryVersion }): Awaited<ReturnType<PluginManifest['create']>> {
+    const lookup = new AdvisorySession(new OsvClient(options?.baseUrl, repometryVersion));
     return {
       produces: [
         { contract: scan.id, persistence: 'transient' },

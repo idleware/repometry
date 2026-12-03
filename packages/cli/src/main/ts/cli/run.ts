@@ -10,11 +10,14 @@ import { gitReportObjects } from '../api/git/git-reader.js';
 import { cacheRoot, clearCaches } from '../api/cache/root.js';
 import { gitHubPullRequest, writeGitHubReview } from '../api/gh/github.js';
 import type { Distribution } from '../compose/distribution.js';
-import { attachFindings, inspectWithOptions } from '../compose/inspect.js';
+import { inspectWithOptions } from '../compose/inspect.js';
+import { inspectionImports, inspectionKey, inspectionProfileKey } from '../compose/inspection-key.js';
+import { savedImports } from '../compose/saved-imports.js';
 import { detectMissingLanguages, missingLanguageNotice } from '../compose/language-discovery.js';
 import type { MissingLanguagePlugin } from '../compose/language-discovery.js';
 import { resolveReviewRevisions, reviewResolved, reviewExitCode, reviewReason } from '../compose/review.js';
 import { effectivePlugins } from '../compose/plugin-list.js';
+import { isRecord } from '@repometry/core/internal/model/plugin-data.js';
 import { validSubjectId } from '@repometry/core/internal/model/report.js';
 import type { Report } from '@repometry/core/internal/model/report.js';
 import { isExcludedDirectory } from '@repometry/core/internal/model/snapshot.js';
@@ -22,6 +25,7 @@ import { sourceExclusionMatcher } from '@repometry/core/internal/profile/exclusi
 import { exportProjects } from '../report/html/site/projects.js';
 import { fileMetrics } from '@repometry/report/internal/json/projections/file-metrics.js';
 import { pullReviewMarkdown } from '@repometry/report/internal/markdown/pull-review.js';
+import { LocalReportStore } from '@repometry/report/internal/json/store/local-store.js';
 import { LocalObjectStore } from '@repometry/report/internal/json/store/object-store.js';
 import { checkStore } from '@repometry/report/internal/json/store/store-check.js';
 import type { ReportReader } from '@repometry/report/internal/json/validation/report.js';
@@ -31,8 +35,8 @@ import { configuredPath } from './config-path.js';
 import { configFile, listOption, loadConfig, readConfig, readConfigValue, readDisplayConfig, readReviewConfig } from './config.js';
 import { installedDistribution } from './distribution.js';
 import type { CliDistribution } from './distribution.js';
-import { analyzeCommits, isSaved } from './range-jobs.js';
-import { fileThreads } from './range-inspection.js';
+import { analyzeCommits } from './range-jobs.js';
+import { fileThreads, savedCommitConfig } from './range-inspection.js';
 import type { RangeConfiguration } from './range-inspection.js';
 import { importerIds, readConfiguredInputs, readInputs } from './imports.js';
 import { displayLanguages, outputReports, reporterIds, viewTarget } from './reporting.js';
@@ -61,7 +65,7 @@ function commands({ distribution, name }: CliDistribution): Readonly<Record<stri
     analyze: {
       description: 'Analyze and save one revision or a range of commits.', parameters: '[REVISION | BASE..[HEAD]]', max: 1,
       options: { ...configOptions, ...storageOptions, 'working-tree': flag('Analyze the working directory.'),
-        'skip-saved': flag('Keep commits that already have a saved inspection.'),
+        'skip-saved': flag('Reuse an inspection if its inputs match.'),
         concurrency: concurrencyOption,
         import: importOption,
         exclude: excludeOption, 'import-root': option('DIR', 'Resolve scanner locations relative to this directory.') },
@@ -209,25 +213,38 @@ async function analyzeCommit(input: Invocation, progress: CommandProgress, distr
   const output = writableStore(store);
   const workingTree = input.flag('working-tree');
   if (workingTree && input.args.length) throw new Error('Choose a revision or --working-tree');
-  if (workingTree && input.flag('skip-saved')) throw new Error('--skip-saved applies to commits, not --working-tree');
+  const skipSaved = input.flag('skip-saved');
+  if (workingTree && skipSaved) throw new Error('--skip-saved applies to commits, not --working-tree');
   const { config, configuration } = await analysisConfig(root, input, distribution);
   const revision = input.args[0] ?? 'HEAD';
   const { findings, licenseInputs, ...coverage } = await inspectionInputs(input, root, directory, config.imports);
   const importRoot = input.text('import-root');
   if (importRoot && findings.length === 0) throw new Error('--import-root requires a scanner report');
   const findingRoot = importRoot ? await fileOption(input, root, directory, importRoot, 'imports') : undefined;
-  const savedId = input.flag('skip-saved') ? await resolveGitCommit(root, revision) : undefined;
-  const skipped = savedId !== undefined && await isSaved(output, savedId, config.plugins.map(({ id }) => id));
-  if (!workingTree && !skipped) {
-    const commit = savedId ?? await resolveGitCommit(root, revision);
+  const exclude = listOption(input, 'exclude', config.exclude);
+  const imports = { ...coverage, licenseInputs, findingInputs: findings, findingRoot };
+  const captured = workingTree ? undefined : await inspectionImports(root, imports);
+  const commit = workingTree ? undefined : await resolveGitCommit(root, revision);
+  const reader = new LocalReportStore(output);
+  const saved = commit === undefined || (!skipSaved && captured !== undefined)
+    ? undefined : await savedCommitConfig(reader, commit, captured === undefined);
+  const profileKey = workingTree ? undefined : inspectionProfileKey(config, exclude);
+  const priorImportKey = captured === undefined && typeof saved?.importKey === 'string' ? saved.importKey : undefined;
+  const requestedKey = profileKey === undefined ? undefined : inspectionKey(profileKey, captured?.imports ?? priorImportKey);
+  const skipped = skipSaved && saved !== undefined && saved.inspectionKey === requestedKey
+    && (captured === undefined || !isRecord(saved.carriedImports));
+  const carried = commit === undefined || skipped || captured !== undefined ? undefined : await savedImports(reader, commit, saved);
+  const importKey = captured?.imports ?? carried?.key;
+  const key = profileKey === undefined ? undefined : inspectionKey(profileKey, importKey);
+  if (commit !== undefined && !skipped) {
     await prefetchCommits(root, [commit]);
     if (input.remote) process.stderr.write(`Analyzing ${commit.slice(0, 7)}.\n`);
   }
   const inventory = detectMissingLanguages(config.plugins);
-  const report = skipped ? await store.reader.read({ kind: 'commit', id: savedId })
-    : await inspectWithOptions({ directory, output, source: workingTree ? { workingTree: true } : { revision },
-      ...coverage, exclude: listOption(input, 'exclude', config.exclude), ignore: config.ignore, plugins: config.plugins, parsers: config.parsers,
-      licenseInputs, findingInputs: findings, findingRoot }, { inventory, progress,
+  const report = skipped ? await store.reader.read({ kind: 'commit', id: commit! })
+    : await inspectWithOptions({ directory, output, source: workingTree ? { workingTree: true } : { revision: commit! },
+      ...imports, exclude, ignore: config.ignore, plugins: config.plugins, parsers: config.parsers },
+      { inventory, progress, inspectionKey: key, importKey, carried, readImportBytes: captured?.readImportBytes, licenseEvidence: captured?.licenseEvidence,
         threads: fileThreads(configuration, availableParallelism(), distribution) });
   announceMissingLanguages(inventory.results());
   emit({ schema: 'urn:repometry:schema:analysis-result:1', ...inspectionSummary(report), ...(skipped ? { skipped: true } : {}),
@@ -253,10 +270,10 @@ async function analyzeCommitRange(input: Invocation, range: RevisionRange, progr
   if (config.imports.length) process.stderr.write('Imports from the config describe one checkout and are skipped for a range.\n');
   const { base, head, commits } = await firstParentRange(root, range.base, range.head);
   if (!commits.length) process.stderr.write(`No commits in ${range.base}..${range.head}.\n`);
-  await prefetchCommits(root, commits);
   if (commits.length) process.stderr.write(base ? `Analyzing ${commits.length} commits.\n`
     : `${range.base} is before the first commit; analyzing all ${commits.length} commits.\n`);
-  const inspection = { directory, output, exclude: listOption(input, 'exclude', config.exclude) };
+  const exclude = listOption(input, 'exclude', config.exclude);
+  const inspection = { directory, output, exclude, profileKey: inspectionProfileKey(config, exclude) };
   const { interrupted, missingLanguagePlugins, ...results } = await analyzeCommits(commits, {
     inspection, config, configuration,
     // Workers need the distribution module to recreate its executable plugins.

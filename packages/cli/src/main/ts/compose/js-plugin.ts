@@ -8,7 +8,7 @@ import { checkManifest, dockerFields, manifestScope } from './plugin-manifest.js
 import type { PluginReference } from './plugin-reference.js';
 import { pathScope } from '@repometry/core/internal/usecases/analysis/plugin-scope.js';
 import { validatePluginOptions } from './plugin-options.js';
-import { readRequirements, unmetRequirement } from './plugin-requirements.js';
+import { hostVersion, readRequirements, unmetRequirement } from './plugin-requirements.js';
 import type { Distribution } from './distribution.js';
 
 const packageName = /^(?:@[a-z0-9][a-z0-9._-]*\/)?[a-z0-9][a-z0-9._-]*$/i;
@@ -98,8 +98,8 @@ export async function javaScriptManifest(value: unknown, entry: PluginReference,
 }
 
 async function createPlugin(manifest: Pick<PluginManifest, 'id' | 'category' | 'tools'>,
-  create: PluginManifest['create'], options: PluginReference['options'], { root, base }: PluginContext, matchesPath: (path: string) => boolean) {
-  const created = await create(structuredClone(options), { root, matchesPath });
+  create: PluginManifest['create'], options: PluginReference['options'], { root, base, distribution }: PluginContext, matchesPath: (path: string) => boolean) {
+  const created = await create(structuredClone(options), { root, matchesPath, repometryVersion: await hostVersion(distribution?.packageUrl) });
   if (!isRecord(created) || !Array.isArray(created.operations) || !Array.isArray(created.produces)
     || Object.keys(created).some(key => !['operations', 'produces', 'tools'].includes(key))
     || created.operations.some(operation => !isRecord(operation) || typeof operation.execute !== 'function')) {

@@ -270,6 +270,15 @@ export class LocalReportStore implements ReportStore {
     return isRecord(profile) && isRecord(profile.appliedConfig) ? profile.appliedConfig : undefined;
   }
 
+  async hasReport(subject: Subject): Promise<boolean> {
+    try {
+      return (await lstat(join(this.folder(subject), 'report.json'))).isFile();
+    } catch (error) {
+      if (hasCode(error, 'ENOENT') || hasCode(error, 'ENOTDIR')) return false;
+      throw error;
+    }
+  }
+
   /** The saved report file of a subject. */
   async text(subject: Subject): Promise<string> {
     const folder = this.folder(subject);

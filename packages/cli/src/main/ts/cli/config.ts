@@ -95,7 +95,12 @@ export async function loadConfig(value: unknown, root: string, file: string | un
 }
 
 function requireInstalledPlugins(references: ReturnType<typeof readPluginReferences>, remote: boolean): void {
-  for (const [index, { use }] of references.entries()) {
+  for (const [index, { use, options }] of references.entries()) {
+    const installed = use.replace(/^npm:/, '');
+    const mirror = installed === '@repometry/advisories' ? 'baseUrl' : installed === '@repometry/registry' ? 'mirrors' : undefined;
+    if (remote && mirror !== undefined && isRecord(options) && Object.hasOwn(options, mirror)) {
+      throw new Error(`Config plugins/${index} requires a trusted --config to set an external mirror.`);
+    }
     const local = isAbsolute(use) || use.startsWith('./') || use.startsWith('../');
     if (remote && (local || use.startsWith('docker:'))) {
       throw new Error('Config plugins/' + index + ' requires an installed plugin or a trusted --config for a remote repository.');

@@ -1,4 +1,12 @@
 # Include from .gitlab-ci.yml. The history job needs job-token Git pushes enabled.
+# Keep history jobs that are still queued when a newer commit arrives.
+workflow:
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
+      auto_cancel:
+        on_new_commit: none
+    - when: always
+
 .repometry:
   image: node:24
   variables:

@@ -1,3 +1,5 @@
+import { repometryUserAgent } from '@repometry/core/internal/model/network-client.js';
+
 const responseLimit = 16 * 1024 * 1024;
 const redirects = 3;
 
@@ -9,14 +11,15 @@ export type Get = (url: string, format: 'json' | 'text') => Promise<unknown>;
 type Attempt = Response | 'timeout' | 'unreachable';
 
 /**
- * GETs with a generic User-Agent and no user data, one retry after a network error, a timeout or a server error, a
+ * GETs with the Repometry User-Agent, one retry after a network error, a timeout or a server error, a
  * per-request timeout, a response size limit, and redirects only within the same origin.
  */
-export function registryGet(budget: AbortSignal, timeout = requestTimeout): Get {
+export function registryGet(budget: AbortSignal, timeout = requestTimeout, version?: string): Get {
+  const userAgent = repometryUserAgent(version);
   return async (url, format) => {
     const { host } = new URL(url);
-    let response = await request(url, budget, timeout);
-    if (retryable(response) && !budget.aborted) response = await request(url, budget, timeout);
+    let response = await request(url, budget, timeout, userAgent);
+    if (retryable(response) && !budget.aborted) response = await request(url, budget, timeout, userAgent);
     if (budget.aborted && typeof response === 'string') throw new Error('Registry time budget ran out');
     if (response === 'timeout') throw new Error(`${host} did not answer within ${timeout / 1000} s`);
     if (response === 'unreachable') throw new Error('Could not reach ' + host);
@@ -42,13 +45,13 @@ function retryable(response: Attempt): boolean {
   return typeof response === 'string' || response.status >= 500 || response.status === 429;
 }
 
-async function request(url: string, budget: AbortSignal, timeout: number): Promise<Attempt> {
+async function request(url: string, budget: AbortSignal, timeout: number, userAgent: string): Promise<Attempt> {
   let target = new URL(url);
   for (let hop = 0; hop <= redirects; hop++) {
     const limit = AbortSignal.timeout(timeout);
     let response: Response;
     try {
-      response = await fetch(target, { headers: { 'user-agent': 'repometry', accept: 'application/json, text/xml;q=0.9, */*;q=0.1' },
+      response = await fetch(target, { headers: { 'user-agent': userAgent, accept: 'application/json, text/xml;q=0.9, */*;q=0.1' },
         redirect: 'manual', signal: AbortSignal.any([budget, limit]) });
     } catch {
       return limit.aborted && !budget.aborted ? 'timeout' : 'unreachable';

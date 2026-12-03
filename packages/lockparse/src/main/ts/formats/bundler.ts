@@ -55,7 +55,7 @@ function gemGroups({ path, manifests }: LockInput): ReadonlyMap<string, Readonly
 }
 
 export function readBundler(input: LockInput): LockGraph {
-  const lock = readBundlerLock(input.text);
+  const lock = readBundlerLock(input.text, input.registryMirrors?.rubygems);
   const labels = gemGroups(input);
   if (new Set(lock.specs.map(gemKey)).size !== lock.specs.length) throw new Error('Duplicate Bundler gem identity');
   const index = dependencyIndex(lock.specs);
@@ -70,6 +70,7 @@ export function readBundler(input: LockInput): LockGraph {
     const groups = direct === true ? [...labels.get(name) ?? []].sort() : [];
     return { id, name, version, source, line, endLine, groups, direct,
       ...(input.detectPublicRegistry && gem.publicRegistry ? { publicRegistry: true as const } : {}),
+      ...(gem.mirrorRegistry ? { mirrorRegistry: true as const } : {}),
       ...(checksum === undefined ? {} : { integrity: 'sha256:' + checksum }) };
   });
   const losses: Loss[] = [];

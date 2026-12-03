@@ -4,7 +4,7 @@ import type { GitSelection } from '../api/git/git.js';
 import type { InventoryObserver } from '../api/git/local.js';
 import { readInspectionSource } from '../api/git/inspection-source.js';
 import { readLicenseImports } from '../api/import/license-import.js';
-import type { LicenseInput } from '@repometry/core/internal/model/license-evidence.js';
+import type { ImportedLicenseEvidence, LicenseInput } from '@repometry/core/internal/model/license-evidence.js';
 import { importFindings } from '../api/import/finding-import.js';
 import { hasCoverageInputs } from '../api/import/lcov-files.js';
 import { readInspectionCoverage } from './inspection-coverage.js';
@@ -15,8 +15,11 @@ import type { FindingIgnoreRule } from '@repometry/core/internal/model/finding-i
 import { reportSchema } from '@repometry/core/internal/model/report.js';
 import type { Diagnostic, Report } from '@repometry/core/internal/model/report.js';
 import type { FindingInput } from '@repometry/core/internal/model/scanner-import.js';
+import { lcovLines } from '@repometry/core/internal/model/line-coverage.js';
+import { scopedMatcher } from '@repometry/core/internal/usecases/analysis/plugin-scope.js';
 import { isExcludedDirectory } from '@repometry/core/internal/model/snapshot.js';
-import { exclusionMatcher, normalizeExclusions } from '@repometry/core/internal/profile/exclusions.js';
+import { coverageIgnore, recordIgnoreRules } from '@repometry/core/internal/profile/ignore.js';
+import { exclusionMatcher, normalizeExclusions, sourceExclusionMatcher } from '@repometry/core/internal/profile/exclusions.js';
 import { executeInspection } from '@repometry/core/internal/usecases/inspect.js';
 import { analysisProfile } from '@repometry/core/internal/usecases/analysis/analysis-report.js';
 import type { InspectionPorts } from '@repometry/core/internal/usecases/inspect.js';
@@ -30,6 +33,8 @@ import type { FileThreads } from './file-threads.js';
 import { languageRegistry } from './languages.js';
 import { foreignCodeSelection, supplementalLicenseSelection } from '@repometry/core/internal/usecases/analysis/phases.js';
 import type { ParserOrder } from '@repometry/core/internal/usecases/analysis/parser-order.js';
+import { carrySavedImports, retainScannerEvidence, selectLicenseEvidence } from './saved-imports.js';
+import type { SavedImports } from './saved-imports.js';
 
 export interface InspectRequest extends CoverageInputs {
   readonly directory: string;
@@ -46,31 +51,59 @@ export interface InspectRequest extends CoverageInputs {
   readonly operationCache?: OperationCacheOptions;
 }
 
+interface InspectionExecution {
+  readonly history?: HistoryCache;
+  readonly deferSummary?: boolean;
+  readonly recordChurn?: boolean;
+  readonly inventory?: InventoryObserver;
+  readonly progress?: Progress;
+  readonly threads?: FileThreads;
+  readonly inspectionKey?: string;
+  readonly importKey?: string;
+  readonly carried?: SavedImports;
+  readonly readImportBytes?: (path: string) => Promise<Buffer>;
+  readonly licenseEvidence?: ImportedLicenseEvidence;
+}
+
 export function inspect(request: InspectRequest): Promise<Report> {
   return inspectWithOptions(request);
 }
 
 export async function inspectWithOptions(request: InspectRequest,
-  { history, deferSummary = false, recordChurn = true, inventory, progress = silentProgress, threads }: { history?: HistoryCache;
-    deferSummary?: boolean; recordChurn?: boolean; inventory?: InventoryObserver; progress?: Progress; threads?: FileThreads } = {}): Promise<Report> {
+  { history, deferSummary = false, recordChurn = true, inventory, progress = silentProgress, threads,
+    inspectionKey, importKey, carried, readImportBytes, licenseEvidence }: InspectionExecution = {}): Promise<Report> {
   const { findingInputs = [], licenseInputs = [], plugins = [], operationCache } = request;
   const languages = history?.languages(plugins, request.parsers) ?? languageRegistry(plugins, request.parsers);
-  const fromLockfiles = licenseInputs.length === 0;
+  const customExclusions = normalizeExclusions(request.exclude ?? []);
+  const fromLockfiles = licenseInputs.length === 0 && carried?.license === undefined;
   const claims = inspectionFileMatcher(languages, fromLockfiles);
   const { isSource } = languages;
   const supplemental = supplementalLicenseSelection(languages, fromLockfiles);
-  const foreignCode = foreignCodeSelection(languages, exclusionMatcher(normalizeExclusions(request.exclude ?? [])));
+  const foreignCode = foreignCodeSelection(languages, exclusionMatcher(customExclusions));
   const ports: InspectionPorts = {
     readSource: excludes => {
       progress.phase('Reading the files.', 'reading the files');
       return readSource(request, { excludes, isSource, claims, claimLimit: inspectionFileLimit(languages, fromLockfiles),
         history: history?.blobs, supplemental, foreignCode }, deferSummary, inventory, progress);
     },
-    ...(!fromLockfiles ? { readLicenseImports: source => readLicenseImports(licenseInputs, source.root) } : {}),
-    analyze: async input => withConfiguredPlugins(await analyzeSnapshot(input, languages, operationCache, history, progress, threads), request.plugins ?? []),
-    ...(hasCoverageInputs(request) ? { readCoverage: source => readInspectionCoverage(request, source) } : {}),
+    ...(!fromLockfiles ? { readLicenseImports: async source =>
+      selectLicenseEvidence(carried?.license, sourceExclusionMatcher(customExclusions)) ?? licenseEvidence
+      ?? readLicenseImports(licenseInputs, source.root) } : {}),
+    analyze: async input => {
+      const report = withConfiguredPlugins(await analyzeSnapshot(input, languages, operationCache, history, progress, threads), plugins);
+      return inspectionKey === undefined ? report : { ...report, appliedConfig: { ...report.appliedConfig, inspectionKey,
+        ...(importKey === undefined ? {} : { importKey }) } };
+    },
+    ...(hasCoverageInputs(request) ? { readCoverage: source => readInspectionCoverage(request, source, readImportBytes) } : {}),
     ...(findingInputs.length === 0 ? {} : { importFindings: (report, root, excludes) =>
-      attachFindings(report, findingInputs, root, request.findingRoot === undefined ? root : resolve(request.findingRoot), excludes) }),
+      attachFindings(report, findingInputs, root, request.findingRoot === undefined ? root : resolve(request.findingRoot), excludes, readImportBytes) }),
+    ...(carried === undefined ? {} : { carryImports: (report, snapshot, excludes) => {
+      const ignores = coverageIgnore(recordIgnoreRules(request.ignore ?? []));
+      const provider = languages.plugins.find(plugin => plugin.operations.some(({ output }) => output.id === lcovLines.id));
+      const coveragePath = provider === undefined ? isSource : scopedMatcher(provider, isSource);
+      const measured = new Set(snapshot.files.map(({ path }) => path).filter(path => isSource(path) && coveragePath(path)));
+      return carrySavedImports(report, carried, excludes, path => measured.has(path) && !excludes(path) && !ignores?.(path));
+    } }),
     recordChurn: recordChurn ? (report, root, paths) => attachChurn(report, root, paths.filter(isSource)) : undefined,
   };
   return executeInspection(request, ports);
@@ -87,18 +120,18 @@ async function readSource(request: InspectRequest, selection: GitSelection, defe
 }
 
 export async function attachFindings(report: Report, inputs: readonly FindingInput[], root: string, findingRoot: string,
-  excludes: (path: string) => boolean): Promise<Report> {
+  excludes: (path: string) => boolean, readBytes?: (path: string) => Promise<Buffer>): Promise<Report> {
   const known = report.subject.kind === 'commit'
     ? new Set((await gitTreeFiles(root, report.subject.id)).map(entry => entry.path)) : undefined;
   const isExcluded = (path: string) => path.split('/').slice(0, -1).some(isExcludedDirectory) || excludes(path);
-  const imports = await Promise.all(inputs.map(input => importFindings(input, findingRoot, isExcluded, known)));
+  const imports = await Promise.all(inputs.map(input => importFindings(input, findingRoot, isExcluded, known, readBytes)));
   const findingImports = imports.map(({ metadata }) => metadata);
   const gaps: Diagnostic[] = findingImports.filter(({ unmapped }) => unmapped > 0).map(({ category, format, unmapped }) => ({
     operation: `findings/${category}/${format}`, state: 'partial', message: `${unmapped} finding locations could not be mapped to the source`,
   }));
   const findings = [...report.findings ?? [], ...imports.flatMap(({ findings }) => findings)];
   // Import provenance identifies the normalized finding set and does not store an analyzer's raw report or host path.
-  return { ...report, schema: reportSchema, findings, appliedConfig: { ...report.appliedConfig, findingImports },
+  return { ...retainScannerEvidence(report, imports.map(({ evidence }) => ({ ...evidence, metadata: { ...evidence.metadata } }))), schema: reportSchema, findings, appliedConfig: { ...report.appliedConfig, findingImports },
     status: gaps.length > 0 ? 'partial' : report.status === 'not-applicable' && findingImports.some(item => item.units > 0)
       ? 'complete' : report.status, diagnostics: [...report.diagnostics, ...gaps] };
 }
@@ -108,7 +141,7 @@ export function profileForConfiguredPlugins(ids: readonly string[]): string {
   return ids.some(id => id === 'registry' || id === 'advisories') ? 'repository/v6-yarn-registry/v1' : analysisProfile;
 }
 
-/** The plugins the config lists, so a later `--skip-saved` can tell an inspection made without one of them. */
+/** Records the configured plugins even when the revision has no files they can inspect. */
 function withConfiguredPlugins(report: Report, plugins: readonly Plugin[]): Report {
   if (!plugins.length) return report;
   const configuredPlugins = [...new Set(plugins.map(({ id }) => id))].sort();

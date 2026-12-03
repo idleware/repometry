@@ -1,3 +1,4 @@
+import { configuredMirror } from './public-registry.js';
 import { locateJsonSpans, pointer } from '../json-spans.js';
 import { isRecord, readJson } from '../json.js';
 import type { LockEdge, LockFormat, LockGraph, LockInput, LockPackage, PackageSource } from '../model.js';
@@ -66,7 +67,7 @@ interface Entry {
   readonly requires: readonly string[];
 }
 
-function entries(section: string, value: unknown, detectPublicRegistry = false): Entry[] {
+function entries(section: string, value: unknown, input: LockInput): Entry[] {
   if (!Array.isArray(value)) throw new Error(`Composer lockfile must contain a ${section} array`);
   return value.map((entry: unknown, index) => {
     if (!isRecord(entry) || typeof entry.name !== 'string' || !packageName.test(entry.name)
@@ -76,11 +77,15 @@ function entries(section: string, value: unknown, detectPublicRegistry = false):
     const { name, version } = entry;
     const evidence = composerEvidence(entry);
     // Packagist attaches its own download notification URL to the packages it serves.
-    const publicRegistry = detectPublicRegistry && evidence.source === 'registry'
+    const publicRegistry = input.detectPublicRegistry && evidence.source === 'registry'
       && entry['notification-url'] === 'https://packagist.org/downloads/';
+    const notification = typeof entry['notification-url'] === 'string' ? entry['notification-url'] : undefined;
+    const distribution = isRecord(entry.dist) && typeof entry.dist.url === 'string' ? entry.dist.url : undefined;
+    const mirror = (evidence.source === 'registry' || evidence.source === 'url')
+      && (configuredMirror(notification, input.registryMirrors?.composer) || configuredMirror(distribution, input.registryMirrors?.composer));
     return { path: pointer([section, index]), requires: requirements(entry.require), locked: {
       id: packageUrl(name, version), name, version, groups: [section], ...evidence,
-      ...(publicRegistry ? { publicRegistry: true as const } : {}),
+      ...(publicRegistry ? { publicRegistry: true as const } : {}), ...(mirror ? { mirrorRegistry: true as const } : {}),
     } };
   });
 }
@@ -91,8 +96,7 @@ export function readComposer(input: LockInput): LockGraph {
   const manifest = manifestFor(input);
   const root = typeof manifest?.name === 'string' && packageName.test(manifest.name) ? packageUrl(manifest.name) : undefined;
   const direct = new Set([...requirements(manifest?.require), ...requirements(manifest?.['require-dev'])]);
-  const detect = input.detectPublicRegistry === true;
-  const raw = [...entries('packages', lock.packages, detect), ...entries('packages-dev', lock['packages-dev'] ?? [], detect)];
+  const raw = [...entries('packages', lock.packages, input), ...entries('packages-dev', lock['packages-dev'] ?? [], input)];
   const identical = new Set<string>();
   const byName = new Map<string, string | null>();
   for (const { locked } of raw) {

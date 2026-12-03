@@ -1,18 +1,17 @@
-import { isRecord } from '@repometry/core/internal/model/plugin-data.js';
 import { diagnosticLine } from '@repometry/core/internal/model/diagnostic-text.js';
 import { fork } from 'node:child_process';
 import type { ChildProcess } from 'node:child_process';
-import { lstat, realpath } from 'node:fs/promises';
+import { realpath } from 'node:fs/promises';
 import { availableParallelism } from 'node:os';
-import { join } from 'node:path';
-import { analysisProfile } from '@repometry/core/internal/usecases/analysis/analysis-report.js';
 import { LocalReportStore } from '@repometry/report/internal/json/store/local-store.js';
 import type { CommandProgress } from '@repometry/core/internal/model/progress.js';
 import type { Distribution } from '../compose/distribution.js';
-import { profileForConfiguredPlugins } from '../compose/inspect.js';
+import { prefetchCommits } from '../api/git/remote-repository.js';
 import { fileThreads, inspectCommits, rangeInspector } from './range-inspection.js';
 import type { CommitOutcome, RangeConfiguration, RangeInspection, RangeMessage, RangeReply } from './range-inspection.js';
 import type { loadConfig } from './config.js';
+import { inspectionKey } from '../compose/inspection-key.js';
+import { savedCommitConfig } from './range-inspection.js';
 
 // A new worker pays a cold first commit, so it starts only with a share of at least this many commits.
 const minimumShare = 25;
@@ -174,7 +173,7 @@ interface RangeOptions {
   readonly config: Awaited<ReturnType<typeof loadConfig>>;
   readonly configuration: RangeConfiguration;
   readonly concurrency?: number;
-  readonly skipSaved: boolean;
+  readonly skipSaved?: boolean;
   /** The distribution the configuration loads, which file threads load again. */
   readonly distribution?: Distribution;
   /** Adds up the phase times of the commits, which the workers measure. */
@@ -200,7 +199,8 @@ export async function analyzeCommits(commits: readonly string[], options: RangeO
     process.stderr.write(`[${String(outcomes.size).padStart(width)}/${commits.length}] ${outcome.commit.slice(0, 7)} ${state}\n`);
   };
   try {
-    const pending = await pendingCommits(commits, inspection.output, skipSaved, config.plugins.map(({ id }) => id), signal, record);
+    const pending = skipSaved ? await pendingCommits(commits, inspection, signal, record) : commits;
+    if (!signal.aborted) await prefetchCommits(inspection.directory, pending);
     const cores = availableParallelism();
     const limit = Math.min(concurrency ?? cores, cores);
     // A second worker needs a share of its own from what remains after the first commit.
@@ -223,38 +223,18 @@ export async function analyzeCommits(commits: readonly string[], options: RangeO
   }
 }
 
-async function pendingCommits(commits: readonly string[], store: string, skipSaved: boolean, configured: readonly string[],
-  signal: AbortSignal, record: (outcome: Outcome) => void): Promise<readonly string[]> {
-  if (!skipSaved) return commits;
+async function pendingCommits(commits: readonly string[], inspection: RangeInspection, signal: AbortSignal,
+  record: (outcome: Outcome) => void): Promise<readonly string[]> {
+  const store = new LocalReportStore(inspection.output);
   const pending: string[] = [];
   for (const commit of commits) {
     if (signal.aborted) break;
-    if (await isSaved(store, commit, configured)) record({ commit, state: 'skipped' });
+    const saved = await savedCommitConfig(store, commit, false);
+    const imports = typeof saved?.importKey === 'string' ? saved.importKey : undefined;
+    if (saved?.inspectionKey === inspectionKey(inspection.profileKey, imports)) record({ commit, state: 'skipped' });
     else pending.push(commit);
   }
   return pending;
-}
-
-/**
- * Keep inspections with imports, which an automatic refresh cannot reproduce, and inspections from the current profile made
- * with every plugin the config lists now: turning a plugin on reaches the commits saved without it.
- */
-export async function isSaved(store: string, id: string, configured: readonly string[] = []): Promise<boolean> {
-  try {
-    if (!(await lstat(join(store, 'commits', id, 'report.json'))).isFile()) return false;
-    const config = await new LocalReportStore(store).savedAppliedConfig(id);
-    if (config === undefined) return false;
-    if (isRecord(config.coverage) || [config.findingImports, config.licenseImports].some(inputs => Array.isArray(inputs) && inputs.length > 0)) {
-      return true;
-    }
-    const saved = new Set(Array.isArray(config.configuredPlugins) ? config.configuredPlugins : []);
-    const profile = profileForConfiguredPlugins(configured);
-    const matches = config.profile === profile || (profile === analysisProfile && config.profile === profileForConfiguredPlugins([...saved]));
-    return matches && configured.every(plugin => saved.has(plugin));
-  } catch (error) {
-    if (error instanceof Error && 'code' in error && (error.code === 'ENOENT' || error.code === 'ENOTDIR')) return false;
-    throw error;
-  }
 }
 
 function collectOutcomes(commits: readonly string[], outcomes: ReadonlyMap<string, Outcome>) {

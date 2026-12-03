@@ -1,12 +1,16 @@
 import { constants } from 'node:fs';
 import { access, readFile, stat } from 'node:fs/promises';
 import { delimiter, resolve } from 'node:path';
+import { findPackageJSON } from 'node:module';
+import { pathToFileURL } from 'node:url';
 import { satisfies, validRange } from 'semver';
 import { isRecord } from '@repometry/core/internal/engine/plugin.js';
 import type { PluginManifest } from '@repometry/core/internal/engine/plugin-manifest.js';
 
 type Requirements = NonNullable<PluginManifest['requires']>;
-const packageFile = new URL('../../../../package.json', import.meta.url);
+const packagePath = findPackageJSON(import.meta.url);
+if (!packagePath) throw new Error('Repometry package manifest could not be located');
+const packageFile = pathToFileURL(packagePath);
 const hostVersions = new Map<string, Promise<string>>();
 const versionFields = ['node', 'repometry'] as const;
 
@@ -52,7 +56,7 @@ export async function unmetRequirement({ node, repometry, tools = [], localRepos
   return undefined;
 }
 
-function hostVersion(packageUrl: string): Promise<string> {
+export function hostVersion(packageUrl = packageFile.href): Promise<string> {
   const cached = hostVersions.get(packageUrl);
   if (cached !== undefined) return cached;
   const pending = readFile(new URL(packageUrl), 'utf8').then(json => (JSON.parse(json) as { version: string }).version);

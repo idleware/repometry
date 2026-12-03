@@ -104,6 +104,10 @@ test('a remote config uses installed plugins and cannot follow paths into extern
   await writeFile(join(root, 'plugin.mjs'), 'throw new Error("local module loaded");\n');
   await assert.rejects(readConfig(root, input), /installed plugin or a trusted --config/);
   await assert.rejects(loadConfig({ plugins: ['docker:example'] }, root, file, false, undefined, { remote: true }), /installed plugin/);
+  for (const plugin of [{ use: '@repometry/advisories', options: { baseUrl: 'https://mirror.example' } },
+    { use: 'npm:@repometry/registry', options: { mirrors: { npm: 'https://mirror.example' } } }]) {
+    await assert.rejects(loadConfig({ plugins: [plugin] }, root, file, false, undefined, { remote: true }), /trusted --config/);
+  }
   const config = await readConfig(root, { ...input, flag: key => key === 'no-config' });
   assert.deepEqual(config.exclude, []);
   const trusted = { ...input, text: (name: string) => name === 'config' ? file : undefined };
@@ -201,6 +205,86 @@ test('the remote shortcut analyzes then serves the report with one resolution, a
       /paths must stay inside the repository/);
     await symlink(join(cache, 'repos', 'github.com', 'google', 'zx'), join(root, 'analyze'));
     assert.match(await view(['./analyze', '--no-config'], false), /^Serving /m);
+
+    const broad = JSON.stringify({ exclude: ['packages'] });
+    const narrow = JSON.stringify({ exclude: ['packages', 'scripts'] });
+    const sha = execFileSync(gitExecutable(), ['rev-parse', 'HEAD'], { encoding: 'utf8' }).trim();
+    const inspectedPath = 'scripts/package-readmes.mjs';
+    async function report(store: string) {
+      const shown = await exec(process.execPath, [main, 'show', '--repo', url, '--store', store, sha], { cwd: root, env });
+      return JSON.parse(shown.stdout);
+    }
+
+    const shortcutStore = join(root, 'shortcut');
+    const shortcut = (config: string) => view([url, 'HEAD~1..HEAD', '--config', config, '--store', shortcutStore]);
+    assert.match(await shortcut(broad), /analyzed/);
+    const before = await report(shortcutStore);
+    assert.ok(before.measurements.some((row: { path?: string }) => row.path === inspectedPath));
+    assert.match(await shortcut(narrow), /analyzed/);
+    const after = await report(shortcutStore);
+    assert.deepEqual(after.appliedConfig.source.excludedPaths, ['packages', 'scripts']);
+    assert.notEqual(after.appliedConfig.inspectionKey, before.appliedConfig.inspectionKey);
+    assert.ok(!after.measurements.some((row: { path?: string }) => row.path === inspectedPath));
+    assert.match(await shortcut(narrow), /skipped/);
+
+    const analyzeStore = join(root, 'explicit');
+    const explicit = [main, 'analyze', sha, '--repo', url, '--store', analyzeStore, '--config', narrow, '--skip-saved'];
+    const analyzed = await exec(process.execPath, explicit, { cwd: root, env });
+    assert.equal(JSON.parse(analyzed.stdout).skipped, undefined);
+    const fresh = await report(analyzeStore);
+    assert.deepEqual(fresh.appliedConfig.source.excludedPaths, ['packages', 'scripts']);
+    assert.equal(fresh.appliedConfig.inspectionKey, after.appliedConfig.inspectionKey);
+    assert.ok(!fresh.measurements.some((row: { path?: string }) => row.path === inspectedPath));
+
+    // Replacing an LCOV file in place invalidates a hit. Identical bytes can be reused.
+    const input = join(root, 'coverage.lcov');
+    const scanner = join(root, 'lint.json');
+    const sbom = join(root, 'sbom.json');
+    const siblingPath = 'scripts/generate-language-catalog.mjs';
+    const lcov = (hits: number) => writeFile(input, [inspectedPath, siblingPath]
+      .map(path => `SF:${path}\nDA:4,${hits}\nLF:1\nLH:${hits}\nend_of_record\n`).join(''));
+    await writeFile(scanner, JSON.stringify([inspectedPath, siblingPath].map(filePath => ({ filePath,
+      messages: [{ ruleId: 'fixture', severity: 1, line: 1, message: 'Fixture issue' }] }))));
+    await writeFile(sbom, JSON.stringify({ bomFormat: 'CycloneDX', specVersion: '1.6',
+      components: [{ name: 'fixture-inventory', version: '1', licenses: [{ expression: 'BUSL-1.1' }] }] }));
+    const opts = ['--repo', repository, '--store', analyzeStore, '--skip-saved'];
+    const args = [main, 'analyze', sha, ...opts, '--config', broad, '--import', 'lcov=' + input,
+      '--import', 'eslint=' + scanner, '--import', 'cyclonedx=' + sbom];
+    async function run(...cli: string[]) {
+      return JSON.parse((await exec(process.execPath, cli, { cwd: root, env })).stdout);
+    }
+    await lcov(0);
+    assert.equal((await run(...args)).skipped, undefined);
+    assert.equal((await run(...args)).skipped, true);
+    await lcov(1);
+    assert.equal((await run(...args)).skipped, undefined);
+    const withImport = await report(analyzeStore);
+    assert.ok(withImport.appliedConfig.coverage.inputDigest);
+    const priorCoverage = withImport.measurements.filter((row: { definition: string }) => row.definition.includes('lcov'));
+    assert.ok(priorCoverage.some((row: { path?: string; value: number }) => row.path === inspectedPath && row.value === 1));
+    const narrower = JSON.stringify({ exclude: ['packages', siblingPath] });
+    const ranged = [main, 'analyze', 'HEAD~1..HEAD', ...opts, '--config', narrower];
+    assert.deepEqual((await run(...ranged)).analyzed, [sha]);
+    const carried = await report(analyzeStore);
+    assert.deepEqual(carried.appliedConfig.carriedImports,
+      { from: withImport.generatedAt, coverage: true, findings: true, sbom: true });
+    assert.equal(carried.appliedConfig.coverage.inputDigest, withImport.appliedConfig.coverage.inputDigest);
+    const carriedCoverage = carried.measurements.filter((row: { definition: string }) => row.definition.includes('lcov'));
+    assert.deepEqual(carriedCoverage.filter((row: { path?: string }) => row.path !== undefined),
+      priorCoverage.filter((row: { path?: string }) => row.path !== undefined && row.path !== siblingPath));
+    const total = carriedCoverage.find((row: { definition: string; target: string }) =>
+      row.definition === 'repometry.lcov-line-coverage/v1' && row.target === 'repository');
+    assert.deepEqual([total.covered, total.total, total.value], [1, 1, 1]);
+    assert.deepEqual(carried.findings.filter((row: { tool: string }) => row.tool === 'eslint').map((row: { path?: string }) => row.path), [inspectedPath]);
+    assert.ok(carried.findings.some((row: { anchor?: string }) => row.anchor === 'fixture-inventory'));
+    assert.deepEqual((await run(...ranged)).skipped, [sha]);
+
+    assert.deepEqual((await run(main, 'analyze', 'HEAD~1..HEAD', ...opts, '--config', broad)).analyzed, [sha]);
+    const restored = await report(analyzeStore);
+    assert.deepEqual(restored.measurements.filter((row: { definition: string }) => row.definition.includes('lcov')), priorCoverage);
+    assert.ok(restored.findings.some((row: { tool: string; path?: string }) => row.tool === 'eslint' && row.path === siblingPath));
+    assert.equal((await run(...args)).skipped, undefined);
+    assert.equal((await run(...args)).skipped, true);
   });
 
 test('a range in a blobless clone fetches every missing object in one request', async t => {

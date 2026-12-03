@@ -3,6 +3,8 @@ import type { DataContract, PluginManifest } from '@repometry/core';
 import { dependencyRegistry, dependencyRegistryRecords, registryLicenses } from '@repometry/core/internal/model/dependency-registry.js';
 import { licenseFiles } from '@repometry/core/internal/model/license-evidence.js';
 import { isRecord } from '@repometry/core/internal/model/plugin-data.js';
+import type { RegistryKind } from './resolvers.js';
+import { mirrorSchema, registryMirrors } from './mirrors.js';
 import { RegistrySession } from './lookup.js';
 import { scanRegistries } from './scan.js';
 import type { RegistryScan } from './scan.js';
@@ -23,10 +25,12 @@ const recordSchema = {
       publishedAt: text, fetchedAt: text } },
 };
 
-const manifest: PluginManifest = {
+const manifest: PluginManifest<{ readonly mirrors?: Readonly<Partial<Record<RegistryKind, string>>> }> = {
   schema: pluginManifestSchema, id: 'registry', category: 'legal',
-  create(_options, { matchesPath }): Awaited<ReturnType<PluginManifest['create']>> {
-    const session = new RegistrySession();
+  optionsSchema: { type: 'object', additionalProperties: false, properties: { mirrors: mirrorSchema } },
+  create(options, { matchesPath, repometryVersion }): Awaited<ReturnType<PluginManifest['create']>> {
+    const mirrors = registryMirrors(options?.mirrors);
+    const session = new RegistrySession(undefined, mirrors);
     return {
       produces: [
         { contract: scan.id, persistence: 'transient' },
@@ -37,7 +41,7 @@ const manifest: PluginManifest = {
       operations: [{
         id: 'query', role: 'provider', scope: 'repository', inputs: { lockfiles: licenseFiles }, output: scan,
         async execute(context) {
-          const result = await scanRegistries(context.read('lockfiles', licenseFiles), { session, include: matchesPath });
+          const result = await scanRegistries(context.read('lockfiles', licenseFiles), { session, include: matchesPath, mirrors, version: repometryVersion });
           const { unresolved, reason } = result.summary;
           if (unresolved > 0) {
             context.emitDiagnostic?.(`Registry metadata not resolved for ${unresolved} ${unresolved === 1 ? 'dependency' : 'dependencies'}: ${reason}`);

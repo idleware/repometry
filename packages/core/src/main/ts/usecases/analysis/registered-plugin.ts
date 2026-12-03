@@ -12,7 +12,7 @@ export interface PluginReference {
 
 const registration = Symbol('repometry.configured-plugin');
 
-type Registration = Omit<PluginReference, 'options'> & {
+type Registration = PluginReference & {
   readonly builtIn: boolean;
   readonly versionSource: string;
   readonly image?: string;

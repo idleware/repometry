@@ -1,5 +1,5 @@
 import { jsrPurl, npmPurl, splitNameAt } from './js-package.js';
-import { registryHost } from './public-registry.js';
+import { configuredMirror, registryHost } from './public-registry.js';
 import { readDenoLock } from './deno-lock.js';
 import type { DenoJsr, DenoLock, DenoNpm, NpmReference } from './deno-lock.js';
 import type { LockEdge, LockFormat, LockGraph, LockInput, LockPackage, Loss } from '../model.js';
@@ -139,6 +139,7 @@ export function readDeno(input: LockInput): LockGraph {
     const known = !isNpm(pkg) || pkg.integrity !== undefined || tarball !== undefined;
     return { id, name: pkg.name, version: pkg.version, source: known ? 'registry' : 'unknown',
       ...input.detectPublicRegistry && registryHost(tarball, 'registry.npmjs.org') ? { publicRegistry: true as const } : {},
+      ...(configuredMirror(tarball, input.registryMirrors?.npm) ? { mirrorRegistry: true as const } : {}),
       ...pkg.integrity === undefined ? {} : { integrity: pkg.integrity },
       groups: [], direct: direct.has(id) ? true : recorded ? false : 'unknown', line: pkg.line, endLine: pkg.endLine };
   });
