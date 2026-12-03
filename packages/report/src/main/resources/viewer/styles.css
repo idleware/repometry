@@ -178,8 +178,7 @@ label select, label input { color: var(--ink); font-weight: 400; font-size: .875
 .topbar-row { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem .875rem; padding: .875rem 0 .375rem; }
 /* The name takes the room beside the mark and wraps inside it, so a long one never moves the rest of the row. */
 .topbar-row h1 { flex: 1 1 0; min-width: 8rem; line-height: 1.875rem; }
-.topbar-owner, .topbar-slash { font-weight: 400; }
-.topbar-slash { margin: 0 .15em; color: var(--muted); }
+.topbar-slash { margin: 0 .22em; color: var(--muted); }
 /* The mark: a deep green flag (the r of repo) over three lighter green stems (the m of metrics). Its greens are its
    own; the chart flags keep --flag-good. */
 .brand { --brand-flag: #1f6b35; --brand-stems: #5fae6a; display: inline-flex; flex: none; width: 1.875rem; height: 1.875rem; color: var(--brand-stems); text-decoration: none; border-radius: 6px; }

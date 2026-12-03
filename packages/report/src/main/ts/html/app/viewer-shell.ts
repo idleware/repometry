@@ -120,7 +120,7 @@ export async function readOptional<T>(path: string): Promise<T | null> {
   }
 }
 
-/** The report's title, where the export gives one, in the tab and the header. A repo's full name sets its owner apart. */
+/** The report's title, where the export gives one, in the tab and the header. A repo's full name has a gap around each slash. */
 export function showTitle(): void {
   const meta = document.querySelector<HTMLMetaElement>('meta[name="repometry-project"]')!;
   const title = meta.content.trim();
@@ -130,7 +130,6 @@ export function showTitle(): void {
   const name = owners.pop()!;
   // The gap around a slash is a margin: copied text and the accessible name keep the plain "owner/repo".
   byId('project-name').replaceChildren(...owners.flatMap(owner => [
-    ...(meta.dataset.repository === undefined ? [`${owner}/`] : [element('span', 'topbar-owner', owner), element('span', 'topbar-slash', '/')]),
-    element('wbr'),
+    owner, meta.dataset.repository === undefined ? '/' : element('span', 'topbar-slash', '/'), element('wbr'),
   ]), name);
 }
