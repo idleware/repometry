@@ -45,6 +45,7 @@ Repometry keeps its history in a `repometry` branch of your repository. CI adds 
            with:
              name: coverage
              path: coverage/lcov.info
+             if-no-files-found: error
 
      repometry:
        needs: test
@@ -55,6 +56,8 @@ Repometry keeps its history in a `repometry` branch of your repository. CI adds 
          pull-requests: write # the review comment
        uses: ./.github/workflows/repometry.yaml
    ```
+
+   Set the artifact path to your tests’ LCOV file. Keep the artifact name `coverage` and the file name `lcov.info`.
 
 3. In the repository settings, under Pages, set the source to GitHub Actions.
 

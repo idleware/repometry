@@ -1,6 +1,6 @@
 # Network access
 
-Repometry works offline. It makes these requests only when you ask for them:
+Once installed, Repometry works offline. Use the installed `repometry` command when disconnected. It makes these requests only when you ask for them:
 
 | When | Host | Sends |
 | --- | --- | --- |
