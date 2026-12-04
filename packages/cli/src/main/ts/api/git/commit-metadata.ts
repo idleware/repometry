@@ -1,4 +1,4 @@
-import { gitText } from './git.js';
+import { gitText, readGitLog } from './git.js';
 import type { CommitMetadata, ReadCommitMetadata } from '@repometry/report/internal/json/projections/commit-summary.js';
 
 /**
@@ -21,29 +21,22 @@ export function commitMetadataReader(repository: string): ReadCommitMetadata {
 }
 
 async function readMetadata(repository: string, revisions: readonly string[]): Promise<Map<string, CommitMetadata>> {
-  {
-    const result = new Map<string, CommitMetadata>();
-    for (let start = 0; start < revisions.length; start += 128) {
-      const batch = revisions.slice(start, start + 128);
-      const log = await gitText(repository, ['log', '--ignore-missing', '--no-walk=unsorted', '-z', '--no-show-signature',
-        '--format=%H%x00%cI%x00%an%x00%ae%x00%B', ...batch, '--']);
-      const fields = log.split('\0');
-      for (let index = 0; index + 4 < fields.length; index += 5) {
-        const [sha, date, name, email, message] = fields.slice(index, index + 5) as [string, string, string, string, string];
-        const time = Date.parse(date);
-        result.set(sha, { ...(Number.isFinite(time) ? { committedAt: new Date(time).toISOString() } : {}),
-          subject: message.split(/\r?\n/, 1)[0]!, author: { name, email } });
-      }
-    }
-    const requested = new Set(revisions);
-    for (const [sha, tags] of await tagsByCommit(repository)) {
-      if (requested.has(sha)) result.set(sha, { ...result.get(sha), tags });
-    }
-    for (const [sha, counts] of await historyCounts(repository, [...result.keys()])) {
-      result.set(sha, { ...result.get(sha), ...counts });
-    }
-    return result;
+  const result = new Map<string, CommitMetadata>();
+  await readGitLog(repository, ['--ignore-missing', '--no-walk=unsorted', '--no-show-signature',
+    '--format=%H%x00%cI%x00%an%x00%ae%x00%B'], revisions, 5, fields => {
+    const [sha, date, name, email, message] = fields as readonly [string, string, string, string, string];
+    const time = Date.parse(date);
+    result.set(sha, { ...(Number.isFinite(time) ? { committedAt: new Date(time).toISOString() } : {}),
+      subject: message.split(/\r?\n/, 1)[0]!, author: { name, email } });
+  });
+  const requested = new Set(revisions);
+  for (const [sha, tags] of await tagsByCommit(repository)) {
+    if (requested.has(sha)) result.set(sha, { ...result.get(sha), tags });
   }
+  for (const [sha, counts] of await historyCounts(repository, [...result.keys()])) {
+    result.set(sha, { ...result.get(sha), ...counts });
+  }
+  return result;
 }
 
 type HistoryCounts = Required<Pick<CommitMetadata, 'commitCount' | 'contributorCount'>>;
@@ -57,19 +50,18 @@ async function historyCounts(repository: string, commits: readonly string[]): Pr
   if (!commits.length || (await gitText(repository, ['rev-parse', '--is-shallow-repository'])).trim() !== 'false') return counts;
   // One walk over every commit the inspected ones reach: its parents and its author after .mailmap, as shortlog groups them.
   // In topological order, so a commit's ancestors come after it.
-  const fields = (await gitText(repository, ['log', '-z', '--topo-order', '--format=%H %P%x00%aN%x00%aE', ...commits, '--'])).split('\0');
   const index = new Map<string, number>();
   const parents: string[][] = [];
   const authors: number[] = [];
   const authorIds = new Map<string, number>();
-  for (let at = 0; at + 2 < fields.length; at += 3) {
-    const [sha, ...parentShas] = fields[at]!.trim().split(' ');
-    const author = fields[at + 1] + '\0' + fields[at + 2];
+  await readGitLog(repository, ['--topo-order', '--format=%H %P%x00%aN%x00%aE'], commits, 3, ([header, name, email]) => {
+    const [sha, ...parentShas] = header!.trim().split(' ');
+    const author = name + '\0' + email;
     if (!authorIds.has(author)) authorIds.set(author, authorIds.size);
     index.set(sha!, parents.length);
     parents.push(parentShas.filter(Boolean));
     authors.push(authorIds.get(author)!);
-  }
+  });
   const edges = parents.map(list => list.flatMap(parent => index.has(parent) ? [index.get(parent)!] : []));
   // Inspected commits sit on one line of history, so each one's ancestors are the previous one's plus a few: walking them
   // oldest first, one growing set of seen commits and authors counts everything in one pass. A commit that does not

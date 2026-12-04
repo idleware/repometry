@@ -60,7 +60,7 @@ export async function readChanges(repository: string, base: string, head: Source
     }
     const length = physicalLines(source);
     const ranges = before
-      ? addedRanges(await gitText(repository, ['diff', ...stableDiff, '--text', '--unified=0', '--inter-hunk-context=0', before, change.oid, '--']))
+      ? lineRanges((await diffBlobHunks(repository, before, change.oid)).map(hunk => hunk.head))
       : (length === 0 ? [] : [{ first: 1, last: length }]);
     if (ranges.some(range => range.last > length)) throw new Error('Git reported changes beyond the source lines');
     if (ranges.length > 0) files.set(change.path, ranges);
@@ -113,7 +113,12 @@ export function removedRanges(patch: string): readonly LineRange[] {
   return lineRanges(patchHunks(patch).map(hunk => hunk.base));
 }
 
-export function patchHunks(patch: string): readonly LineHunk[] {
+export async function diffBlobHunks(repository: string, before: string, after: string): Promise<readonly LineHunk[]> {
+  if (before === after) return [];
+  return patchHunks(await gitText(repository, ['diff', ...stableDiff, '--text', '--unified=0', '--inter-hunk-context=0', before, after, '--']));
+}
+
+function patchHunks(patch: string): readonly LineHunk[] {
   return patch.split('\n').flatMap(line => {
     const match = /^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@(?: |$)/.exec(line);
     return match ? [{ base: { first: Number(match[1]), count: Number(match[2] ?? 1) },
@@ -122,7 +127,7 @@ export function patchHunks(patch: string): readonly LineHunk[] {
 }
 
 /** The changed lines of one side of the hunks, which Git reports in order and without overlap. */
-function lineRanges(sides: readonly { readonly first: number; readonly count: number }[]): readonly LineRange[] {
+export function lineRanges(sides: readonly { readonly first: number; readonly count: number }[]): readonly LineRange[] {
   const ranges: LineRange[] = [];
   for (const { first, count } of sides) {
     if (count === 0) continue;

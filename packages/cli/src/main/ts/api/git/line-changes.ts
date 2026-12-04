@@ -1,5 +1,5 @@
-import { addedRanges, diffMethod, hasGitLineCoordinates, oid, patchHunks, rawChanges, regularFile, removedRanges, stableDiff } from './changes.js';
-import { GitBlobReader, gitText, gitUtf8 } from './git.js';
+import { diffBlobHunks, diffMethod, hasGitLineCoordinates, lineRanges, oid, rawChanges, regularFile, stableDiff } from './changes.js';
+import { GitBlobReader, gitUtf8 } from './git.js';
 import type { FileLineChange, LineChanges, LineRange } from '@repometry/core/internal/model/changes.js';
 
 /**
@@ -13,10 +13,20 @@ export async function readLineChanges(repository: string, base: string, head: st
     `--find-renames=${diffMethod.renameThresholdPercent}%`, `-l${diffMethod.renameLimit}`, base, head, '--']);
   const blobs = new GitBlobReader(repository);
   const files: FileLineChange[] = [];
-  // One file at a time: a large change must not start a Git process per file at once.
-  for (const change of rawChanges(raw)) {
-    const file = await fileChange(repository, blobs, change);
-    if (file) files.push(file);
+  const changes = rawChanges(raw);
+  const parallelFiles = 4;
+  try {
+    for (let offset = 0; offset < changes.length; offset += parallelFiles) {
+      const batch = changes.slice(offset, offset + parallelFiles);
+      // Drain the batch before closing the shared reader, even if a diff fails.
+      const results = await Promise.allSettled(batch.map(change => fileChange(repository, blobs, change)));
+      for (const result of results) {
+        if (result.status === 'rejected') throw result.reason;
+        if (result.value) files.push(result.value);
+      }
+    }
+  } finally {
+    blobs.close();
   }
   return { files };
 }
@@ -34,8 +44,8 @@ async function fileChange(repository: string, blobs: GitBlobReader, change: Retu
   if (path === null || previous === undefined) {
     return { ...file, added: wholeRange(headText), removed: wholeRange(baseText), whole: false, hunks: [] };
   }
-  const patch = await gitText(repository, ['diff', ...stableDiff, '--text', '--unified=0', '--inter-hunk-context=0', previous.oid, change.oid, '--']);
-  return { ...file, added: addedRanges(patch), removed: removedRanges(patch), whole: false, hunks: patchHunks(patch) };
+  const hunks = await diffBlobHunks(repository, previous.oid, change.oid);
+  return { ...file, added: lineRanges(hunks.map(hunk => hunk.head)), removed: lineRanges(hunks.map(hunk => hunk.base)), whole: false, hunks };
 }
 
 /** Text whose lines Git numbers the same way parsers do, or undefined. */

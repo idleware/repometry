@@ -42,6 +42,62 @@ export async function gitText(directory: string, args: readonly string[], timeou
   return stdout;
 }
 
+/** Stream the NUL-delimited fields of a Git log fed with full commit IDs. */
+export async function readGitLog(directory: string, args: readonly string[], revisions: readonly string[], fieldsPerCommit: number,
+  consume: (fields: readonly string[]) => void): Promise<void> {
+  const ids = revisions.filter(id => oidPattern.test(id));
+  if (ids.length === 0) return;
+  return new Promise((resolve, reject) => {
+    const child = spawn(gitExecutable(), ['--no-replace-objects', 'log', '-z', ...args, '--stdin', '--'],
+      { cwd: directory, env: gitEnvironment() });
+    let stderr = '';
+    child.stderr.setEncoding('utf8').on('data', (text: string) => {
+      if (stderr.length < 4096) stderr += text.slice(0, 4096 - stderr.length);
+    });
+    let fieldParts: string[] = [];
+    let fieldBytes = 0;
+    let fields: string[] = [];
+    function append(text: string): void {
+      fieldBytes += Buffer.byteLength(text);
+      if (fieldBytes > maxBuffer) throw new Error('Git log field exceeds the output limit');
+      if (text) fieldParts.push(text);
+    }
+    function failed(error: unknown): void {
+      child.kill();
+      reject(error);
+    }
+    child.stdout.setEncoding('utf8').on('data', (text: string) => {
+      try {
+        const parts = text.split('\0');
+        const tail = parts.pop()!;
+        for (const part of parts) {
+          append(part);
+          fields.push(fieldParts.join(''));
+          fieldParts = [];
+          fieldBytes = 0;
+          if (fields.length === fieldsPerCommit) {
+            consume(fields);
+            fields = [];
+          }
+        }
+        append(tail);
+      } catch (error) {
+        failed(error);
+      }
+    });
+    child.stdout.on('error', failed);
+    child.stderr.on('error', failed);
+    child.on('error', reject);
+    child.on('close', (code, signal) => {
+      if (code !== 0) reject(new Error(`git log failed (${signal ?? code}): ${stderr.trim()}`));
+      else if (fieldBytes || fields.length) reject(new Error('Incomplete Git log record'));
+      else resolve();
+    });
+    child.stdin.on('error', () => {});
+    child.stdin.end(`${ids.join('\n')}\n`);
+  });
+}
+
 export async function gitUtf8(directory: string, args: readonly string[], timeout?: number): Promise<string> {
   const result = await git(gitExecutable(), ['--no-replace-objects', ...args], { cwd: directory, env: gitEnvironment(), encoding: 'buffer', maxBuffer, timeout });
   return utf8(result.stdout);

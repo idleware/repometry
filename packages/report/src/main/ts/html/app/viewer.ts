@@ -1,4 +1,4 @@
-import type { InspectionAsset, InspectionDetails } from '../../json/wire/inspection-details-model.js';
+import type { InspectionDetails } from '../../json/wire/inspection-details-model.js';
 import type { PublicHistoryEntry } from '../../json/wire/public-history-model.js';
 import type { PullReview, PullReviews } from '../../json/wire/pull-review-model.js';
 import { createCommitPicker } from './viewer-commit-picker.js';
@@ -49,7 +49,7 @@ function start(data: ViewerData): void {
   const commits = new Set(reports.map(report => report.sha));
   const bySha = new Map(reports.map(report => [report.sha, report]));
   const cached = new Map<string, InspectionDetails>();
-  const pending = new Map<string, Promise<InspectionAsset | null>>();
+  const pending = new Map<string, Promise<InspectionDetails | null>>();
   const compact = window.matchMedia('(max-width: 43rem)');
   const history = { quality, context };
   let pulls: Promise<readonly PullReview[] | null> | undefined;
@@ -59,21 +59,33 @@ function start(data: ViewerData): void {
   const linkedArea = route().area;
   let chartMetric = linkedArea ? areaMetrics[linkedArea] : firstArea(data);
 
-  function selectedDetails(sha: string): Promise<InspectionAsset | null> {
+  function selectedDetails(sha: string): Promise<InspectionDetails | null> {
+    const recent = cached.get(sha);
+    if (recent) {
+      cached.delete(sha);
+      cached.set(sha, recent);
+      return Promise.resolve(recent);
+    }
     const existing = pending.get(sha);
     if (existing) return existing;
     const request = loadDetails(sha).catch(error => {
       if (error instanceof ViewerSummaryChanged && route().sha === sha) location.reload();
       return null;
     }).then(asset => {
-      if (!asset) {
-        pending.delete(sha);
-        return null;
-      }
-      cached.set(sha, asset.inspection);
+      if (!asset) return null;
       if (asset.context) context[sha] = { ...asset.context, boundary: context[sha]?.boundary ?? asset.context.boundary };
-      return asset;
-    });
+      cached.set(sha, asset.inspection);
+      // Keep the selected inspection and its recent neighbors. A late response cannot evict the selected one.
+      if (cached.size > 3) {
+        const selected = route().sha;
+        for (const oldest of cached.keys()) {
+          if (oldest === selected) continue;
+          cached.delete(oldest);
+          break;
+        }
+      }
+      return asset.inspection;
+    }).finally(() => pending.delete(sha));
     pending.set(sha, request);
     return request;
   }
@@ -104,15 +116,15 @@ function start(data: ViewerData): void {
     };
   }
 
-  function refreshTabs(page: Page, sha: string, version: number, detail: Promise<InspectionAsset | null> | undefined): void {
+  function refreshTabs(page: Page, sha: string, version: number, detail: Promise<InspectionDetails | null> | undefined): void {
     const row = counts[sha];
     if (row) updateTabs(page, row.findingCount, row.diagnosticCount);
     else if (cached.has(sha)) updateDetailsTabs(page, cached.get(sha)!);
     showTab('pulls', pullReviewCount > 0 || page === 'pulls');
-    void detail?.then(asset => {
-      if (!asset || version !== revision) return;
-      updateDetailsTabs(page, asset.inspection);
-      renderScannerContext(context[sha], sha, { counts: dependencyCounts(bySha.get(sha)!), findings: asset.inspection.findings });
+    void detail?.then(details => {
+      if (!details || version !== revision) return;
+      updateDetailsTabs(page, details);
+      renderScannerContext(context[sha], sha, { counts: dependencyCounts(bySha.get(sha)!), findings: details.findings });
     });
   }
 
@@ -144,15 +156,15 @@ function start(data: ViewerData): void {
   }
 
   /** The profile draws at once from the summary, and again with the details: exclusions, rules and ignores. */
-  function showSettings(report: PublicHistoryEntry, version: number, detail: Promise<InspectionAsset | null> | undefined): void {
+  function showSettings(report: PublicHistoryEntry, version: number, detail: Promise<InspectionDetails | null> | undefined): void {
     const newest = reports[0]!;
     const draw = (details?: InspectionDetails) => renderProfile(byId('settings-content'), {
       report, context: context[report.sha], details,
       latest: { report: newest, quality: quality[newest.sha], context: context[newest.sha] },
     });
     draw(cached.get(report.sha));
-    if (!cached.has(report.sha)) void detail?.then(asset => {
-      if (asset && version === revision) draw(asset.inspection);
+    if (!cached.has(report.sha)) void detail?.then(details => {
+      if (details && version === revision) draw(details);
     });
   }
 
@@ -181,7 +193,7 @@ function start(data: ViewerData): void {
   }
 
   /** The Overview's hotspots, or a page that reads one inspection, drawn once its details are here. */
-  function showDetails(current: Route, report: PublicHistoryEntry, version: number, detail: Promise<InspectionAsset | null> | undefined): void {
+  function showDetails(current: Route, report: PublicHistoryEntry, version: number, detail: Promise<InspectionDetails | null> | undefined): void {
     const page = current.page;
     const target = byId(page === 'overview' ? 'overview-hotspot-list' : `${page}-content`);
     const display = (details: InspectionDetails) => {
@@ -210,9 +222,9 @@ function start(data: ViewerData): void {
     }
     if (page === 'overview') overviewStub(report.sha);
     else notice(target, 'Loading inspection details…');
-    void detail?.then(asset => {
+    void detail?.then(details => {
       if (version !== revision) return;
-      if (asset) display(asset.inspection);
+      if (details) display(details);
       else notice(target, 'Could not load inspection details.');
     });
   }
