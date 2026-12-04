@@ -13,6 +13,7 @@ const sizeOf = (node: Element, name: 'clientWidth' | 'offsetHeight' | 'offsetWid
 
 const observers: { callback: () => void; observed: Element[]; disconnected: boolean }[] = [];
 const OriginalObserver = globalThis.ResizeObserver;
+const originalFrame = globalThis.requestAnimationFrame;
 const originalRange = Object.getOwnPropertyDescriptor(Range.prototype, 'getBoundingClientRect');
 
 class FakeObserver {
@@ -26,16 +27,22 @@ class FakeObserver {
   disconnect(): void { this.state.disconnected = true; }
 }
 
-const frame = () => new Promise(resolve => setTimeout(resolve, 30));
+const frames: FrameRequestCallback[] = [];
+function frame(): void {
+  for (const callback of frames.splice(0)) callback(0);
+}
 
 beforeEach(() => {
   resetDom();
+  frames.length = 0;
+  globalThis.requestAnimationFrame = callback => frames.push(callback);
   observers.length = 0;
   (globalThis as Record<string, unknown>).ResizeObserver = FakeObserver;
 });
 
 afterEach(() => {
   (globalThis as Record<string, unknown>).ResizeObserver = OriginalObserver;
+  globalThis.requestAnimationFrame = originalFrame;
   if (originalRange) Object.defineProperty(Range.prototype, 'getBoundingClientRect', originalRange);
 });
 
@@ -104,10 +111,10 @@ test('a double click restores the default width and forgets the remembered one',
   assert.equal(localStorage.getItem('repometry.aside'), null);
 });
 
-test('a remembered width is applied when the viewer opens again', async () => {
+test('a remembered width is applied when the viewer opens again', () => {
   localStorage.setItem('repometry.aside', '400');
   const { split } = page();
-  await frame();
+  frame();
   assert.equal(split.style.getPropertyValue('--aside'), '400px');
 });
 
@@ -147,14 +154,14 @@ test('a panel without a side column measures the default width', () => {
   assert.equal(split.style.getPropertyValue('--aside'), '344px');
 });
 
-test('a side column that fits the window sticks under its top edge, a taller one sticks at its bottom', async () => {
+test('a side column that fits the window sticks under its top edge, a taller one sticks at its bottom', () => {
   const split = element('div');
   const aside = element('aside', 'fx-aside');
   split.append(aside);
   document.body.append(split);
   sizeOf(aside, 'offsetHeight', 300);
   stickToFit(split);
-  await frame();
+  frame();
   assert.equal(aside.style.getPropertyValue('--stick'), '16px');
   const observer = observers.at(-1)!;
   assert.deepEqual(observer.observed, [aside]);
@@ -173,11 +180,11 @@ test('a side column that fits the window sticks under its top edge, a taller one
   assert.equal(aside.style.getPropertyValue('--stick'), '16px');
 });
 
-test('a split with no side column has nothing to stick', async () => {
+test('a split with no side column has nothing to stick', () => {
   const split = element('div');
   document.body.append(split);
   stickToFit(split);
-  await frame();
+  frame();
   assert.equal(observers.at(-1)!.observed.length, 0);
   window.dispatchEvent(new Event('resize'));
 });
@@ -206,10 +213,10 @@ function liftedPage(columns: string) {
   return { section, split, tops, title, heading };
 }
 
-test('a side heading is raised to stand on the page title baseline, and lowered again when the page above it grows', async () => {
+test('a side heading is raised to stand on the page title baseline, and lowered again when the page above it grows', () => {
   const { split, tops, title } = liftedPage('1fr 320px');
   liftToTitle(split, ':scope > .fx-rank h2');
-  await frame();
+  frame();
   // Grid content top 209, heading baseline 10+16 inside its column, title baseline 116: lift 209 + 26 - 116.
   assert.equal(split.style.getPropertyValue('--lift'), '119px');
   const observer = observers.at(-1)!;
@@ -222,21 +229,21 @@ test('a side heading is raised to stand on the page title baseline, and lowered 
   assert.equal(observer.disconnected, true);
 });
 
-test('one column on a narrow screen has no lift', async () => {
+test('one column on a narrow screen has no lift', () => {
   const { split } = liftedPage('1fr');
   split.style.setProperty('--lift', '40px');
   liftToTitle(split, ':scope > .fx-rank h2');
-  await frame();
+  frame();
   assert.equal(split.style.getPropertyValue('--lift'), '');
 });
 
-test('a split outside a titled section has no lift and watches its parent', async () => {
+test('a split outside a titled section has no lift and watches its parent', () => {
   const holder = element('div');
   const split = element('div');
   holder.append(split);
   document.body.append(holder);
   liftToTitle(split, ':scope > .fx-aside h2');
-  await frame();
+  frame();
   assert.equal(split.style.getPropertyValue('--lift'), '');
   assert.equal(observers.at(-1)!.observed[0], holder);
 });

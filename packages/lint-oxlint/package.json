@@ -35,7 +35,8 @@
   },
   "scripts": {
     "build": "node -e \"require('node:fs').rmSync('target/main', { recursive: true, force: true })\" && tsc -p tsconfig.json && node -e \"const fs = require('node:fs'); fs.cpSync('../../LICENSE', 'LICENSE')\"",
-    "build:test": "npm run build && tsc -p tsconfig.test.json",
+    "prebuild:test": "npm run build",
+    "build:test": "tsc -p tsconfig.test.json",
     "test": "npm run build:test && node --test 'target/verification/test/ts/*.test.js'"
   },
   "dependencies": {

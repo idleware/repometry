@@ -12,7 +12,7 @@ function useClipboard(clipboard: { writeText(text: string): Promise<void> } | un
   Object.defineProperty(nav, 'clipboard', { value: clipboard, configurable: true });
 }
 
-const settle = () => new Promise(resolve => setTimeout(resolve, 0));
+const settle = () => new Promise(resolve => setImmediate(resolve));
 
 beforeEach(() => {
   resetDom();
@@ -34,7 +34,8 @@ test('the copy button names what it copies and carries the copy glyph', () => {
   assert.equal(button.querySelector('[role=status]')!.textContent, '');
 });
 
-test('a click copies the path and announces it, and the check fades after a moment', async () => {
+test('a click copies the path and announces it, and the check fades after a moment', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
   const button = copyPathButton('src/app/main.ts', () => element('span'));
   document.body.append(button);
   button.click();
@@ -42,21 +43,24 @@ test('a click copies the path and announces it, and the check fades after a mome
   assert.deepEqual(written, ['src/app/main.ts']);
   assert.ok(button.classList.contains('fx-copied'));
   assert.equal(button.querySelector('[role=status]')!.textContent, 'Path copied');
-  await new Promise(resolve => setTimeout(resolve, 1600));
+  t.mock.timers.tick(1500);
   assert.equal(button.classList.contains('fx-copied'), false);
   assert.equal(button.querySelector('[role=status]')!.textContent, '');
 });
 
-test('a second click restarts the fade instead of ending it early', async () => {
+test('a second click restarts the fade instead of ending it early', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
   const button = element('button');
   const events: string[] = [];
   copyOnClick(button, () => 'text', { copied: () => events.push('copied'), reset: () => events.push('reset'), refused: () => events.push('refused') });
   button.click();
   await settle();
+  t.mock.timers.tick(900);
   button.click();
   await settle();
+  t.mock.timers.tick(600);
   assert.deepEqual(events, ['copied', 'copied']);
-  await new Promise(resolve => setTimeout(resolve, 1600));
+  t.mock.timers.tick(900);
   assert.deepEqual(events, ['copied', 'copied', 'reset']);
 });
 

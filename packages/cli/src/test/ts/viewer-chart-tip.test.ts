@@ -148,8 +148,9 @@ test('the card opens to the right of the pointer and flips left near the right e
   assert.ok(Number.parseFloat(tip.style.top) >= 0);
 });
 
-test('a pointer heading for a held card does not switch commits at once, and reaching the card keeps it', async () => {
+test('a pointer heading for a held card does not switch commits at once, and reaching the card keeps it', t => {
   resetDom();
+  t.mock.timers.enable({ apis: ['setTimeout'] });
   const pair = (index: number) => point(index, index, { time: start + day });
   const { svg, tip, xOf } = lineChart([pair(0), { ...pair(1), flag: 'best' }, point(2, 5, { time: start + 2 * day, flag: 'worst' }),
     point(3, 6, { time: start + 3 * day })]);
@@ -160,7 +161,7 @@ test('a pointer heading for a held card does not switch commits at once, and rea
   move(svg, xOf(2));
   assert.deepEqual(cards(tip).map(card => card.querySelector('code')!.textContent), ['c1', 'c0']);
   tip.dispatchEvent(new PointerEvent('pointerenter'));
-  await new Promise(resolve => setTimeout(resolve, 260));
+  t.mock.timers.tick(260);
   assert.deepEqual(cards(tip).map(card => card.querySelector('code')!.textContent), ['c1', 'c0']);
   // Leaving the card back onto the chart keeps it; leaving it elsewhere hides it.
   tip.dispatchEvent(new PointerEvent('pointerleave', { relatedTarget: svg }));
@@ -173,7 +174,7 @@ test('a pointer heading for a held card does not switch commits at once, and rea
   move(svg, xOf(1) - 1);
   move(svg, xOf(2));
   assert.equal(cards(tip)[0]!.querySelector('code')!.textContent, 'c1');
-  await new Promise(resolve => setTimeout(resolve, 260));
+  t.mock.timers.tick(260);
   assert.equal(cards(tip)[0]!.querySelector('code')!.textContent, 'c2');
 });
 

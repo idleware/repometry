@@ -35,7 +35,8 @@
   },
   "scripts": {
     "build": "node -e \"require('node:fs').rmSync('target/main', { recursive: true, force: true })\" && tsc -p tsconfig.json && node -e \"require('node:fs').cpSync('../../LICENSE', 'LICENSE')\" && node -e \"require('node:fs').cpSync('src/main/resources', 'target/main/resources', { recursive: true })\"",
-    "build:test": "npm run build && node -e \"require('node:fs').rmSync('target/verification', { recursive: true, force: true })\" && tsc -p tsconfig.test.json && node -e \"require('node:fs').cpSync('src/main/resources', 'target/verification/main/resources', { recursive: true })\"",
+    "prebuild:test": "npm run build",
+    "build:test": "node -e \"require('node:fs').rmSync('target/verification', { recursive: true, force: true })\" && tsc -p tsconfig.test.json && node -e \"require('node:fs').cpSync('src/main/resources', 'target/verification/main/resources', { recursive: true })\"",
     "test": "npm run build:test && node --test 'target/verification/test/ts/*.test.js'"
   },
   "dependencies": {
