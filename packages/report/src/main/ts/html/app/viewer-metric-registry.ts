@@ -56,7 +56,7 @@ const handDrawn: ReadonlySet<string> = new Set([
 ]);
 /** Words that already mean something: query keys, Trends views and the series the viewer draws by hand. */
 const reserved = new Set(['lang', 'language', 'component', 'path', 'in', 'has', 'analysed', 'ignored', 'lockfile', 'lockfiles', 'remediation', 'missedlines', 'churn',
-  'debt', 'debt-changes', 'diff-coverage', 'effort', 'smells', 'files', 'classes', 'comments', 'code-lines', 'security', 'legal',
+  'debt', 'debt-changes', 'effort', 'smells', 'files', 'classes', 'comments', 'code-lines', 'security', 'legal',
   'coverable-lines', 'covered-lines', 'uncovered-lines', 'security-high', 'security-medium', 'security-low',
   'osi-licenses', 'other-licenses', 'unknown-licenses',
   ...Object.values(builtinKeys)]);

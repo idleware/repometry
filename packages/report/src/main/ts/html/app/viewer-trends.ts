@@ -16,7 +16,6 @@ export type { Period, TrendData, TrendView } from './viewer-trend-data.js';
 
 const definitions: Partial<Record<TrendView, string>> = {
   'debt-changes': 'Change in estimated remediation time from the previous inspection.',
-  'diff-coverage': 'Coverage of added lines in saved pull request reviews, against each review threshold.',
   'license-kinds': 'Checked dependencies by license kind: OSI-approved, other licenses, and licenses that could not be identified.',
 };
 
@@ -122,9 +121,9 @@ function drawSeries({ data, selected, shown, view, frame, link }: Page): HTMLEle
   return note;
 }
 
-/** Renders the whole page; returns the slot for the changed-line coverage history when that view is chosen. */
+/** Renders the chosen series and its controls. */
 export function renderTrendsPage(container: HTMLElement, data: TrendData, selected: PublicHistoryEntry,
-  requested: TrendView | undefined, requestedPeriod: Period | undefined): HTMLElement | null {
+  requested: TrendView | undefined, requestedPeriod: Period | undefined): void {
   const views = availableViews(data);
   const view = chosenView(views, requested);
   const period = requestedPeriod ?? defaultPeriod(data.total ?? data.reports.length);
@@ -144,13 +143,10 @@ export function renderTrendsPage(container: HTMLElement, data: TrendData, select
   main.append(element('h2', 'trend-headline', viewLabel(view)), frame);
 
   const page: Page = { data, selected, shown, view, frame, link };
-  const slot = view === 'diff-coverage' ? element('div', 'trend-slot') : null;
-  if (slot) frame.append(slot);
   const draw = view === 'debt-changes' ? drawDebtChanges : view === 'license-kinds' ? drawLicenseKinds : drawSeries;
-  const legend = slot ? null : draw(page);
+  const legend = draw(page);
   frame.append(element('p', 'detail', definitions[view] ?? definitionOf(view as Metric)));
   if (legend) frame.append(legend);
   container.replaceChildren(layout);
-  return slot;
 }
 

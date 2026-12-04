@@ -1,6 +1,6 @@
 import type { InspectionDetails } from '../../json/wire/inspection-details-model.js';
 import type { PublicHistoryEntry } from '../../json/wire/public-history-model.js';
-import type { PullReview, PullReviews } from '../../json/wire/pull-review-model.js';
+import { showChange } from './viewer-changes.js';
 import { createCommitPicker } from './viewer-commit-picker.js';
 import { emptyDependencies } from './viewer-dependency-aside.js';
 import { dependencyCounts, loadDependencies, loadedDependencies } from './viewer-dependency-data.js';
@@ -15,11 +15,9 @@ import { renderInspection, renderQuality, renderRepository, renderScannerContext
 import { overviewStub, renderOverviewHotspots } from './viewer-overview-hotspots.js';
 import { renderLead } from './viewer-overview-lead.js';
 import { renderProfile } from './viewer-profile.js';
-import { renderDiffCoverageTrend } from './viewer-pull-trend.js';
-import { renderPulls } from './viewer-pulls.js';
 import { areaHash, href, isFilePage, needsDetails, pages, readRoute } from './viewer-route.js';
 import type { Page, Route } from './viewer-route.js';
-import { areaMetrics, areaOf, firstArea, readOptional, renderTrend, showPage, showTab, showTitle, updateDetailsTabs, updateTabs, verdictTabs } from './viewer-shell.js';
+import { areaMetrics, areaOf, firstArea, renderTrend, showPage, showTitle, updateDetailsTabs, updateTabs, verdictTabs } from './viewer-shell.js';
 import { loadSource, sourcePage, useSources } from './viewer-source.js';
 import type { TrendData } from './viewer-trend-data.js';
 import { renderTrendsPage } from './viewer-trends.js';
@@ -33,16 +31,19 @@ document.querySelector('.skip')?.addEventListener('click', (event) => {
 });
 
 const message = byId('message');
-try {
-  const data = await loadViewerData(mode);
-  if (data.reports.length === 0) message.textContent = 'No commit inspections yet.';
-  else start(data);
-} catch {
-  message.textContent = 'Could not load inspection history.';
+if (mode === 'change') await showChange();
+else {
+  try {
+    const data = await loadViewerData(mode);
+    if (data.reports.length === 0) message.textContent = 'No commit inspections yet.';
+    else start(data);
+  } catch {
+    message.textContent = 'Could not load inspection history.';
+  }
 }
 
 function start(data: ViewerData): void {
-  const { reports, quality, context, counts, pullReviewCount, branch, metrics, sources, loadDetails } = data;
+  const { reports, quality, context, counts, branch, metrics, sources, loadDetails } = data;
   useCatalog(metrics);
   useSources(sources);
   renderRepository(sources);
@@ -52,7 +53,6 @@ function start(data: ViewerData): void {
   const pending = new Map<string, Promise<InspectionDetails | null>>();
   const compact = window.matchMedia('(max-width: 43rem)');
   const history = { quality, context };
-  let pulls: Promise<readonly PullReview[] | null> | undefined;
   let revision = 0;
   let loading = data.loadOlder !== undefined;
   let historyFailed = false;
@@ -115,7 +115,7 @@ function start(data: ViewerData): void {
 
   function trendData(): TrendData {
     return {
-      reports, quality, context, total: data.total, compact: compact.matches, reviews: pullReviewCount,
+      reports, quality, context, total: data.total, compact: compact.matches,
       link: (sha, view, period) => href({ page: 'trends', sha, view, period }),
     };
   }
@@ -124,38 +124,10 @@ function start(data: ViewerData): void {
     const row = counts[sha];
     if (row) updateTabs(page, row.findingCount, row.diagnosticCount);
     else if (cached.has(sha)) updateDetailsTabs(page, cached.get(sha)!);
-    showTab('pulls', pullReviewCount > 0 || page === 'pulls');
     void detail?.then(details => {
       if (!details || version !== revision) return;
       updateDetailsTabs(page, details);
       renderScannerContext(context[sha], sha, { counts: dependencyCounts(bySha.get(sha)!), findings: details.findings });
-    });
-  }
-
-  /** Pull request reviews load once, on the first page that needs them. */
-  function withPulls(target: HTMLElement, version: number, show: (records: readonly PullReview[] | null) => void): void {
-    notice(target, 'Loading saved pull request reviews…');
-    pulls ??= readOptional<PullReviews>('./pulls.json').then(bundle =>
-      bundle?.schema === 'urn:repometry:schema:pull-reviews:1' ? bundle.reviews : null);
-    void pulls.then(records => {
-      if (version === revision) show(records);
-    });
-  }
-
-  function showTrends(current: Route, report: PublicHistoryEntry, version: number): void {
-    const slot = renderTrendsPage(byId('trends-content'), trendData(), report, current.view === 'advisories' ? undefined : current.view, current.period);
-    if (!slot) return;
-    withPulls(slot, version, records => {
-      if (records?.length) renderDiffCoverageTrend(slot, records);
-      else notice(slot, 'No saved pull request reviews yet.');
-    });
-  }
-
-  function showPulls(version: number): void {
-    const target = byId('pulls');
-    withPulls(target, version, records => {
-      if (records) renderPulls(target, records);
-      else notice(target, 'Could not load saved pull request reviews.');
     });
   }
 
@@ -250,7 +222,6 @@ function start(data: ViewerData): void {
       markVerdict(chartMetric);
     }
     commit.set(report.sha);
-    commit.hidden = page === 'pulls';
     showPage(current);
     renderInspection(report);
     renderQuality(report, quality[report.sha]);
@@ -259,8 +230,8 @@ function start(data: ViewerData): void {
     const detail = needsDetails(page) ? selectedDetails(report.sha) : undefined;
     refreshTabs(page, report.sha, version, detail);
     if (page === 'overview') renderTrend(trendData(), report, chartMetric, compact.matches);
-    if (page === 'trends') showTrends(current, report, version);
-    else if (page === 'pulls') showPulls(version);
+    if (page === 'trends') renderTrendsPage(byId('trends-content'), trendData(), report,
+      current.view === 'advisories' ? undefined : current.view, current.period);
     else if (page === 'settings') showSettings(report, version, detail);
     else showDetails(current, report, version, detail);
   }

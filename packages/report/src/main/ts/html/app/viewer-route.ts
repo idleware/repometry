@@ -3,7 +3,7 @@ import type { Period, TrendView } from './viewer-trend-data.js';
 import type { Show } from './viewer-dependency-rows.js';
 import type { LinkOptions, View } from './viewer-inspection.js';
 
-export const pages = ['overview', 'metrics', 'dependencies', 'hotspots', 'trends', 'issues', 'diagnostics', 'settings', 'pulls'] as const;
+export const pages = ['overview', 'metrics', 'dependencies', 'hotspots', 'trends', 'issues', 'diagnostics', 'settings'] as const;
 export type Page = typeof pages[number];
 /** The Overview's quality areas by their names in the URL, as the badges link to them. */
 export const areas = ['digest', 'maintainability', 'coverage', 'security', 'legal', 'dependencies'] as const;

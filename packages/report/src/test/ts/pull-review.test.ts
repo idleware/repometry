@@ -1,7 +1,4 @@
 import assert from 'node:assert/strict';
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
 import { test } from 'node:test';
 import type { FileLineChange, LineChanges } from '@repometry/core/internal/model/changes.js';
 import type { Finding } from '@repometry/core/internal/model/finding.js';
@@ -11,7 +8,6 @@ import { diffCoverageSchema } from '@repometry/core/internal/usecases/diff-cover
 import type { DiffCoverageReport } from '@repometry/core/internal/usecases/diff-coverage.js';
 import { projectReview, reviewExitCode, reviewReason } from '@repometry/core/internal/usecases/review.js';
 import type { ReviewInputs } from '@repometry/core/internal/usecases/review.js';
-import { listPullReviews } from '../../main/ts/json/store/pull-review-store.js';
 import { pullReviewMarkdown } from '../../main/ts/markdown/pull-review.js';
 
 const baseId = 'a'.repeat(40);
@@ -157,20 +153,6 @@ test('uncovered changed lines are merged into ranges', () => {
 test('the review names its pull request and commits', () => {
   const review = projectReview({ number: 42 }, inputs([], [], { requestedBase: 'origin/main' }));
   assert.deepEqual([review.number, review.base, review.mergeBase, review.head], [42, 'origin/main', baseId, headId]);
-});
-
-test('review files saved before 0.9 still list', async t => {
-  const dir = await mkdtemp(join(tmpdir(), 'repometry-reviews-'));
-  t.after(() => rm(dir, { recursive: true, force: true }));
-  const old = { schema: 'urn:repometry:schema:pull-review:1', number: 7, generatedAt: '2026-11-20T00:00:00.000Z',
-    base: baseId, mergeBase: baseId, head: headId,
-    coverage: { base: null, head: null, delta: null, reason: 'reports-unavailable', gate: null },
-    diff: { status: 'unavailable', covered: 0, total: 0, percent: null, files: [], gaps: [], excludedPaths: null,
-      coverageInputDigest: null, uncovered: [], gate: null },
-    findings: { added: null, qualityCount: null, reason: 'reports-unavailable', gate: null } };
-  await mkdir(join(dir, 'reviews'));
-  await writeFile(join(dir, 'reviews', '7.json'), JSON.stringify(old));
-  assert.deepEqual(await listPullReviews(dir), [old]);
 });
 
 test('operations blocked by a failure on the same file fold into that failure', () => {

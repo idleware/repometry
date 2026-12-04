@@ -6,7 +6,6 @@ import { encodeDependencies, partResponses } from './helpers/dependency-files.js
 import { dependenciesSchema } from '@repometry/report/internal/json/wire/inspection-details-model.js';
 import type { DependencyAsset, InspectionAsset, InspectionDetails } from '@repometry/report/internal/json/wire/inspection-details-model.js';
 import { localInspectionFile } from '@repometry/report/internal/json/wire/inspection-delta.js';
-import type { PullReview } from '@repometry/report/internal/json/wire/pull-review-model.js';
 import type { CommitSummary, RepositorySummary } from '@repometry/report/internal/json/wire/summary-model.js';
 
 // The app starts once on load, so each case loads its own copy of the entry module. The copy that starts the app stays
@@ -43,7 +42,6 @@ const summary: RepositorySummary = {
       dependencies: { total: 2, direct: 1, inputs: 1, withFindings: 0 } }),
     commit(oldest, { committedAt: '2026-01-01T12:00:00.000Z', subject: 'First commit', counts: undefined }),
   ],
-  pullReviewCount: 1,
   source: { branch: 'main' },
 };
 
@@ -87,14 +85,6 @@ const inventory = encodeDependencies({ schema: dependenciesSchema, inputs: [{
   packages: [item('left-pad', { direct: true }), item('right-pad')],
 }] } as unknown as DependencyAsset);
 
-const review: PullReview = {
-  schema: 'urn:repometry:schema:pull-review:1', number: 12, generatedAt: '2026-01-10T12:00:00.000Z', base: older, mergeBase: older, head: newest,
-  coverage: { base: { status: 'complete', value: 50 }, head: { status: 'complete', value: 75 }, delta: 25, reason: null, gate: null },
-  diff: { status: 'complete', covered: 1, total: 1, percent: 100, files: [{ path: 'src/a.ts', addedLines: 1, covered: 1, total: 1 }], gaps: [],
-    excludedPaths: null, coverageInputDigest: null, uncovered: [], gate: null },
-  findings: { added: [], qualityCount: 0, reason: null, gate: null },
-};
-
 type Responses = Record<string, () => Response>;
 
 const requested: string[] = [];
@@ -137,7 +127,6 @@ const app: Responses = {
   // The oldest commit's details are missing.
   [`./${dependencyPath}`]: () => new Response(inventory.index),
   ...Object.fromEntries(partResponses(inventory)),
-  './pulls.json': () => Response.json({ schema: 'urn:repometry:schema:pull-reviews:1', reviews: [review] }),
 };
 
 test('the report says when the history cannot be loaded', async () => {
@@ -170,7 +159,6 @@ test('the report walks through its pages at the newest commit and an older one',
     assert.equal(text('coverage-detail'), '75% of 80 lines');
     assert.equal(text('issues-count'), '1');
     assert.equal(text('diagnostics-count'), '1');
-    assert.equal(document.querySelector<HTMLElement>('#navigation a[data-page="pulls"]')?.hidden, false, 'saved reviews show their tab');
     assert.equal(document.querySelector('#navigation a[aria-current="page"]')?.textContent, 'Overview');
     assert.equal(document.querySelector('.brand')?.getAttribute('href'), `#overview?sha=${newest}`);
     assert.equal(document.getElementById('commit-control')?.hidden, false);
@@ -255,22 +243,10 @@ test('the report walks through its pages at the newest commit and an older one',
     assert.equal(document.querySelector('.commit-current-text')?.textContent, 'Second commit');
   });
 
-  await t.test('Trends shows the chosen series, and changed-line coverage from the saved reviews', async () => {
+  await t.test('Trends shows the chosen series', async () => {
     await go('#trends');
     assert.deepEqual(shown(), ['trends']);
     assert.ok(document.querySelector('#trends-content .trend-headline'));
-    await go(`#trends?sha=${newest}&view=diff-coverage`);
-    assert.equal(document.querySelector('#trends-content .trend-headline')?.textContent, 'Changed-line coverage');
-    assert.ok(document.querySelector('#trends-content .trend-slot')?.childElementCount);
-    assert.equal(requested.filter(path => path === './pulls.json').length, 1);
-  });
-
-  await t.test('Pull requests shows the saved review and hides the commit picker', async () => {
-    await go('#pulls');
-    assert.deepEqual(shown(), ['pulls']);
-    assert.equal(document.getElementById('commit-control')?.hidden, true);
-    assert.equal(document.querySelector('#pulls h2')?.textContent, 'Pull requests #12');
-    assert.equal(requested.filter(path => path === './pulls.json').length, 1, 'the reviews load once');
   });
 
   await t.test('the Profile draws from the summary while the details load', async () => {

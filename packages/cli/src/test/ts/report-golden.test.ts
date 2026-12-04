@@ -121,5 +121,5 @@ test('viewer URLs identify the content of styles, modules and fetched data', asy
   assert.equal(styleUrl(first), styleUrl(second));
   assert.notEqual(scriptUrl(first), scriptUrl(second));
   assert.match(first.get('viewer.js')!.toString(), /from ['"]\.\/viewer-data\.js\?v=[0-9a-f]{64}['"]/);
-  assert.match(first.get('viewer.js')!.toString(), /pulls\.json\?v=[0-9a-f]{64}/);
+  assert.match(first.get('viewer-changes.js')!.toString(), /summary\.json\?v=[0-9a-f]{64}/);
 });

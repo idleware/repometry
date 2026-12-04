@@ -17,8 +17,6 @@ export interface ViewerData {
   readonly quality: QualityHistory['reports'];
   readonly context: Record<string, InspectionContext>;
   readonly counts: Record<string, InspectionCounts | undefined>;
-  /** How many pull request reviews are saved; the summary counts them, so no page loads them to find out. */
-  readonly pullReviewCount: number;
   /** The branch whose first-parent history the commits are, when the configuration names it. */
   readonly branch?: string;
   /** The metrics the history's plugins declare; each commit's values are indexed by it. */
@@ -98,7 +96,6 @@ export async function loadViewerData(mode: string | undefined): Promise<ViewerDa
       }
       return reports.slice(prior);
     } } : {}),
-    pullReviewCount: summary.pullReviewCount ?? 0,
     ...(sources ? { sources } : {}),
     ...(typeof summary.source?.branch === 'string' && summary.source.branch.trim() ? { branch: summary.source.branch.trim() } : {}),
     async loadDetails(sha) {

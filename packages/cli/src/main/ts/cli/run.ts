@@ -3,8 +3,9 @@ import { legalSummary } from '@repometry/core/internal/model/quality-summary.js'
 import { statSync } from 'node:fs';
 import { availableParallelism } from 'node:os';
 import { readFile, writeFile } from 'node:fs/promises';
-import { relative, resolve, sep } from 'node:path';
+import { basename, relative, resolve, sep } from 'node:path';
 import { firstParentRange, gitRoot, gitTreeFiles, resolveGitCommit } from '../api/git/git.js';
+import { sourceRemotes } from '../api/git/local-sources.js';
 import { isRepositoryUrl, parseRepositoryUrl, prefetchCommits, withCachedRepository } from '../api/git/remote-repository.js';
 import { gitReportObjects } from '../api/git/git-reader.js';
 import { cacheRoot, clearCaches } from '../api/cache/root.js';
@@ -17,12 +18,15 @@ import { detectMissingLanguages, missingLanguageNotice } from '../compose/langua
 import type { MissingLanguagePlugin } from '../compose/language-discovery.js';
 import { resolveReviewRevisions, reviewResolved, reviewExitCode, reviewReason } from '../compose/review.js';
 import { effectivePlugins } from '../compose/plugin-list.js';
+import { repositoryName, resolveSourceLocator } from '../compose/sources.js';
 import { isRecord } from '@repometry/core/internal/model/plugin-data.js';
 import { validSubjectId } from '@repometry/core/internal/model/report.js';
 import type { Report } from '@repometry/core/internal/model/report.js';
 import { isExcludedDirectory } from '@repometry/core/internal/model/snapshot.js';
 import { sourceExclusionMatcher } from '@repometry/core/internal/profile/exclusions.js';
 import { exportProjects } from '../report/html/site/projects.js';
+import { viewerChange } from '@repometry/report/internal/json/projections/viewer-change.js';
+import { exportSite } from '../report/html/site/export-site.js';
 import { fileMetrics } from '@repometry/report/internal/json/projections/file-metrics.js';
 import { pullReviewMarkdown } from '@repometry/report/internal/markdown/pull-review.js';
 import { LocalReportStore } from '@repometry/report/internal/json/store/local-store.js';
@@ -80,10 +84,11 @@ function commands({ distribution, name }: CliDistribution): Readonly<Record<stri
       print({ schema: 'urn:repometry:schema:inspection-history:1', inspections: (await store.reader.list()).map(inspectionSummary) });
     } },
     review: {
-      description: 'Report the issues a change adds or makes worse on the lines it changes.', parameters: 'BASE [HEAD]', min: 1, max: 2,
+      description: 'Report the issues a change adds or makes worse on the lines it changes.', parameters: 'BASE [HEAD] | BASE..[HEAD]', min: 1, max: 2,
       options: { ...configOptions, repo: repoOption, import: importOption, exclude: excludeOption, ci: ciOption,
         pull: option('NUMBER', 'Name the pull or merge request in the result.'),
-        markdown: option('PATH', 'Also write the result as a Markdown review comment.') }, run: input => review(input, distribution),
+        markdown: option('PATH', 'Also write the result as a Markdown review comment.'),
+        html: option('DIR', 'Also write the change as an HTML report.') }, run: input => review(input, distribution),
     },
     report: {
       description: 'Render HTML, JSON or Code Quality from saved reports.', parameters: '[FORMAT[=PATH]]...', max: Infinity,
@@ -333,8 +338,10 @@ async function show(input: Invocation, distribution?: Distribution) {
 async function review(input: Invocation, distribution?: Distribution): Promise<number> {
   const { directory, root } = await repositoryContext(input);
   const github = useGitHub(input);
-  const base = input.args[0]!;
-  const revisions = await resolveReviewRevisions(root, base, input.args[1]);
+  const range = parseRange(input.args[0]!);
+  if (range && input.args.length > 1) throw new Error('Use BASE [HEAD] or BASE..[HEAD]');
+  const base = range?.base ?? input.args[0]!;
+  const revisions = await resolveReviewRevisions(root, base, range?.head ?? input.args[1]);
   const { config, file: profileFile, fromMergeBase } = await readReviewConfig(root, input, revisions.mergeBase, distribution);
   const imports = input.many('import');
   const { findings, licenseInputs = [], ...coverage } = await inspectionInputs(input, root, directory, config.imports);
@@ -343,11 +350,21 @@ async function review(input: Invocation, distribution?: Distribution): Promise<n
   if (findings.length && imports.length) throw new Error('review compares both sides of a change; scanner imports apply to full inspections only');
   if (findings.length) process.stderr.write('Scanner imports from the config are skipped: review compares both sides of a change.\n');
   const { plugins, ...profile } = config;
-  const report = await reviewResolved({ directory: root, base, ...coverage, profileFromMergeBase: fromMergeBase,
+  const comparison = await reviewResolved({ directory: root, base, ...coverage, profileFromMergeBase: fromMergeBase,
     exclude: listOption(input, 'exclude', config.exclude), ignore: config.ignore, plugins, parsers: config.parsers, profile,
     profilePath: profileFile === undefined ? undefined : relative(root, profileFile).split(sep).join('/'),
     number: count(input.text('pull'), '--pull', 1) ?? (github ? await gitHubPullRequest() : undefined),
     minimumPercent: config.minCoverage, minimumLines: config.minLines, maxNewIssues: config.maxNewIssues }, revisions);
+  const { report } = comparison;
+  const htmlPath = input.text('html');
+  if (htmlPath !== undefined) {
+    const sources = resolveSourceLocator('auto', { remotes: await sourceRemotes(root), env: input.remote ? {} : process.env });
+    await exportSite({ list: async () => [], read: async () => { throw new Error('A change export has no saved inspections'); } },
+      await fileOption(input, root, directory, htmlPath, 'reports'), {
+        repository: repositoryName(sources) ?? basename(root), sources: { provider: 'local', url: './sources/{revision}/{path}' },
+        change: viewerChange(report, reviewReason(report), comparison.changes, comparison.coverage),
+      });
+  }
   const markdown = pullReviewMarkdown(report, { github });
   if (github) await writeGitHubReview(report, markdown, await gitRoot(root));
   const markdownPath = input.text('markdown');

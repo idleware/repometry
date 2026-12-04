@@ -20,7 +20,7 @@ const quality = (extra: Partial<QualitySummary> = {}): QualitySummary => ({
 });
 
 const viewerData = (reports: readonly PublicHistoryEntry[], bySha: Record<string, QualitySummary> = {}): ViewerData => ({
-  reports, total: reports.length, quality: bySha, context: {}, counts: {}, pullReviewCount: 0, loadDetails: async () => null,
+  reports, total: reports.length, quality: bySha, context: {}, counts: {}, loadDetails: async () => null,
 });
 
 const byId = (id: string) => document.getElementById(id)!;
@@ -86,7 +86,8 @@ test('the navigation shows or hides a page tab, and ignores a page without one',
   assert.equal(tab.hidden, false);
   showTab('issues', false);
   assert.equal(tab.hidden, true);
-  assert.doesNotThrow(() => showTab('pulls', true));
+  tab.remove();
+  assert.doesNotThrow(() => showTab('issues', true));
 });
 
 test('issue and diagnostic tabs carry their counts, and diagnostics leaves the bar when there are none', () => {
@@ -116,7 +117,7 @@ test('showing a page reveals only its section and points every tab and the brand
   assert.equal(metrics.getAttribute('href'), `#metrics?sha=${sha}`);
   assert.equal(document.querySelectorAll('#navigation a[aria-current]').length, 1);
   assert.equal(document.querySelector('.brand')!.getAttribute('href'), `#overview?sha=${sha}`);
-  showPage({ page: 'pulls', sha });
+  showPage({ page: 'trends', sha });
   assert.equal(metrics.hasAttribute('aria-current'), false);
 });
 
@@ -149,7 +150,7 @@ test('a page change made from inside the page scrolls to the top and moves focus
 });
 
 const trendData = (reports: readonly PublicHistoryEntry[]): TrendData => ({
-  reports, quality: {}, context: null, compact: false, reviews: 0, link: sha => `#trends?sha=${sha}`,
+  reports, quality: {}, context: null, compact: false, link: sha => `#trends?sha=${sha}`,
 });
 
 test('the Overview chart draws the selected metric by commit and names it for screen readers', () => {

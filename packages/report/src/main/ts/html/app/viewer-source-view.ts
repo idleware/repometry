@@ -1,5 +1,6 @@
 // A file's source as numbered lines, lightly highlighted, with the inspection's findings and function complexity laid
 // on the lines they describe, or the tests' coverage in the gutter; and the short excerpt a finding shows.
+import type { LineRange } from '../../json/wire/change-model.js';
 import { withAdvisoryLinks } from './viewer-advisory-links.js';
 import { element } from './viewer-dom.js';
 import { bridgeStates, hitLabel } from './viewer-line-coverage.js';
@@ -22,6 +23,7 @@ export interface SourceNote {
 
 export interface SourceOptions {
   readonly path: string;
+  readonly changed?: readonly LineRange[];
   readonly functions: readonly SourceFunction[];
   readonly notes: readonly SourceNote[];
   /** What each measured line's gutter shows, where the file has a coverage report. */
@@ -118,8 +120,12 @@ export function renderSource(container: HTMLElement, text: string, options: Sour
     return row;
   }
 
+  let changed = 0;
   for (const [index, line] of lines.entries()) {
-    const row = lineRow(index + 1, tokenize(line));
+    const number = index + 1;
+    const row = lineRow(number, tokenize(line));
+    while (options.changed?.[changed] && options.changed[changed]!.last < number) changed++;
+    if (options.changed?.[changed] && options.changed[changed]!.first <= number) row.classList.add('src-changed');
     rows.push(row);
     code.append(row, ...(notes.get(index + 1) ?? []).map(noteBox));
   }

@@ -1,3 +1,4 @@
+import type { ViewerChange } from '@repometry/report/internal/json/wire/change-model.js';
 import { randomUUID } from 'node:crypto';
 import { lstat, mkdir, readFile, readdir, rename, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -13,8 +14,6 @@ import { comparePaths, digest } from '@repometry/core/internal/model/snapshot.js
 import type { ExportReportReader, Report, ReportReader } from '@repometry/report/internal/json/validation/report.js';
 import { reportRevision } from '@repometry/report/internal/json/validation/report.js';
 import { hasCode } from '@repometry/report/internal/json/store/directory.js';
-import { pullReviewsSchema } from '@repometry/report/internal/json/wire/pull-review-model.js';
-import type { PullReview } from '@repometry/report/internal/json/wire/pull-review-model.js';
 import type { InspectionOptions } from '@repometry/report/internal/json/projections/inspection-details.js';
 import { badges } from './badges.js';
 import { loadDependencyAsset } from './dependency-assets.js';
@@ -52,10 +51,10 @@ async function listAssets(directory: URL, include: (name: string) => boolean) {
 }
 
 export interface SiteOptions extends InspectionOptions {
+  readonly change?: ViewerChange;
   readonly title?: string;
   /** The repo's own name, which titles the report when no title is given. */
   readonly repository?: string;
-  readonly pulls?: readonly PullReview[];
   readonly sources?: SourceLocator;
   readonly branch?: string;
   readonly readCommitMetadata?: ReadCommitMetadata;
@@ -64,7 +63,7 @@ export interface SiteOptions extends InspectionOptions {
   readonly progress?: Progress;
 }
 
-export async function viewerAssets(rows: readonly CommitSummary[], { title, repository = '', pulls = [] }: SiteOptions) {
+export async function viewerAssets(rows: readonly CommitSummary[], { title, repository = '', change }: SiteOptions) {
   const files = new Map<string, Buffer>(await Promise.all((await listViewerAssets()).map(async ([name, source]) => {
     if (!name.endsWith('.js')) return [name, await readFile(source)] as const;
     const script = await readBrowserScript(source);
@@ -77,9 +76,8 @@ export async function viewerAssets(rows: readonly CommitSummary[], { title, repo
   const index = files.get('index.html')!.toString('utf8')
     .replace('name="repometry-project" content=""', () => `name="repometry-project" content="${escapeAttribute(title ?? repository)}"`
       + (title === undefined ? ' data-repository' : ''));
-  files.set('index.html', Buffer.from(index));
+  files.set('index.html', Buffer.from(change ? index.replace('name="repometry-view" content="private"', 'name="repometry-view" content="change"') : index));
   writeBadges(files, rows[0]);
-  files.set('pulls.json', Buffer.from(`${JSON.stringify({ schema: pullReviewsSchema, reviews: pulls })}\n`));
   return files;
 }
 
@@ -150,9 +148,9 @@ function siteRows(rows: readonly CommitSummary[], { components }: SiteOptions,
   });
 }
 
-function siteIndex(commits: readonly CommitSummary[], { pulls = [], sources, branch }: SiteOptions): ViewerSummary {
-  const summary = repositorySummary(commits, pulls.length, true);
-  return { ...summary, ...(branch === undefined ? {} : { source: { branch } }), ...(sources ? { sources } : {}) };
+function siteIndex(commits: readonly CommitSummary[], { sources, branch, change }: SiteOptions): ViewerSummary {
+  const summary = repositorySummary(commits);
+  return { ...summary, ...(branch === undefined ? {} : { source: { branch } }), ...(sources ? { sources } : {}), ...(change ? { change } : {}) };
 }
 
 const packedSummary = (data: ViewerSummary): Buffer => Buffer.from(JSON.stringify(encodeViewerSummary(data)) + '\n');

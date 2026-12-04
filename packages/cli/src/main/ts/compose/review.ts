@@ -17,6 +17,7 @@ import { withLicenseChanges } from './built-ins.js';
 import { measureChangedLines } from './diff-coverage.js';
 import { HistoryCache } from './history-cache.js';
 import { inspectWithOptions } from './inspect.js';
+import type { FileCoverage } from '@repometry/core/internal/model/diff-coverage.js';
 import type { ParserOrder } from '@repometry/core/internal/usecases/analysis/parser-order.js';
 
 export { projectReview, reviewExitCode, reviewReason } from '@repometry/core/internal/usecases/review.js';
@@ -44,7 +45,7 @@ export interface ReviewRequest extends ReviewOptions, CoverageInputs {
 export async function review(request: ReviewRequest): Promise<PullReview> {
   checkOptions(request);
   const revisions = await resolveReviewRevisions(request.directory, request.base, request.revision);
-  return reviewResolved(request, revisions);
+  return (await reviewResolved(request, revisions)).report;
 }
 
 export async function resolveReviewRevisions(directory: string, base: string, revision = 'HEAD') {
@@ -56,7 +57,13 @@ export async function resolveReviewRevisions(directory: string, base: string, re
   return { head, mergeBase: await findMergeBase(directory, requested, head) };
 }
 
-export async function reviewResolved(request: ReviewRequest, { head, mergeBase }: { head: string; mergeBase: string }): Promise<PullReview> {
+interface ResolvedReview {
+  readonly report: PullReview;
+  readonly changes: LineChanges;
+  readonly coverage: readonly FileCoverage[];
+}
+
+export async function reviewResolved(request: ReviewRequest, { head, mergeBase }: { head: string; mergeBase: string }): Promise<ResolvedReview> {
   const { directory, lcov, goCover, cobertura, exclude, ignore, plugins, parsers } = request;
   const inputs = { lcov, goCover, cobertura };
   const withCoverage = hasCoverageInputs(inputs);
@@ -74,8 +81,9 @@ export async function reviewResolved(request: ReviewRequest, { head, mergeBase }
     const sources = { base: await sourceLines(directory, mergeBase, changes, 'previous'), head: await sourceLines(directory, head, changes, 'path') };
     const settingsChanged = request.profilePath !== undefined
       && changes.files.some(file => file.path === request.profilePath || file.previous === request.profilePath);
-    return projectReview(request, { requestedBase: request.base, base, head: withLicenseChanges(base, headReport, changes),
+    const report = projectReview(request, { requestedBase: request.base, base, head: withLicenseChanges(base, headReport, changes),
       changes, sources, coverage, settingsChanged, settingsFromMergeBase: request.profileFromMergeBase });
+    return { report, changes, coverage: coverage?.report.files ?? [] };
   } finally {
     await rm(output, { recursive: true, force: true });
   }

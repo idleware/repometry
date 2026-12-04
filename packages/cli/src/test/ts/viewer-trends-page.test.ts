@@ -39,8 +39,8 @@ function summary({ effort, grade = 'B', scope, kinds }: Measured): QualitySummar
 const link = (commit: string, view?: TrendView, period?: Period) => `#trends/${commit.slice(0, 7)}/${view ?? ''}/${period ?? ''}`;
 
 function history(reports: PublicHistoryEntry[], quality: Record<string, QualitySummary> = {},
-  context: Record<string, InspectionContext> | null = null, reviews = 0): TrendData {
-  return { reports, quality, context, compact: false, reviews, link };
+  context: Record<string, InspectionContext> | null = null): TrendData {
+  return { reports, quality, context, compact: false, link };
 }
 
 /** A history of three inspections, newest first, with debt, coverage, security findings and licenses. */
@@ -57,15 +57,14 @@ function page(data: TrendData, selected = data.reports[0]!, view?: TrendView, pe
   resetDom();
   const container = document.createElement('main');
   document.body.append(container);
-  const slot = renderTrendsPage(container, data, selected, view, period);
-  return { container, slot };
+  renderTrendsPage(container, data, selected, view, period);
+  return { container };
 }
 
 const texts = (root: ParentNode, selector: string) => [...root.querySelectorAll(selector)].map(node => node.textContent);
 
 test('the page opens on technical debt, titled, with its definition and the sidebar beside a resize handle', () => {
-  const { container, slot } = page(measuredHistory());
-  assert.equal(slot, null);
+  const { container } = page(measuredHistory());
   assert.equal(container.querySelector('h2.trend-headline')!.textContent, 'Technical debt');
   const layout = container.querySelector('.trends-layout')!;
   assert.deepEqual([...layout.children].map(child => child.className), ['trend-main', 'fx-splitter', 'trend-picker fx-aside']);
@@ -226,17 +225,5 @@ test('license kinds not read in the shown inspections say so, under a key that s
   const { container } = page(data, data.reports[0], 'license-kinds', '30');
   assert.equal(container.querySelector('.chart .empty')!.textContent, 'No measurements for this series in the shown inspections.');
   assert.deepEqual(texts(container, '.trend-key-kind .trend-key-count'), ['—', '—', '—']);
-  assert.equal(container.querySelector('svg.tc'), null);
-});
-
-test('changed-line coverage leaves a slot for the pull request history, under its definition', () => {
-  const data = history([entry(0, 80), entry(1, 70)], {}, null, 2);
-  const { container, slot } = page(data, data.reports[0], 'diff-coverage');
-  assert.ok(slot);
-  assert.equal(slot.className, 'trend-slot');
-  assert.equal(slot.parentElement, container.querySelector('.trend-frame'));
-  assert.equal(container.querySelector('h2')!.textContent, 'Changed-line coverage');
-  assert.equal(container.querySelector('.trend-frame')!.lastElementChild!.textContent,
-    'Coverage of added lines in saved pull request reviews, against each review threshold.');
   assert.equal(container.querySelector('svg.tc'), null);
 });

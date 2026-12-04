@@ -14,6 +14,7 @@ import { dependencyAssetRoute } from './dependency-assets.js';
 export const exportManifestName = 'export-files.json';
 const exportManifestSchema = 'urn:repometry:schema:viewer-export-files:1';
 const assetDirectories = new Set(['details', 'dependencies', 'history']);
+const legacyRootNames = new Set(['summary.json', 'pulls.json', 'viewer-pulls.css']);
 const legacyModuleName = /^viewer(?:-[a-z0-9]+)*\.js$/;
 const rootAssetName = /^[a-z0-9][a-z0-9.-]*\.(?:js|css|json|html|svg)$/;
 
@@ -73,7 +74,7 @@ export async function readExportDestination(destination: string, viewerFiles: Re
       }
       continue;
     }
-    const allowed = owned === undefined ? viewerFiles.has(name) || name === 'summary.json' || legacyModuleName.test(name) : owned.has(name);
+    const allowed = owned === undefined ? viewerFiles.has(name) || legacyRootNames.has(name) || legacyModuleName.test(name) : owned.has(name);
     if (!entry.isFile() || !allowed) throw new Error('Use a dedicated viewer destination containing only Repometry export files');
     files.add(name);
   }

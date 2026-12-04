@@ -9,7 +9,7 @@
     <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='-1 -1 32 32'%3E%3Cstyle%3E.f%7Bfill:%231f6b35%7D.s%7Bfill:%235fae6a%7D@media (prefers-color-scheme:dark)%7B.f%7Bfill:%238fe08f%7D.s%7Bfill:%233f8a4c%7D%7D%3C/style%3E%3Cpath class='f' d='M3 4 29 3 3 15z'/%3E%3Cpath class='s' d='M3 19 9 16.23V29H3zM13 14.38l6-2.77V29h-6zM23 9.77 29 7v22h-6z'/%3E%3C/svg%3E">
     <link rel="stylesheet" href="./styles.css">
     <link rel="stylesheet" href="./files.css">
-    <link rel="stylesheet" href="./viewer-pulls.css">
+    <link rel="stylesheet" href="./changes.css">
     <script type="module" src="./viewer.js"></script>
   </head>
   <body>
@@ -28,7 +28,6 @@
           <a data-page="metrics" href="#metrics" data-loaded hidden>Metrics</a>
           <a data-page="dependencies" href="#dependencies" data-loaded hidden>Dependencies</a>
           <a data-page="trends" href="#trends">Trends</a>
-          <a data-page="pulls" href="#pulls" data-loaded hidden>Pull requests</a>
           <a data-page="settings" href="#settings" data-loaded hidden>Profile</a>
           <a data-page="diagnostics" href="#diagnostics" data-loaded hidden>Diagnostics<span class="tab-count" id="diagnostics-count"></span></a>
         </nav>
@@ -108,7 +107,6 @@
         <h2 id="hotspots-title">Hotspots</h2>
         <div id="hotspots-content"></div>
       </section>
-      <section id="pulls" aria-label="Pull requests" hidden></section>
       <section id="diagnostics" aria-labelledby="diagnostics-title" hidden>
         <h2 id="diagnostics-title">Diagnostics</h2>
         <div id="diagnostics-content"></div>

@@ -35,11 +35,24 @@ A static report loads source files from GitHub or GitLab in the reader's browser
 
 ## Review a change
 
+`review` accepts `BASE [HEAD]` or `BASE..[HEAD]`. By default it fails on any new or worsened issue on a changed line. Add `--import lcov=coverage/lcov.info` to check coverage. The default coverage gate requires 80% once at least 20 changed lines are measured.
+
+Add `--html` to see the result as a report of the changed files. The viewer opens source files from the local clone.
+
 ```sh
-repometry review origin/main --import lcov=coverage/lcov.info
+repometry review origin/main --html .repometry/review
+repometry view .repometry/review
 ```
 
-`review` reports the issues a change adds or makes worse on its changed lines. It fails on any of them, and when the tests cover less than 80% of the changed lines. It saves nothing.
+To check every push, save this as `.git/hooks/pre-push` and make it executable. A failed review stops the push and opens the report.
+
+```sh
+#!/bin/sh
+repometry review origin/main --html .repometry/review
+status=$?
+[ "$status" -eq 3 ] && repometry view .repometry/review
+exit "$status"
+```
 
 ## Configuration
 

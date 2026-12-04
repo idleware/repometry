@@ -75,6 +75,11 @@ export async function serveExportedAssets(summary: ViewerSummary, file: (name: s
   return serveAssets(port, async name => {
     if (!name.startsWith('sources/')) return file(name);
     return sourceResponse(name, local, async (revision, path) => {
+      if (summary.change) {
+        const { review, files } = summary.change;
+        return (revision === review.head && files.some(file => file.path === path))
+          || (revision === review.mergeBase && files.some(file => file.previous === path));
+      }
       const detail = await detailAt(revision);
       if (!detail?.startsWith(`details/${revision}-`)) return false;
       const asset = await decode(detail).catch(async () => {

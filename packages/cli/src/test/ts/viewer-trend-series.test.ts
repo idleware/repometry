@@ -33,7 +33,7 @@ const context = (boundary: InspectionContext['boundary']): InspectionContext => 
 /** Newest first, as the history lists them. */
 function trend(reports: PublicHistoryEntry[], quality: Record<string, QualitySummary> = {},
   contexts: Record<string, InspectionContext> | null = null): TrendData {
-  return { reports, quality, context: contexts, compact: false, reviews: 0, link: (commit, view) => `#/trends/${commit.slice(0, 7)}/${view ?? ''}` };
+  return { reports, quality, context: contexts, compact: false, link: (commit, view) => `#/trends/${commit.slice(0, 7)}/${view ?? ''}` };
 }
 
 /** A share as the viewer writes it in this locale. */

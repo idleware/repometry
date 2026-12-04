@@ -247,7 +247,7 @@ test('export writes the whole store without working trees and refuses to overwri
   const scripts = [...app, ...wire].filter(name => name.endsWith('.js'));
   const assets = [...scripts, ...resources.filter(name => name.endsWith('.css') || name === 'index.html')];
   assert.deepEqual((await readdir(viewer)).sort(),
-    [...assets, 'coverage.svg', 'details', 'export-files.json', 'legal.svg', 'maintainability.svg', 'pulls.json', 'repometry.svg', 'security.svg', 'summary.json'].sort());
+    [...assets, 'coverage.svg', 'details', 'export-files.json', 'legal.svg', 'maintainability.svg', 'repometry.svg', 'security.svg', 'summary.json'].sort());
   const html = await readFile(join(viewer, 'index.html'), 'utf8');
   assert.ok(html.includes(`name="repometry-project" content="${basename(dir)}"`));
   assert.match(html, /name="repometry-view" content="private"/);

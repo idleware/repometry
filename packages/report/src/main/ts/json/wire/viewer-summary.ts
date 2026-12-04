@@ -1,3 +1,4 @@
+import type { ViewerChange } from './change-model.js';
 import { packJson, unpackJson } from './compact-json.js';
 import { summarySchema } from './summary-model.js';
 import type { RepositorySummary } from './summary-model.js';
@@ -7,7 +8,7 @@ export const viewerSummarySchema = 'urn:repometry:schema:viewer-summary:2';
 export const summaryBlockSize = 1000;
 export const summaryBlockRoute = /^history\/[a-f0-9]{64}\.json$/;
 
-export type ViewerSummary = RepositorySummary & { readonly blocks?: readonly string[] };
+export type ViewerSummary = RepositorySummary & { readonly blocks?: readonly string[]; readonly change?: ViewerChange };
 
 export function validSummaryBlocks(paths: unknown, recent: number): boolean {
   return paths === undefined || (recent >= summaryBlockSize && recent < 2 * summaryBlockSize

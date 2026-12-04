@@ -5,13 +5,12 @@ import type { InspectionAsset } from '@repometry/report/internal/json/wire/inspe
 import { localInspectionFile } from '@repometry/report/internal/json/wire/inspection-delta.js';
 import type { RepositorySummary } from '@repometry/report/internal/json/wire/summary-model.js';
 
-// A report whose saved reviews and package list are missing from the export, though the summary counts them.
+// A report whose package list is missing from the export.
 const sha = 'f'.repeat(40);
 const detail = `inspection/${sha}-${'0'.repeat(64)}.json`;
 
 const summary: RepositorySummary = {
   schema: 'urn:repometry:schema:repository-summary:1',
-  pullReviewCount: 2,
   commits: [{
     sha, generatedAt: '2026-02-01T08:00:00.000Z', committedAt: '2026-02-01T08:00:00.000Z', status: 'complete', files: 1, parsed: 1,
     lines: 10, functions: 1, maxComplexity: 1, lineCoverage: null, detail,
@@ -43,7 +42,7 @@ async function go(hash: string): Promise<void> {
   await settle();
 }
 
-test('a report missing its saved reviews and package list says so on each page', async t => {
+test('a report missing its package list says so', async t => {
   resetDom('http://localhost/report/#dependencies');
   loadShell();
   document.querySelector('meta[name="repometry-view"]')!.setAttribute('content', 'local');
@@ -65,17 +64,6 @@ test('a report missing its saved reviews and package list says so on each page',
   await t.test('Dependencies says the package list could not load', () => {
     assert.equal(squash(document.getElementById('dependencies-content')?.textContent), 'Could not load the dependency list.');
     assert.ok(requested.includes('./dependencies/go.json'));
-  });
-
-  await t.test('the changed-line coverage history says there are no saved reviews to draw', async () => {
-    await go(`#trends?sha=${sha}&view=diff-coverage`);
-    assert.equal(squash(document.querySelector('#trends-content .trend-slot')?.textContent), 'No saved pull request reviews yet.');
-  });
-
-  await t.test('Pull requests says the saved reviews could not load', async () => {
-    await go('#pulls');
-    assert.equal(squash(document.getElementById('pulls')?.textContent), 'Could not load saved pull request reviews.');
-    assert.equal(requested.filter(path => path === './pulls.json').length, 1);
   });
 
   await t.test('a commit without findings or diagnostics keeps the Diagnostics tab out of the bar', async () => {

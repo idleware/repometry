@@ -13,7 +13,6 @@ import { commitSummary, withCommitMetadata } from '@repometry/report/internal/js
 import { exportSite, siteSummary } from '../report/html/site/export-site.js';
 import { readExportedSummary, serveExportedSite } from '../report/html/site/exported-server.js';
 import { serveSite } from '../report/html/site/local-server.js';
-import { listPullReviews } from '@repometry/report/internal/json/store/pull-review-store.js';
 import { readDisplayConfig } from './config.js';
 import { configuredPath } from './config-path.js';
 import { tryGitExport } from './git-export.js';
@@ -67,9 +66,8 @@ async function renderReports(root: string, store: Store, input: Invocation, conf
   const readCommitMetadata = repository === undefined ? undefined : commitMetadataReader(repository);
   const sourceOption = input.text('source') ?? config.source;
   const sources = resolveSourceLocator(sourceOption, { remotes: await sourceRemotes(root), env: input.remote ? {} : process.env });
-  const pulls = store.path ? await listPullReviews(store.path) : [];
   const options = { languages: displayLanguages(distribution), sources,
-    components: config.components, pulls, readCommitMetadata, branch: input.text('branch') ?? config.branch,
+    components: config.components, readCommitMetadata, branch: input.text('branch') ?? config.branch,
     title: input.text('title'), repository: repositoryName(sources) ?? basename(root), parallel: true, progress };
   for (const request of requests) {
     if (request.format === 'html') {
@@ -108,7 +106,8 @@ export async function viewTarget(input: Invocation, port: number, distribution?:
   const exported = input.directory === undefined && storeOption === undefined ? await readExportedSummary(target) : undefined;
   const repository = await findRepository(target);
   if (exported) {
-    const local = exported.sources?.provider === 'local' && repository ? readLocalSources(repository) : undefined;
+    const sourceRoot = repository ?? (exported.change ? await findRepository(invocationDirectory(input)) : undefined);
+    const local = exported.sources?.provider === 'local' && sourceRoot ? readLocalSources(sourceRoot) : undefined;
     return { ...await serveExportedSite(target, port, local), label: target + ' (exported report)' };
   }
   const root = repository ?? target;
@@ -118,7 +117,7 @@ export async function viewTarget(input: Invocation, port: number, distribution?:
     if (prepared) return { ...prepared, label: `${basename(root)} (exported Git report)` };
   }
   const store = await liveStore(root, target, storeOption, input, repository !== undefined);
-  const [pulls, config] = await Promise.all([store.path ? listPullReviews(store.path) : [], readDisplayConfig(root, input, distribution)]);
+  const config = await readDisplayConfig(root, input, distribution);
   const local = repository ? readLocalSources(repository) : undefined;
   const sourceOption = input.text('source') ?? (input.remote ? config.source : local ? 'local' : 'none');
   const context = { remotes: await sourceRemotes(root), env: input.remote ? {} : process.env };
@@ -126,7 +125,7 @@ export async function viewTarget(input: Invocation, port: number, distribution?:
   // Sources read from the local clone name no repository; its remote does.
   const name = repositoryName(source?.provider === 'local' ? resolveSourceLocator('auto', context) : source) ?? basename(root);
   const progress = lineProgress(line => process.stderr.write(line + '\n'));
-  const server = await timed(progress, () => serveSite(store.reader, port, { languages: displayLanguages(distribution), title: input.text('title'), repository: name, components: config.components, pulls,
+  const server = await timed(progress, () => serveSite(store.reader, port, { languages: displayLanguages(distribution), title: input.text('title'), repository: name, components: config.components,
     branch: input.text('branch') ?? config.branch, readCommitMetadata: repository ? commitMetadataReader(repository) : undefined,
     sources: source, progress }, local));
   return { ...server, label: `${basename(root)} (live from ${store.path ?? storeOption})` };

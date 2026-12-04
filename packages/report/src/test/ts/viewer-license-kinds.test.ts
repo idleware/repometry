@@ -18,7 +18,7 @@ const quality: Record<string, QualitySummary> = {
   [shown[3]!.sha]: legal(89, 3, 1),
 };
 const data = (reports: PublicHistoryEntry[], summaries = quality): TrendData =>
-  ({ reports, quality: summaries, context: null, compact: false, reviews: 0, link: () => '' });
+  ({ reports, quality: summaries, context: null, compact: false, link: () => '' });
 
 const layers = licenseKinds.map(({ kind, name, band }) => ({ name, band,
   values: shown.map(entry => licenseKindsAt(data(shown), entry)?.[kind] ?? null) }));

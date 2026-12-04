@@ -45,6 +45,7 @@ npm install --global repometry   # or run any command with npx
 | `repometry view` | Open the report |
 | `repometry report html` | Export a static report |
 | `repometry review origin/main` | Check the issues a change adds |
+| `repometry review origin/main --html DIR` | Save that check as a report to open with `repometry view DIR` |
 | `repometry help` | List every command |
 
 A report shows everything its store holds, so publish it only where that data may go.

@@ -22,12 +22,12 @@ const entries = {
   'repometry/report': {
     values: [
       'GitReportReader', 'LocalReportStore', 'coverageGrade', 'diffCoverageSchema',
-      'fileMetrics', 'fileMetricsSchema', 'pullReviewSchema', 'pullReviewsSchema', 'qualitySummary',
+      'fileMetrics', 'fileMetricsSchema', 'pullReviewSchema', 'qualitySummary',
       'readReport', 'reportSchema', 'summarySchema', 'validateSummary'
     ],
     types: [
       'CommitSummary', 'Diagnostic', 'DiffCoverageReport', 'FileMetricsReport', 'Grade', 'IgnoredFinding',
-      'IssueEffect', 'PublicHistoryEntry', 'PullReview', 'PullReviews', 'QualitySummary',
+      'IssueEffect', 'PublicHistoryEntry', 'PullReview', 'QualitySummary',
       'Report', 'ReportReader', 'ReportStore', 'ReportWriter', 'RepositorySummary', 'ReviewReason',
       'ReviewedIssue', 'SourceLocator', 'Subject'
     ],

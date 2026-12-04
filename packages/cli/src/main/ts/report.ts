@@ -17,7 +17,5 @@ export { diffCoverageSchema } from '@repometry/core/internal/usecases/diff-cover
 export type { DiffCoverageReport } from '@repometry/core/internal/usecases/diff-coverage.js';
 export { pullReviewSchema } from '@repometry/core/internal/model/pull-review.js';
 export type { IssueEffect, PullReview, ReviewedIssue, ReviewReason } from '@repometry/core/internal/model/pull-review.js';
-export { pullReviewsSchema } from '@repometry/report/internal/json/wire/pull-review-model.js';
-export type { PullReviews } from '@repometry/report/internal/json/wire/pull-review-model.js';
 export type { IgnoredFinding } from '@repometry/core/internal/model/finding-ignore.js';
 export type { Subject } from '@repometry/core/internal/model/snapshot.js';

@@ -5,7 +5,7 @@ import type { PublicHistoryEntry } from '../../json/wire/public-history-model.js
 import { isMetric, labelOf, metricLabels, metricValue, pluginMetrics } from './viewer-metrics.js';
 import type { Metric } from './viewer-metrics.js';
 
-export type TrendView = Metric | 'debt-changes' | 'diff-coverage' | 'license-kinds';
+export type TrendView = Metric | 'debt-changes' | 'license-kinds';
 export type Period = '30' | '100' | 'all';
 
 export interface TrendData {
@@ -14,17 +14,15 @@ export interface TrendData {
   readonly quality: Record<string, QualitySummary>;
   readonly context: Record<string, InspectionContext> | null;
   readonly compact: boolean;
-  /** How many pull request reviews are saved: changed-line coverage is a series only where there are some. */
-  readonly reviews: number;
   /** Link to the Trends page for a commit, keeping or replacing the view and period. */
   readonly link: (sha: string, view?: TrendView, period?: Period) => string;
 }
 
 /** The views the viewer draws by hand rather than from one metric's values. */
-const ownViews: ReadonlySet<TrendView> = new Set(['debt-changes', 'diff-coverage', 'license-kinds']);
+const ownViews: ReadonlySet<TrendView> = new Set(['debt-changes', 'license-kinds']);
 
 const ownLabels: Partial<Record<TrendView, string>> = {
-  debt: 'Technical debt', 'debt-changes': 'Technical debt changes', 'diff-coverage': 'Changed-line coverage',
+  debt: 'Technical debt', 'debt-changes': 'Technical debt changes',
   'license-kinds': 'License kinds',
 };
 
@@ -40,7 +38,7 @@ export function viewMetric(view: TrendView): Metric | null {
 const builtinGroups: readonly (readonly [string, readonly TrendView[]])[] = [
   ['Maintainability', ['debt', 'debt-changes', 'duplication', 'cognitive', 'complexity', 'smells']],
   // Branch and function coverage come from the registry, where the coverage report has them.
-  ['Coverage', ['coverage', 'branch-coverage' as Metric, 'function-coverage' as Metric, 'diff-coverage']],
+  ['Coverage', ['coverage', 'branch-coverage' as Metric, 'function-coverage' as Metric]],
   ['Security', ['security']],
   // Checked dependencies come from the registry; one chart splits them by license kind.
   ['Legal', ['legal', 'license-kinds']],
@@ -79,7 +77,7 @@ export function currentView(view: TrendView): TrendView {
 }
 
 export function isTrendView(value: string | null | undefined): value is TrendView {
-  if (value === 'debt-changes' || value === 'diff-coverage' || value === 'license-kinds') return true;
+  if (value === 'debt-changes' || value === 'license-kinds') return true;
   if (isMetric(value) && mergedViews.has(value)) return true;
   return isMetric(value) && groups().some(([, views]) => views.includes(value));
 }
@@ -94,13 +92,11 @@ export function trendValue(data: Pick<TrendData, 'quality' | 'context'>, report:
 }
 
 /**
- * Views that have data in this history, in display order: debt changes need remediation times, and changed-line
- * coverage needs saved pull request reviews.
+ * Views that have data in this history, in display order. Debt changes need remediation times.
  */
 export function availableViews(data: TrendData): TrendView[] {
   const has = (metric: Metric) => data.reports.some(report => trendValue(data, report, metric) !== null);
   const shown = (view: TrendView) => {
-    if (view === 'diff-coverage') return data.reviews > 0;
     if (view === 'license-kinds') return data.reports.some(report => licenseKindsAt(data, report) !== null);
     return has(view === 'debt-changes' ? 'effort' : view);
   };

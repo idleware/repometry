@@ -64,7 +64,7 @@ test('a plugin\'s trend joins the group it names, or a group of its own', () => 
   ] as MetricDescriptor[]);
   const listed = new Map(groups());
   assert.deepEqual(listed.get('Docs'), ['pages']);
-  assert.deepEqual(listed.get('Coverage'), ['coverage', 'diff-coverage', 'mutation']);
+  assert.deepEqual(listed.get('Coverage'), ['coverage', 'mutation']);
   assert.deepEqual([...listed.keys()], ['Maintainability', 'Coverage', 'Security', 'Legal', 'Size', 'Docs']);
   assert.equal(isTrendView('pages'), true);
   useCatalog(undefined);
