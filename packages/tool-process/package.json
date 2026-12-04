@@ -23,6 +23,7 @@
       "types": "./target/main/ts/index.d.ts",
       "default": "./target/main/ts/index.js"
     },
+    "./internal/lint-costs.js": "./target/main/ts/lint-costs.js",
     "./internal/lint-snapshot.js": "./target/main/ts/lint-snapshot.js"
   },
   "files": [

@@ -13,6 +13,7 @@ import manifest from '../../main/ts/index.js';
 import { eslintPlugin } from '../../main/ts/plugin.js';
 import { findExecutable } from '@repometry/tool-process';
 import type { ProcessRequest, ProcessResult, RunProcess } from '@repometry/tool-process';
+import { lintOptions } from '@repometry/tool-process/internal/lint-costs.js';
 
 const encoder = new TextEncoder();
 const file = (path: string, text: string): SourceFile => ({ path, bytes: encoder.encode(text) });
@@ -72,7 +73,7 @@ test('the manifest needs eslint on PATH and a local repository, and claims JavaS
   assert.equal(manifest.category, 'maintainability');
   assert.deepEqual(manifest.requires, { tools: ['eslint'], localRepository: true });
   assert.ok(manifest.include?.[0]?.includes('tsx'));
-  assert.equal(manifest.optionsSchema, undefined);
+  assert.equal(manifest.optionsSchema, lintOptions);
 });
 
 test('one Node.js process lints the snapshot texts with the ESLint on PATH, mapped as an imported ESLint report', async t => {

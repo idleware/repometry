@@ -4,6 +4,7 @@ import { findingResult, pluginManifestSchema, sourceFiles } from '@repometry/cor
 import type { Finding, FindingResult, PluginManifest, SourceFile } from '@repometry/core';
 import { findExecutable, runProcess } from '@repometry/tool-process';
 import type { RunProcess } from '@repometry/tool-process';
+import { lintOptions, withCosts } from '@repometry/tool-process/internal/lint-costs.js';
 import { lintOutput, lintSnapshot, lintTool } from '@repometry/tool-process/internal/lint-snapshot.js';
 import type { Tool } from '@repometry/tool-process/internal/lint-snapshot.js';
 import { shellcheckFindings } from './report.js';
@@ -19,15 +20,15 @@ const include = ['**/*.{sh,bash}', '**/.shellcheckrc', '**/shellcheckrc'];
 /** The ShellCheck plugin. Tests pass their own process runner and PATH lookup. */
 export function shellcheckPlugin(run: RunProcess = runProcess, locate: (name: string) => Promise<string | undefined> = findExecutable): PluginManifest {
   return {
-    schema: pluginManifestSchema, id: 'shellcheck', category: 'maintainability', include, requires: { tools: ['shellcheck'] },
-    async create(_options, { root }) {
+    schema: pluginManifestSchema, id: 'shellcheck', category: 'maintainability', optionsSchema: lintOptions, include, requires: { tools: ['shellcheck'] },
+    async create(options, { root }) {
       const tool = await lintTool('shellcheck', root, run, locate);
       return {
         ...('version' in tool ? { tools: { shellcheck: tool.version } } : {}),
         produces: [{ contract: findingResult.id, persistence: 'report' }],
         operations: [{
           id: 'lint', role: 'inspection', scope: 'repository', inputs: { files: sourceFiles }, output: findingResult,
-          execute: context => lint(context.read('files', sourceFiles), tool, run),
+          execute: async context => withCosts(await lint(context.read('files', sourceFiles), tool, run), options),
         }],
       };
     },

@@ -74,6 +74,10 @@ test('nested functions have separate return counts and cognitive scores, and a f
   assert.equal(quality.maintainability?.grade, 'B');
   assert.deepEqual(quality.maintainability?.gradeCoverage, { measuredFiles: 1, totalFiles: 2 });
   assert.equal(quality.codeLines, report.measurements.find(row => row.definition === definitions.codeLines && row.path === 'valid.js')?.value);
+  // A linter issue with a cost counts in a file Repometry measures nothing of, also next to a file that does not parse.
+  const priced = { ...smell, tool: 'stylelint', rule: 'color-named', path: 'style.css', effortMinutes: 10 };
+  const effort = qualitySummary({ ...report, findings: [...report.findings!, priced] }).maintainability?.effortMinutes;
+  assert.equal(effort, quality.maintainability!.effortMinutes + 10);
 });
 
 test('file complexity does not re-charge excess already attributed to one function', async () => {

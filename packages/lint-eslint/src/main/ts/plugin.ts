@@ -4,6 +4,7 @@ import { findingResult, pluginManifestSchema, sourceFiles } from '@repometry/cor
 import type { FindingResult, InspectionInputs, PluginManifest, SourceFile } from '@repometry/core';
 import { executablePackage, findExecutable, firstLine, packageManifest, runProcess } from '@repometry/tool-process';
 import type { ProcessResult, RunProcess } from '@repometry/tool-process';
+import { lintOptions, withCosts } from '@repometry/tool-process/internal/lint-costs.js';
 import { eslintFindings } from './report.js';
 
 /** Limits of one ESLint run over the snapshot. */
@@ -16,17 +17,17 @@ type Tool = { readonly directory: string; readonly version: string } | { readonl
 /** The ESLint plugin. Tests pass their own process runner and PATH lookup. */
 export function eslintPlugin(run: RunProcess = runProcess, locate: (name: string) => Promise<string | undefined> = findExecutable): PluginManifest {
   return {
-    schema: pluginManifestSchema, id: 'eslint', category: 'maintainability', include,
+    schema: pluginManifestSchema, id: 'eslint', category: 'maintainability', optionsSchema: lintOptions, include,
     // The repository's ESLint configuration is code; Repometry runs it only for a local repository.
     requires: { tools: ['eslint'], localRepository: true },
-    async create(_options, { root }) {
+    async create(options, { root }) {
       const tool = await eslint(locate);
       return {
         ...('version' in tool ? { tools: { eslint: tool.version } } : {}),
         produces: [{ contract: findingResult.id, persistence: 'report' }],
         operations: [{
           id: 'lint', role: 'inspection', scope: 'repository', inputs: { files: sourceFiles }, output: findingResult,
-          execute: context => lint(context.read('files', sourceFiles), tool, run, root, context),
+          execute: async context => withCosts(await lint(context.read('files', sourceFiles), tool, run, root, context), options),
         }],
       };
     },

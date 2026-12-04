@@ -4,6 +4,7 @@ import { findingResult, pluginManifestSchema, sourceFiles } from '@repometry/cor
 import type { FindingResult, InspectionInputs, PluginManifest, SourceFile } from '@repometry/core';
 import { executablePackage, findExecutable, firstLine, packageManifest, runProcess } from '@repometry/tool-process';
 import type { ProcessResult, RunProcess } from '@repometry/tool-process';
+import { lintOptions, withCosts } from '@repometry/tool-process/internal/lint-costs.js';
 import { stylelintFindings } from './report.js';
 
 /** Limits of one Stylelint run over the snapshot. */
@@ -16,17 +17,17 @@ type Tool = { readonly directory: string; readonly version: string } | { readonl
 /** The Stylelint plugin. Tests pass their own process runner and PATH lookup. */
 export function stylelintPlugin(run: RunProcess = runProcess, locate: (name: string) => Promise<string | undefined> = findExecutable): PluginManifest {
   return {
-    schema: pluginManifestSchema, id: 'stylelint', category: 'maintainability', include,
+    schema: pluginManifestSchema, id: 'stylelint', category: 'maintainability', optionsSchema: lintOptions, include,
     // The repository's Stylelint configuration is code; Repometry runs it only for a local repository.
     requires: { tools: ['stylelint'], localRepository: true },
-    async create(_options, { root }) {
+    async create(options, { root }) {
       const tool = await stylelint(locate);
       return {
         ...('version' in tool ? { tools: { stylelint: tool.version } } : {}),
         produces: [{ contract: findingResult.id, persistence: 'report' }],
         operations: [{
           id: 'lint', role: 'inspection', scope: 'repository', inputs: { files: sourceFiles }, output: findingResult,
-          execute: context => lint(context.read('files', sourceFiles), tool, run, root, context),
+          execute: async context => withCosts(await lint(context.read('files', sourceFiles), tool, run, root, context), options),
         }],
       };
     },

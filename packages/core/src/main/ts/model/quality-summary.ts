@@ -137,7 +137,9 @@ function gradeMeasuredFiles(report: Report, code: ReadonlyMap<string, number> | 
   const smells = report.findings.filter(finding => finding.category === 'duplication' || finding.category === 'structure');
   const totalFiles = report.scope.files;
   const complete = measured.size === totalFiles;
-  const eligible = complete ? smells : smells.filter(({ path }) => path !== undefined && measured.has(path));
+  // Issues of a partly measured file stay out with its code. Those of a file without measures, such as a stylesheet, count.
+  const eligible = complete ? smells : smells.filter(({ path }) =>
+    path !== undefined && (measured.has(path) || !(code.has(path) || skipped.has(path))));
   const effortMinutes = eligible.reduce((sum, finding) => sum + (finding.effortMinutes ?? 0), 0);
   const config = report.appliedConfig.maintainability;
   const model = isRecord(config) ? readDebtModel(config.debtModel) : null;

@@ -12,6 +12,7 @@ import { oxlintPlugin } from '../../main/ts/plugin.js';
 import { findExecutable } from '@repometry/tool-process';
 import type { ProcessRequest, ProcessResult, RunProcess } from '@repometry/tool-process';
 import manifest from '../../main/ts/index.js';
+import { lintOptions } from '@repometry/tool-process/internal/lint-costs.js';
 
 const encoder = new TextEncoder();
 const file = (path: string, text: string): SourceFile => ({ path, bytes: encoder.encode(text) });
@@ -75,7 +76,7 @@ test('the manifest is opt-in metadata: it needs oxlint on PATH and claims lintab
   assert.equal(manifest.category, 'maintainability');
   assert.deepEqual(manifest.requires, { tools: ['oxlint'] });
   assert.ok(manifest.include?.includes('**/.oxlintrc.json'));
-  assert.equal(manifest.optionsSchema, undefined);
+  assert.equal(manifest.optionsSchema, lintOptions);
 });
 
 test('oxlint lints a copy of the snapshot and its findings keep the rule, level and line range oxlint reports', async () => {

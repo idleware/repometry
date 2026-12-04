@@ -13,6 +13,7 @@ import { findExecutable } from '@repometry/tool-process';
 import type { ProcessRequest, ProcessResult, RunProcess } from '@repometry/tool-process';
 import manifest from '../../main/ts/index.js';
 import { stylelintPlugin } from '../../main/ts/plugin.js';
+import { lintOptions } from '@repometry/tool-process/internal/lint-costs.js';
 
 const encoder = new TextEncoder();
 const file = (path: string, text: string): SourceFile => ({ path, bytes: encoder.encode(text) });
@@ -78,7 +79,7 @@ test('the manifest needs stylelint on PATH and a local repository, and claims CS
   assert.equal(manifest.category, 'maintainability');
   assert.deepEqual(manifest.requires, { tools: ['stylelint'], localRepository: true });
   assert.deepEqual(manifest.include, ['**/*.{css,scss,sass,less}']);
-  assert.equal(manifest.optionsSchema, undefined);
+  assert.equal(manifest.optionsSchema, lintOptions);
 });
 
 test('one Node.js process lints the snapshot texts with the Stylelint on PATH, and a recorded result maps rules, levels and ranges', async t => {

@@ -38,6 +38,14 @@ The limits are the same for every language. To change them, set options on the `
 }
 ```
 
+Linter issues cost nothing until you price their rules. Name each rule as the report does:
+
+```json
+{
+  "plugins": [{ "use": "@repometry/lint-eslint", "options": { "costs": { "eqeqeq": 5, "no-unused-vars": 1 } } }]
+}
+```
+
 Saved inspections keep their limits until you analyze those commits again.
 
 ## What counts

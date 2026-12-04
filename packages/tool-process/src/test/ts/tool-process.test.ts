@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { delimiter, join } from 'node:path';
 import { test } from 'node:test';
 import { findExecutable, firstLine, runProcess } from '../../main/ts/index.js';
+import { withCosts } from '../../main/ts/lint-costs.js';
 
 const node = (script: string, request: { input?: string; timeoutMs?: number; maxOutputBytes?: number } = {}) =>
   runProcess(process.execPath, ['-e', script], { cwd: tmpdir(), timeoutMs: 10_000, maxOutputBytes: 1024 * 1024, ...request });
@@ -47,4 +48,11 @@ test('executables are found on PATH in order, skipping files that cannot run', {
   assert.equal(await findExecutable('absent', bin), undefined);
   assert.equal(firstLine('', ' \n  second  \nthird'), 'second');
   assert.equal(firstLine('', '\n'), undefined);
+});
+
+test('an issue costs what its rule does, and one without a cost stays as the linter reported it', () => {
+  const issue = (check: string) => ({ check, level: 'high' as const, message: check, path: 'a.js' });
+  const result = { measurements: [], findings: [issue('eqeqeq'), issue('constructor')] };
+  assert.deepEqual(withCosts(result, { costs: { eqeqeq: 5 } }).findings, [{ ...issue('eqeqeq'), effortMinutes: 5 }, issue('constructor')]);
+  assert.deepEqual(withCosts(result, undefined), result);
 });
