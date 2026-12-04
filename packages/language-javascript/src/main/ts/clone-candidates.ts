@@ -1,14 +1,16 @@
 import { NODE_FIELDS, VISITOR_KEYS, isFunction, isStatement } from '@babel/types';
 import type { Node } from '@babel/types';
 import { createHash } from 'node:crypto';
+import type { InspectionInputs } from '@repometry/core/internal/engine/plugin.js';
 import type { Candidate, CloneSource } from '@repometry/core/internal/model/clone-source.js';
 import { lowerBound } from '@repometry/core/internal/model/source-lines.js';
 import type { SourceLines } from '@repometry/core/internal/model/source-lines.js';
 import { duplicationSettings } from '@repometry/core/internal/profile/maintainability.js';
 
-export function cloneCandidates(path: string, ast: Node, codeLines: readonly number[], source: SourceLines): CloneSource {
+export function cloneCandidates(path: string, ast: Node, codeLines: readonly number[], source: SourceLines,
+  { minCodeLines, minNodes }: NonNullable<InspectionInputs['duplication']> = duplicationSettings): CloneSource {
   const candidates: Candidate[] = [];
-  if (codeLines.length >= duplicationSettings.minCodeLines) walk(ast);
+  if (codeLines.length >= minCodeLines) walk(ast);
   return { path, codeLines, candidates };
 
   function walk(node: Node): { exact: string; similar: string; nodes: number } {
@@ -33,10 +35,10 @@ export function cloneCandidates(path: string, ast: Node, codeLines: readonly num
     const fingerprint = { exact: hash(exact), similar: hash(similar), nodes };
     const { start, end } = node;
     const eligible = (isFunction(node) || isStatement(node) || node.type === 'SwitchCase') && node.type !== 'EmptyStatement';
-    if (eligible && nodes >= duplicationSettings.minNodes && start != null && end != null) {
+    if (eligible && nodes >= minNodes && start != null && end != null) {
       const { line, endLine } = source.position({ start, end });
       const codeCount = lowerBound(codeLines, endLine + 1) - lowerBound(codeLines, line);
-      if (codeCount >= duplicationSettings.minCodeLines) {
+      if (codeCount >= minCodeLines) {
         candidates.push({ ...fingerprint, start, end, line, endLine, codeLines: codeCount });
       }
     }

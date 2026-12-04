@@ -23,6 +23,7 @@ import { exclusionMatcher, normalizeExclusions, sourceExclusionMatcher } from '@
 import { executeInspection } from '@repometry/core/internal/usecases/inspect.js';
 import { analysisProfile } from '@repometry/core/internal/usecases/analysis/analysis-report.js';
 import type { InspectionPorts } from '@repometry/core/internal/usecases/inspect.js';
+import { readReport } from '@repometry/report/internal/json/validation/report.js';
 import { LocalReportStore } from '@repometry/report/internal/json/store/local-store.js';
 import { analyzeSnapshot, inspectionFileLimit, inspectionFileMatcher } from './analyze-snapshot.js';
 import { attachChurn } from './attach-churn.js';
@@ -54,6 +55,8 @@ export interface InspectRequest extends CoverageInputs {
 interface InspectionExecution {
   readonly history?: HistoryCache;
   readonly deferSummary?: boolean;
+  /** Whether the report goes to the store in `output`. Without it the report is only checked. */
+  readonly save?: boolean;
   readonly recordChurn?: boolean;
   readonly inventory?: InventoryObserver;
   readonly progress?: Progress;
@@ -70,7 +73,7 @@ export function inspect(request: InspectRequest): Promise<Report> {
 }
 
 export async function inspectWithOptions(request: InspectRequest,
-  { history, deferSummary = false, recordChurn = true, inventory, progress = silentProgress, threads,
+  { history, deferSummary = false, save = true, recordChurn = true, inventory, progress = silentProgress, threads,
     inspectionKey, importKey, carried, readImportBytes, licenseEvidence }: InspectionExecution = {}): Promise<Report> {
   const { findingInputs = [], licenseInputs = [], plugins = [], operationCache } = request;
   const languages = history?.languages(plugins, request.parsers) ?? languageRegistry(plugins, request.parsers);
@@ -84,7 +87,7 @@ export async function inspectWithOptions(request: InspectRequest,
     readSource: excludes => {
       progress.phase('Reading the files.', 'reading the files');
       return readSource(request, { excludes, isSource, claims, claimLimit: inspectionFileLimit(languages, fromLockfiles),
-        history: history?.blobs, supplemental, foreignCode }, deferSummary, inventory, progress);
+        history: history?.blobs, supplemental, foreignCode }, save, deferSummary, inventory, progress);
     },
     ...(!fromLockfiles ? { readLicenseImports: async source =>
       selectLicenseEvidence(carried?.license, sourceExclusionMatcher(customExclusions)) ?? licenseEvidence
@@ -109,9 +112,10 @@ export async function inspectWithOptions(request: InspectRequest,
   return executeInspection(request, ports);
 }
 
-async function readSource(request: InspectRequest, selection: GitSelection, deferSummary: boolean, inventory: InventoryObserver | undefined,
+async function readSource(request: InspectRequest, selection: GitSelection, save: boolean, deferSummary: boolean, inventory: InventoryObserver | undefined,
   progress: Progress) {
   const source = await readInspectionSource(request, selection, inventory);
+  if (!save) return { ...source, save: async (report: Report) => { readReport(report); } };
   const store = new LocalReportStore(source.output);
   return { ...source, save: (report: Report) => {
     progress.phase('Saving the inspection.', 'saving');

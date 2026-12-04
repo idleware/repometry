@@ -1,7 +1,7 @@
 import type { FileClaims, Plugin } from '@repometry/core/internal/engine/plugin.js';
 import { pluginCategory } from '@repometry/core/internal/engine/plugin-manifest.js';
 import { selectParsers } from '@repometry/core/internal/usecases/analysis/parser-order.js';
-import { registeredPlugins } from './built-ins.js';
+import { builtInOptionSchemas, registeredPlugins } from './built-ins.js';
 import { pluginRegistration } from '@repometry/core/internal/usecases/analysis/registered-plugin.js';
 import type { ParserOrder, ParserPlugin } from '@repometry/core/internal/usecases/analysis/parser-order.js';
 
@@ -12,7 +12,7 @@ export function effectivePlugins(additional: readonly Plugin[], parsers?: Parser
 }
 
 function describePlugin(plugin: ParserPlugin) {
-  const { id, version, claims, providesLanguages, unavailableReason, config, rules, tools } = plugin;
+  const { id, version, claims, providesLanguages, unavailableReason, config = builtInOptionSchemas.get(plugin.id), rules, tools } = plugin;
   const category = pluginCategory(plugin);
   const registration = pluginRegistration(plugin);
   const include = registration?.include ?? includeGlobs(claims);

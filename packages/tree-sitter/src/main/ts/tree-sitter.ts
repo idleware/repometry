@@ -10,10 +10,12 @@ import type { SourceFile } from '@repometry/core/internal/model/source.js';
 import { sourceFile } from '@repometry/core/internal/model/snapshot.js';
 import type { Grammar } from './language.js';
 import { extractRecovered } from './recovered-file.js';
+import { duplicationSettings } from '@repometry/core/internal/profile/maintainability.js';
 import { SourceLines } from '@repometry/core/internal/model/source-lines.js';
 import { Structure } from './structure.js';
 import { firstSyntaxIssue } from './syntax-issue.js';
 import { scanClones } from './tokens.js';
+import type { CloneLimits } from './tokens.js';
 
 const parsers = new Map<Grammar, Promise<Parser>>();
 let initialized: Promise<void> | undefined;
@@ -26,6 +28,23 @@ type NativeManifest = PluginManifest & { readonly version: string; create(): Awa
 /** The public manifest backed by one grammar. */
 export function treeSitter(grammar: Grammar): NativeManifest {
   const byExtension = new Map(grammar.language.extensions!.map(extension => [extension, grammar] as const));
+  const parse = parseOperation(byExtension);
+  const { extensions, globs, measures, ...language } = grammar.language;
+  return {
+    schema: pluginManifestSchema, id: 'language-' + language.id.replaceAll('-', ''), category: 'language', version: '1.0.0',
+    languages: [{ ...language, include: [...(extensions ?? []).map(ext => '**/*' + ext), ...(globs ?? [])],
+      ...(measures === undefined ? {} : { measures: measures.map(measure => measure === 'structuralRules' ? 'checks' : measure) }) }],
+    tools: { [grammar.tool.package]: grammar.tool.version },
+    create: () => ({
+      produces: [{ contract: codeStructure.id, persistence: 'transient' }],
+      operations: [{ ...parse, implementation: parse.execute.toString(),
+        execute: async inputs => readStructure(await parseOperation(byExtension, inputs.duplication).execute(inputs) as CodeStructure) }],
+    }),
+  };
+}
+
+function parseOperation(byExtension: ReadonlyMap<string, Grammar>, limits: CloneLimits = duplicationSettings) {
+  const inspectFile = (file: SourceFile, grammar: Grammar) => parseFile(file, grammar, limits);
   // At this depth the emitted `execute` keeps the text it had as a module constant: profiles digest that text.
   const [parse] = [{
     id: 'parse', role: 'provider', inputs: { file: sourceFile }, output: codeStructure,
@@ -36,52 +55,41 @@ export function treeSitter(grammar: Grammar): NativeManifest {
       return inspectFile(file, grammar);
     },
   }] satisfies [Operation];
-  const { extensions, globs, measures, ...language } = grammar.language;
-  return {
-    schema: pluginManifestSchema, id: 'language-' + language.id.replaceAll('-', ''), category: 'language', version: '1.0.0',
-    languages: [{ ...language, include: [...(extensions ?? []).map(ext => '**/*' + ext), ...(globs ?? [])],
-      ...(measures === undefined ? {} : { measures: measures.map(measure => measure === 'structuralRules' ? 'checks' : measure) }) }],
-    tools: { [grammar.tool.package]: grammar.tool.version },
-    create: () => ({
-      produces: [{ contract: codeStructure.id, persistence: 'transient' }],
-      operations: [{ ...parse, implementation: parse.execute.toString(),
-        execute: async inputs => readStructure(await parse.execute(inputs) as CodeStructure) }],
-    }),
-  };
+  return parse;
 }
 
-async function inspectFile({ path, bytes }: SourceFile, grammar: Grammar) {
+async function parseFile({ path, bytes }: SourceFile, grammar: Grammar, limits: CloneLimits) {
   const text = grammar.decode?.(bytes) ?? new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes);
   const source = new SourceLines(text, grammar.lineBreaks);
   const input = grammar.prepareSource(text);
   const parser = await parserFor(grammar);
   const tree = parser.parse(input);
   try {
-    return extract(path, grammar, source, tree);
+    return extract(path, grammar, source, tree, limits);
   } finally {
     tree?.delete();
   }
 }
 
-function extract(path: string, grammar: Grammar, source: SourceLines, tree: Tree | null) {
+function extract(path: string, grammar: Grammar, source: SourceLines, tree: Tree | null, limits: CloneLimits) {
   if (!tree) throw new SyntaxError('No syntax tree at ' + source.location(0, grammar.columns));
   const root = tree.rootNode;
-  if (root.hasError) return recoverOrReject(path, grammar, source, tree);
+  if (root.hasError) return recoverOrReject(path, grammar, source, tree, limits);
   const header = grammar.requireFirst && firstHeader(root, grammar);
   if (grammar.requireFirst && (!header || header.type !== grammar.requireFirst)) {
     throw new SyntaxError('Expected a ' + grammar.requireFirst.replaceAll('_', ' ') +
       ' at ' + source.location(header ? header.startIndex : 0, grammar.columns));
   }
-  const facts = scanClones(path, tree, source, grammar);
+  const facts = scanClones(path, tree, source, grammar, limits);
   const structure = grammar.language.measures?.some(measure => structureMeasures.has(measure)) !== false
     ? new Structure(grammar, source, facts.codeLines).measure(root) : { lines: source.count };
   const declarations = grammar.countDeclarations?.(root);
   return { path, ...structure, ...facts, ...(declarations === undefined ? {} : { declarations }) };
 }
 
-function recoverOrReject(path: string, grammar: Grammar, source: SourceLines, tree: Tree) {
+function recoverOrReject(path: string, grammar: Grammar, source: SourceLines, tree: Tree, limits: CloneLimits) {
   if (grammar.recoverDeclarations) {
-    const { structure, ...details } = extractRecovered(path, tree, source, grammar);
+    const { structure, ...details } = extractRecovered(path, tree, source, grammar, limits);
     return { ...structure, [recoveredSyntax]: details };
   }
   const { offset, reason } = firstSyntaxIssue(tree.rootNode, grammar);

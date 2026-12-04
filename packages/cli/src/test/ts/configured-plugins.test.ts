@@ -9,13 +9,21 @@ import { Ajv2020 } from 'ajv/dist/2020.js';
 import configSchema from '../../main/resources/report/json/config-v2.schema.json' with { type: 'json' };
 import dockerSchema from '@repometry/core/plugin-v1.schema.json' with { type: 'json' };
 import { parseConfig } from '../../main/ts/cli/config.js';
+import { analyzeSnapshot } from '../../main/ts/compose/analyze-snapshot.js';
+import { builtInPlugins } from '../../main/ts/compose/built-ins.js';
 import { inspect } from '../../main/ts/compose/inspect.js';
+import { inspectionProfileKey } from '../../main/ts/compose/inspection-key.js';
+import { languageRegistry } from '../../main/ts/compose/languages.js';
+import { loadPlugins } from '../../main/ts/compose/load-plugins.js';
+import type { PluginInput } from '../../main/ts/compose/load-plugins.js';
 import { dockerPluginFile } from '../../main/ts/compose/process-plugins.js';
 import { DockerToolRunner } from '../../main/ts/api/process/docker-tool-runner.js';
 import { processPlugin } from '../../main/ts/api/process/plugin.js';
 import { pluginApi } from '@repometry/core/internal/engine/plugin.js';
 import { codeStructures } from '@repometry/core/internal/model/code-structure.js';
-import { sourceFiles } from '@repometry/core/internal/model/snapshot.js';
+import { sourceFiles, workingSnapshot } from '@repometry/core/internal/model/snapshot.js';
+import type { appliedMaintainability } from '@repometry/core/internal/profile/maintainability.js';
+import { babelProvider } from '@repometry/language-javascript';
 import { LocalReportStore } from '@repometry/report/internal/json/store/local-store.js';
 import type { FileMetricsReport } from '@repometry/report/internal/json/wire/file-metrics-model.js';
 import type { Report } from '@repometry/core/internal/model/report.js';
@@ -190,4 +198,42 @@ test('configured process plugins use the same source routing and packed result a
   assert.deepEqual(fromConfig.pluginData, fromApi.pluginData);
   assert.deepEqual(fromConfig.findings, fromApi.findings);
   assert.deepEqual(fromConfig.appliedConfig.operations, fromApi.appliedConfig.operations);
+});
+
+test('the limits of the built-in checks are plugin options, and the defaults keep the key of saved inspections', async () => {
+  const copy = (name: string) => [`function ${name}(value, b, c, d, e, f) {`,
+    ...Array.from({ length: 6 }, (_, index) => `  value = transform(value, ${index});`), '  return value;', '}', ''].join('\n');
+  const snapshot = workingSnapshot(['a', 'b'].map(name => ({ path: name + '.js', bytes: Buffer.from(copy(name)) })));
+  const distribution = { bundled: [babelProvider] };
+  const scan = async (plugins: readonly PluginInput[]) => {
+    const loaded = await loadPlugins(plugins, '.', undefined, false, distribution);
+    const report = await analyzeSnapshot({ snapshot, excludedOutput: null }, languageRegistry(loaded));
+    return { rules: report.findings?.map(({ rule, limit, effortMinutes }) => [rule, limit, effortMinutes]),
+      applied: report.appliedConfig.maintainability as ReturnType<typeof appliedMaintainability> };
+  };
+  const parameters = ['function-parameters', 5, 10];
+  assert.deepEqual((await scan([])).rules, [parameters, parameters]);
+
+  const { rules, applied } = await scan([{ use: 'maintainability', options: { 'function-parameters': { limit: 4, cost: 3 } } },
+    { use: 'duplication', options: { minLines: 8, minTokens: 20, cost: 1 } }]);
+  assert.deepEqual(rules, [['function-parameters', 4, 6], ['function-parameters', 4, 6], ['similar-code', undefined, 9]]);
+  assert.deepEqual(applied.structuralRules['function-parameters'], { limit: 4, minutesPerExcess: 3 });
+  assert.deepEqual(applied.structuralRules['return-statements'], { limit: 6, minutesPerExcess: 10 });
+  assert.deepEqual(applied.duplication, { minCodeLines: 8, minNodes: 20, minutesPerRepeatedLine: 1 });
+  assert.deepEqual((await scan([{ use: 'duplication', options: { minLines: 10, minTokens: 20 } }])).rules, [parameters, parameters]);
+
+  for (const [use, options, message] of [
+    ['maintainability', { returns: { limit: 1 } }, /options\/returns is not allowed/],
+    ['maintainability', { 'return-statements': { limit: -1 } }, /return-statements\/limit must be >= 0/],
+    ['duplication', { minLines: 0 }, /minLines must be >= 1/],
+  ] as const) await assert.rejects(loadPlugins([{ use, options }], '.', undefined, false, distribution), message);
+
+  const key = async (plugins: readonly PluginInput[]) =>
+    inspectionProfileKey({ plugins: await loadPlugins(plugins, '.', undefined, false, distribution), ignore: [] }, []);
+  const keys = await Promise.all([[], [{ use: 'maintainability', options: { 'return-statements': { limit: 7 } } }],
+    [{ use: 'maintainability', options: { 'return-statements': { limit: 8 } } }], [{ use: 'duplication', options: { minLines: 11 } }]].map(key));
+  assert.equal(new Set(keys).size, keys.length);
+
+  // A schema on these plugins would become part of the key and make every saved inspection outdated.
+  for (const id of ['maintainability', 'duplication']) assert.equal(builtInPlugins.find(plugin => plugin.id === id)?.config, undefined);
 });

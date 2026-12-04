@@ -92,7 +92,7 @@ function group(finding: Finding): readonly [string, readonly string[]] {
 }
 
 async function cloneFindings(sources: readonly CloneSource[]) {
-  const result = await duplication.operations[0]!.execute({
+  const result = await duplication().operations[0]!.execute({
     read: <T>(_name: string, contract: { readonly id: string }) => {
       assert.equal(contract.id, cloneSources.id, 'Duplication input contract');
       return sources as T;

@@ -34,12 +34,13 @@ test('file threads start only for enough files, two at least', () => {
 
 test('each job gets its own outcomes, whichever thread finishes first', async () => {
   // The first files are slow, so later ones finish before them.
+  const counts: number[] = [];
   const texts = Array.from({ length: 2 * minimumFilesPerThread }, (_, index) => index < 4 ? `slow ${60 - index * 10}` : 'line\n'.repeat(index % 5));
   texts[5] = '! rejected';
   texts[6] = '# crashed';
   texts[7] = '? recovered';
   const jobs = parseJobs(texts);
-  const run = startFileThreads(threads, jobs);
+  const run = startFileThreads(threads, jobs, done => counts.push(done));
   assert.ok(run);
   const finished: number[] = [];
   try {
@@ -48,6 +49,7 @@ test('each job gets its own outcomes, whichever thread finishes first', async ()
       return result;
     })));
     assert.notDeepEqual(finished, [...finished].sort((left, right) => left - right));
+    assert.equal(counts.at(-1), jobs.length);
     for (const [index, result] of outcomes.entries()) {
       const outcome = parse(result);
       if (index === 5) assert.deepEqual(outcome, { state: 'failed', kind: 'invalid-input', reason: 'Unexpected token in f5.fx at line 1, column 1' });

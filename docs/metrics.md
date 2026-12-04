@@ -14,20 +14,31 @@ The debt ratio is the time to fix the maintainability issues, divided by the tim
 
 ## Maintainability
 
-| Issue | Limit | Minutes per unit above it |
-| --- | --- | --- |
-| Parameters of a function | 5 | 10 |
-| `return` statements in a function | 6 | 10 |
-| Logical operators in an expression | 4 | 10 |
-| Nesting depth | 4 | 20 |
-| Cognitive complexity of a function | 15 | 10 |
-| Cognitive complexity of a file | 50 | 5 |
+| Check | Measures | `limit` | `cost`: minutes per unit above it |
+| --- | --- | --- | --- |
+| `function-parameters` | Parameters of a function | 5 | 10 |
+| `return-statements` | `return` statements in a function | 6 | 10 |
+| `boolean-logic` | Logical operators in an expression | 4 | 10 |
+| `nested-control-flow` | Nesting depth | 4 | 20 |
+| `function-complexity` | Cognitive complexity of a function | 15 | 10 |
+| `file-complexity` | Cognitive complexity of a file | 50 | 5 |
 
 Complexity that a function already pays for isn't charged to its file again.
 
-Duplicated code costs 2 minutes per line of each extra copy. A copy has at least 12 lines of code.
+Duplicated code costs 2 minutes per line of each extra copy. A copy has at least 12 lines of code and 50 tokens, or syntax nodes in JavaScript and TypeScript.
 
-The limits are the same for every language and can't be changed.
+The limits are the same for every language. To change them, set options on the `maintainability` and `duplication` plugins in [`repometry.config.json`](cli.md#configuration):
+
+```json
+{
+  "plugins": [
+    { "use": "maintainability", "options": { "return-statements": { "limit": 8 }, "function-complexity": { "limit": 20, "cost": 5 } } },
+    { "use": "duplication", "options": { "minLines": 20, "minTokens": 80, "cost": 1 } }
+  ]
+}
+```
+
+Saved inspections keep their limits until you analyze those commits again.
 
 ## What counts
 

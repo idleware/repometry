@@ -1,4 +1,4 @@
-import { mkdtemp, rm } from 'node:fs/promises';
+import { randomUUID } from 'node:crypto';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { findMergeBase } from '../api/git/changes.js';
@@ -14,6 +14,9 @@ import { checkOptions, projectReview } from '@repometry/core/internal/usecases/r
 import type { ReviewOptions } from '@repometry/core/internal/usecases/review.js';
 import type { SourceLines } from '@repometry/core/internal/usecases/review-effect.js';
 import { withLicenseChanges } from './built-ins.js';
+import { silentProgress } from '@repometry/core/internal/model/progress.js';
+import type { Progress } from '@repometry/core/internal/model/progress.js';
+import type { FileThreads } from './file-threads.js';
 import { measureChangedLines } from './diff-coverage.js';
 import { HistoryCache } from './history-cache.js';
 import { inspectWithOptions } from './inspect.js';
@@ -39,8 +42,8 @@ export interface ReviewRequest extends ReviewOptions, CoverageInputs {
 }
 
 /**
- * Analyses the merge base and the head with the same settings, in a temporary store, and reports what the change did
- * on the lines it changed. The repository's own store is neither read nor written.
+ * Analyses the merge base and the head with the same settings and reports what the change did on the lines it changed.
+ * Neither inspection is saved, and the repository's own store is not read.
  */
 export async function review(request: ReviewRequest): Promise<PullReview> {
   checkOptions(request);
@@ -63,30 +66,29 @@ interface ResolvedReview {
   readonly coverage: readonly FileCoverage[];
 }
 
-export async function reviewResolved(request: ReviewRequest, { head, mergeBase }: { head: string; mergeBase: string }): Promise<ResolvedReview> {
+export async function reviewResolved(request: ReviewRequest, { head, mergeBase }: { head: string; mergeBase: string },
+  { progress = silentProgress, threads }: { readonly progress?: Progress; readonly threads?: FileThreads } = {}): Promise<ResolvedReview> {
   const { directory, lcov, goCover, cobertura, exclude, ignore, plugins, parsers } = request;
   const inputs = { lcov, goCover, cobertura };
   const withCoverage = hasCoverageInputs(inputs);
   checkOptions(request);
-  const output = await mkdtemp(join(tmpdir(), 'repometry-review-'));
-  try {
-    const history = new HistoryCache(request.profile);
-    const inspectCommit = (id: string, coverage: boolean) => inspectWithOptions({ directory, output, source: { revision: id }, exclude, ignore, plugins, parsers,
-      ...coverage ? inputs : {} }, { history, deferSummary: true, recordChurn: false });
-    const base = await inspectCommit(mergeBase, false);
-    const headReport = await inspectCommit(head, true);
-    const changes = await readLineChanges(directory, mergeBase, head);
-    const coverage = withCoverage
-      ? await measureChangedLines({ directory, base: mergeBase, revision: head, ...inputs, exclude, ignore, plugins, parsers }) : null;
-    const sources = { base: await sourceLines(directory, mergeBase, changes, 'previous'), head: await sourceLines(directory, head, changes, 'path') };
-    const settingsChanged = request.profilePath !== undefined
-      && changes.files.some(file => file.path === request.profilePath || file.previous === request.profilePath);
-    const report = projectReview(request, { requestedBase: request.base, base, head: withLicenseChanges(base, headReport, changes),
-      changes, sources, coverage, settingsChanged, settingsFromMergeBase: request.profileFromMergeBase });
-    return { report, changes, coverage: coverage?.report.files ?? [] };
-  } finally {
-    await rm(output, { recursive: true, force: true });
-  }
+  // Neither inspection is saved, so the store they need a path for never exists.
+  const output = join(tmpdir(), `repometry-review-${randomUUID()}`);
+  const history = new HistoryCache(request.profile);
+  const inspectCommit = (id: string, coverage: boolean) => inspectWithOptions({ directory, output, source: { revision: id }, exclude, ignore, plugins, parsers,
+    ...coverage ? inputs : {} }, { history, save: false, recordChurn: false, progress, threads });
+  const base = await inspectCommit(mergeBase, false);
+  const headReport = await inspectCommit(head, true);
+  progress.phase('Comparing the two commits.', 'comparing');
+  const changes = await readLineChanges(directory, mergeBase, head);
+  const coverage = withCoverage
+    ? await measureChangedLines({ directory, base: mergeBase, revision: head, ...inputs, exclude, ignore, plugins, parsers }) : null;
+  const sources = { base: await sourceLines(directory, mergeBase, changes, 'previous'), head: await sourceLines(directory, head, changes, 'path') };
+  const settingsChanged = request.profilePath !== undefined
+    && changes.files.some(file => file.path === request.profilePath || file.previous === request.profilePath);
+  const report = projectReview(request, { requestedBase: request.base, base, head: withLicenseChanges(base, headReport, changes),
+    changes, sources, coverage, settingsChanged, settingsFromMergeBase: request.profileFromMergeBase });
+  return { report, changes, coverage: coverage?.report.files ?? [] };
 }
 
 /** The text of one side's changed files, which scope and matching read line by line. */

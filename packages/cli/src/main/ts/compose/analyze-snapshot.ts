@@ -16,5 +16,5 @@ const license = { inspectionLicenseMetadata, legacyLockMetadata, lockReportClaim
 export function analyzeSnapshot(input: AnalysisInput, languages: LanguageRegistry,
   cache?: OperationCacheOptions, history?: HistoryCache, progress?: Progress, threads?: FileThreads): Promise<Report> {
   return analyze(input, languages, license, { cache, history: history?.analysis, progress,
-    startFiles: threads && (jobs => startFileThreads(threads, jobs)) });
+    startFiles: threads && ((jobs, done) => startFileThreads(threads, jobs, done)) });
 }

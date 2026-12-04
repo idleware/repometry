@@ -3,6 +3,7 @@ import type { LineChanges } from '../model/changes.js';
 import { pullReviewSchema } from '../model/pull-review.js';
 import type { PullReview, ReviewReason } from '../model/pull-review.js';
 import { isRecord } from '../model/plugin-data.js';
+import { count } from '../model/progress.js';
 import type { Diagnostic, Report } from '../model/report.js';
 import { classifyIssues, debtEffect } from './review-effect.js';
 import { projectReviewDigest } from './review-digest.js';
@@ -39,8 +40,8 @@ export function projectReview(options: ReviewOptions, inputs: ReviewInputs): Pul
   checkOptions(options);
   const { number, maxNewIssues = 0 } = options;
   const issues = classifyIssues(inputs.base.findings ?? [], inputs.head.findings ?? [], inputs.changes, inputs.sources);
-  const count = issues.filter(issue => issue.effect === 'new' || issue.effect === 'worsened').length;
-  const issueGate = { maximum: maxNewIssues, count, status: count > maxNewIssues ? 'failed' as const : 'passed' as const };
+  const found = issues.filter(issue => issue.effect === 'new' || issue.effect === 'worsened').length;
+  const issueGate = { maximum: maxNewIssues, count: found, status: found > maxNewIssues ? 'failed' as const : 'passed' as const };
   const coverage = changedCoverage(options, inputs.coverage);
   const { unmeasured, notes } = diagnose(inputs);
   const failed = issueGate.status === 'failed' || coverage.gate?.status === 'failed';
@@ -109,7 +110,10 @@ function coverageImporters({ appliedConfig }: Report): ReadonlySet<unknown> {
     && Object.values(record.inputs).some(input => isRecord(input) && input.external === 'lcov') ? [record.key] : []));
 }
 
-/** Failures on the head only leave the check unmeasured. Failures on both sides, and skipped large files, are notes. */
+/**
+ * Failures on the head only leave the check unmeasured. Failures on both sides, and skipped large files, are notes; an
+ * operation's failures on files outside the change share one.
+ */
 function diagnose({ base, head, changes }: ReviewInputs): { unmeasured: ReviewReason[]; notes: ReviewReason[] } {
   const changed = new Set(changes.files.flatMap(file => file.path === null ? [] : [file.path]));
   const failing = (diagnostic: Diagnostic) => diagnostic.state === 'failed' || diagnostic.state === 'blocked';
@@ -117,6 +121,7 @@ function diagnose({ base, head, changes }: ReviewInputs): { unmeasured: ReviewRe
   const coverageImports = coverageImporters(head);
   const unmeasured: ReviewReason[] = [];
   const notes: ReviewReason[] = [];
+  const outside = new Map<string, ReviewReason[]>();
   const brokenPaths = new Set(head.diagnostics.filter(item => item.state === 'failed' && item.path !== undefined).map(item => item.path));
   // An operation blocked by a failure on the same file adds nothing to that failure.
   const reported = head.diagnostics.filter(item => item.state !== 'blocked' || item.path === undefined || !brokenPaths.has(item.path));
@@ -127,11 +132,17 @@ function diagnose({ base, head, changes }: ReviewInputs): { unmeasured: ReviewRe
       if (diagnostic.path !== undefined && changed.has(diagnostic.path)) notes.push(reason);
     } else if (hostOperations.has(diagnostic.operation) || coverageImports.has(diagnostic.operation) || !failing(diagnostic)) {
       continue;
-    } else if (failedOnBase.has(diagnostic.operation) && (diagnostic.path === undefined || !changed.has(diagnostic.path))) {
+    } else if (!failedOnBase.has(diagnostic.operation) || (diagnostic.path !== undefined && changed.has(diagnostic.path))) {
+      unmeasured.push(reason);
+    } else if (diagnostic.path === undefined) {
       notes.push(reason);
     } else {
-      unmeasured.push(reason);
+      const reasons = outside.get(diagnostic.operation);
+      if (reasons) reasons.push(reason);
+      else outside.set(diagnostic.operation, [reason]);
     }
   }
-  return { unmeasured, notes };
+  const unchanged = [...outside].map(([operation, reasons]) => reasons.length === 1 ? reasons[0]!
+    : { operation, message: `Failed on ${count(reasons.length)} files outside this change` });
+  return { unmeasured, notes: [...notes, ...unchanged] };
 }

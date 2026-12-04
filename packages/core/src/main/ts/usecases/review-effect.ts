@@ -19,7 +19,10 @@ export function classifyIssues(base: readonly Finding[], head: readonly Finding[
   sources: { readonly base: SourceLines; readonly head: SourceLines }): readonly ReviewedIssue[] {
   const before = reviewSide(changes, 'base', sources.base);
   const after = reviewSide(changes, 'head', sources.head);
-  const issues = pairFindings(base, head, changes, { base: before, head: after })
+  // A finding pairs within its own file, and only findings of changed files can be in scope. Duplicates pair across files.
+  const relevant = (findings: readonly Finding[], side: ReviewSide) => findings.filter(({ category, path }) =>
+    category === 'duplication' || (path !== undefined && side.ranges.has(path)));
+  const issues = pairFindings(relevant(base, before), relevant(head, after), changes, { base: before, head: after })
     .filter(([from, to]) => (from !== undefined && inScope(from, before)) || (to !== undefined && inScope(to, after)))
     .map(([from, to]) => review(from, to, before, after));
   return issues.sort((left, right) => Number(isSensitiveFinding(right.finding.category)) - Number(isSensitiveFinding(left.finding.category))

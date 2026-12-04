@@ -14,6 +14,7 @@ import { readParserOrder, selectParsers } from '@repometry/core/internal/usecase
 import { invocationDirectory } from './store.js';
 import { configuredPath } from './config-path.js';
 import { GitBlobReader } from '../api/git/git.js';
+import type { RangeConfiguration } from './range-inspection.js';
 import configSchema from '../../resources/report/json/config-v2.schema.json' with { type: 'json' };
 
 const defaultConfigName = 'repometry.config.json';
@@ -59,15 +60,29 @@ export async function readConfig(root: string, input: Invocation, metadataOnly =
     { remote: input.remote && input.text('config') === undefined, clone: input.remote });
 }
 
+/** The configuration of an inspection, and what its file threads load it from again. */
+export async function readInspectionConfig(root: string, input: Invocation, distribution?: Distribution) {
+  return inspectionConfig(await readConfigValue(root, input), root, input, distribution, input.text('config') === undefined);
+}
+
 export async function readReviewConfig(root: string, input: Invocation, mergeBase: string, distribution?: Distribution) {
   const file = configFile(root, input);
   if (file === undefined || input.text('config') !== undefined) {
-    return { config: await readConfig(root, input, false, distribution), file, fromMergeBase: false };
+    return { ...await readInspectionConfig(root, input, distribution), file, fromMergeBase: false };
   }
   const [data] = await new GitBlobReader(root).read([mergeBase + ':' + defaultConfigName]);
   const value = data === undefined ? {} : parseConfigJson(data.toString('utf8'), file);
-  const config = await loadConfig(value, root, file, false, distribution, { fromMergeBase: true, remote: input.remote, clone: input.remote });
-  return { config, file, fromMergeBase: true };
+  return { ...await inspectionConfig(value, root, input, distribution, true, true), file, fromMergeBase: true };
+}
+
+async function inspectionConfig(value: unknown, root: string, input: Invocation, distribution: Distribution | undefined, fromRepository: boolean,
+  fromMergeBase = false) {
+  const file = configFile(root, input);
+  const remote = input.remote === true;
+  const untrusted = remote && fromRepository;
+  const config = await loadConfig(value, root, file, false, distribution, { fromMergeBase, remote: untrusted, clone: remote });
+  const configuration: RangeConfiguration = { value, root, file, distributionModule: distribution?.moduleUrl, remote, untrusted };
+  return { config, configuration };
 }
 
 export async function readDisplayConfig(root: string, input: Invocation, distribution?: Distribution) {

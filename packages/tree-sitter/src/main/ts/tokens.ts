@@ -1,15 +1,18 @@
 import { hash } from 'node:crypto';
 import type { Tree, TreeCursor } from 'web-tree-sitter';
 import type { Candidate, CloneSource } from '@repometry/core/internal/model/clone-source.js';
-import { duplicationSettings as limits } from '@repometry/core/internal/profile/maintainability.js';
+import type { InspectionInputs } from '@repometry/core';
 import type { Grammar } from './language.js';
 import { lowerBound } from '@repometry/core/internal/model/source-lines.js';
 import type { SourceLines, Span } from '@repometry/core/internal/model/source-lines.js';
 
-export function scanClones(path: string, tree: Tree, source: SourceLines, grammar: Grammar, damaged?: false | ((span: Span) => boolean)) {
+export type CloneLimits = NonNullable<InspectionInputs['duplication']>;
+
+export function scanClones(path: string, tree: Tree, source: SourceLines, grammar: Grammar, limits: CloneLimits,
+  damaged?: false | ((span: Span) => boolean)) {
   const cursor = tree.walk();
   try {
-    return new TokenScanner(cursor, source, grammar, damaged).scan(path);
+    return new TokenScanner(cursor, source, grammar, limits, damaged).scan(path);
   } finally {
     cursor.delete();
   }
@@ -49,8 +52,8 @@ class TokenScanner {
   private candidateEnd = 0;
 
   constructor(private readonly cursor: TreeCursor, private readonly source: SourceLines, private readonly grammar: Grammar,
-    private readonly damaged?: false | ((span: Span) => boolean)) {
-    this.collect = damaged !== false && source.count >= limits.minCodeLines;
+    private readonly limits: CloneLimits, private readonly damaged?: false | ((span: Span) => boolean)) {
+    this.collect = damaged !== false && source.count >= this.limits.minCodeLines;
   }
 
   scan(path: string) {
@@ -104,8 +107,8 @@ class TokenScanner {
   private candidate(): void {
     const range = span(this.cursor);
     if (this.damaged && this.damaged(range)) return;
-    if (range.end - range.start < limits.minNodes) return;
-    if (this.source.line(range.end - 1) - this.source.line(range.start) + 1 < limits.minCodeLines) return;
+    if (range.end - range.start < this.limits.minNodes) return;
+    if (this.source.line(range.end - 1) - this.source.line(range.start) + 1 < this.limits.minCodeLines) return;
     // Only tokens inside ranges that could meet both minima can be part of a fingerprint.
     this.ranges.push(range);
     this.candidateEnd = Math.max(this.candidateEnd, range.end);
@@ -131,14 +134,14 @@ class TokenScanner {
       const start = lowerBound(this.starts, range.start);
       const end = lowerBound(this.starts, range.end);
       const nodes = end - start; // Existing ranking field holds the significant token count.
-      if (nodes < limits.minNodes) continue;
+      if (nodes < this.limits.minNodes) continue;
       const key = start + ':' + end;
       if (seen.has(key)) continue;
       seen.add(key);
       const span = { start: this.starts[start]!, end: this.ends[end - 1]! };
       const { line, endLine } = this.source.position(span);
       const codeLines = lowerBound(lines, endLine + 1) - lowerBound(lines, line);
-      if (codeLines >= limits.minCodeLines) candidates.push({ ...span, line, endLine, nodes, codeLines,
+      if (codeLines >= this.limits.minCodeLines) candidates.push({ ...span, line, endLine, nodes, codeLines,
         exact: this.exact.fingerprint(start, end), similar: this.similar.fingerprint(start, end) });
     }
     return { path, scheme: this.grammar.language.id + '-tokens/v1', codeLines: lines, candidates };

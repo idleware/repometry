@@ -37,7 +37,7 @@ export const babelManifest: BundledManifest = {
         const { codeLines, commentLines } = source.classify(masked);
         const names = qualifiedNames(ast);
         return { path: file.path, lines: source.count, commentLines, ...functionFacts(ast, names, source),
-          ...structuralObservations(ast, names, source), clones: cloneCandidates(file.path, ast, codeLines, source) };
+          ...structuralObservations(ast, names, source), clones: cloneCandidates(file.path, ast, codeLines, source, inputs.duplication) };
       },
     }],
   }),

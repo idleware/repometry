@@ -97,7 +97,7 @@ The categories are `maintainability`, `security`, `legal` and `coverage`. A `cov
 | `@repometry/registry` | Missing licenses and authors of dependencies | [Network](network.md) |
 | `@repometry/lint-oxlint`, `-eslint`, `-shellcheck`, `-stylelint` | Linter findings | The linter on `PATH` |
 
-An entry can also be an object with `use`, `options`, `include` and `exclude`. You can [write your own](plugins.md).
+An entry can also be an object with `use`, `options`, `include` and `exclude`. You can [write your own](plugins.md). The limits of the built-in checks are [options too](metrics.md#maintainability).
 
 The config decides which code runs. Use `--no-config` on a checkout you don't trust.
 

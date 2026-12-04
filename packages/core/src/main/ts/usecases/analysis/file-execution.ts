@@ -30,4 +30,5 @@ export interface FileRun {
   close(): Promise<void>;
 }
 
-export type StartFiles = (jobs: readonly FileJob[]) => FileRun | undefined;
+/** Starts the jobs on threads and reports how many are done so far. */
+export type StartFiles = (jobs: readonly FileJob[], done: (count: number) => void) => FileRun | undefined;

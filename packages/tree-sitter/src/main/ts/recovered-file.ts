@@ -5,13 +5,14 @@ import type { SourceLines } from '@repometry/core/internal/model/source-lines.js
 import { Structure } from './structure.js';
 import { firstSyntaxIssue } from './syntax-issue.js';
 import { scanClones } from './tokens.js';
+import type { CloneLimits } from './tokens.js';
 
 /** Whole-file line facts plus measurable declarations from a syntax-error tree. */
-export function extractRecovered(path: string, tree: Tree, source: SourceLines, grammar: Grammar) {
+export function extractRecovered(path: string, tree: Tree, source: SourceLines, grammar: Grammar, limits: CloneLimits) {
   const root = tree.rootNode;
   const damaged = damagedSyntax(root);
   const { scopes, omitted } = recoveredScopes(root, grammar, damaged);
-  const facts = scanClones(path, tree, source, grammar, scopes.length ? damaged : false);
+  const facts = scanClones(path, tree, source, grammar, limits, scopes.length ? damaged : false);
   const measured = scopes.length ? new Structure(grammar, source, facts.codeLines).measureRecovered(scopes) : undefined;
   const structure = measured && (measured.functions || measured.classes)
     ? { path, ...measured, ...facts }

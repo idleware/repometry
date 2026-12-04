@@ -1,8 +1,9 @@
 import type { JsonValue } from '@repometry/core/internal/model/plugin-data.js';
 import { licenses, rejectRemovedLicenseOptions, withRegistryLicenses } from '@repometry/inspections/internal/legal/licenses.js';
 import { notices } from '@repometry/inspections/internal/legal/notices.js';
-import type { Plugin } from '@repometry/core/internal/engine/plugin.js';
+import type { Plugin, PluginConfigSchema } from '@repometry/core/internal/engine/plugin.js';
 import { bundledPlugin } from '@repometry/core/internal/engine/plugin-manifest.js';
+import { duplicationOptionsSchema, structuralOptionsSchema, withDuplicationSettings } from '@repometry/core/internal/profile/maintainability.js';
 import { pluginRegistration } from '@repometry/core/internal/usecases/analysis/registered-plugin.js';
 import { createCoverage } from '@repometry/inspections/internal/coverage/coverage.js';
 import { diffCoverage } from '@repometry/inspections/internal/coverage/diff-coverage.js';
@@ -22,12 +23,16 @@ export const coverage = createCoverage({ ...lcovLines, $defs: { lcovLineRanges, 
 // The review path uses the importer kind, which is also part of existing inspection profiles.
 const licensePlugin = licenses();
 export const builtInOptionChecks = new Map([[licensePlugin.id, rejectRemovedLicenseOptions]]);
-export const builtInConfigurations = new Map<string, (options: JsonValue) => Plugin>([[licensePlugin.id, licenses]]);
+export const builtInConfigurations = new Map<string, (options: JsonValue) => Plugin>([[licensePlugin.id, licenses],
+  ['maintainability', maintainability], ['duplication', duplication]]);
+/** Kept out of the plugins: their manifests identify saved inspections, which a new schema would make outdated. */
+export const builtInOptionSchemas = new Map<string, PluginConfigSchema>([
+  ['maintainability', structuralOptionsSchema], ['duplication', duplicationOptionsSchema]]);
 
 const lcov: Plugin = { ...bundledPlugin(coverage), kinds: ['coverage', 'import'] };
 
 /** The built-in plugins in run order. They include no language: distributions bundle language plugins. */
-export const builtInPlugins: readonly Plugin[] = [bundledPlugin(structure), maintainability, duplication, lcov, bundledPlugin(diffCoverage),
+export const builtInPlugins: readonly Plugin[] = [bundledPlugin(structure), maintainability(), duplication(), lcov, bundledPlugin(diffCoverage),
   secrets, actionsSecurity, npmSupplyChain, dockerfile, licensePlugin, notices, githubSource, gitlabSource, localSource];
 /**
  * The JavaScript plugins were built in. Wherever they come from, they run before the plugin they used to precede, so
@@ -45,7 +50,8 @@ export const builtInPluginIds: ReadonlySet<string> = new Set(builtInPlugins.map(
 export function registeredPlugins(additional: readonly Plugin[]): readonly Plugin[] {
   const overrides = new Map(additional.filter(plugin => pluginRegistration(plugin)?.builtIn).map(plugin => [plugin.id, plugin]));
   const builtIns = builtInPlugins.filter(plugin => !additional.includes(plugin)).map(plugin => overrides.get(plugin.id) ?? plugin);
-  return withRegistryLicenses(inFormerPlaces([...builtIns, ...additional.filter(plugin => !pluginRegistration(plugin)?.builtIn || !builtInPluginIds.has(plugin.id))]));
+  return withDuplicationSettings(withRegistryLicenses(inFormerPlaces([...builtIns,
+    ...additional.filter(plugin => !pluginRegistration(plugin)?.builtIn || !builtInPluginIds.has(plugin.id))])));
 }
 
 function inFormerPlaces(plugins: readonly Plugin[]): readonly Plugin[] {

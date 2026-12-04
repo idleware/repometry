@@ -36,12 +36,11 @@ import type { ReportReader } from '@repometry/report/internal/json/validation/re
 import { dispatch, flag, option } from './arguments.js';
 import type { Command, Invocation, Shortcut } from './arguments.js';
 import { configuredPath } from './config-path.js';
-import { configFile, listOption, loadConfig, readConfig, readConfigValue, readDisplayConfig, readReviewConfig } from './config.js';
+import { configFile, listOption, readConfig, readDisplayConfig, readInspectionConfig, readReviewConfig } from './config.js';
 import { installedDistribution } from './distribution.js';
 import type { CliDistribution } from './distribution.js';
 import { analyzeCommits } from './range-jobs.js';
 import { fileThreads, savedCommitConfig } from './range-inspection.js';
-import type { RangeConfiguration } from './range-inspection.js';
 import { importerIds, readConfiguredInputs, readInputs } from './imports.js';
 import { displayLanguages, outputReports, reporterIds, viewTarget } from './reporting.js';
 import { parseRange } from './revisions.js';
@@ -220,7 +219,7 @@ async function analyzeCommit(input: Invocation, progress: CommandProgress, distr
   if (workingTree && input.args.length) throw new Error('Choose a revision or --working-tree');
   const skipSaved = input.flag('skip-saved');
   if (workingTree && skipSaved) throw new Error('--skip-saved applies to commits, not --working-tree');
-  const { config, configuration } = await analysisConfig(root, input, distribution);
+  const { config, configuration } = await readInspectionConfig(root, input, distribution);
   const revision = input.args[0] ?? 'HEAD';
   const { findings, licenseInputs, ...coverage } = await inspectionInputs(input, root, directory, config.imports);
   const importRoot = input.text('import-root');
@@ -271,7 +270,7 @@ async function analyzeCommitRange(input: Invocation, range: RevisionRange, progr
   if (input.many('import').length) throw new Error('--import describes one checkout and cannot be used with a range');
   if (input.text('import-root')) throw new Error('--import-root requires a scanner report');
   const concurrency = count(input.text('concurrency'), '--concurrency', 1);
-  const { config, configuration } = await analysisConfig(root, input, distribution);
+  const { config, configuration } = await readInspectionConfig(root, input, distribution);
   if (config.imports.length) process.stderr.write('Imports from the config describe one checkout and are skipped for a range.\n');
   const { base, head, commits } = await firstParentRange(root, range.base, range.head);
   if (!commits.length) process.stderr.write(`No commits in ${range.base}..${range.head}.\n`);
@@ -295,16 +294,6 @@ async function analyzeCommitRange(input: Invocation, range: RevisionRange, progr
 }
 
 /** The configuration, and how a worker or thread loads the same plugins again. */
-async function analysisConfig(root: string, input: Invocation, distribution?: Distribution) {
-  const value = await readConfigValue(root, input);
-  const file = configFile(root, input);
-  const remote = input.remote === true;
-  const untrusted = remote && input.text('config') === undefined;
-  const config = await loadConfig(value, root, file, false, distribution, { remote: untrusted, clone: remote });
-  const configuration: RangeConfiguration = { value, root, file, distributionModule: distribution?.moduleUrl, remote, untrusted };
-  return { config, configuration };
-}
-
 function announceMissingLanguages(hints: readonly MissingLanguagePlugin[]): void {
   for (const hint of hints) process.stderr.write(missingLanguageNotice(hint) + '\n');
 }
@@ -335,14 +324,19 @@ async function show(input: Invocation, distribution?: Distribution) {
   print(input.flag('files') ? fileMetrics(report, displayLanguages(distribution)) : report);
 }
 
-async function review(input: Invocation, distribution?: Distribution): Promise<number> {
+function review(input: Invocation, distribution?: Distribution): Promise<number> {
+  const progress = lineProgress(line => process.stderr.write(line + '\n'));
+  return timed(progress, () => reviewChange(input, progress, distribution));
+}
+
+async function reviewChange(input: Invocation, progress: CommandProgress, distribution?: Distribution): Promise<number> {
   const { directory, root } = await repositoryContext(input);
   const github = useGitHub(input);
   const range = parseRange(input.args[0]!);
   if (range && input.args.length > 1) throw new Error('Use BASE [HEAD] or BASE..[HEAD]');
   const base = range?.base ?? input.args[0]!;
   const revisions = await resolveReviewRevisions(root, base, range?.head ?? input.args[1]);
-  const { config, file: profileFile, fromMergeBase } = await readReviewConfig(root, input, revisions.mergeBase, distribution);
+  const { config, configuration, file: profileFile, fromMergeBase } = await readReviewConfig(root, input, revisions.mergeBase, distribution);
   const imports = input.many('import');
   const { findings, licenseInputs = [], ...coverage } = await inspectionInputs(input, root, directory, config.imports);
   if (licenseInputs.length && imports.length) throw new Error('review compares both sides of a change; SBOM imports apply to full inspections only');
@@ -354,7 +348,8 @@ async function review(input: Invocation, distribution?: Distribution): Promise<n
     exclude: listOption(input, 'exclude', config.exclude), ignore: config.ignore, plugins, parsers: config.parsers, profile,
     profilePath: profileFile === undefined ? undefined : relative(root, profileFile).split(sep).join('/'),
     number: count(input.text('pull'), '--pull', 1) ?? (github ? await gitHubPullRequest() : undefined),
-    minimumPercent: config.minCoverage, minimumLines: config.minLines, maxNewIssues: config.maxNewIssues }, revisions);
+    minimumPercent: config.minCoverage, minimumLines: config.minLines, maxNewIssues: config.maxNewIssues }, revisions,
+    { progress, threads: fileThreads(configuration, availableParallelism(), distribution) });
   const { report } = comparison;
   const htmlPath = input.text('html');
   if (htmlPath !== undefined) {

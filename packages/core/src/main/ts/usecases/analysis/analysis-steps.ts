@@ -87,12 +87,13 @@ export async function inspectFiles(sources: AnalysisSources, batchFacts: Readonl
     return { path: file.path, oversized, work };
   });
   const threaded = files.flatMap(({ work }) => work !== undefined && work.saved === undefined && work.threadable ? [work] : []);
-  const run = startFiles?.(threaded);
+  const step = (done: number) => progress.step(done, files.length, 'files inspected');
+  const run = startFiles?.(threaded, done => step(files.length - threaded.length + done));
   const index = new Map(run ? threaded.map((work, position) => [work, position]) : []);
   const parsed: ParsedFile[] = [];
   try {
     for (const [position, { path, oversized, work }] of files.entries()) {
-      progress.step(position, files.length, 'files inspected');
+      if (!run) step(position);
       if (oversized) results.diagnostics.push(oversizedClaim(path));
       if (!work) continue;
       const { source: { provider }, tasks, facts, saved } = work;

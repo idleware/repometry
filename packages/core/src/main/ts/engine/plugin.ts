@@ -1,3 +1,4 @@
+import type { StructuralCheck } from '../model/code-structure.js';
 import type { MetricDescriptor } from '../model/metric-descriptor.js';
 import type { ProvidedLanguage } from '../model/language.js';
 import type { JsonValue } from '../model/plugin-data.js';
@@ -16,9 +17,24 @@ export interface Product {
   readonly value: unknown;
 }
 
+export type StructuralRules = Readonly<Record<StructuralCheck, { readonly limit: number; readonly minutesPerExcess: number }>>;
+
+export interface DuplicationSettings {
+  readonly minCodeLines: number;
+  readonly minNodes: number;
+  readonly minutesPerRepeatedLine: number;
+}
+
+export interface CheckLimits {
+  readonly structuralRules?: StructuralRules;
+  readonly duplication?: DuplicationSettings;
+}
+
 export interface InspectionInputs {
   read<T>(port: string, contract: DataContract<T>): T;
   emitDiagnostic?(message: string, path?: string): void;
+  /** The smallest repeated code a parser should report, when the configuration sets it. */
+  readonly duplication?: Pick<DuplicationSettings, 'minCodeLines' | 'minNodes'>;
 }
 
 export interface Operation {
@@ -72,6 +88,8 @@ export interface Plugin {
   readonly config?: PluginConfigSchema;
   /** Effective non-secret settings saved with inspection provenance. */
   readonly settings?: JsonValue;
+  /** The limits a configured check applies instead of the default profile. */
+  readonly limits?: CheckLimits;
   readonly kinds: readonly PluginKind[];
   readonly claims?: FileClaims;
   readonly providesLanguages?: readonly ProvidedLanguage[];

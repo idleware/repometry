@@ -139,6 +139,25 @@ test('a failure on both sides, a file over 1 MiB and churn are notes, not failur
   assert.equal(reviewExitCode(review), 0);
 });
 
+test('failures on files outside the change share one note per operation', () => {
+  const failures = (operation: string, ...paths: string[]): Diagnostic[] => paths.map(path => ({ operation, state: 'failed', message: 'Unexpected token', path }));
+  const diagnostics = [...failures('babel-syntax/parse', 'test/a.js', 'test/b.js'), ...failures('go/parse', 'test/c.go')];
+  const review = projectReview({}, inputs([], [], { base: report(baseId, [], diagnostics), head: report(headId, [], diagnostics) }));
+  assert.deepEqual(review.notes, [
+    { operation: 'babel-syntax/parse', message: 'Failed on 2 files outside this change' },
+    { operation: 'go/parse', path: 'test/c.go', message: 'Unexpected token' },
+  ]);
+  assert.deepEqual(review.unmeasured, []);
+});
+
+test('an issue in an unchanged file leaves the review, and a duplicate of changed code stays', () => {
+  const elsewhere = { ...complexity(19), path: 'src/b.ts' };
+  const copy: Finding = { tool: 'repometry', rule: 'duplication', category: 'duplication', level: 'medium', message: 'Duplicate', anchor: 'copy',
+    path: 'src/b.ts', line: 1, endLine: 9, related: [{ path: 'src/a.ts', line: 12, endLine: 20 }] };
+  const review = projectReview({}, inputs([], [elsewhere, copy]));
+  assert.deepEqual(review.issues.map(({ finding, effect }) => [finding.rule, finding.path, effect]), [['duplication', 'src/a.ts', 'new']]);
+});
+
 test('a settings change adds a note', () => {
   const review = projectReview({}, inputs([], [], { settingsChanged: true }));
   assert.deepEqual(review.notes, [{ message: 'This change edits the Repometry configuration, which can hide issues from this check.' }]);

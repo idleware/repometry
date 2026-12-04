@@ -25,9 +25,15 @@ export interface FileThreads {
 /** A thread starts only with at least this many files to inspect, so its start-up stays a small part of its work. */
 export const minimumFilesPerThread = 256;
 
-/** Starts threads for the jobs, one per {@link minimumFilesPerThread} files up to `count`; none when fewer than two would start. */
-export function startFileThreads(threads: FileThreads, jobs: readonly FileJob[]): FileRun | undefined {
-  const size = Math.min(threads.count, Math.floor(jobs.length / minimumFilesPerThread));
+/** A thread starts only with this much memory available: the large files of nodejs/node take up to 0.8 GiB on each. */
+const memoryPerThread = 1024 ** 3;
+
+/**
+ * Starts threads for the jobs, one per {@link minimumFilesPerThread} files up to `count`; none when fewer than two would start.
+ * `inspected` hears how many jobs are done.
+ */
+export function startFileThreads(threads: FileThreads, jobs: readonly FileJob[], inspected: (count: number) => void = () => {}): FileRun | undefined {
+  const size = Math.min(threads.count, Math.floor(jobs.length / minimumFilesPerThread), Math.floor(process.availableMemory() / memoryPerThread));
   if (size < 2) return undefined;
   const settled = jobs.map(() => {
     let resolve!: (outcomes: ReadonlyMap<string, Outcome>) => void, reject!: (error: Error) => void;
@@ -39,14 +45,23 @@ export function startFileThreads(threads: FileThreads, jobs: readonly FileJob[])
   const fail = (error: unknown) => {
     for (const { reject } of settled) reject(error instanceof Error ? error : new Error(String(error)));
   };
+  // The largest files go first, and a batch holds a share of the bytes left, so the threads finish together.
+  const order = jobs.map((_, index) => index).sort((left, right) => jobs[right]!.file.bytes.byteLength - jobs[left]!.file.bytes.byteLength);
+  let bytesLeft = jobs.reduce((total, { file }) => total + file.bytes.byteLength, 0);
   let next = 0;
+  let done = 0;
   let closing = false;
   const finished = new Set<Worker>();
   const take = () => {
-    // Smaller batches towards the end keep the threads finishing together.
-    const count = Math.max(1, Math.min(64, Math.ceil((jobs.length - next) / (size * 4))));
-    const batch = jobs.slice(next, next + count).map((job, offset) => encodeJob(job, next + offset));
-    next += batch.length;
+    const share = bytesLeft / (size * 4);
+    const batch: ThreadJob[] = [];
+    for (let bytes = 0; next < order.length && batch.length < 64; next++) {
+      const job = jobs[order[next]!]!;
+      bytes += job.file.bytes.byteLength;
+      if (batch.length && bytes > share) break;
+      bytesLeft -= job.file.bytes.byteLength;
+      batch.push(encodeJob(job, order[next]!));
+    }
     return batch;
   };
   const workers = Array.from({ length: size }, () => {
@@ -54,6 +69,7 @@ export function startFileThreads(threads: FileThreads, jobs: readonly FileJob[])
     worker.on('message', (reply: ThreadReply) => {
       if ('error' in reply) return fail(new Error(reply.error));
       for (const { index, outcomes } of reply.done ?? []) settled[index]!.resolve(decodeOutcomes(outcomes));
+      inspected(done += reply.done?.length ?? 0);
       const batch = take();
       if (batch.length) worker.postMessage({ jobs: batch } satisfies ThreadRequest, batch.map(({ bytes }) => bytes.buffer as ArrayBuffer));
       else {

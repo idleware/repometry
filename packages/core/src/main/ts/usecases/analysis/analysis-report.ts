@@ -13,7 +13,7 @@ import type { Report } from '../../model/report.js';
 import { digest, sourceDirectoriesExcluded } from '../../model/snapshot.js';
 import { reportInventory } from './analysis-inventory.js';
 import { defaultSourceExclusions, generatedSourcePolicy } from '../../profile/exclusions.js';
-import { duplicationSettings, structuralRules } from '../../profile/maintainability.js';
+import { appliedMaintainability } from '../../profile/maintainability.js';
 import type { AnalysisInput } from '../inspect.js';
 import type { AnalysisResults } from './analysis-results.js';
 import type { AnalysisSources } from './phases.js';
@@ -94,7 +94,7 @@ function appliedConfiguration({ snapshot, excludedOutput, excludedPaths = [], co
       defaultExclusions: defaultSourceExclusions, generatedSourcePolicy, generatedExcluded: snapshot.generatedExcluded ?? [] },
     ...(licenseImport === undefined ? {} : { licenseImports: licenseImport.formats }),
     parser: defaultParser && parsed.has(defaultParser.id) ? defaultParser.settings : undefined,
-    maintainability: { structuralRules, duplication: duplicationSettings, debtModel, remediation: 'nonoverlapping-complexity/v1' },
+    maintainability: { ...appliedMaintainability(languages.plugins), debtModel, remediation: 'nonoverlapping-complexity/v1' },
     coverage: coverage === undefined ? null : { inputDigest: digest(coverage.text), pathBase: coverage.sourceRoot,
       merge: 'any-hit', hitCounts: 'sum',
       lines: [...results.unmeasured.values()].some(measures => measures.includes('codeLines')) ? 'code-when-classified' : 'code-only' },

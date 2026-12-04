@@ -1,5 +1,5 @@
 import { dirname, resolve } from 'node:path';
-import { builtInConfigurations, builtInOptionChecks, builtInPlugins } from './built-ins.js';
+import { builtInConfigurations, builtInOptionChecks, builtInOptionSchemas, builtInPlugins } from './built-ins.js';
 import { installedModule, javaScriptManifest, localModule } from './js-plugin.js';
 import type { PluginContext } from './js-plugin.js';
 import { validatePluginOptions } from './plugin-options.js';
@@ -88,7 +88,7 @@ async function resolvePlugin(input: PluginInput, entry: PluginReference, folder:
 
 function configuredBuiltIn(builtIn: ParserPlugin, entry: PluginReference, base: string): ResolvedPlugin {
   builtInOptionChecks.get(builtIn.id)?.(entry.options);
-  validatePluginOptions(builtIn.config, entry.options, base);
+  validatePluginOptions(builtIn.config ?? builtInOptionSchemas.get(builtIn.id), entry.options, base);
   const configure = builtInConfigurations.get(builtIn.id);
   const plugin = configure && entry.options !== undefined ? configure(entry.options) : builtIn;
   return { plugin, versionSource: 'built-in', builtIn: true, include: undefined, exclude: undefined, requires: undefined };
