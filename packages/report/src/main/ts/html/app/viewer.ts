@@ -17,7 +17,7 @@ import { renderLead } from './viewer-overview-lead.js';
 import { renderProfile } from './viewer-profile.js';
 import { renderDiffCoverageTrend } from './viewer-pull-trend.js';
 import { renderPulls } from './viewer-pulls.js';
-import { areaHash, href, isFilePage, needsDetails, readRoute } from './viewer-route.js';
+import { areaHash, href, isFilePage, needsDetails, pages, readRoute } from './viewer-route.js';
 import type { Page, Route } from './viewer-route.js';
 import { areaMetrics, areaOf, firstArea, readOptional, renderTrend, showPage, showTab, showTitle, updateDetailsTabs, updateTabs, verdictTabs } from './viewer-shell.js';
 import { loadSource, sourcePage, useSources } from './viewer-source.js';
@@ -54,7 +54,9 @@ function start(data: ViewerData): void {
   const history = { quality, context };
   let pulls: Promise<readonly PullReview[] | null> | undefined;
   let revision = 0;
-  const route = () => readRoute(location.hash, commits, reports[0]!.sha);
+  let loading = data.loadOlder !== undefined;
+  let historyFailed = false;
+  const route = () => readRoute(location.hash, commits, reports[0]!.sha, loading || historyFailed);
   // A link to an area, as a badge's, opens the Overview on it.
   const linkedArea = route().area;
   let chartMetric = linkedArea ? areaMetrics[linkedArea] : firstArea(data);
@@ -100,8 +102,10 @@ function start(data: ViewerData): void {
     const area = areaOf(metric);
     if (area && route().page === 'overview') window.history.replaceState(window.history.state, '', areaHash(location.hash, area));
     const { sha } = route();
-    renderTrend(trendData(), bySha.get(sha)!, chartMetric, compact.matches);
-    renderLead(reports, bySha.get(sha)!, history, chartMetric, cached.get(sha));
+    const report = bySha.get(sha);
+    if (!report) return;
+    renderTrend(trendData(), report, chartMetric, compact.matches);
+    renderLead(reports, report, history, chartMetric, cached.get(sha));
     const details = cached.get(sha);
     if (details) renderOverviewHotspots(details, sha, chartMetric, context[sha]?.security !== undefined, quality[sha]?.legal);
   });
@@ -111,7 +115,7 @@ function start(data: ViewerData): void {
 
   function trendData(): TrendData {
     return {
-      reports, quality, context, compact: compact.matches, reviews: pullReviewCount,
+      reports, quality, context, total: data.total, compact: compact.matches, reviews: pullReviewCount,
       link: (sha, view, period) => href({ page: 'trends', sha, view, period }),
     };
   }
@@ -232,7 +236,13 @@ function start(data: ViewerData): void {
   function render(): void {
     const current = route();
     const version = ++revision;
-    const report = bySha.get(current.sha)!;
+    const report = bySha.get(current.sha);
+    message.hidden = report !== undefined;
+    if (!report) {
+      message.textContent = historyFailed ? 'Could not load older inspections.' : 'Loading older inspections…';
+      for (const page of pages) byId(page).hidden = true;
+      return;
+    }
     const { page } = current;
     const linked = current.area && areaMetrics[current.area];
     if (page === 'overview' && linked && linked !== chartMetric) {
@@ -257,6 +267,22 @@ function start(data: ViewerData): void {
 
   window.addEventListener('hashchange', render);
   compact.addEventListener('change', render);
-  message.hidden = true;
   render();
+  if (data.loadOlder) requestAnimationFrame(() => requestAnimationFrame(() => {
+    void data.loadOlder!().then(older => {
+      const awaitingSelection = !bySha.has(route().sha);
+      for (const report of older) {
+        commits.add(report.sha);
+        bySha.set(report.sha, report);
+      }
+      loading = false;
+      useCatalog(metrics);
+      commit.add(older);
+      if (awaitingSelection || route().page === 'trends') render();
+    }, () => {
+      loading = false;
+      historyFailed = true;
+      if (!bySha.has(route().sha)) render();
+    });
+  }));
 }

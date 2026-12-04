@@ -10,6 +10,7 @@ export type Period = '30' | '100' | 'all';
 
 export interface TrendData {
   readonly reports: readonly PublicHistoryEntry[];
+  readonly total?: number;
   readonly quality: Record<string, QualitySummary>;
   readonly context: Record<string, InspectionContext> | null;
   readonly compact: boolean;

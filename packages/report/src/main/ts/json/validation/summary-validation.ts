@@ -1,6 +1,8 @@
 import { Ajv2020 } from 'ajv/dist/2020.js';
 import metricCatalog from '../../../resources/report/json/metric-catalog-v1.schema.json' with { type: 'json' };
 import summaryContract from '../../../resources/report/json/repository-summary-v1.schema.json' with { type: 'json' };
+import { validSummaryBlocks } from '../wire/viewer-summary.js';
+import type { ViewerSummary } from '../wire/viewer-summary.js';
 import { summarySchema } from '../wire/summary-model.js';
 import type { CommitSummary, RepositorySummary } from '../wire/summary-model.js';
 import type { MetricDescriptor } from '../wire/summary-model.js';
@@ -15,6 +17,12 @@ const rowShape = validator.compile<CommitSummary>({ $ref: `${summarySchema}#/$de
 export function validateSummaryIndex(value: unknown): value is RepositorySummary {
   return validateSummary(value) && validCatalog(value.metrics, value.privateMetrics)
     && value.commits.every(row => validRow(row, value.metrics));
+}
+
+export function validateExportedSummary(value: unknown): value is ViewerSummary {
+  if (!value || typeof value !== 'object') return false;
+  const { blocks, ...summary } = value as ViewerSummary;
+  return validateSummaryIndex(summary) && validSummaryBlocks(blocks, summary.commits.length);
 }
 
 export function validateSummaryRow(value: unknown): value is CommitSummary {

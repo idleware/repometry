@@ -6,6 +6,7 @@ import { element } from './viewer-dom.js';
 
 export interface CommitPicker {
   set(sha: string): void;
+  add(entries: readonly PublicHistoryEntry[]): void;
   hidden: boolean;
 }
 
@@ -82,7 +83,7 @@ const pages: ReadonlyMap<string, number> = new Map([['PageDown', 8], ['PageUp', 
  */
 export function createCommitPicker(slot: HTMLElement, entries: readonly PublicHistoryEntry[], pick: (sha: string) => void,
   branch?: string): CommitPicker {
-  const index = commitIndex(entries);
+  let index = commitIndex(entries);
   const bySha = new Map(entries.map(entry => [entry.sha, entry]));
   let current = entries[0]!.sha;
   let active = 0;
@@ -224,6 +225,12 @@ export function createCommitPicker(slot: HTMLElement, entries: readonly PublicHi
 
   label();
   return {
+    add(older) {
+      index = [...index, ...commitIndex(older)];
+      for (const entry of older) bySha.set(entry.sha, entry);
+      if (older.some(entry => entry.subject || entry.author || entry.tags?.length)) input.placeholder = 'Message, tag, author, date or hash';
+      if (isOpen()) update();
+    },
     set(sha) {
       if (!bySha.has(sha)) return;
       current = sha;

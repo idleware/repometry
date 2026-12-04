@@ -9,7 +9,7 @@ import type { ReadCommitMetadata } from '@repometry/report/internal/json/project
 import type { CommitSummary, SourceLocator } from '@repometry/report/internal/json/wire/summary-model.js';
 import type { InspectionAsset } from '@repometry/report/internal/json/wire/inspection-details-model.js';
 import { metricProjection } from '@repometry/report/internal/json/projections/metric-values.js';
-import { comparePaths } from '@repometry/core/internal/model/snapshot.js';
+import { comparePaths, digest } from '@repometry/core/internal/model/snapshot.js';
 import type { ExportReportReader, Report, ReportReader } from '@repometry/report/internal/json/validation/report.js';
 import { reportRevision } from '@repometry/report/internal/json/validation/report.js';
 import { hasCode } from '@repometry/report/internal/json/store/directory.js';
@@ -21,7 +21,8 @@ import { loadDependencyAsset } from './dependency-assets.js';
 import { InspectionPathCollector } from '@repometry/report/internal/json/wire/inspection-path-index.js';
 import { writePages } from './inspection-pages.js';
 import type { InspectionDraft, WriteViewerAsset } from './inspection-assets.js';
-import { encodeViewerSummary } from '@repometry/report/internal/json/wire/viewer-summary.js';
+import type { ViewerSummary } from '@repometry/report/internal/json/wire/viewer-summary.js';
+import { encodeViewerSummary, summaryBlockSize } from '@repometry/report/internal/json/wire/viewer-summary.js';
 import { versionAssets } from './asset-versions.js';
 import { appDirectory, readBrowserScript, resourceDirectory } from './viewer-assets.js';
 import { exportManifest, exportManifestName, readExportDestination } from './export-destination.js';
@@ -132,10 +133,10 @@ async function projectInspection(report: Report, options: SiteOptions, write: Wr
   return inspectionAsset(report, options, dependencies?.path, projection);
 }
 
-export function siteSummary(rows: readonly CommitSummary[], { components, pulls = [], sources, branch }: SiteOptions,
-  inspectionPath?: (row: CommitSummary) => string | undefined, format: 'json' | 'html' = 'json'): Buffer {
+function siteRows(rows: readonly CommitSummary[], { components }: SiteOptions,
+  inspectionPath?: (row: CommitSummary) => string | undefined): CommitSummary[] {
   const ordered = orderSummaries(rows);
-  const commits = ordered.map((current, index): CommitSummary => {
+  return ordered.map((current, index): CommitSummary => {
     const { counts, detail, revision, profileDigest, profileBoundary, subject, author, tags, ...row } = current;
     const previous = ordered[index + 1];
     const boundary = !previous ? undefined : !profileDigest || !previous.profileDigest ? 'unavailable'
@@ -147,9 +148,35 @@ export function siteSummary(rows: readonly CommitSummary[], { components, pulls 
       ...(boundary === undefined ? {} : { profileBoundary: boundary }),
     };
   });
+}
+
+function siteIndex(commits: readonly CommitSummary[], { pulls = [], sources, branch }: SiteOptions): ViewerSummary {
   const summary = repositorySummary(commits, pulls.length, true);
-  const data = { ...summary, ...(branch === undefined ? {} : { source: { branch } }), ...(sources ? { sources } : {}) };
-  return Buffer.from(JSON.stringify(format === 'html' ? encodeViewerSummary(data) : data) + '\n');
+  return { ...summary, ...(branch === undefined ? {} : { source: { branch } }), ...(sources ? { sources } : {}) };
+}
+
+const packedSummary = (data: ViewerSummary): Buffer => Buffer.from(JSON.stringify(encodeViewerSummary(data)) + '\n');
+
+export function siteSummary(rows: readonly CommitSummary[], options: SiteOptions,
+  inspectionPath?: (row: CommitSummary) => string | undefined, format: 'json' | 'html' = 'json'): Buffer {
+  const data = siteIndex(siteRows(rows, options, inspectionPath), options);
+  return format === 'html' ? packedSummary(data) : Buffer.from(JSON.stringify(data) + '\n');
+}
+
+export async function writeSiteHistory(rows: readonly CommitSummary[], options: SiteOptions,
+  inspectionPath: (row: CommitSummary) => string | undefined, write: WriteViewerAsset): Promise<Buffer> {
+  const commits = siteRows(rows, options, inspectionPath);
+  const blockCount = Math.max(0, Math.floor(commits.length / summaryBlockSize) - 1);
+  const recent = commits.length - blockCount * summaryBlockSize;
+  const blocks: string[] = [];
+  for (let at = recent; at < commits.length; at += summaryBlockSize) {
+    const bytes = packedSummary(repositorySummary(commits.slice(at, at + summaryBlockSize)));
+    const path = `history/${digest(bytes)}.json`;
+    await write(path, bytes);
+    blocks.push(path);
+  }
+  const summary = siteIndex(commits.slice(0, recent), options);
+  return packedSummary(blocks.length ? { ...summary, blocks } : summary);
 }
 
 /** Holds compact projections until the shared path index is known, spilling larger exports to staging. */
@@ -271,7 +298,11 @@ export async function exportSite(reader: ReportReader, destination: string, opti
     if (session !== undefined) writeBadges(files, rows[0]);
     const details = await writePages(pathIndex, inspections, drafts, stage, (name, content) =>
       staged.has(name) || previous.files.has(name) && existingPageMatches(join(destination, name), content));
-    files.set('summary.json', siteSummary(rows, options, row => details.get(row.sha), 'html'));
+    files.set('summary.json', await writeSiteHistory(rows, options, row => details.get(row.sha), async (name, bytes) => {
+      const existing = previous.files.has(name) ? await readFile(join(destination, name)).catch(() => undefined) : undefined;
+      if (existing && bytes.equals(existing)) return;
+      await stage(name, bytes);
+    }));
     for (const [name, bytes] of versionAssets(files)) await stage(name, bytes);
     const retired = [...previous.files].filter(name => !name.includes('/') && name !== exportManifestName && !staged.has(name));
     // Keep content-addressed data available to tabs that opened an earlier summary.

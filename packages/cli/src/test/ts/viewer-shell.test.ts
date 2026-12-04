@@ -20,7 +20,7 @@ const quality = (extra: Partial<QualitySummary> = {}): QualitySummary => ({
 });
 
 const viewerData = (reports: readonly PublicHistoryEntry[], bySha: Record<string, QualitySummary> = {}): ViewerData => ({
-  reports, quality: bySha, context: {}, counts: {}, pullReviewCount: 0, loadDetails: async () => null,
+  reports, total: reports.length, quality: bySha, context: {}, counts: {}, pullReviewCount: 0, loadDetails: async () => null,
 });
 
 const byId = (id: string) => document.getElementById(id)!;

@@ -1,9 +1,10 @@
-import { decodeViewerSummary, encodeViewerSummary, viewerSummarySchema } from '@repometry/report/internal/json/wire/viewer-summary.js';
+import { decodeViewerSummary, encodeViewerSummary, readSummaryBlocks, viewerSummarySchema } from '@repometry/report/internal/json/wire/viewer-summary.js';
 import { packJson, unpackJson } from '@repometry/report/internal/json/wire/compact-json.js';
 import type { RepositorySummary } from '@repometry/report/internal/json/wire/summary-model.js';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { siteSummary } from '../../main/ts/report/html/site/export-site.js';
+import type { ViewerSummary } from '@repometry/report/internal/json/wire/viewer-summary.js';
+import { siteSummary, writeSiteHistory } from '../../main/ts/report/html/site/export-site.js';
 import { commitSummary } from '@repometry/report/internal/json/projections/commit-summary.js';
 import { axisLabels, tickLabels, timeTicks } from '@repometry/report/internal/html/app/viewer-chart-time.js';
 import { stableWindow } from '@repometry/report/internal/html/app/viewer-trend-data.js';
@@ -143,4 +144,35 @@ test('HTML summaries share authors and decode to the same rows', () => {
   assert.deepEqual(decodeViewerSummary(packJson({ ...body, authors: [formerAuthor] })), plain);
   assert.deepEqual(decodeViewerSummary({ ...plain, commits: plain.commits.map(row => ({ ...row, author: formerAuthor })) }), plain);
   assert.deepEqual(decodeViewerSummary(plain), plain);
+});
+
+
+test('export history keeps the small wire format and appends without changing older blocks', async () => {
+  const sample = commitSummary(report('a', {}));
+  const rows = Array.from({ length: 3001 }, (_, index) => ({ ...sample, sha: index.toString(16).padStart(40, '0'),
+    committedAt: new Date(Date.UTC(2020, 0, index + 1)).toISOString(), profileDigest: index < 1000 ? 'old' : 'recent' }));
+  const shards = new Map<string, Buffer>();
+  const path = () => undefined;
+  async function write(amount: number) {
+    const bytes = await writeSiteHistory(rows.slice(0, amount), {}, path, async (name, data) => { shards.set(name, data); });
+    return { bytes, summary: decodeViewerSummary(JSON.parse(bytes.toString())) as ViewerSummary };
+  }
+  const small = await write(1999);
+  assert.deepEqual(small.bytes, siteSummary(rows.slice(0, 1999), {}, path, 'html'));
+  assert.equal(shards.size, 0);
+  const { summary: first } = await write(2000);
+  const { summary: next } = await write(2001);
+  assert.equal(first.commits.length, 1000);
+  assert.equal(next.commits.length, 1001);
+  assert.deepEqual(next.blocks, first.blocks);
+  assert.equal(first.commits.at(-1)?.profileBoundary, 'changed');
+  const { summary: rotated } = await write(3000);
+  assert.equal(rotated.commits.length, 1000);
+  assert.deepEqual(rotated.blocks?.slice(1), first.blocks);
+  assert.equal(shards.size, 2);
+  const blocks = await readSummaryBlocks(rotated, async name => JSON.parse(shards.get(name)!.toString()));
+  assert.deepEqual([...rotated.commits, ...blocks.flatMap(block => block.commits)].map(row => row.sha),
+    rows.slice(0, 3000).reverse().map(row => row.sha));
+  await assert.rejects(readSummaryBlocks(rotated, async () => JSON.parse(shards.get(first.blocks![0]!)!.toString())),
+    /Invalid viewer history commit/);
 });

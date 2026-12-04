@@ -1,6 +1,6 @@
 import { basename } from 'node:path';
 import { decodeViewerSummary } from '@repometry/report/internal/json/wire/viewer-summary.js';
-import { validateSummaryIndex } from '@repometry/report/internal/json/validation/summary-validation.js';
+import { validateExportedSummary } from '@repometry/report/internal/json/validation/summary-validation.js';
 import { GitBlobReader } from '../api/git/git.js';
 import { repositoryName } from '../compose/sources.js';
 import { versionAssets } from '../report/html/site/asset-versions.js';
@@ -26,7 +26,7 @@ export async function tryGitExport(directory: string, revision: string, port: nu
     const paths = ownedPaths(JSON.parse(manifest.toString('utf8')));
     const bytes = await blob('summary.json');
     const summary = bytes && decodeViewerSummary(JSON.parse(bytes.toString('utf8')));
-    if (!bytes || !validateSummaryIndex(summary)) throw new Error('Invalid exported Git summary');
+    if (!bytes || !validateExportedSummary(summary)) throw new Error('Invalid exported Git summary');
     const assets = await viewerAssets(summary.commits, { title, repository: repositoryName(summary.sources) ?? basename(directory) });
     assets.set('summary.json', bytes);
     if (paths.has('pulls.json')) {

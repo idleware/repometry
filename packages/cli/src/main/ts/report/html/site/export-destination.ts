@@ -2,10 +2,10 @@ import { readFile, readdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { isRecord } from '@repometry/core/internal/model/plugin-data.js';
 import { comparePaths } from '@repometry/core/internal/model/snapshot.js';
-import { validateSummaryIndex } from '@repometry/report/internal/json/validation/summary-validation.js';
+import { validateExportedSummary } from '@repometry/report/internal/json/validation/summary-validation.js';
 import { inspectionSectionsRoute } from '@repometry/report/internal/json/wire/inspection-sections.js';
 import { inspectionStringsRoute } from '@repometry/report/internal/json/wire/inspection-strings.js';
-import { decodeViewerSummary } from '@repometry/report/internal/json/wire/viewer-summary.js';
+import { decodeViewerSummary, summaryBlockRoute } from '@repometry/report/internal/json/wire/viewer-summary.js';
 import { inspectionPathRoute } from '@repometry/report/internal/json/wire/inspection-path-index.js';
 import { inspectionPageRoute } from '@repometry/report/internal/json/wire/inspection-pages.js';
 import { inspectionRowsRoute } from '@repometry/report/internal/json/wire/inspection-parts.js';
@@ -13,14 +13,14 @@ import { dependencyAssetRoute } from './dependency-assets.js';
 
 export const exportManifestName = 'export-files.json';
 const exportManifestSchema = 'urn:repometry:schema:viewer-export-files:1';
-const assetDirectories = new Set(['details', 'dependencies']);
+const assetDirectories = new Set(['details', 'dependencies', 'history']);
 const legacyModuleName = /^viewer(?:-[a-z0-9]+)*\.js$/;
 const rootAssetName = /^[a-z0-9][a-z0-9.-]*\.(?:js|css|json|html|svg)$/;
 
 export function dataAsset(path: string): boolean {
   return /^(?:details\/(?:[a-f0-9]{40}|[a-f0-9]{64})-[a-f0-9]{64}\.json)$/.test(path)
     || inspectionSectionsRoute.test(path) || inspectionStringsRoute.test(path) || inspectionPathRoute.test(path)
-    || inspectionPageRoute.test(path) || inspectionRowsRoute.test(path) || dependencyAssetRoute.test(path);
+    || inspectionPageRoute.test(path) || inspectionRowsRoute.test(path) || dependencyAssetRoute.test(path) || summaryBlockRoute.test(path);
 }
 
 export function exportManifest(paths: Iterable<string>): Buffer {
@@ -55,7 +55,7 @@ export async function readExportDestination(destination: string, viewerFiles: Re
   const directories = new Set<string>();
   if (!entries.length) return { files, directories };
   if (!entries.some(entry => entry.name === 'summary.json' && entry.isFile())
-    || !validateSummaryIndex(decodeViewerSummary(await readJson(join(destination, 'summary.json'))))) {
+    || !validateExportedSummary(decodeViewerSummary(await readJson(join(destination, 'summary.json'))))) {
     throw new Error('Choose an empty viewer directory or an existing Repometry export');
   }
   const manifest = entries.find(entry => entry.name === exportManifestName);

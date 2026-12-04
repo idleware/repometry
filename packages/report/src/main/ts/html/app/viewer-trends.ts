@@ -127,7 +127,7 @@ export function renderTrendsPage(container: HTMLElement, data: TrendData, select
   requested: TrendView | undefined, requestedPeriod: Period | undefined): HTMLElement | null {
   const views = availableViews(data);
   const view = chosenView(views, requested);
-  const period = requestedPeriod ?? defaultPeriod(data.reports.length);
+  const period = requestedPeriod ?? defaultPeriod(data.total ?? data.reports.length);
   const shown = charted(windowOf(data.reports, selected, period));
   const link = (sha: string) => data.link(sha, view, period);
 

@@ -66,12 +66,13 @@ export function needsDetails(page: Page): boolean {
  * Reads the route from a location hash. A bare commit opens its Overview; an unknown commit reads as the newest one.
  * Components became a grouping of Metrics, so old links land there.
  */
-export function readRoute(hash: string, commits: ReadonlySet<string>, newest: string): Route {
+export function readRoute(hash: string, commits: ReadonlySet<string>, newest: string, pending = false): Route {
+  const known = (sha: string) => commits.has(sha) || (pending && /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/.test(sha));
   const [rawPage = '', query = ''] = hash.slice(1).split('?', 2);
-  if (commits.has(rawPage)) return { page: 'overview', sha: rawPage };
+  if (known(rawPage)) return { page: 'overview', sha: rawPage };
   const params = new URLSearchParams(query);
   const named = params.get('sha') ?? '';
-  const sha = commits.has(named) ? named : newest;
+  const sha = known(named) ? named : newest;
   if (rawPage === 'components') return { page: 'metrics', sha, group: 'components' };
   const optional = (name: string) => params.get(name) ?? undefined;
   const view = optional('view');

@@ -4,7 +4,37 @@ import type { RepositorySummary } from './summary-model.js';
 
 export const viewerSummarySchema = 'urn:repometry:schema:viewer-summary:2';
 
-export function encodeViewerSummary({ commits, ...header }: RepositorySummary) {
+export const summaryBlockSize = 1000;
+export const summaryBlockRoute = /^history\/[a-f0-9]{64}\.json$/;
+
+export type ViewerSummary = RepositorySummary & { readonly blocks?: readonly string[] };
+
+export function validSummaryBlocks(paths: unknown, recent: number): boolean {
+  return paths === undefined || (recent >= summaryBlockSize && recent < 2 * summaryBlockSize
+    && Array.isArray(paths) && paths.length > 0 && new Set(paths).size === paths.length
+    && paths.every(path => typeof path === 'string' && summaryBlockRoute.test(path)));
+}
+
+/** Read immutable blocks newest first, rejecting duplicates before any history is added. */
+export async function readSummaryBlocks(summary: ViewerSummary, load: (path: string) => Promise<unknown>): Promise<RepositorySummary[]> {
+  const blocks = await Promise.all((summary.blocks ?? []).map(async path => {
+    const block = decodeViewerSummary(await load(path)) as ViewerSummary | undefined;
+    if (block?.schema !== summarySchema || block.blocks !== undefined || !Array.isArray(block.commits)
+      || block.commits.length !== summaryBlockSize || (block.metrics !== undefined && (!Array.isArray(block.metrics)
+        || block.metrics.some(metric => !metric || typeof metric.id !== 'string')))) throw new Error('Invalid viewer history block');
+    return block;
+  }));
+  const seen = new Set(summary.commits.map(row => row.sha));
+  for (const block of blocks) for (const row of block.commits) {
+    if (!row || typeof row.sha !== 'string' || !/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/.test(row.sha) || !row.quality || seen.has(row.sha)) {
+      throw new Error('Invalid viewer history commit');
+    }
+    seen.add(row.sha);
+  }
+  return blocks;
+}
+
+export function encodeViewerSummary({ commits, ...header }: ViewerSummary) {
   const authors: { name: string }[] = [];
   const indexes = new Map<string, number>();
   const rows = commits.map(({ author, ...row }) => {
