@@ -1,4 +1,3 @@
-import { compactStoreSchema, expandOrder } from '../store/compact-store.js';
 import { Ajv2020 } from 'ajv/dist/2020.js';
 import metricCatalog from '../../../resources/report/json/metric-catalog-v1.schema.json' with { type: 'json' };
 import schemaV2 from '../../../resources/report/json/report-v2.schema.json' with { type: 'json' };
@@ -51,13 +50,13 @@ const storedRevisions = new WeakMap<Report, string>();
 export async function readStoredReport(text: string, subject: Subject, objects: ObjectSource,
   onRevision?: (revision: string) => void): Promise<Report> {
   const envelope: unknown = JSON.parse(text);
-  if (isRecord(envelope) && (envelope.schema === compactStoreSchema || envelope.schema === storedReportSchema || envelope.schema === treeStoreSchema)) {
+  if (isRecord(envelope) && (envelope.schema === storedReportSchema || envelope.schema === treeStoreSchema)) {
     const { schema: _schema, summary, ...body } = envelope;
     const revision = storedReportRevision(JSON.stringify(body), envelope.schema);
     if (subject.kind === 'commit' && (!isRecord(summary) || summary.revision !== revision)) {
       throw new Error(`Report revision mismatch: ${subject.id}`);
     }
-    const report = checkedSubject(await rebuildReport(envelope.schema === compactStoreSchema ? await expandOrder(body, objects) : body, objects, true), subject);
+    const report = checkedSubject(await rebuildReport(body, objects, true), subject);
     storedRevisions.set(report, revision);
     onRevision?.(revision);
     return report;

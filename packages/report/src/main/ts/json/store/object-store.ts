@@ -1,4 +1,3 @@
-import { objectContents } from './compact-store.js';
 import { readFile, readdir, rm } from 'node:fs/promises';
 import { basename, dirname, join } from 'node:path';
 import { checkDirectory, ensureDirectory, hasCode } from './directory.js';
@@ -29,7 +28,7 @@ export class LocalObjectStore {
         directories.set(directory, ready);
       }
       await ready;
-      await replaceFile(directory, basename(path), objectContents(id, text));
+      await replaceFile(directory, basename(path), text);
     }));
   }
 
@@ -64,8 +63,8 @@ export class LocalObjectStore {
     for (const fanout of await readdir(root)) {
       if (!/^[a-f0-9]{2}$/.test(fanout)) continue;
       for (const name of await readdir(join(root, fanout))) {
-        const match = /^([a-f0-9]{32}-[a-f0-9]{8})\.json(\.zst)?$/.exec(name);
-        if (match?.[1]) ids.push(match[1] + (match[2] ? 'z' : ''));
+        const match = /^([a-f0-9]{32}-[a-f0-9]{8})\.json$/.exec(name);
+        if (match?.[1]) ids.push(match[1]);
       }
     }
     return ids;

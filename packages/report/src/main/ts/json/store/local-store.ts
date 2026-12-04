@@ -1,4 +1,3 @@
-import { compactStoreSchema } from './compact-store.js';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { lstat, mkdir, open, readFile, readdir } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -31,7 +30,7 @@ import type { MeasurementRun, PreviousRuns } from './saved-measurements.js';
 
 const headerStart = `{"schema":"${storedReportSchema}"`;
 // Reports saved before objects carried the same summary header under the compact JSON schema.
-const summaryHeaders = [compactStoreSchema, storedReportSchema, treeStoreSchema, legacyStoredReportSchema, compactJsonSchema].map(schema => `{"schema":"${schema}","summary":`);
+const summaryHeaders = [storedReportSchema, treeStoreSchema, legacyStoredReportSchema, compactJsonSchema].map(schema => `{"schema":"${schema}","summary":`);
 
 interface CheckedReport extends ReturnType<typeof splitReport> {
   readonly runs?: PreviousRuns;
@@ -265,7 +264,7 @@ export class LocalReportStore implements ReportStore {
       return (await readStoredReport(text, subject, objects)).appliedConfig;
     }
     if (typeof stored.profile !== 'string') return undefined;
-    const verify = stored.schema === compactStoreSchema || stored.schema === storedReportSchema || stored.schema === treeStoreSchema;
+    const verify = stored.schema === storedReportSchema || stored.schema === treeStoreSchema;
     const [profile] = await objects.read([stored.profile], verify);
     return isRecord(profile) && isRecord(profile.appliedConfig) ? profile.appliedConfig : undefined;
   }

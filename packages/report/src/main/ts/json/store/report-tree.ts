@@ -1,4 +1,3 @@
-import { plainObjectBytes } from './compact-store.js';
 import { types } from 'node:util';
 import type { MeasurementRun } from './saved-measurements.js';
 import { dependencyAdvisoryRecords } from '@repometry/core/internal/model/dependency-advisory.js';
@@ -41,10 +40,10 @@ export interface StoredReport {
 
 /** Applied configuration that describes one commit rather than the profile, kept in the commit file. */
 const commitConfig = ['churnWindow'];
-const idPattern = /^[a-f0-9]{32}-[a-f0-9]{8}z?$/;
+const idPattern = /^[a-f0-9]{32}-[a-f0-9]{8}$/;
 
-export function objectId(text: string): string {
-  return digest(text).slice(0, 32);
+export function objectId(value: string | Uint8Array): string {
+  return digest(value).slice(0, 32);
 }
 
 /**
@@ -58,8 +57,7 @@ function objectName(text: string, path: string): string {
 
 export function objectPath(id: string): string {
   if (!idPattern.test(id)) throw new Error(`Invalid report object ID: ${id}`);
-  const file = id.endsWith('z') ? id.slice(0, -1) + '.json.zst' : id + '.json';
-  return `objects/${objectBucket(id)}/${file}`;
+  return `objects/${objectBucket(id)}/${id}.json`;
 }
 
 export function objectBucket(id: string): string {
@@ -72,10 +70,9 @@ export class ObjectError extends Error {
   }
 }
 
-/** Legacy plain IDs have a path hint. Compressed IDs include forty content hash digits. */
+/** An object ID ends with a path hint. Compare only the content hash. */
 export function matchesObjectId(id: string, value: string | Uint8Array): boolean {
-  const sha = digest(value);
-  return sha.slice(0, 32) === id.slice(0, 32) && (!id.endsWith('z') || sha.slice(32, 40) === id.slice(33, 41));
+  return objectId(value) === id.slice(0, 32);
 }
 
 /** Reads an object and checks its content against its ID. */
@@ -85,14 +82,8 @@ export function objectText(id: string, bytes: Uint8Array | undefined): string {
 
 function present(id: string, bytes: Uint8Array | undefined, verify = false): string {
   if (bytes === undefined) throw new ObjectError(id, 'missing');
-  let plain: Uint8Array;
-  try {
-    plain = plainObjectBytes(id, bytes);
-  } catch {
-    throw new ObjectError(id, 'corrupt');
-  }
-  if (verify && !matchesObjectId(id, plain)) throw new ObjectError(id, 'corrupt');
-  return (Buffer.isBuffer(plain) ? plain : Buffer.from(plain)).toString('utf8');
+  if (verify && !matchesObjectId(id, bytes)) throw new ObjectError(id, 'corrupt');
+  return (Buffer.isBuffer(bytes) ? bytes : Buffer.from(bytes)).toString('utf8');
 }
 
 function parsed(id: string, text: string): unknown {
@@ -467,8 +458,7 @@ async function readTree(root: string, source: ObjectSource, verify: boolean): Pr
         const path = prefix + name;
         if (name.endsWith('/') && typeof value === 'string') next.push([path, value]);
         else if (!name.endsWith('/') && isRecord(value)) {
-          const inventory: FileNode = Array.isArray(value.inventory) ? { inventory: value.inventory as Row[][] } : {};
-          files.set(path, isRecord(value.data) ? { ...inventory, ...value.data as FileNode } : inventory);
+          files.set(path, Array.isArray(value.inventory) ? { inventory: value.inventory as Row[][] } : {});
           if (typeof value.data === 'string') data.push([path, value.data]);
         } else throw new Error('Invalid stored report tree');
       }
