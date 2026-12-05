@@ -27,3 +27,9 @@ repometry store check --repair --from git:origin/repometry
 ```
 
 `--repair` restores missing or damaged data from a copy. If a report stays broken, run `repometry analyze` on that commit again.
+
+## Exported reports
+
+An exported report stores each commit's details as compressed pages, which the viewer checks against their SHA-256 before use. Serve the files as they are, without recompressing them. The viewer still opens reports exported by earlier versions, but an older `repometry view` can't open new ones.
+
+If a file of an exported report goes missing or is damaged, export again to the same folder: the export replaces only what differs.

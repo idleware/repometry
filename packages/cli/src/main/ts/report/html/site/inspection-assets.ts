@@ -9,7 +9,7 @@ export type WriteViewerAsset = (name: string, bytes: Buffer) => void | Promise<v
 export interface InspectionDraft {
   readonly sha: string;
   readonly records: InspectionRecords;
-  readonly changes?: ReturnType<typeof recordChanges>;
+  readonly changes?: ReturnType<typeof recordChanges> & { readonly base: string };
 }
 
 export async function shareSections(records: InspectionRecords, written: Set<string>, write: WriteViewerAsset): Promise<InspectionRecords> {

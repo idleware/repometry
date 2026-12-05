@@ -1,7 +1,8 @@
 import { siteFiles } from './helpers/site-files.js';
 import { decodeViewerSummary } from '@repometry/report/internal/json/wire/viewer-summary.js';
 import assert from 'node:assert/strict';
-import { mkdtemp, readdir, readFile, rm } from 'node:fs/promises';
+import { mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { gunzipSync, gzipSync } from 'node:zlib';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -14,6 +15,8 @@ import { inspectionAsset } from '@repometry/report/internal/json/projections/ins
 import { packJson, unpackJson } from '@repometry/report/internal/json/wire/compact-json.js';
 import { inspectionDecoder, inspectionFile, localInspectionFile } from '@repometry/report/internal/json/wire/inspection-delta.js';
 import { InspectionPaths, inspectionPathIndex } from '@repometry/report/internal/json/wire/inspection-path-index.js';
+import { writePages } from '../../main/ts/report/html/site/inspection-pages.js';
+import type { InspectionDraft } from '../../main/ts/report/html/site/inspection-assets.js';
 import { writeInspectionFiles } from './helpers/legacy-inspection-files.js';
 import { exportSite } from '../../main/ts/report/html/site/export-site.js';
 import { exportManifest } from '../../main/ts/report/html/site/export-destination.js';
@@ -90,12 +93,12 @@ test('exported details round-trip keyframes, additions, removals, renames and re
   const frameParts = new Set<string>();
   for (const report of [first, second, third, older]) {
     const header = read(report);
-    assert.equal(header.schema, 'urn:repometry:schema:viewer-inspection:6');
+    assert.equal(header.schema, 'urn:repometry:schema:viewer-inspection:7');
     assert.equal(header.index, index);
     for (const [id] of header.pages) frameParts.add('details/page-' + id + '.gz');
   }
-  assert.match(index, /^details\/paths-[a-f0-9]{64}\.txt$/);
-  assert.match(files.get(index)!.toString(), /moved\/renamed\.js\n/);
+  assert.match(index, /^details\/paths-[a-f0-9]{64}\.gz$/);
+  assert.match(gunzipSync(files.get(index)!).toString(), /moved\/renamed\.js\n/);
   assert.doesNotMatch(files.get(paths.get(second.subject.id)!)!.toString(), /moved\/renamed\.js|related\.js/);
 
   const requests: string[] = [];
@@ -323,7 +326,7 @@ test('local keyframes and exported source authorization use the same decoder', a
     assert.deepEqual(await decode(detail), expanded(inspectionAsset(second, options)));
     if (server === exported) {
       const { index } = unpackJson(await (await read(detail)).json()) as { index: string };
-      assert.equal((await read(index)).headers.get('content-type'), 'text/plain; charset=utf-8');
+      assert.equal((await read(index)).headers.get('content-type'), 'application/octet-stream');
       assert.equal((await read(`sources/${second.subject.id}/moved/renamed.js`)).status, 200);
       assert.equal((await read(`sources/${second.subject.id}/before/removed.js`)).status, 404);
       assert.equal((await read(`sources/${first.subject.id}/before/removed.js`)).status, 200);
@@ -477,4 +480,45 @@ test('version 4 details with whole diagnostic and finding sections still decode'
   set.findings = runs;
   const text = JSON.stringify(packJson({ schema: 'urn:repometry:schema:viewer-inspection:4', sha: wire.sha, index: wire.index, set })) + '\n';
   assert.deepEqual(await inspectionDecoder(async () => text)(`inspection/${wire.sha}-${'0'.repeat(64)}.json`), expanded(asset));
+});
+
+test('compact pages reject damaged assets and retry the repaired export in the same session', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'repometry-page-repair-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const store = new LocalReportStore(join(root, 'store'));
+  for (const report of [first, second, third]) await store.save(report);
+  const target = join(root, 'html');
+  const repair = () => exportSite(store, target, options);
+  await repair();
+  const summary = await readFile(join(target, 'summary.json'));
+  const { commits } = decodeViewerSummary(JSON.parse(summary.toString())) as RepositorySummary;
+  const detail = commits[0]!.detail!;
+  const header = JSON.parse(await readFile(join(target, detail), 'utf8'));
+  const page = 'details/page-' + header.pages[0][0] + '.gz';
+  const restored = inspectionAsset(third, options);
+  const read = (name: string) => readFile(join(target, name));
+  for (const [name, damage] of [[detail, Buffer.from(JSON.stringify({ ...header, pages: [] }))],
+    [page, gzipSync('[]')], [page, Buffer.from([31, 139])], [header.index as string, undefined]] as const) {
+    const decode = inspectionDecoder(async name => (await read(name)).toString(), read);
+    if (damage) await writeFile(join(target, name), damage);
+    else await rm(join(target, name));
+    await assert.rejects(decode(detail));
+    await repair();
+    assert.deepEqual(await read('summary.json'), summary);
+    assert.deepEqual(await decode(detail), expanded(restored));
+  }
+});
+
+test('a prepared delta from another predecessor is rebuilt from the two actual snapshots', async () => {
+  const assets = [first, second].map(report => inspectionAsset(report, options));
+  const index = inspectionPathIndex(assets);
+  const a = { sha: assets[0]!.sha, records: { '0': { m: { lines: 1 } } } };
+  const b = { sha: assets[1]!.sha, records: { '0': { m: { lines: 2 } } } };
+  async function encode(second: InspectionDraft) {
+    const files = new Map<string, Buffer>();
+    async function* drafts() { yield a; yield second; }
+    await writePages(index, undefined, drafts(), (name, data) => { files.set(name, data); });
+    return files;
+  }
+  assert.deepEqual(await encode({ ...b, changes: { base: 'c'.repeat(40), set: {}, drop: ['5'] } }), await encode(b));
 });

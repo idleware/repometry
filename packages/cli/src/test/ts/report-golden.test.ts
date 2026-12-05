@@ -12,7 +12,7 @@ import type { ObjectSource } from '@repometry/report/internal/json/store/report-
 import { readStoredReport, reportSchema } from '@repometry/report/internal/json/validation/report.js';
 import type { Report } from '@repometry/report/internal/json/validation/report.js';
 import { packJson } from '@repometry/report/internal/json/wire/compact-json.js';
-import { inspectionPageRoute } from '@repometry/report/internal/json/wire/inspection-pages.js';
+import { inspectionPageRoute, packedIndexRoute } from '@repometry/report/internal/json/wire/inspection-pages.js';
 
 const site = await import(new URL('../../../main/ts/report/html/site/export-site.js', import.meta.url).href) as
   typeof import('../../main/ts/report/html/site/export-site.js');
@@ -47,9 +47,11 @@ test('the report formats and export projections match the fixed baseline', async
     assert.equal(files.has('history.json') || files.has('quality-history.json'), false);
     for (const [name, bytes] of files) {
       if (name.endsWith('.json') || name.endsWith('.svg') || name.startsWith('details/')) {
+        // Compressed files are named and compared by their content: gzip bytes differ between platforms.
         const page = inspectionPageRoute.test(name);
-        const digest = createHash('sha256').update(page ? gunzipSync(bytes) : bytes).digest('hex');
-        if (page) assert.equal(name, `details/page-${digest}.gz`);
+        const compressed = page || packedIndexRoute.test(name);
+        const digest = createHash('sha256').update(compressed ? gunzipSync(bytes) : bytes).digest('hex');
+        if (compressed) assert.equal(name, `details/${page ? 'page' : 'paths'}-${digest}.gz`);
         actual[mode + '/' + name] = digest;
       }
     }

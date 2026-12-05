@@ -11,7 +11,7 @@ import type { InspectionAsset } from '@repometry/report/internal/json/wire/inspe
 import { shareSections } from '../../../main/ts/report/html/site/inspection-assets.js';
 import type { InspectionDraft, WriteViewerAsset } from '../../../main/ts/report/html/site/inspection-assets.js';
 
-// The v5 writer is a fixture generator for the compatible readers. Production exports v6.
+// The v5 writer is a fixture generator for the compatible readers.
 export function writeInspectionFiles(text: string, newestFirst: Iterable<InspectionAsset> | AsyncIterable<InspectionAsset>,
   write: WriteViewerAsset): Promise<Map<string, string>> {
   const paths = new InspectionPaths(text);

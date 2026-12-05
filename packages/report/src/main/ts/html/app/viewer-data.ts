@@ -51,17 +51,20 @@ export async function loadViewerData(mode: string | undefined): Promise<ViewerDa
   }
   reports.forEach(record);
   const sources = sourceLocator(summary.sources);
-  const decode = inspectionDecoder(async path => {
-    const response = await fetch(`./${path}`);
-    return response.ok ? response.text() : undefined;
-  }, async path => {
-    const response = await fetch(`./${path}`);
-    return response.ok ? new Uint8Array(await response.arrayBuffer()) : undefined;
-  });
-  function readInspection(path: string, sha: string): Promise<InspectionAsset | null> {
+  function decoder(cache?: RequestCache) {
+    return inspectionDecoder(async path => {
+      const response = await fetch(`./${path}`, { cache });
+      return response.ok ? response.text() : undefined;
+    }, async path => {
+      const response = await fetch(`./${path}`, { cache });
+      return response.ok ? new Uint8Array(await response.arrayBuffer()) : undefined;
+    });
+  }
+  const decode = decoder();
+  function readInspection(path: string, sha: string, read = decode): Promise<InspectionAsset | null> {
     const prefix = `${mode === 'local' ? 'inspection' : 'details'}/${sha}-`;
     if (!path.startsWith(prefix) || !/^[a-f0-9]{64}\.json$/.test(path.slice(prefix.length))) return Promise.resolve(null);
-    return decode(path).catch(() => null);
+    return read(path).catch(() => null);
   }
   return {
     reports, quality, context, counts, metrics,
@@ -112,7 +115,7 @@ export async function loadViewerData(mode: string | undefined): Promise<ViewerDa
         current = older.flatMap(block => block.commits).find(commit => commit.sha === sha);
       }
       if (current?.detail !== path) throw new ViewerSummaryChanged();
-      return readInspection(path, sha);
+      return readInspection(path, sha, decoder('reload'));
     },
   };
 }

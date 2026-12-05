@@ -7,7 +7,6 @@ import { recordChanges } from '@repometry/report/internal/json/wire/inspection-c
 import type { InspectionAsset } from '@repometry/report/internal/json/wire/inspection-details-model.js';
 import { InspectionPaths } from '@repometry/report/internal/json/wire/inspection-path-index.js';
 import { inspectionRecords } from '@repometry/report/internal/json/wire/inspection-records.js';
-import type { InspectionRecords } from '@repometry/report/internal/json/wire/inspection-records.js';
 import { shareSections } from './inspection-assets.js';
 import type { InspectionDraft } from './inspection-assets.js';
 
@@ -25,7 +24,7 @@ async function prepare({ shas, pathIndex, staging, raw, spool, done }: RecordWor
   const paths = new InspectionPaths(pathIndex);
   const sections = new Set<string>();
   const assets = new Set<string>();
-  let previous: InspectionRecords | undefined;
+  let previous: Pick<InspectionDraft, 'sha' | 'records'> | undefined;
   // Every immutable record is compared with up to two adjacent records.
   const serializedFields = new WeakMap<object, string>();
   function stringify(value: unknown): string | undefined {
@@ -46,10 +45,12 @@ async function prepare({ shas, pathIndex, staging, raw, spool, done }: RecordWor
   }
   for (const sha of shas) {
     const asset = deserialize(await readFile(join(raw, sha))) as InspectionAsset;
+    if (asset.sha !== sha) throw new Error(`Inspection spool revision mismatch: ${sha}`);
     const records = await shareSections(inspectionRecords(asset, paths), sections, writeSection);
-    const draft: InspectionDraft = { sha, records, changes: previous && recordChanges(previous, records, stringify) };
+    const changes = previous && { base: previous.sha, ...recordChanges(previous.records, records, stringify) };
+    const draft: InspectionDraft = { sha, records, changes };
     await writeFile(join(spool, sha), serialize(draft));
-    previous = records;
+    previous = { sha, records };
     Atomics.add(done, 0, 1);
   }
   return assets;

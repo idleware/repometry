@@ -11,7 +11,7 @@ import { parse } from '@babel/parser';
 import { traverseFast } from '@babel/types';
 import { Ajv2020 } from 'ajv/dist/2020.js';
 import metricCatalog from '@repometry/report/internal/schemas/metric-catalog-v1.schema.json' with { type: 'json' };
-import inspectionV6 from '@repometry/report/internal/schemas/viewer-inspection-v6.schema.json' with { type: 'json' };
+import inspectionV7 from '@repometry/report/internal/schemas/viewer-inspection-v7.schema.json' with { type: 'json' };
 import inspectionV1 from '@repometry/report/internal/schemas/viewer-inspection-v1.schema.json' with { type: 'json' };
 import summaryV1 from '@repometry/report/internal/schemas/repository-summary-v1.schema.json' with { type: 'json' };
 import compactV1 from '@repometry/report/internal/schemas/compact-json-v1.schema.json' with { type: 'json' };
@@ -290,7 +290,7 @@ test('export writes the whole store without working trees and refuses to overwri
   const rawFirstDetail = await readFile(join(dir, 'private-viewer', firstPath), 'utf8');
   const validInspection = schemas.compile(inspectionV1);
   assert.ok(validSummary(initialSummary), JSON.stringify(validSummary.errors));
-  const validWire = schemas.compile(inspectionV6);
+  const validWire = schemas.compile(inspectionV7);
   assert.ok(validWire(JSON.parse(rawFirstDetail)), JSON.stringify(validWire.errors));
   const detail = await inspectionDecoder(name => readFile(join(dir, 'private-viewer', name), 'utf8'),
     name => readFile(join(dir, 'private-viewer', name)))(firstPath);

@@ -7,7 +7,7 @@ import { inspectionSectionsRoute } from '@repometry/report/internal/json/wire/in
 import { inspectionStringsRoute } from '@repometry/report/internal/json/wire/inspection-strings.js';
 import { decodeViewerSummary, readSummaryBlocks, summaryBlockRoute } from '@repometry/report/internal/json/wire/viewer-summary.js';
 import { inspectionPathRoute } from '@repometry/report/internal/json/wire/inspection-path-index.js';
-import { inspectionPageRoute } from '@repometry/report/internal/json/wire/inspection-pages.js';
+import { inspectionPageRoute, packedIndexRoute } from '@repometry/report/internal/json/wire/inspection-pages.js';
 import { inspectionRowsRoute } from '@repometry/report/internal/json/wire/inspection-parts.js';
 import { unpackJson } from '@repometry/report/internal/json/wire/compact-json.js';
 import { validateExportedSummary } from '@repometry/report/internal/json/validation/summary-validation.js';
@@ -39,7 +39,7 @@ export async function serveExportedSite(directory: string, port: number, access?
     if (name !== 'summary.json' && name !== 'pulls.json' && !/^[A-Za-z0-9_-]+\.(?:html|css|js|svg)$/.test(name)
       && !/^details\/[a-f0-9]+-[a-f0-9]{64}\.json$/.test(name)
       && !inspectionSectionsRoute.test(name) && !inspectionStringsRoute.test(name) && !inspectionPathRoute.test(name)
-      && !inspectionPageRoute.test(name) && !inspectionRowsRoute.test(name) && !dependencyAssetRoute.test(name) && !summaryBlockRoute.test(name)) {
+      && !packedIndexRoute.test(name) && !inspectionPageRoute.test(name) && !inspectionRowsRoute.test(name) && !dependencyAssetRoute.test(name) && !summaryBlockRoute.test(name)) {
       return undefined;
     }
     const path = join(root, name);

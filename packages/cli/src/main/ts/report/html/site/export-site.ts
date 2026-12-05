@@ -1,7 +1,7 @@
 import type { ViewerChange } from '@repometry/report/internal/json/wire/change-model.js';
-import { randomUUID } from 'node:crypto';
 import { lstat, mkdir, readFile, readdir, rename, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
+import { exportStaging } from './export-workspace.js';
 import { deserialize, serialize } from 'node:v8';
 import { gunzipSync } from 'node:zlib';
 import { inspectionAsset, inspectionDetails } from '@repometry/report/internal/json/projections/inspection-details.js';
@@ -242,7 +242,12 @@ async function prepareLocalSite(reader: ReportReader, session: ExportReportReade
           if (!matches) throw exportChanged(sha);
           return frame;
         }));
-        for (const frame of bytes) yield deserialize(frame) as InspectionDraft;
+        for (const [offset, frame] of bytes.entries()) {
+          const draft = deserialize(frame) as InspectionDraft;
+          const expected = rows[start + offset]!.sha;
+          if (draft.sha !== expected) throw new Error(`Inspection spool revision mismatch: ${expected}`);
+          yield draft;
+        }
       }
     }
     return { rows, pathIndex, drafts: drafts(), inspections: undefined };
@@ -263,11 +268,10 @@ export async function exportSite(reader: ReportReader, destination: string, opti
   const collected = session === undefined ? await collectSite(commitReports(reader), options) : undefined;
   const files = await viewerAssets(collected?.rows ?? [], options);
   await mkdir(destination, { recursive: true, mode: 0o755 });
-  if (!(await lstat(destination)).isDirectory()) throw new Error('The viewer destination must be a directory');
+  const directory = await lstat(destination);
+  if (!directory.isDirectory()) throw new Error('The viewer destination must be a directory');
   const previous = await readExportDestination(destination, files);
-
-  const staging = join(destination, `.export-${randomUUID()}`);
-  await mkdir(staging);
+  const staging = await exportStaging(destination, directory.dev);
   try {
     const requiredDirectories = new Set<string>();
     const staged = new Set<string>();

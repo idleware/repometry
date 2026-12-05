@@ -1,16 +1,33 @@
 import { inspectionColumnValues } from './inspection-columns.js';
 import { applyInspectionChanges } from './inspection-changes.js';
 import { isInspectionRecord } from './inspection-records.js';
+import { sha256 } from './sha256.js';
 
 export const inspectionPagesSchema = 'urn:repometry:schema:viewer-inspection:6';
+export const compactPagesSchema = 'urn:repometry:schema:viewer-inspection:7';
+export const packedIndexRoute = /^details\/paths-([a-f0-9]{64})\.gz$/;
 export const inspectionPageRoute = /^details\/page-[a-f0-9]{64}\.gz$/;
 
-export async function readPage(bytes: Uint8Array) {
+/** Names in v7 address the uncompressed payload so compression levels can vary on re-export. */
+export async function gzipText(bytes: Uint8Array, expected?: string): Promise<string> {
   const stream = new Blob([new Uint8Array(bytes)]).stream().pipeThrough(new DecompressionStream('gzip'));
-  const value: unknown = JSON.parse(await new Response(stream).text());
-  if (!Array.isArray(value) || value.length !== 3 || !Array.isArray(value[0]) || !Array.isArray(value[2])
+  const response = new Response(stream);
+  if (!expected) return response.text();
+  const raw = await response.arrayBuffer();
+  checkInspectionDigest(raw, expected);
+  return new TextDecoder().decode(raw);
+}
+
+export function checkInspectionDigest(raw: ArrayBuffer | Uint8Array, expected: string): void {
+  if (sha256(raw instanceof Uint8Array ? raw : new Uint8Array(raw)) !== expected) throw new Error('Inspection asset digest mismatch');
+}
+
+export async function readPage(bytes: Uint8Array, expected?: string) {
+  const value: unknown = JSON.parse(await gzipText(bytes, expected));
+  if (!Array.isArray(value) || (value.length !== 3 && !(expected && value.length === 4)) || !Array.isArray(value[0]) || !Array.isArray(value[2])
     || value[2].length > 256) throw new Error('Invalid inspection page');
-  const [keys, columns, events] = value;
+  const [keys, columns, descriptors] = value;
+  const events = value.length === 4 ? unpackEvents(descriptors, value[3]) : descriptors;
   const rows = inspectionColumnValues(columns);
   if (rows.length !== keys.length || !keys.every(key => typeof key === 'string')
     || new Set(keys).size !== keys.length) throw new Error('Invalid inspection page keys');
@@ -25,4 +42,23 @@ export async function readPage(bytes: Uint8Array) {
     }
     return records as Record<string, unknown>;
   };
+}
+
+/** The value column runs across all events in one page, in the order of the changed keys. */
+function unpackEvents(descriptors: unknown[], column: unknown) {
+  const values = inspectionColumnValues(column);
+  let at = 0;
+  const events = descriptors.map(event => {
+    if (!Array.isArray(event) || event.length !== 2) throw new Error('Invalid inspection event');
+    const [keys, drop] = event;
+    if (!Array.isArray(keys) || !keys.every(key => typeof key === 'string') || new Set(keys).size !== keys.length
+      || at + keys.length > values.length || !Array.isArray(drop) || !drop.every(key => typeof key === 'string')) {
+      throw new Error('Invalid inspection event columns');
+    }
+    const set: Record<string, unknown> = Object.create(null);
+    for (const key of keys) set[key] = values[at++];
+    return [set, drop];
+  });
+  if (at !== values.length) throw new Error('Unused inspection event values');
+  return events;
 }

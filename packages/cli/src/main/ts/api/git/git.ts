@@ -200,6 +200,8 @@ export class GitBlobReader {
   private child?: ChildProcessWithoutNullStreams;
   private readonly pending: Pending[] = [];
   private chunks: Buffer[] = [];
+  private buffered = 0;
+  private responseBytes = 0;
 
   constructor(private readonly directory: string) {}
 
@@ -230,7 +232,7 @@ export class GitBlobReader {
   private start(): ChildProcessWithoutNullStreams {
     const child = spawn(gitExecutable(), ['--no-replace-objects', 'cat-file', '--batch'], { cwd: this.directory, env: gitEnvironment() });
     const errors: Buffer[] = [];
-    child.stdout.on('data', (chunk: Buffer) => this.receive(chunk));
+    child.stdout.on('data', (chunk: Buffer) => { if (this.child === child) this.receive(chunk); });
     child.stderr.on('data', (chunk: Buffer) => errors.push(chunk));
     const stop = (error: Error) => this.stop(child, error);
     child.on('error', stop);
@@ -243,7 +245,11 @@ export class GitBlobReader {
 
   private receive(chunk: Buffer): void {
     this.chunks.push(chunk);
-    let buffer = this.chunks.length === 1 ? chunk : Buffer.concat(this.chunks);
+    this.buffered += chunk.length;
+    // Git sends large blobs in many pipe chunks. Join them once the declared response is complete.
+    if (this.buffered < this.responseBytes) return;
+    this.responseBytes = 0;
+    let buffer = this.chunks.length === 1 ? chunk : Buffer.concat(this.chunks, this.buffered);
     for (let request = this.pending[0]; request; request = this.pending[0]) {
       const end = buffer.indexOf(10);
       if (end < 0) break;
@@ -259,12 +265,20 @@ export class GitBlobReader {
         this.stop(this.child!, new Error(`Unexpected Git object: ${request.name}`));
         return;
       }
-      if (buffer.length < end + size + 2) break;
-      const blob = Buffer.from(buffer.subarray(end + 1, end + 1 + size));
+      if (buffer.length < end + size + 2) {
+        this.responseBytes = end + size + 2;
+        break;
+      }
+      if (buffer[end + size + 1] !== 10) {
+        this.stop(this.child!, new Error(`Invalid Git object terminator: ${request.name}`));
+        return;
+      }
+      const result = request.want === 'blob' ? Buffer.from(buffer.subarray(end + 1, end + 1 + size)) : id;
       buffer = buffer.subarray(end + size + 2);
-      this.answer(request.want === 'blob' ? blob : id);
+      this.answer(result);
     }
     this.chunks = buffer.length ? [buffer] : [];
+    this.buffered = buffer.length;
   }
 
   private answer(value: Buffer | string | undefined): void {
@@ -277,6 +291,7 @@ export class GitBlobReader {
     if (this.child !== child) return;
     this.child = undefined;
     this.chunks = [];
+    this.buffered = this.responseBytes = 0;
     for (const request of this.pending.splice(0)) request.reject(error);
     child.kill();
   }

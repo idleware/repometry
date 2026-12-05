@@ -7,7 +7,7 @@ import { inspectionSectionsRoute } from '@repometry/report/internal/json/wire/in
 import { inspectionStringsRoute } from '@repometry/report/internal/json/wire/inspection-strings.js';
 import { decodeViewerSummary, summaryBlockRoute } from '@repometry/report/internal/json/wire/viewer-summary.js';
 import { inspectionPathRoute } from '@repometry/report/internal/json/wire/inspection-path-index.js';
-import { inspectionPageRoute } from '@repometry/report/internal/json/wire/inspection-pages.js';
+import { inspectionPageRoute, packedIndexRoute } from '@repometry/report/internal/json/wire/inspection-pages.js';
 import { inspectionRowsRoute } from '@repometry/report/internal/json/wire/inspection-parts.js';
 import { dependencyAssetRoute } from './dependency-assets.js';
 
@@ -21,7 +21,7 @@ const rootAssetName = /^[a-z0-9][a-z0-9.-]*\.(?:js|css|json|html|svg)$/;
 export function dataAsset(path: string): boolean {
   return /^(?:details\/(?:[a-f0-9]{40}|[a-f0-9]{64})-[a-f0-9]{64}\.json)$/.test(path)
     || inspectionSectionsRoute.test(path) || inspectionStringsRoute.test(path) || inspectionPathRoute.test(path)
-    || inspectionPageRoute.test(path) || inspectionRowsRoute.test(path) || dependencyAssetRoute.test(path) || summaryBlockRoute.test(path);
+    || packedIndexRoute.test(path) || inspectionPageRoute.test(path) || inspectionRowsRoute.test(path) || dependencyAssetRoute.test(path) || summaryBlockRoute.test(path);
 }
 
 export function exportManifest(paths: Iterable<string>): Buffer {

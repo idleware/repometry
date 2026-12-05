@@ -2,7 +2,7 @@ import { gzipSync } from 'node:zlib';
 import { digest } from '@repometry/core/internal/model/snapshot.js';
 import { recordChanges } from '@repometry/report/internal/json/wire/inspection-changes.js';
 import { inspectionColumns } from '@repometry/report/internal/json/wire/inspection-columns.js';
-import { inspectionPagesSchema } from '@repometry/report/internal/json/wire/inspection-pages.js';
+import { compactPagesSchema, inspectionPagesSchema } from '@repometry/report/internal/json/wire/inspection-pages.js';
 import { InspectionPaths, inspectionPathIndex } from '@repometry/report/internal/json/wire/inspection-path-index.js';
 import { inspectionRecords, isInspectionPathKey } from '@repometry/report/internal/json/wire/inspection-records.js';
 import type { InspectionAsset } from '@repometry/report/internal/json/wire/inspection-details-model.js';
@@ -16,6 +16,17 @@ type Cursor = readonly [Page, number];
 function pageContent(base: string, events: string[]): Buffer {
   const rows: InspectionRecords = JSON.parse(base);
   const columns = JSON.stringify(inspectionColumns(Object.values(rows)));
+  // The values several events change share one column; each event keeps its keys and deletions.
+  if (events.length > 1) {
+    const changed: unknown[] = [];
+    const descriptors = events.map(event => {
+      const [set, drop] = JSON.parse(event) as [InspectionRecords, string[]];
+      for (const value of Object.values(set)) changed.push(value);
+      return [Object.keys(set), drop];
+    });
+    return Buffer.from('[' + JSON.stringify(Object.keys(rows)) + ',' + columns + ','
+      + JSON.stringify(descriptors) + ',' + JSON.stringify(inspectionColumns(changed)) + ']');
+  }
   return Buffer.from('[' + JSON.stringify(Object.keys(rows)) + ',' + columns + ',[' + events.join(',') + ']]');
 }
 
@@ -34,7 +45,7 @@ export async function writePages(text: string, inspections: AsyncIterable<Inspec
   prepared: AsyncIterable<InspectionDraft> | undefined, write: WriteViewerAsset,
   retainPage?: (name: string, content: Buffer) => boolean | Promise<boolean>) {
   const paths = new InspectionPaths(text);
-  const index = 'details/paths-' + digest(text) + '.txt';
+  const index = 'details/paths-' + digest(text) + '.gz';
   const span = Math.max(1024, Math.ceil(paths.size / 16));
   const group = (key: string) => isInspectionPathKey(key) && Number(key) >= 0 ? 1 + Math.floor(Number(key) / span) : 0;
   const shared = new Set<string>();
@@ -54,11 +65,15 @@ export async function writePages(text: string, inspections: AsyncIterable<Inspec
     page.base = '';
     page.events = [];
   }
-  let previous: InspectionRecords | undefined;
+  let previous: Pick<InspectionDraft, 'sha' | 'records'> | undefined;
   for await (const draft of (prepared ?? drafts()) as AsyncIterable<InspectionDraft>) {
     const { sha, records } = draft;
-    if (!previous) await write(index, Buffer.from(text));
-    const changes = previous ? draft.changes ?? recordChanges(previous, records) : { set: records, drop: [] };
+    if (!previous) {
+      const content = Buffer.from(text);
+      if (!await retainPage?.(index, content)) await write(index, gzipSync(content));
+    }
+    const changes = !previous ? { set: records, drop: [] } : draft.changes?.base === previous.sha
+      ? draft.changes : recordChanges(previous.records, records);
     const groups = new Map<number, { set: Record<string, unknown>; drop: string[] }>();
     function changed(key: string) {
       const n = group(key);
@@ -87,13 +102,13 @@ export async function writePages(text: string, inspections: AsyncIterable<Inspec
       for (const [n, base] of reset) pages.set(n, { base: JSON.stringify(base), events: [], length: 0 });
     }
     revisions.set(sha, [...pages.values()].map(page => [page, page.events.length]));
-    previous = records;
+    previous = { sha, records };
   }
   for (const page of pages.values()) await flush(page);
   const refs = new Map<string, string>();
   for (const [sha, cursors] of revisions) {
     const pages = cursors.map(([page, end]) => [page.id, end]);
-    const bytes = Buffer.from(JSON.stringify({ schema: inspectionPagesSchema, sha, index, pages }) + '\n');
+    const bytes = Buffer.from(JSON.stringify({ schema: compactPagesSchema, sha, index, pages }) + '\n');
     const route = 'details/' + sha + '-' + digest(bytes) + '.json';
     await write(route, bytes);
     refs.set(sha, route);

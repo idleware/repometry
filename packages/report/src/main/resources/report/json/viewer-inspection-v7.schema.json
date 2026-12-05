@@ -1,0 +1,46 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:repometry:schema:viewer-inspection:7",
+  "title": "Repometry inspection with compressed path index and page cursors",
+  "type": "object",
+  "required": [
+    "schema",
+    "sha",
+    "index",
+    "pages"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "schema": {
+      "const": "urn:repometry:schema:viewer-inspection:7"
+    },
+    "sha": {
+      "type": "string",
+      "pattern": "^(?:[a-f0-9]{40}|[a-f0-9]{64})$"
+    },
+    "index": {
+      "type": "string",
+      "pattern": "^details/paths-[a-f0-9]{64}\\.gz$"
+    },
+    "pages": {
+      "type": "array",
+      "maxItems": 17,
+      "items": {
+        "type": "array",
+        "minItems": 2,
+        "maxItems": 2,
+        "prefixItems": [
+          {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$"
+          },
+          {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 256
+          }
+        ]
+      }
+    }
+  }
+}

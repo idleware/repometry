@@ -1,4 +1,4 @@
-import { inspectionPagesSchema, readPage } from './inspection-pages.js';
+import { checkInspectionDigest, compactPagesSchema, gzipText, inspectionPagesSchema, packedIndexRoute, readPage } from './inspection-pages.js';
 import { applyInspectionChanges } from './inspection-changes.js';
 import { packJson } from './compact-json.js';
 import { InspectionPaths, inspectionPathIndex, inspectionPathRoute } from './inspection-path-index.js';
@@ -17,7 +17,7 @@ const schemas: Readonly<Record<string, InspectionRecordVersion>> = {
   [inspectionDeltaSchema]: 5,
 };
 export const maxInspectionLinks = 16;
-const inspectionRoute = /^(details|inspection)\/([a-f0-9]{40}|[a-f0-9]{64})-[a-f0-9]{64}\.json$/;
+const inspectionRoute = /^(details|inspection)\/([a-f0-9]{40}|[a-f0-9]{64})-([a-f0-9]{64})\.json$/;
 
 type InspectionFile = {
   readonly version: InspectionRecordVersion;
@@ -102,19 +102,20 @@ export function inspectionDecoder(load: (path: string) => Promise<string | undef
     return readInspectionStrings(await read(path));
   });
   const pages = new Map<string, ReturnType<typeof readPage>>();
-  async function page(id: string) {
+  async function page(id: string, checked: boolean) {
+    const cacheKey = checked ? compactPagesSchema + id : id;
     const path = 'details/page-' + id + '.gz';
-    let result = pages.get(id);
+    let result = pages.get(cacheKey);
     if (!result) {
       result = (async () => {
         const bytes = await loadPage?.(path);
         if (!bytes) throw new Error('Inspection page is unavailable');
-        return readPage(bytes);
+        return readPage(bytes, checked ? id : undefined);
       })();
-      pages.set(id, result);
+      pages.set(cacheKey, result);
       if (pages.size > 34) pages.delete(pages.keys().next().value!);
       try { await result; } catch (error) {
-        if (pages.get(id) === result) pages.delete(id);
+        if (pages.get(cacheKey) === result) pages.delete(cacheKey);
         throw error;
       }
     }
@@ -123,24 +124,29 @@ export function inspectionDecoder(load: (path: string) => Promise<string | undef
   async function readHeader(path: string) {
     const route = inspectionRoute.exec(path);
     if (!route) throw new Error('Invalid inspection route');
-    const header: unknown = JSON.parse(await read(path));
-    if (!isInspectionRecord(header) || header.schema !== inspectionPagesSchema) {
+    const text = await read(path);
+    const header: unknown = JSON.parse(text);
+    if (!isInspectionRecord(header) || (header.schema !== inspectionPagesSchema && header.schema !== compactPagesSchema)) {
       return { legacy: parseFile(path, await unpackInspectionJson(header, sharedStrings)) } as const;
     }
-    if (route[1] === 'inspection' && route[2] === header.sha && typeof header.sha === 'string'
+    if (header.schema === inspectionPagesSchema && route[1] === 'inspection' && route[2] === header.sha && typeof header.sha === 'string'
       && typeof header.index === 'string' && typeof header.inline === 'string') {
-      const bytes = Uint8Array.from(atob(header.inline), char => char.charCodeAt(0));
+      const binary = atob(header.inline);
+      const bytes = new Uint8Array(binary.length);
+      for (let i = 0; i < bytes.length; i++) bytes[i] = binary.charCodeAt(i);
       return { sha: header.sha, local: await readPage(bytes), paths: new InspectionPaths(header.index) } as const;
     }
+    const checked = header.schema === compactPagesSchema;
+    if (checked) checkInspectionDigest(new TextEncoder().encode(text), route[3]!);
     if (route[1] !== 'details' || route[2] !== header.sha || typeof header.sha !== 'string'
-      || typeof header.index !== 'string' || !inspectionPathRoute.test(header.index)
+      || typeof header.index !== 'string' || !(checked ? packedIndexRoute : inspectionPathRoute).test(header.index)
       || !Array.isArray(header.pages) || header.pages.length > 17) throw new Error('Invalid inspection pages');
     const cursors = header.pages.map((cursor: unknown) => {
       if (!Array.isArray(cursor) || cursor.length !== 2 || typeof cursor[0] !== 'string'
         || !/^[a-f0-9]{64}$/.test(cursor[0]) || !Number.isInteger(cursor[1])) throw new Error('Invalid inspection cursor');
       return [cursor[0], Number(cursor[1])] as const;
     });
-    return { sha: header.sha, index: header.index, cursors } as const;
+    return { sha: header.sha, index: header.index, checked, cursors } as const;
   }
   const localHeader = cached(readHeader, 1);
   const staticHeader = cached(readHeader, 128);
@@ -151,6 +157,12 @@ export function inspectionDecoder(load: (path: string) => Promise<string | undef
     return file;
   }
   const indexes = cached(async path => {
+    const packed = packedIndexRoute.exec(path);
+    if (packed) {
+      const bytes = await loadPage?.(path);
+      if (!bytes) throw new Error('Inspection path index is unavailable');
+      return new InspectionPaths(await gzipText(bytes, packed[1]!));
+    }
     if (!inspectionPathRoute.test(path)) throw new Error('Invalid inspection index route');
     return new InspectionPaths(await read(path));
   });
@@ -169,7 +181,7 @@ export function inspectionDecoder(load: (path: string) => Promise<string | undef
     if (header.local) return restoreInspection(header.sha, header.local(0), header.paths, 5);
     if (header.cursors) {
       const [paths, groups] = await Promise.all([indexes(header.index),
-        Promise.all(header.cursors.map(async ([id, end]) => (await page(id))(end)))]);
+        Promise.all(header.cursors.map(async ([id, end]) => (await page(id, header.checked))(end)))]);
       const records: Record<string, unknown> = Object.create(null);
       for (const group of groups) {
         for (const [key, value] of Object.entries(group)) {

@@ -48,8 +48,14 @@ export function inspectionColumnValues(value: unknown, depth = 0): unknown[] {
     const columns: unknown[][] = (kind === 1 ? data : children).map(expand);
     const first = columns[0];
     if (!first || !columns.every(column => column.length === first.length)) throw invalid();
-    return first.map((_, index) => kind === 1 ? columns.map(column => column[index])
-      : Object.fromEntries(data.map((key, field) => [key, columns[field]![index]])));
+    if (kind === 1) return first.map((_, index) => columns.map(column => column[index]));
+    // Define even "__proto__" as an own data field. Every row then has the same keys in the same order.
+    const shape = Object.fromEntries(data.map(key => [key, undefined]));
+    return first.map((_, index) => {
+      const row = { ...shape } as Record<string, unknown>;
+      for (let field = 0; field < data.length; field++) row[data[field]] = columns[field]![index];
+      return row;
+    });
   }
   if (kind === 2) {
     const flat = expand(children);
