@@ -4,7 +4,7 @@ import type { Clause } from './viewer-filter.js';
 import { languageColor } from './viewer-languages.js';
 import type { Suggestion } from './viewer-suggest.js';
 
-export interface QueryField {
+interface QueryField {
   readonly element: HTMLElement;
   /** Text typed but not yet made a chip; it filters paths as you type. */
   readonly text: () => string;

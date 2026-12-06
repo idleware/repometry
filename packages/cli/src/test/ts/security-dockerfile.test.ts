@@ -7,7 +7,11 @@ import type { DataContract } from '@repometry/core/internal/engine/plugin.js';
 import { findingResult } from '@repometry/core/internal/model/finding.js';
 import type { Finding } from '@repometry/core/internal/model/finding.js';
 import { sourceFile, workingSnapshot } from '@repometry/core/internal/model/snapshot.js';
-import { dockerfile } from '@repometry/inspections/internal/security/dockerfile.js';
+import { pluginScope } from '@repometry/core/internal/usecases/analysis/plugin-scope.js';
+import manifest from '@repometry/dockerfile';
+import { optionalPlugin, workspaceVersion } from './helpers/optional-plugins.js';
+
+const dockerfile = await optionalPlugin('@repometry/dockerfile');
 
 const digest = (char: string): string => `sha256:${char.repeat(64)}`;
 
@@ -23,8 +27,8 @@ async function scan(text: string, path = 'Dockerfile'): Promise<readonly Finding
   assert.ok(findingResult.accepts(result));
   for (const finding of result.findings) {
     assert.equal(finding.tool, 'dockerfile');
-    assert.equal(finding.category, 'infrastructure');
-    assert.deepEqual(Object.keys(finding).slice(0, 3), ['tool', 'category', 'rule']);
+    assert.equal(finding.category, 'security');
+    assert.deepEqual(Object.keys(finding).slice(-3), ['tool', 'rule', 'category']);
     assert.equal(finding.path, path);
     assert.match(finding.message, /^[A-Z].*\.$/);
     assert.doesNotMatch(finding.message, /\.\s/);
@@ -42,15 +46,16 @@ function dockerfileOf(...lines: string[]): string {
 
 test('the plugin declares a security manifest with one scan inspection over container files', () => {
   assert.equal(dockerfile.id, 'dockerfile');
-  assert.equal(dockerfile.version, '1.0.0');
+  assert.equal(dockerfile.version, workspaceVersion('dockerfile'));
   assert.equal(dockerfile.api, pluginApi);
   assert.deepEqual(dockerfile.kinds, ['security']);
-  assert.deepEqual(dockerfile.claims, { globs: ['**/Dockerfile', '**/Dockerfile.*', '**/*.dockerfile', '**/Containerfile'] });
+  assert.deepEqual(manifest.include, ['**/Dockerfile', '**/Dockerfile.*', '**/*.dockerfile', '**/Containerfile']);
+  assert.deepEqual(pluginScope(dockerfile), { include: manifest.include });
   assert.deepEqual(dockerfile.produces, [{ contract: findingResult.id, persistence: 'report' }]);
   assert.deepEqual(dockerfile.rules?.map(rule => rule.id), ['unpinned-base-image', 'runs-as-root', 'remote-add', 'pipe-to-shell',
     'secret-in-env', 'apt-unpinned-upgrade', 'sudo-usage']);
   for (const rule of dockerfile.rules ?? []) {
-    assert.equal(rule.category, 'infrastructure');
+    assert.equal(rule.category, 'security');
     assert.match(rule.description ?? '', /^[A-Z].*\.$/);
     assert.doesNotMatch(rule.description ?? '', /\.\s/);
   }

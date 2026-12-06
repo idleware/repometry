@@ -31,7 +31,7 @@ export interface ReviewInputs {
   readonly settingsFromMergeBase?: boolean;
 }
 
-export const coverageDefaults = { minimumPercent: 80, minimumLines: 20 } as const;
+const coverageDefaults = { minimumPercent: 80, minimumLines: 20 } as const;
 const hostOperations = new Set(['git/churn', 'source/claims']);
 const mergeBaseSettingsNote = "repometry.config.json changes in this pull request. The review uses the merge base configuration.";
 const settingsNote = 'This change edits the Repometry configuration, which can hide issues from this check.';

@@ -1,0 +1,8 @@
+{
+  ".env": "APP_PORT=3030\n",
+  ".github/workflows/ci.yml": "name: ci\non: push\njobs:\n  build:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: actions/checkout@v4\n      - uses: example/setup@main\n      - run: echo \"${{ github.head_ref }}\"\n",
+  "Dockerfile": "FROM node:latest\nADD https://example.com/tool.tar.gz /opt/\nRUN curl -sSL https://example.com/install.sh | sh\n",
+  "docker/Dockerfile.dev": "FROM node\nRUN sudo apt-get upgrade -y\n",
+  "package.json": "{\n  \"name\": \"fixture\",\n  \"version\": \"1.0.0\",\n  \"license\": \"MIT\",\n  \"scripts\": { \"postinstall\": \"node setup.js\" },\n  \"dependencies\": { \"left-pad\": \"*\", \"tool\": \"http://example.com/tool.tgz\" }\n}\n",
+  "src/app.js": "import { createHash } from 'node:crypto';\nexport const run = input => eval(input);\nexport const digest = text => createHash('md5').update(text).digest('hex');\nexport const api = 'http://example.com/api';\n"
+}

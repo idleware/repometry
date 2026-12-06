@@ -107,7 +107,7 @@ export function unreadRow(entries: readonly Row[], span: number, expanded: boole
 }
 
 /** What a sortable column says in its header: its name, the way its first click sorts, and whether it holds figures. */
-export interface SortableColumn {
+interface SortableColumn {
   readonly label: string;
   readonly ascending?: boolean | undefined;
   /** Figures align right; every column after the first holds them unless it says otherwise. */

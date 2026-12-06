@@ -12,6 +12,8 @@ import { fileTypes } from '@repometry/core/internal/model/file-types.js';
 import { findingCategories } from '@repometry/core/internal/model/finding.js';
 import { builtInPlugins } from '../../main/ts/compose/built-ins.js';
 import { babelProvider, jsSecurity } from '@repometry/language-javascript';
+import actionsSecurity from '@repometry/actions-security';
+import dockerfile from '@repometry/dockerfile';
 import summarySchema from '@repometry/report/internal/schemas/repository-summary-v1.schema.json' with { type: 'json' };
 
 /**
@@ -39,6 +41,8 @@ const packages = [
   ...languageProviders,
   { name: '@repometry/advisories', dir: '../advisories', prefix: 'advisories/', rank: 2 },
   { name: '@repometry/registry', dir: '../registry', prefix: 'registry/', rank: 2 },
+  { name: '@repometry/actions-security', dir: '../actions-security', prefix: 'actions-security/', rank: 2 },
+  { name: '@repometry/dockerfile', dir: '../dockerfile', prefix: 'dockerfile/', rank: 2 },
   { name: '@repometry/inspections', dir: '../inspections', prefix: inspectionPackagePrefix, rank: 2 },
   { name: '@repometry/report', dir: '../report', prefix: reportPackagePrefix, rank: 2 },
   { name: '@repometry/cli', dir: '.', prefix: '', rank: 4 },
@@ -100,6 +104,8 @@ const dependencies: Readonly<Record<string, readonly string[]>> = {
   core: [],
   advisories: ['core', 'lockparse'],
   registry: ['core', 'lockparse'],
+  'actions-security': ['core'],
+  dockerfile: ['core'],
   plugins: ['core'],
   // The cache folder is resolved in core, so the registry plugin shares it.
   'api/cache': ['core'],
@@ -248,9 +254,9 @@ test('module imports match their declared boundaries and runtime imports are acy
   assertAcyclic(files, edges);
 });
 
-// Core and compose name no plugin: ids come from the composition root, never from a list kept here. The JavaScript
-// plugins left the built-ins for a package and stay off limits too.
-const pluginIds = new Set([...builtInPlugins, babelProvider, jsSecurity].map(({ id }) => id));
+// Core and compose name no plugin: ids come from the composition root, never from a list kept here. The JavaScript,
+// GitHub Actions and Dockerfile plugins left the built-ins for packages and stay off limits too.
+const pluginIds = new Set([...builtInPlugins, babelProvider, jsSecurity, actionsSecurity, dockerfile].map(({ id }) => id));
 const compositionRoot = 'compose/built-ins.ts';
 
 // Core's own words that happen to equal a plugin id. Each is allowed everywhere in core and compose, for its reason.

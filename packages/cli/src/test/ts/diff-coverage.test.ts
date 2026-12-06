@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { addedRanges, hasGitLineCoordinates, rawChanges } from '../../main/ts/api/git/changes.js';
+import { hasGitLineCoordinates, lineRanges, patchHunks, rawChanges } from '../../main/ts/api/git/changes.js';
 import type { GitChanges } from '../../main/ts/api/git/changes.js';
 import { assessDiffCoverage } from '@repometry/core/internal/usecases/diff-coverage-policy.js';
 import { execute } from '@repometry/core/internal/engine/execute.js';
@@ -21,7 +21,7 @@ test('Git changes preserve paths and use only the added side of hunks', () => {
   const raw = [`:100644 100644 ${old} ${next} R85`, first, second, ''].join('\0');
   assert.deepEqual(rawChanges(raw), [{ path: second, mode: '100644', oid: next, previous: { path: first, oid: old } }]);
   const patch = '@@ -2,2 +1,0 @@\n-a\u2028@@ -5 +6 @@\n-b\n@@ -9 +7 @@\n-old\n+new\n@@ -14,0 +13,2 @@ function f()\n+next\n+next\n';
-  assert.deepEqual(addedRanges(patch), [{ first: 7, last: 7 }, { first: 13, last: 14 }]);
+  assert.deepEqual(lineRanges(patchHunks(patch).map(hunk => hunk.head)), [{ first: 7, last: 7 }, { first: 13, last: 14 }]);
 });
 
 test('Git line coordinates allow Unicode separators in JS/TS while guarding legacy line breaks', () => {

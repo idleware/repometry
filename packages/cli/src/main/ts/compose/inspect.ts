@@ -9,7 +9,6 @@ import { importFindings } from '../api/import/finding-import.js';
 import { hasCoverageInputs } from '../api/import/lcov-files.js';
 import { readInspectionCoverage } from './inspection-coverage.js';
 import type { CoverageInputs } from '../api/import/lcov-files.js';
-import type { OperationCacheOptions } from '@repometry/core/internal/engine/operation-cache.js';
 import type { Plugin } from '@repometry/core/internal/engine/plugin.js';
 import type { FindingIgnoreRule } from '@repometry/core/internal/model/finding-ignore.js';
 import { reportSchema } from '@repometry/core/internal/model/report.js';
@@ -49,7 +48,6 @@ export interface InspectRequest extends CoverageInputs {
   /** Trusted in-process plugins. */
   readonly plugins?: readonly Plugin[];
   readonly parsers?: ParserOrder;
-  readonly operationCache?: OperationCacheOptions;
 }
 
 interface InspectionExecution {
@@ -75,7 +73,7 @@ export function inspect(request: InspectRequest): Promise<Report> {
 export async function inspectWithOptions(request: InspectRequest,
   { history, deferSummary = false, save = true, recordChurn = true, inventory, progress = silentProgress, threads,
     inspectionKey, importKey, carried, readImportBytes, licenseEvidence }: InspectionExecution = {}): Promise<Report> {
-  const { findingInputs = [], licenseInputs = [], plugins = [], operationCache } = request;
+  const { findingInputs = [], licenseInputs = [], plugins = [] } = request;
   const languages = history?.languages(plugins, request.parsers) ?? languageRegistry(plugins, request.parsers);
   const customExclusions = normalizeExclusions(request.exclude ?? []);
   const fromLockfiles = licenseInputs.length === 0 && carried?.license === undefined;
@@ -93,7 +91,7 @@ export async function inspectWithOptions(request: InspectRequest,
       selectLicenseEvidence(carried?.license, sourceExclusionMatcher(customExclusions)) ?? licenseEvidence
       ?? readLicenseImports(licenseInputs, source.root) } : {}),
     analyze: async input => {
-      const report = withConfiguredPlugins(await analyzeSnapshot(input, languages, operationCache, history, progress, threads), plugins);
+      const report = withConfiguredPlugins(await analyzeSnapshot(input, languages, history, progress, threads), plugins);
       return inspectionKey === undefined ? report : { ...report, appliedConfig: { ...report.appliedConfig, inspectionKey,
         ...(importKey === undefined ? {} : { importKey }) } };
     },
@@ -123,7 +121,7 @@ async function readSource(request: InspectRequest, selection: GitSelection, save
   } };
 }
 
-export async function attachFindings(report: Report, inputs: readonly FindingInput[], root: string, findingRoot: string,
+async function attachFindings(report: Report, inputs: readonly FindingInput[], root: string, findingRoot: string,
   excludes: (path: string) => boolean, readBytes?: (path: string) => Promise<Buffer>): Promise<Report> {
   const known = report.subject.kind === 'commit'
     ? new Set((await gitTreeFiles(root, report.subject.id)).map(entry => entry.path)) : undefined;

@@ -3,7 +3,7 @@ import { repometryUserAgent } from '@repometry/core/internal/model/network-clien
 const responseLimit = 16 * 1024 * 1024;
 const redirects = 3;
 
-export const requestTimeout = 10_000;
+const requestTimeout = 10_000;
 
 /** Reads one registry document: parsed JSON or text, or undefined when the registry does not know it. */
 export type Get = (url: string, format: 'json' | 'text') => Promise<unknown>;

@@ -2,7 +2,7 @@ import type { DataContract } from '../engine/plugin.js';
 import { isRecord } from './plugin-data.js';
 
 /** Ecosystems whose public registry publishes metadata for each package version. */
-export const registryEcosystems = ['npm', 'pypi', 'cargo', 'rubygems', 'nuget', 'composer', 'hex', 'pub', 'maven', 'go', 'cran', 'cpan'] as const;
+const registryEcosystems = ['npm', 'pypi', 'cargo', 'rubygems', 'nuget', 'composer', 'hex', 'pub', 'maven', 'go', 'cran', 'cpan'] as const;
 export type RegistryEcosystem = typeof registryEcosystems[number];
 
 /** What a public registry declares for one package version. */

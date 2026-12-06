@@ -9,7 +9,7 @@ import { catalog } from './spdx-catalog.js';
  * `name` covers SPDX full names, PyPI trove classifiers, Maven POM license names and canonical license URLs.
  * `cpan` covers the license strings of CPAN::Meta::Spec, which only CPAN metadata uses.
  */
-export type LicenseVocabulary = 'name' | 'cpan';
+type LicenseVocabulary = 'name' | 'cpan';
 
 // trove-classifiers 2026.9.21.13: the License classifiers that name a version or an SPDX identifier, or whose title
 // is the SPDX or OSI name of exactly one license. "v3" names that version alone: "v3 or later" is its own classifier.

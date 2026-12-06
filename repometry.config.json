@@ -5,6 +5,12 @@
       "use": "@repometry/advisories"
     },
     {
+      "use": "@repometry/actions-security"
+    },
+    {
+      "use": "@repometry/dockerfile"
+    },
+    {
       "use": "licenses",
       "options": {
         "policy": "osi-approved"
@@ -75,6 +81,20 @@
         "packages/advisories/*"
       ],
       "description": "@repometry/advisories: optional OSV advisory checks"
+    },
+    {
+      "name": "actions-security",
+      "include": [
+        "packages/actions-security/*"
+      ],
+      "description": "@repometry/actions-security: optional GitHub Actions workflow security checks"
+    },
+    {
+      "name": "dockerfile",
+      "include": [
+        "packages/dockerfile/*"
+      ],
+      "description": "@repometry/dockerfile: optional Dockerfile security checks"
     },
     {
       "name": "lockparse",

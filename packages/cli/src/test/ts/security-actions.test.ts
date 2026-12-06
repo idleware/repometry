@@ -5,7 +5,11 @@ import type { DataContract } from '@repometry/core/internal/engine/plugin.js';
 import { findingResult } from '@repometry/core/internal/model/finding.js';
 import type { Finding } from '@repometry/core/internal/model/finding.js';
 import { workingSnapshot } from '@repometry/core/internal/model/snapshot.js';
-import { actionsSecurity } from '@repometry/inspections/internal/security/actions-security.js';
+import { pluginScope } from '@repometry/core/internal/usecases/analysis/plugin-scope.js';
+import manifest from '@repometry/actions-security';
+import { optionalPlugin } from './helpers/optional-plugins.js';
+
+const actionsSecurity = await optionalPlugin('@repometry/actions-security');
 
 const sha = 'b4ffde65f46336ab88eb53be808477a3936bae11';
 
@@ -20,7 +24,7 @@ async function scan(text: string, path = '.github/workflows/ci.yml'): Promise<re
   assert.ok(findingResult.accepts(result));
   for (const finding of result.findings) {
     assert.equal(finding.tool, 'actions-security');
-    assert.equal(finding.category, 'infrastructure');
+    assert.equal(finding.category, 'security');
     assert.equal(finding.path, path);
     assert.match(finding.message, /^[A-Z][^\n]*\.$/);
   }
@@ -32,17 +36,18 @@ async function rules(text: string, ignore: readonly string[] = ['persisted-crede
   return (await scan(text)).filter(finding => !ignore.includes(finding.rule)).map(({ rule, line, level }) => [rule, line, level]);
 }
 
-test('the manifest declares a security plugin for workflow and action files with described infrastructure rules', async () => {
+test('the manifest declares a security plugin for workflow and action files with described security rules', async () => {
   assert.equal(actionsSecurity.id, 'actions-security');
   assert.deepEqual(actionsSecurity.kinds, ['security']);
-  assert.deepEqual(actionsSecurity.claims?.globs, ['.github/workflows/*.yml', '.github/workflows/*.yaml', 'action.yml', 'action.yaml']);
+  assert.deepEqual(manifest.include, ['.github/workflows/*.yml', '.github/workflows/*.yaml', 'action.yml', 'action.yaml']);
+  assert.deepEqual(pluginScope(actionsSecurity), { include: manifest.include });
   assert.deepEqual(actionsSecurity.produces, [{ contract: findingResult.id, persistence: 'report' }]);
   assert.deepEqual(actionsSecurity.rules?.map(rule => rule.id), [
     'unpinned-action', 'unpinned-first-party-action', 'script-injection', 'pull-request-target-checkout',
     'excessive-permissions', 'missing-permissions', 'persisted-credentials', 'secrets-inherit',
   ]);
   for (const rule of actionsSecurity.rules ?? []) {
-    assert.equal(rule.category, 'infrastructure');
+    assert.equal(rule.category, 'security');
     assert.match(rule.description ?? '', /^[A-Z][^\n]*\.$/);
   }
   const workflow = 'on: push\njobs:\n  build:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: actions/checkout@v4\n';

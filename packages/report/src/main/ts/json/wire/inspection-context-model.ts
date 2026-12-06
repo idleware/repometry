@@ -7,7 +7,7 @@ export interface IgnoreView {
 
 export type ProfileBoundary = 'changed' | 'unavailable';
 
-export interface SourceExclusions {
+interface SourceExclusions {
   readonly paths: readonly string[];
   readonly directories: readonly string[];
 }

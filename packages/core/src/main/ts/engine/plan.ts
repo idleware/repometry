@@ -4,9 +4,9 @@ import { pluginApi } from './plugin.js';
 import type { Operation, Plugin, ProductDeclaration } from './plugin.js';
 import { manifestProducts } from './manifest.js';
 
-export type InputBinding = { readonly external: string } | { readonly operation: string };
+type InputBinding = { readonly external: string } | { readonly operation: string };
 
-export interface PlanRequest {
+interface PlanRequest {
   readonly plugins: readonly Plugin[];
   readonly select: readonly string[];
   readonly inputs: ReadonlyMap<string, string>;
@@ -19,14 +19,12 @@ export interface PlannedOperation {
   readonly inputs: ReadonlyMap<string, InputBinding>;
   readonly declaration?: ProductDeclaration;
   readonly validateOutput?: (value: unknown) => boolean;
-  readonly cacheIdentity?: string;
 }
 
 
 interface IndexedOperation {
   readonly operation: Operation;
   readonly declaration: ProductDeclaration;
-  readonly cacheIdentity?: string;
 }
 
 type OperationIndex = ReadonlyMap<string, IndexedOperation>;
@@ -79,11 +77,10 @@ function bindInput(inputs: PlanRequest['inputs'], index: OperationIndex, port: s
   return binding;
 }
 
-function plannedOperation(key: string, { operation, declaration, cacheIdentity }: IndexedOperation,
+function plannedOperation(key: string, { operation, declaration }: IndexedOperation,
   inputs: ReadonlyMap<string, InputBinding>): PlannedOperation {
   return { key, operation, inputs, declaration,
-    ...(declaration.schema === undefined ? {} : { validateOutput: validateSchema(declaration.schema, key) }),
-    ...(cacheIdentity === undefined ? {} : { cacheIdentity }) };
+    ...(declaration.schema === undefined ? {} : { validateOutput: validateSchema(declaration.schema, key) }) };
 }
 
 function validateSchema(schema: NonNullable<ProductDeclaration['schema']>, key: string): (value: unknown) => boolean {
@@ -135,15 +132,7 @@ function indexOperation(index: Map<string, IndexedOperation>, plugin: Plugin, op
   if (!operationScopes.has(operation.scope)) throw new Error(`Invalid operation scope: ${key}`);
   const declaration = products.get(operation.output.id);
   if (!declaration) throw new Error(`Undeclared output for ${key}: ${operation.output.id}`);
-  index.set(key, { operation, declaration,
-    ...(declaration.persistence === 'cache' ? { cacheIdentity: cacheIdentity(plugin, operation, declaration) } : {}) });
-}
-
-function cacheIdentity(plugin: Plugin, operation: Operation, declaration: ProductDeclaration): string {
-  return JSON.stringify([
-    plugin.api, plugin.version, Object.entries(plugin.tools ?? {}).sort(), plugin.settings, operation.scope, operation.implementation,
-    declaration.contract, declaration.schema,
-  ]);
+  index.set(key, { operation, declaration });
 }
 
 function candidatesFor(contract: string, inputs: ReadonlyMap<string, string>, index: OperationIndex): InputBinding[] {

@@ -4,7 +4,7 @@ import { coberturaToLcov } from './cobertura.js';
 import { goCoverSource, goCoverToLcov } from './go-cover.js';
 import type { CoverageSource } from './go-cover.js';
 
-export type LcovFiles = string | readonly string[];
+type LcovFiles = string | readonly string[];
 
 export interface CoverageInputs {
   readonly lcov?: LcovFiles;

@@ -28,7 +28,7 @@ const fence = (lang, text) => '```' + lang + '\n' + text + '\n```';
 
 function install(name) {
   const id = name.slice('@repometry/'.length);
-  const plugin = id.startsWith('language-') || id.startsWith('lint-') || id === 'advisories' || id === 'registry';
+  const plugin = id.startsWith('language-') || id.startsWith('lint-') || ['advisories', 'registry', 'actions-security', 'dockerfile'].includes(id);
   if (!plugin) return fence('sh', `npm install ${name}`);
   const lines = [fence('sh', `npm install --save-dev @repometry/cli ${name}`), 'Turn it on in `repometry.config.json`:',
     fence('json', `{ "plugins": ["${name}"] }`)];

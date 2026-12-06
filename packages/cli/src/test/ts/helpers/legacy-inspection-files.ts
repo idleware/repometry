@@ -1,10 +1,10 @@
 import { digest } from '@repometry/core/internal/model/snapshot.js';
 import { recordChanges } from '@repometry/report/internal/json/wire/inspection-changes.js';
-import { packedInspectionFile, maxInspectionLinks } from '@repometry/report/internal/json/wire/inspection-delta.js';
+import { inspectionDeltaSchema, maxInspectionLinks } from '@repometry/report/internal/json/wire/inspection-delta.js';
 import { packJson } from '@repometry/report/internal/json/wire/compact-json.js';
-import { inspectionPartSpan, inspectionRowsSchema, splitInspectionRows } from '@repometry/report/internal/json/wire/inspection-parts.js';
-import { InspectionPaths } from '@repometry/report/internal/json/wire/inspection-path-index.js';
-import { inspectionRecords } from '@repometry/report/internal/json/wire/inspection-records.js';
+import { inspectionRowsSchema } from '@repometry/report/internal/json/wire/inspection-parts.js';
+import { InspectionPaths, inspectionPathIndex } from '@repometry/report/internal/json/wire/inspection-path-index.js';
+import { inspectionRecords, isInspectionPathKey } from '@repometry/report/internal/json/wire/inspection-records.js';
 import type { InspectionRecords } from '@repometry/report/internal/json/wire/inspection-records.js';
 import type { InspectionAsset } from '@repometry/report/internal/json/wire/inspection-details-model.js';
 
@@ -111,4 +111,71 @@ async function writeInspectionDrafts(text: string, newestFirst: AsyncIterable<In
     previous = records;
   }
   return references;
+}
+
+type ChangeReference = { readonly chain: readonly string[]; readonly drop: readonly string[] };
+
+/** A keyframe names the parts that hold its path records; a change names its chain instead. */
+function packedInspectionFile(sha: string, index: string, set: InspectionRecords, change?: ChangeReference,
+  parts?: readonly string[]) {
+  return packJson({ schema: inspectionDeltaSchema, sha, index, ...change, ...(parts === undefined ? {} : { parts }), set });
+}
+
+export function inspectionFile(sha: string, index: string, set: InspectionRecords, change?: ChangeReference): string {
+  return JSON.stringify(packedInspectionFile(sha, index, set, change)) + '\n';
+}
+
+export function localInspectionFile(asset: InspectionAsset): string {
+  const index = inspectionPathIndex([asset]);
+  return inspectionFile(asset.sha, index, inspectionRecords(asset, new InspectionPaths(index)));
+}
+
+const partsPerFrame = 48;
+const minPartBytes = 32 * 1024;
+
+/**
+ * How many positions a part covers on average: a large frame splits into about 48 parts, a small one into fewer of at
+ * least 32 KiB. An export decides it once, from its newest frame, so every frame cuts at the same positions.
+ */
+function inspectionPartSpan(positions: number, records: InspectionRecords): number {
+  let bytes = 0;
+  for (const [key, value] of Object.entries(records)) if (isInspectionPathKey(key)) bytes += JSON.stringify(value).length;
+  const parts = Math.min(partsPerFrame, Math.max(1, Math.floor(bytes / minPartBytes)));
+  return Math.max(1, Math.ceil((positions + 1) / parts));
+}
+
+/** FNV-1a over the decimal position: a part ends after a position whose hash the span divides, whatever its record holds. */
+function endsPart(position: number, span: number): boolean {
+  const text = String(position);
+  let hash = 0x811c9dc5;
+  for (let index = 0; index < text.length; index++) hash = Math.imul(hash ^ text.charCodeAt(index), 0x01000193) >>> 0;
+  return hash % span === 0;
+}
+
+/**
+ * Splits a frame's path records into runs of positions with fixed cuts, so a part whose records did not change is the
+ * same part in the next frame. The other records stay in the frame.
+ */
+function splitInspectionRows(records: InspectionRecords, span: number) {
+  const rest: Record<string, unknown> = {};
+  const positions: number[] = [];
+  for (const [key, value] of Object.entries(records)) {
+    if (isInspectionPathKey(key)) positions.push(Number(key));
+    else rest[key] = value;
+  }
+  positions.sort((left, right) => left - right);
+  const parts: Record<string, unknown>[] = [];
+  let current: Record<string, unknown> = {};
+  let empty = true;
+  for (const position of positions) {
+    current[position] = records[position];
+    empty = false;
+    if (endsPart(position, span)) {
+      parts.push(current);
+      current = {};
+      empty = true;
+    }
+  }
+  if (!empty) parts.push(current);
+  return { rest, parts };
 }

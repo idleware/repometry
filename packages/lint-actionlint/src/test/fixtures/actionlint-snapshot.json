@@ -1,0 +1,5 @@
+{
+  ".github/actionlint.yaml": "self-hosted-runner:\n  labels:\n    - linux-arm\n",
+  ".github/workflows/broken.yaml": "name: broken\non: push\njobs:\n  test:\n    runs-on: linux-arm\n    timeout-minutes: abc\n    steps:\n      - run: echo hi\n        shell: bashh\n",
+  ".github/workflows/ci.yml": "name: ci\non: issues\njobs:\n  build:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: actions/checkout@v2\n      - uses: some-owner/unknown-action@main\n      - run: echo ${{ github.event.issue.title }}\n      - run: echo \"${{ matrix.missing }}\"\n"
+}

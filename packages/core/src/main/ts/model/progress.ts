@@ -13,7 +13,7 @@ export interface Progress {
 /** Milliseconds per phase name, in the order the phases first ran. */
 export type PhaseTimes = Readonly<Record<string, number>>;
 
-export interface DigestOptions {
+interface DigestOptions {
   readonly failed?: boolean;
   /** Commits inspected by a range, for the wall time and the pace. */
   readonly commits?: number;

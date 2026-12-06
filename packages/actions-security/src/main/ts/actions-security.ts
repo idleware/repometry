@@ -1,7 +1,5 @@
-import { findingResult } from '@repometry/core/internal/engine/author-contracts.js';
-import type { Finding, FindingResult } from '@repometry/core/internal/engine/author-contracts.js';
-import { bundledPlugin, pluginManifestSchema } from '@repometry/core/internal/engine/plugin-manifest.js';
-import { sourceFile } from '@repometry/core/internal/model/snapshot.js';
+import { findingResult, pluginManifestSchema, sourceFile } from '@repometry/core';
+import type { Finding, FindingResult, PluginManifest } from '@repometry/core';
 import { entriesOf, entryOf, itemsOf, readYaml, textOf, valueOf } from './actions-yaml.js';
 import type { Entry, Scalar, YamlNode } from './actions-yaml.js';
 
@@ -30,23 +28,21 @@ type RuleId = keyof typeof ruleCatalog;
 
 const paths = ['.github/workflows/*.yml', '.github/workflows/*.yaml', 'action.yml', 'action.yaml'];
 
-export const actionsSecurity = {
-  ...bundledPlugin({
-    schema: pluginManifestSchema, id: tool, version: '1.0.0', category: 'security',
-    include: paths,
-    checks: Object.entries(ruleCatalog).map(([id, { description }]) => ({ id, description })),
-    create: () => ({
-      produces: [{ contract: findingResult.id, persistence: 'report' }],
-      operations: [{
-        id: 'scan', role: 'inspection', inputs: { source: sourceFile }, output: findingResult,
-        execute(inputs): FindingResult {
-          const { path, bytes } = inputs.read('source', sourceFile);
-          return { measurements: [], findings: audit(path, new TextDecoder().decode(bytes)) };
-        },
-      }],
-    }),
-  }, { tool: tool, category: 'infrastructure' }),
-  claims: { globs: paths },
+/** The GitHub Actions security plugin: it audits workflow and action files without running anything. */
+export const actionsSecurity: PluginManifest = {
+  schema: pluginManifestSchema, id: tool, category: 'security',
+  include: paths,
+  checks: Object.entries(ruleCatalog).map(([id, { description }]) => ({ id, description })),
+  create: () => ({
+    produces: [{ contract: findingResult.id, persistence: 'report' }],
+    operations: [{
+      id: 'scan', role: 'inspection', inputs: { source: sourceFile }, output: findingResult,
+      execute(inputs): FindingResult {
+        const { path, bytes } = inputs.read('source', sourceFile);
+        return { measurements: [], findings: audit(path, new TextDecoder().decode(bytes)) };
+      },
+    }],
+  }),
 };
 
 // Audits

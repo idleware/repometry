@@ -1,4 +1,4 @@
-export type SourceColumns = 'bytes' | 'codepoints' | 'utf16';
+type SourceColumns = 'bytes' | 'codepoints' | 'utf16';
 
 export interface Span {
   readonly start: number;

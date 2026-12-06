@@ -32,7 +32,7 @@ export interface Entry extends YamlSpan {
   readonly flags?: { readonly dev: boolean; readonly optional: boolean };
 }
 
-export interface PnpmLock {
+interface PnpmLock {
   readonly major: PnpmMajor;
   /** Undefined when the lockfile does not say what its projects depend on. */
   readonly importers?: readonly Importer[];

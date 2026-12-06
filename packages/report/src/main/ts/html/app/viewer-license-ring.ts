@@ -30,7 +30,7 @@ export function ringCanvas(): SVGSVGElement {
 }
 
 /** A part of a ring: how much it counts, its band, its name on hover, and a colour of its own where it has one. */
-export interface RingPart {
+interface RingPart {
   readonly amount: number;
   readonly band: string;
   readonly title: string;

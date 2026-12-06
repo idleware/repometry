@@ -112,7 +112,7 @@ export function findingsSort(row: DependencyRow): number {
   return levels.length ? (levelOrder[levels[0]!] + 1) * 100_000 - levels.length : Number.MAX_SAFE_INTEGER;
 }
 
-export type Directness = { readonly kind: 'direct' } | { readonly kind: 'indirect' } | { readonly kind: 'unrecorded' }
+type Directness = { readonly kind: 'direct' } | { readonly kind: 'indirect' } | { readonly kind: 'unrecorded' }
   | { readonly kind: 'via'; readonly through: string };
 
 /** Whether the project requires a package itself, and otherwise which direct dependency brings it in, where recorded. */
@@ -153,7 +153,7 @@ function labelsOf(item: DependencyPackage): readonly string[] {
   return item.groups.length ? item.groups : [''];
 }
 
-export interface GroupOption {
+interface GroupOption {
   readonly key: string;
   readonly input: DependencyInput;
   /** The label, or the empty string for packages without one. */
@@ -187,7 +187,7 @@ export function groupsLabel(chosen: readonly GroupOption[], several: boolean): s
   return `${ecosystemOf(input!) ?? input!.path}: ${text}`;
 }
 
-export interface RowFilter {
+interface RowFilter {
   readonly show?: Show | undefined;
   readonly query: string;
   readonly groups: ReadonlySet<string>;
@@ -267,7 +267,7 @@ export function columnSpecs(inputs: readonly DependencyInput[]): ColumnSpec[] {
   return columns.filter(column => column.recorded !== false).map(({ recorded, ...column }) => column);
 }
 
-export interface DependencyTotals {
+interface DependencyTotals {
   readonly packages: number;
   /** Direct packages among those of inputs that record directness; absent where none does. */
   readonly direct?: number;

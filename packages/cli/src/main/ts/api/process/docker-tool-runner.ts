@@ -19,7 +19,7 @@ const defaultPids = 128;
 const proxyOverrides = ['HTTP_PROXY', 'HTTPS_PROXY', 'FTP_PROXY', 'ALL_PROXY', 'NO_PROXY']
   .flatMap(name => ['--env', `${name}=`, '--env', `${name.toLowerCase()}=`]);
 
-export interface DockerToolLimits {
+interface DockerToolLimits {
   readonly memoryBytes?: number;
   readonly pidsLimit?: number;
 }

@@ -5,7 +5,7 @@ import type { ColumnSpec, DependencyAdvisory, DependencyInput, DependencyPackage
 import { issueLevels } from './viewer-issue-group.js';
 
 export const kindNames: Readonly<Record<DependencyPackage['licenseKind'], string>> = { osi: 'OSI-approved', other: 'Other license', unknown: 'Unknown' };
-export const sourceNames: Readonly<Record<NonNullable<DependencyPackage['source']>, string>> = {
+const sourceNames: Readonly<Record<NonNullable<DependencyPackage['source']>, string>> = {
   registry: 'Registry', git: 'Git', url: 'URL', file: 'File', workspace: 'Workspace',
 };
 
@@ -35,7 +35,7 @@ export function levelState(item: { readonly level: DependencyAdvisory['level']; 
  * side panel lists them by kind. Empty where it has none. A package with advisories leads to them in the Advisories
  * view, where the page offers it.
  */
-export function findingsValue(row: DependencyRow, advisoriesLink?: string): HTMLElement {
+function findingsValue(row: DependencyRow, advisoriesLink?: string): HTMLElement {
   const levels = findingLevels(row);
   const cell = advisoriesLink !== undefined && row.advisories.length ? link(advisoriesLink, '', 'deps-finding-cell')
     : element('span', 'deps-finding-cell');
@@ -54,7 +54,7 @@ export function groupsValue(item: DependencyPackage): HTMLElement {
 }
 
 /** Direct, the direct dependency that brings the package in, or why neither is known. */
-export function directValue(row: DependencyRow): HTMLElement {
+function directValue(row: DependencyRow): HTMLElement {
   const known = directness(row);
   if (known.kind === 'direct') return element('span', '', 'Direct');
   if (known.kind === 'indirect') return element('span', '', 'Indirect');

@@ -52,7 +52,7 @@ export function qualitySummary(report: Report): QualitySummary {
   };
 }
 
-export interface LegalSummary {
+interface LegalSummary {
   readonly grade: Grade;
   readonly checked: number;
   readonly inputs: number;
@@ -152,13 +152,13 @@ function gradeMeasuredFiles(report: Report, code: ReadonlyMap<string, number> | 
     ...(!complete && debtRatio !== null ? { gradeCoverage: { measuredFiles: measured.size, totalFiles } } : {}) };
 }
 
-export function technicalDebtRatio(effortMinutes: number, codeLines: number, model = debtModel): number | null {
+function technicalDebtRatio(effortMinutes: number, codeLines: number, model = debtModel): number | null {
   if (codeLines <= 0) return null;
   const ratio = effortMinutes / (model.scale * (codeLines / 1000) ** model.exponent * model.minutesPerPersonMonth);
   return Number.isFinite(ratio) ? ratio : null;
 }
 
-export function maintainabilityGrade(debtRatio: number): Grade {
+function maintainabilityGrade(debtRatio: number): Grade {
   return debtRatio < 0.05 ? 'A' : debtRatio < 0.1 ? 'B' : debtRatio < 0.2 ? 'C' : debtRatio < 0.5 ? 'D' : 'F';
 }
 

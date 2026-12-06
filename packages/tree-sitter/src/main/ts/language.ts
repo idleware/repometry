@@ -14,7 +14,7 @@ declare global {
   }
 }
 
-export interface TokenRules {
+interface TokenRules {
   readonly candidates: ReadonlySet<string>;
   readonly kinds: ReadonlyMap<string, string>;
   /** Opaque literal tokens whose descendants may contain source comments. */

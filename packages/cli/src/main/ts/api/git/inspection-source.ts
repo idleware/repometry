@@ -9,7 +9,7 @@ import { containsPath, readWorkingTree } from './local.js';
 import type { GitSelection } from './git.js';
 import type { InventoryObserver } from './local.js';
 
-export interface SourceSelection {
+interface SourceSelection {
   readonly directory: string;
   readonly output: string;
   readonly source: { readonly workingTree: true } | { readonly revision: string };

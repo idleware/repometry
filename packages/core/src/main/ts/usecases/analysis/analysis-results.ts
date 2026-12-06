@@ -126,7 +126,7 @@ function recoveryDetails(value: unknown) {
   return { reason, location, omitted };
 }
 
-export function operationProvenance(task: PlannedOperation, syntaxProvider?: string) {
+function operationProvenance(task: PlannedOperation, syntaxProvider?: string) {
   return { key: task.key, inputs: Object.fromEntries(task.inputs),
     ...(task.operation.implementation === undefined ? {} : { implementation: task.operation.implementation }),
     ...(task.operation.scope === 'repository' ? { scope: task.operation.scope } : {}),

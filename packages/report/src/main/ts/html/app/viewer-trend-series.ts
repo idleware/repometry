@@ -37,14 +37,14 @@ function remember(): void {
   store(() => localStorage, hiddenKey, JSON.stringify([...hidden()]));
 }
 
-export interface SeriesOptions {
+interface SeriesOptions {
   readonly compact: boolean;
   readonly height?: number | undefined;
   readonly labelCurrent?: boolean;
 }
 
 /** Where a series is drawn and what it draws: the chart and its key, the inspections shown, and the selected commit. */
-export interface SeriesView {
+interface SeriesView {
   readonly chart: HTMLElement;
   readonly key: HTMLElement;
   /** Where the footnote goes; it follows the key's profile switch. */

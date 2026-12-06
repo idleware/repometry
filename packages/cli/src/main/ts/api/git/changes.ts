@@ -105,20 +105,12 @@ export function rawChanges(text: string): readonly RawChange[] {
   return changes;
 }
 
-export function addedRanges(patch: string): readonly LineRange[] {
-  return lineRanges(patchHunks(patch).map(hunk => hunk.head));
-}
-
-export function removedRanges(patch: string): readonly LineRange[] {
-  return lineRanges(patchHunks(patch).map(hunk => hunk.base));
-}
-
 export async function diffBlobHunks(repository: string, before: string, after: string): Promise<readonly LineHunk[]> {
   if (before === after) return [];
   return patchHunks(await gitText(repository, ['diff', ...stableDiff, '--text', '--unified=0', '--inter-hunk-context=0', before, after, '--']));
 }
 
-function patchHunks(patch: string): readonly LineHunk[] {
+export function patchHunks(patch: string): readonly LineHunk[] {
   return patch.split('\n').flatMap(line => {
     const match = /^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@(?: |$)/.exec(line);
     return match ? [{ base: { first: Number(match[1]), count: Number(match[2] ?? 1) },

@@ -23,7 +23,7 @@ type Outcome = CommitOutcome | { readonly commit: string; readonly state: 'skipp
  * Resident memory of a range worker in bytes: the most it held up to its latest commit and what it held after it; both are
  * zero before its first commit.
  */
-export interface Footprint {
+interface Footprint {
   readonly peak: number;
   readonly current: number;
 }

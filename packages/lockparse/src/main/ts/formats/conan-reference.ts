@@ -1,6 +1,6 @@
 import type { LockPackage } from '../model.js';
 
-export interface ConanReference {
+interface ConanReference {
   readonly name: string;
   readonly version: string;
   readonly user?: string;

@@ -13,11 +13,11 @@ import type { Report } from '@repometry/report/internal/json/validation/report.j
 import { reportSchema } from '@repometry/report/internal/json/validation/report.js';
 import { inspectionAsset } from '@repometry/report/internal/json/projections/inspection-details.js';
 import { packJson, unpackJson } from '@repometry/report/internal/json/wire/compact-json.js';
-import { inspectionDecoder, inspectionFile, localInspectionFile } from '@repometry/report/internal/json/wire/inspection-delta.js';
+import { inspectionDecoder } from '@repometry/report/internal/json/wire/inspection-delta.js';
 import { InspectionPaths, inspectionPathIndex } from '@repometry/report/internal/json/wire/inspection-path-index.js';
 import { writePages } from '../../main/ts/report/html/site/inspection-pages.js';
 import type { InspectionDraft } from '../../main/ts/report/html/site/inspection-assets.js';
-import { writeInspectionFiles } from './helpers/legacy-inspection-files.js';
+import { inspectionFile, localInspectionFile, writeInspectionFiles } from './helpers/legacy-inspection-files.js';
 import { exportSite } from '../../main/ts/report/html/site/export-site.js';
 import { exportManifest } from '../../main/ts/report/html/site/export-destination.js';
 import { serveSite } from '../../main/ts/report/html/site/local-server.js';

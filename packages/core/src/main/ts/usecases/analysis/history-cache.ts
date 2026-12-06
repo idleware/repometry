@@ -49,10 +49,10 @@ export class AnalysisHistory {
   }
 }
 
-export function historyProfile(input: AnalysisInput, sources: AnalysisSources, operationConfiguration?: string): string {
+export function historyProfile(input: AnalysisInput, sources: AnalysisSources): string {
   return JSON.stringify([process.version, analysisProfile, input.excludedPaths, input.excludedOutput,
     sourceDirectoriesExcluded, defaultSourceExclusions, generatedSourcePolicy, structuralRules, duplicationSettings, debtModel,
-    operationConfiguration, sources.plugins.map(pluginIdentity),
+    sources.plugins.map(pluginIdentity),
     sources.languages.plugins.filter(plugin => plugin.unavailableReason !== undefined).map(pluginIdentity),
     sources.languages.providers.map(({ plugin }) => sources.languages.describe(plugin).providesLanguages?.map(({ id }) => id))]);
 }

@@ -31,18 +31,11 @@ export interface ObjectSource {
   rowsWithPath?(rows: readonly Row[], path: string): readonly Row[];
 }
 
-export interface StoredReport {
-  readonly profile: string;
-  readonly tree: string;
-  readonly products?: Readonly<Record<string, string>>;
-  readonly report: Readonly<Record<string, unknown>>;
-}
-
 /** Applied configuration that describes one commit rather than the profile, kept in the commit file. */
 const commitConfig = ['churnWindow'];
 const idPattern = /^[a-f0-9]{32}-[a-f0-9]{8}$/;
 
-export function objectId(value: string | Uint8Array): string {
+function objectId(value: string | Uint8Array): string {
   return digest(value).slice(0, 32);
 }
 

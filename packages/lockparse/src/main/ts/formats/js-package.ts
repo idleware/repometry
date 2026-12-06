@@ -49,7 +49,7 @@ export interface KindEdge {
 }
 
 /** `dev` and `optional` as a lockfile records them on a package, instead of deriving them from the graph. */
-export interface RecordedFlags {
+interface RecordedFlags {
   readonly dev: boolean;
   readonly optional: boolean;
 }

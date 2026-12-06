@@ -5,7 +5,7 @@ import type { LanguageSyntax } from '../../json/wire/file-metrics-model.js';
 import { element } from './viewer-dom.js';
 import { languageIdOf, syntaxOf } from './viewer-languages.js';
 
-export type TokenKind = '' | 'c' | 's' | 'n' | 'k';
+type TokenKind = '' | 'c' | 's' | 'n' | 'k';
 export type Run = [TokenKind, string];
 
 /** A comment or string form: its start and end markers, the end empty for a comment that runs to the line's end. */

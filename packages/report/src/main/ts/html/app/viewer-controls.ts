@@ -58,7 +58,7 @@ export function chosenLabel(chosen: readonly string[], all: string, plural: stri
 }
 
 /** What a multiple choice is called, what it says with nothing ticked, and what it counts with many. */
-export interface ChoiceNames {
+interface ChoiceNames {
   readonly text: string;
   readonly all: string;
   readonly plural: string;
@@ -67,7 +67,7 @@ export interface ChoiceNames {
 }
 
 /** An option: its value, its name and how many it holds. */
-export type ChoiceOption = readonly [string, string, number];
+type ChoiceOption = readonly [string, string, number];
 
 /**
  * A dropdown of checkboxes: none ticked means all. The button names what is chosen, so the filter reads at a glance;

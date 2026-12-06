@@ -1,8 +1,8 @@
 import { compactJsonSchema, unpackJson } from './compact-json.js';
 import type { CompactJson } from './compact-json.js';
 
-export const inspectionStringsSchema = 'urn:repometry:schema:viewer-inspection-strings:1';
-export const sharedInspectionJsonSchema = 'urn:repometry:schema:inspection-shared-json:1';
+const inspectionStringsSchema = 'urn:repometry:schema:viewer-inspection-strings:1';
+const sharedInspectionJsonSchema = 'urn:repometry:schema:inspection-shared-json:1';
 export const inspectionStringsRoute = /^details\/strings-[a-f0-9]{64}\.json$/;
 
 type SharedInspectionJson = Omit<CompactJson, 'schema' | 'strings'> & {
@@ -10,11 +10,6 @@ type SharedInspectionJson = Omit<CompactJson, 'schema' | 'strings'> & {
   readonly sharedStrings: string;
   readonly strings: readonly (string | number)[];
 };
-
-export function sharedInspectionJson(value: CompactJson, route: string, ids: ReadonlyMap<string, number>): SharedInspectionJson {
-  return { ...value, schema: sharedInspectionJsonSchema, sharedStrings: route,
-    strings: value.strings.map(word => ids.get(word) ?? word) };
-}
 
 export function readInspectionStrings(text: string): readonly string[] {
   const value = JSON.parse(text) as { schema?: unknown; strings?: unknown } | null;

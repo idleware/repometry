@@ -15,7 +15,7 @@ export function allLocations(finding: Finding): readonly Location[] {
 }
 
 /** The distinct files a finding touches. */
-export function locationPaths(finding: Finding): Set<string> {
+function locationPaths(finding: Finding): Set<string> {
   return new Set(allLocations(finding).map(location => location.path));
 }
 

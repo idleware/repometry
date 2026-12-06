@@ -2,7 +2,7 @@ import type { FileLineChange } from '../model/changes.js';
 import type { Finding } from '../model/finding.js';
 
 /** A base finding and a head finding the diff places at the same lines. */
-export interface PositionMatch {
+interface PositionMatch {
   readonly base: Finding;
   readonly head: Finding;
 }
@@ -28,7 +28,7 @@ export function positionMatches(base: readonly Finding[], head: readonly Finding
 }
 
 /** Where an unchanged base line sits on the head side; undefined for a changed line or a file without a counterpart. */
-export function headLine(file: FileLineChange | undefined, line: number): number | undefined {
+function headLine(file: FileLineChange | undefined, line: number): number | undefined {
   if (file === undefined) return line;
   if (file.whole || file.path === null) return undefined;
   let offset = 0;

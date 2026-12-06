@@ -14,7 +14,7 @@ export interface DependencyAssetFiles {
   readonly files: ReadonlyMap<string, Buffer>;
 }
 
-export function dependencyAssetFiles(report: Report, records?: ReadonlyMap<string, AdvisoryRecord>): DependencyAssetFiles | undefined {
+function dependencyAssetFiles(report: Report, records?: ReadonlyMap<string, AdvisoryRecord>): DependencyAssetFiles | undefined {
   const asset = dependencyDetails(report, records);
   if (asset === undefined) return undefined;
   const { index, parts } = encodeDependencyAsset(asset, digest);

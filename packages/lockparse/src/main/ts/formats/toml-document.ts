@@ -8,7 +8,7 @@ interface Span {
   endLine: number;
 }
 
-export interface TomlDocument {
+interface TomlDocument {
   readonly root: TomlObject;
   readonly spans: WeakMap<TomlObject, Span>;
 }

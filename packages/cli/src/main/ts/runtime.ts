@@ -12,7 +12,7 @@ import { loadPlugins } from './compose/load-plugins.js';
 import type { PluginInput } from './compose/load-plugins.js';
 
 type PluginInputs = { readonly plugins?: readonly PluginInput[] };
-export type InspectRequest = Omit<Inspection, 'plugins' | 'operationCache'> & PluginInputs;
+export type InspectRequest = Omit<Inspection, 'plugins'> & PluginInputs;
 export type DiffCoverageRequest = Omit<Diff, 'plugins'> & PluginInputs;
 export type ReviewRequest = Omit<Review, 'plugins'> & PluginInputs;
 

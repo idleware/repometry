@@ -9,8 +9,6 @@ import { createCoverage } from '@repometry/inspections/internal/coverage/coverag
 import { diffCoverage } from '@repometry/inspections/internal/coverage/diff-coverage.js';
 import { duplication } from '@repometry/inspections/internal/duplication/duplication.js';
 import { maintainability } from '@repometry/inspections/internal/maintainability/maintainability.js';
-import { actionsSecurity } from '@repometry/inspections/internal/security/actions-security.js';
-import { dockerfile } from '@repometry/inspections/internal/security/dockerfile.js';
 import { npmSupplyChain } from '@repometry/inspections/internal/security/npm-supply-chain.js';
 import { secrets } from '@repometry/inspections/internal/security/secrets.js';
 import { githubSource, gitlabSource, localSource } from '@repometry/inspections/internal/source/forges.js';
@@ -33,12 +31,13 @@ const lcov: Plugin = { ...bundledPlugin(coverage), kinds: ['coverage', 'import']
 
 /** The built-in plugins in run order. They include no language: distributions bundle language plugins. */
 export const builtInPlugins: readonly Plugin[] = [bundledPlugin(structure), maintainability(), duplication(), lcov, bundledPlugin(diffCoverage),
-  secrets, actionsSecurity, npmSupplyChain, dockerfile, licensePlugin, notices, githubSource, gitlabSource, localSource];
+  secrets, npmSupplyChain, licensePlugin, notices, githubSource, gitlabSource, localSource];
 /**
- * The JavaScript plugins were built in. Wherever they come from, they run before the plugin they used to precede, so
- * reports and inspection profiles keep their plugin order.
+ * The JavaScript, GitHub Actions and Dockerfile plugins were built in. Wherever they come from, each runs before the first
+ * of the plugins it used to precede that is present, so reports and inspection profiles keep their plugin order.
  */
-const formerBuiltInPlaces: ReadonlyMap<string, string> = new Map([['babel-syntax', 'structure'], ['js-security', 'actions-security']]);
+const formerBuiltInPlaces: ReadonlyMap<string, readonly string[]> = new Map([['babel-syntax', ['structure']],
+  ['js-security', ['actions-security', 'npm-supply-chain']], ['actions-security', ['npm-supply-chain']], ['dockerfile', ['licenses']]]);
 export { inspectionLicenseMetadata } from '@repometry/inspections/internal/legal/licenses.js';
 export { readProjectManifest } from '@repometry/inspections/internal/legal/project-manifest.js';
 export { withLicenseChanges } from '@repometry/inspections/internal/legal/review-license.js';
@@ -59,8 +58,8 @@ function inFormerPlaces(plugins: readonly Plugin[]): readonly Plugin[] {
   if (!moved.length) return plugins;
   const ordered = plugins.filter(plugin => !moved.includes(plugin));
   for (const plugin of moved) {
-    const next = ordered.findIndex(({ id }) => id === formerBuiltInPlaces.get(plugin.id));
-    ordered.splice(next < 0 ? ordered.length : next, 0, plugin);
+    const next = formerBuiltInPlaces.get(plugin.id)!.map(id => ordered.findIndex(other => other.id === id)).find(index => index >= 0);
+    ordered.splice(next ?? ordered.length, 0, plugin);
   }
   return ordered;
 }

@@ -14,7 +14,7 @@ export interface Row {
   readonly files?: readonly Metrics[];
 }
 /** A row of the table, or the fold that stands for the ignored ones. */
-export type DisplayRow = Row | { readonly kind: 'unread' };
+type DisplayRow = Row | { readonly kind: 'unread' };
 
 /** The component row for the files no component claims: it cannot be opened as a filter. */
 export const notInComponent = 'Not in a component';
@@ -100,7 +100,7 @@ export function entryRange(display: readonly { readonly kind: string }[], first:
 const nouns: Record<Group, readonly [string, string]> = { components: ['component', 'components'], folders: ['entry', 'entries'],
   files: ['file', 'files'] };
 
-export interface ListCounts {
+interface ListCounts {
   /** The rows of the list, without the fold. */
   readonly rows: number;
   /** Rows and the fold, as the pages hold them. */

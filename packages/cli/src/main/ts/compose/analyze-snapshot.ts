@@ -1,4 +1,3 @@
-import type { OperationCacheOptions } from '@repometry/core/internal/engine/operation-cache.js';
 import type { Report } from '@repometry/core/internal/model/report.js';
 import type { AnalysisInput } from '@repometry/core/internal/usecases/inspect.js';
 import { analyzeSnapshot as analyze } from '@repometry/core/internal/usecases/analysis/analyze-snapshot.js';
@@ -14,7 +13,7 @@ export { inspectionFileLimit, inspectionFileMatcher } from '@repometry/core/inte
 const license = { inspectionLicenseMetadata, legacyLockMetadata, lockReportClaims, lockReportData, readProjectManifest };
 
 export function analyzeSnapshot(input: AnalysisInput, languages: LanguageRegistry,
-  cache?: OperationCacheOptions, history?: HistoryCache, progress?: Progress, threads?: FileThreads): Promise<Report> {
-  return analyze(input, languages, license, { cache, history: history?.analysis, progress,
+  history?: HistoryCache, progress?: Progress, threads?: FileThreads): Promise<Report> {
+  return analyze(input, languages, license, { history: history?.analysis, progress,
     startFiles: threads && ((jobs, done) => startFileThreads(threads, jobs, done)) });
 }

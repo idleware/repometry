@@ -30,7 +30,7 @@ export interface SavedImports {
   readonly ambiguousScanners: boolean;
 }
 
-export function recordsImports(config: Config): boolean {
+function recordsImports(config: Config): boolean {
   return isRecord(config.carriedImports) || isRecord(config.coverage) || [config.findingImports, config.licenseImports].some(rows => Array.isArray(rows) && rows.length > 0);
 }
 

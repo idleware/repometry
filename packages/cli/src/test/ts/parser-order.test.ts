@@ -40,7 +40,7 @@ function analyze(files: Readonly<Record<string, string>>, plugin: Plugin, parser
   const snapshot = workingSnapshot(Object.entries(files).map(([path, source]) => ({ path, bytes: Buffer.from(source) })));
   const plugins = [...languagePlugins, plugin];
   const languages = languageRegistry(plugins, parsers);
-  return analyzeSnapshot({ snapshot, excludedOutput: null }, plugins, undefined, undefined, languages);
+  return analyzeSnapshot({ snapshot, excludedOutput: null }, plugins, undefined, languages);
 }
 
 function providers(report: Report) {
@@ -188,7 +188,7 @@ test('the profile changes when an already active provider takes another language
   const snapshot = workingSnapshot(['a.first', 'b.second', 'c.shared'].map(path => ({ path, bytes: Buffer.from('fixture') })));
   const input = { snapshot, excludedOutput: null };
   const inspect = (preferred: readonly string[]) =>
-    analyzeSnapshot(input, plugins, undefined, undefined, languageRegistry(plugins, { shared: preferred }));
+    analyzeSnapshot(input, plugins, undefined, languageRegistry(plugins, { shared: preferred }));
   const before = await inspect([first.id, second.id]);
   const after = await inspect([second.id, first.id]);
   assert.deepEqual(providers(before)?.at(-1), ['c.shared', 'first-parser/parse']);
@@ -245,7 +245,7 @@ test('the order of unused fallbacks does not change the report', async () => {
   const plugins = [...languagePlugins, first, second];
   const input = { snapshot: workingSnapshot([{ path: 'main.go', bytes: Buffer.from('package main') }]), excludedOutput: null };
   const inspect = (order: readonly string[]) =>
-    analyzeSnapshot(input, plugins, undefined, undefined, languageRegistry(plugins, { go: order }));
+    analyzeSnapshot(input, plugins, undefined, languageRegistry(plugins, { go: order }));
   assert.equal(saved(await inspect(['language-go', first.id, second.id])), saved(await inspect(['language-go', second.id, first.id])));
 });
 
@@ -295,7 +295,7 @@ test('a partially selected batch parser inspects only its assigned files', async
     ],
   }];
   const snapshot = workingSnapshot(['a.own', 'b.shared'].map(path => ({ path, bytes: Buffer.from('fixture') })));
-  await analyzeSnapshot({ snapshot, excludedOutput: null }, plugins, undefined, undefined,
+  await analyzeSnapshot({ snapshot, excludedOutput: null }, plugins, undefined,
     languageRegistry(plugins, { shared: [parser.id] }));
   assert.deepEqual(parsed, [['a.own']]);
   assert.deepEqual(inspected, [['a.own']]);

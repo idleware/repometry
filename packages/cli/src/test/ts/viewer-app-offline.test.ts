@@ -2,7 +2,7 @@ import { loadShell, resetDom } from './helpers/viewer-dom.js';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { InspectionAsset } from '@repometry/report/internal/json/wire/inspection-details-model.js';
-import { localInspectionFile } from '@repometry/report/internal/json/wire/inspection-delta.js';
+import { localInspectionFile } from './helpers/legacy-inspection-files.js';
 import type { RepositorySummary } from '@repometry/report/internal/json/wire/summary-model.js';
 
 // A report whose package list is missing from the export.

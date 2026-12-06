@@ -20,7 +20,7 @@ export interface ChartPoint {
   readonly flag?: 'best' | 'worst' | undefined;
 }
 
-export interface ChartTip {
+interface ChartTip {
   readonly heading: string;
   readonly commit: string;
   /** The commit's message, first line: what the chart's step was. */
@@ -30,7 +30,7 @@ export interface ChartTip {
   readonly notes: readonly string[];
 }
 
-export type Flag = NonNullable<ChartPoint['flag']>;
+type Flag = NonNullable<ChartPoint['flag']>;
 
 /** The values the points measured, in order, without the gaps. */
 export function measuredValues(values: readonly (number | null)[]): number[] {

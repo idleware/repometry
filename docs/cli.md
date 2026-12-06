@@ -14,7 +14,7 @@ Inspections are saved in `.repometry/`. `repometry TARGET` takes a folder or a G
 
 ## Import results
 
-Add coverage, scanner results or an SBOM with `--import FORMAT=PATH`. Repeat it for each file. A range takes no imports. Coverage and scanner imports can be as large as Node.js can hold in a string. Each SBOM is limited to 64 MiB.
+Add coverage, scanner results or an SBOM with `--import FORMAT=PATH`. Repeat it for each file. A range takes no imports. An SBOM can be up to 64 MiB.
 
 | Format | File |
 | --- | --- |
@@ -95,7 +95,11 @@ The categories are `maintainability`, `security`, `legal` and `coverage`. A `cov
 | --- | --- | --- |
 | `@repometry/advisories` | Known vulnerabilities in dependencies | [Network](network.md) |
 | `@repometry/registry` | Missing licenses and authors of dependencies | [Network](network.md) |
+| `@repometry/actions-security` | Pinning, injection and permission issues in GitHub Actions workflows | — |
+| `@repometry/dockerfile` | Security issues in Dockerfiles | — |
 | `@repometry/lint-oxlint`, `-eslint`, `-shellcheck`, `-stylelint` | Linter findings | The linter on `PATH` |
+| `@repometry/lint-actionlint` | GitHub Actions workflow errors | The checker on `PATH` |
+| `@repometry/lint-zizmor` | Security issues in GitHub Actions workflows | The checker on `PATH` |
 
 An entry can also be an object with `use`, `options`, `include` and `exclude`. You can [write your own](plugins.md). The limits of the built-in checks are [options too](metrics.md#maintainability).
 

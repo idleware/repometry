@@ -5,7 +5,7 @@ import type { DependencyPackage } from '@repometry/report/internal/html/app/view
 import { encodeDependencies, partResponses } from './helpers/dependency-files.js';
 import { dependenciesSchema } from '@repometry/report/internal/json/wire/inspection-details-model.js';
 import type { DependencyAsset, InspectionAsset, InspectionDetails } from '@repometry/report/internal/json/wire/inspection-details-model.js';
-import { localInspectionFile } from '@repometry/report/internal/json/wire/inspection-delta.js';
+import { localInspectionFile } from './helpers/legacy-inspection-files.js';
 import type { CommitSummary, RepositorySummary } from '@repometry/report/internal/json/wire/summary-model.js';
 
 // The app starts once on load, so each case loads its own copy of the entry module. The copy that starts the app stays

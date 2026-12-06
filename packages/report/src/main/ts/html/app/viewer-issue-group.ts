@@ -37,7 +37,7 @@ export function literalPath(path: string | undefined): path is string {
 /** What an entry asks the user to replace: the profile requires a reason for every ignored finding. */
 export const ignoreReason = 'Why this finding is accepted';
 
-export interface IgnoreRecord {
+interface IgnoreRecord {
   readonly plugin: string;
   readonly check: string;
   readonly path?: string;

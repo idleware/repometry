@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import type { TestContext } from 'node:test';
-import { removedRanges } from '../../main/ts/api/git/changes.js';
+import { lineRanges, patchHunks } from '../../main/ts/api/git/changes.js';
 import { readLineChanges } from '../../main/ts/api/git/line-changes.js';
 
 const identity = { GIT_AUTHOR_NAME: 'Test', GIT_AUTHOR_EMAIL: 'test@example.com',
@@ -42,7 +42,7 @@ const lines = (count: number, prefix = 'line') => Array.from({ length: count }, 
 
 test('removed ranges read the base side of hunks', () => {
   const patch = '@@ -3 +3 @@\n-a\n+b\n@@ -5,2 +4,0 @@\n-c\n-d\n@@ -9,0 +8 @@\n+e\n';
-  assert.deepEqual(removedRanges(patch), [{ first: 3, last: 3 }, { first: 5, last: 6 }]);
+  assert.deepEqual(lineRanges(patchHunks(patch).map(hunk => hunk.base)), [{ first: 3, last: 3 }, { first: 5, last: 6 }]);
 });
 
 test('modified lines appear on both sides', async t => {

@@ -1,0 +1,6 @@
+{
+  ".github/dependabot.yml": "version: 2\nupdates:\n  - package-ecosystem: npm\n    directory: /\n    schedule:\n      interval: daily\n",
+  ".github/workflows/ci.yml": "name: ci\non:\n  issues:\n  pull_request_target:\njobs:\n  build:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: actions/checkout@v4\n      - uses: some-owner/unknown-action@main\n      - run: echo ${{ github.event.issue.title }}\n",
+  ".github/zizmor.yml": "rules:\n  artipacked:\n    disable: true\n",
+  "actions/setup/action.yml": "name: setup\ndescription: setup\nruns:\n  using: composite\n  steps:\n    - run: echo ${{ github.head_ref }}\n      shell: bash\n    - uses: actions/setup-node@v4\n"
+}

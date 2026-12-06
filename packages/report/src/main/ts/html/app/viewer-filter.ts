@@ -8,7 +8,7 @@ type FileEntry = FileMetricsReport['files'][number];
 
 type BuiltinMeasure = 'complexity' | 'cognitive' | 'lines' | 'functions' | 'coverage' | 'duplication' | 'remediation' | 'changes';
 /** A built-in measure, or another plugin's metric by its registry key. */
-export type Measure = string;
+type Measure = string;
 export type Operator = '>' | '>=' | '<' | '<=' | '=';
 
 export type Clause =
@@ -36,7 +36,7 @@ export interface FileFacts {
   readonly findings: ReadonlyMap<string, number>;
 }
 
-export interface MeasureSpec {
+interface MeasureSpec {
   readonly label: string;
   readonly percent?: boolean;
   readonly minutes?: boolean;
@@ -71,7 +71,7 @@ export function pluginMeasureList(): readonly (readonly [string, MeasureSpec])[]
   return [...pluginMeasures];
 }
 
-export function measureOf(name: string): MeasureSpec | undefined {
+function measureOf(name: string): MeasureSpec | undefined {
   return name in measures ? measures[name as BuiltinMeasure] : pluginMeasures.get(name);
 }
 

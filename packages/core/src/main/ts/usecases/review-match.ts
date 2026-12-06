@@ -5,7 +5,7 @@ import { positionMatches } from './review-position.js';
 import type { ReviewSide } from './review-scope.js';
 
 /** A base finding and a head finding that are the same issue; one side is absent for a new or a fixed issue. */
-export type FindingPair = readonly [base: Finding | undefined, head: Finding | undefined];
+type FindingPair = readonly [base: Finding | undefined, head: Finding | undefined];
 
 /**
  * Pairs the findings of both sides that are the same issue. First by position through the diff, which follows code that

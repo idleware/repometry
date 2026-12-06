@@ -5,7 +5,7 @@ import { isPackageName, splitNameAt } from './js-package.js';
 
 export type PnpmMajor = 5 | 6 | 9;
 
-export interface DepPath {
+interface DepPath {
   readonly name: string;
   readonly version: string;
   /** The peer and patch suffix as written, without v5's leading underscore. */

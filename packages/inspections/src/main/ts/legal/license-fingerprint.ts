@@ -13,7 +13,7 @@ const apacheOwner = /^copyright\s+(?:(?:\(c\)|©)\s*)?\d{4}\b.{1,240}$/i;
 const apacheExample = /^licensed under the apache license, version 2\.0\b/i;
 const copyright = /^(?:copyright\b|©|\(c\))(?:\s|[:(]|$)/i;
 
-export function licenseFingerprint(text: string): string {
+function licenseFingerprint(text: string): string {
   const lines = text.trim().split(/\r?\n/).map(line => line.trim());
   let first = title.test(lines[0]!) ? 1 : 0;
   while (first < lines.length && (lines[first] === '' || copyright.test(lines[first]!) || /^all rights reserved\.?$/i.test(lines[first]!))) {

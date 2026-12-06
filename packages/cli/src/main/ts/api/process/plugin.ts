@@ -9,7 +9,7 @@ import { toolFailure } from './failure.js';
 
 export const pluginRequestSchema = 'urn:repometry:schema:plugin-request:1';
 
-export interface ProcessOperation extends Omit<Operation, 'execute'>, Pick<ToolInvocation, 'argv' | 'timeoutMs' | 'maxOutputBytes'> {}
+interface ProcessOperation extends Omit<Operation, 'execute'>, Pick<ToolInvocation, 'argv' | 'timeoutMs' | 'maxOutputBytes'> {}
 
 export interface ProcessPluginManifest extends Omit<Plugin, 'operations' | 'tools'> {
   readonly operations: readonly ProcessOperation[];
@@ -24,7 +24,7 @@ export function processPlugin(manifest: ProcessPluginManifest, runner: ToolRunne
 }
 
 // Only the packaged, first-party parsers use the host runner.
-export function bindProcessPlugin({ operations, ...manifest }: ProcessPluginManifest, runner: ProcessRunner): Plugin {
+function bindProcessPlugin({ operations, ...manifest }: ProcessPluginManifest, runner: ProcessRunner): Plugin {
   const versions = Object.values(manifest.tools);
   if (versions.length === 0 || versions.some(version => typeof version !== 'string' || !version.trim())) {
     throw new Error('Process plugins must declare their tool versions');

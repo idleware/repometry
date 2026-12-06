@@ -5,7 +5,7 @@ import { withRepositoryLock } from '../cache/repositories.js';
 import { gitExecutable } from './git-executable.js';
 import { remoteGitEnvironment, withRemoteGit } from './remote-environment.js';
 
-export interface RemoteRepository {
+interface RemoteRepository {
   readonly url: string;
   readonly cacheKey: readonly string[];
 }

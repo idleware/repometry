@@ -107,7 +107,7 @@ export function repositorySummary(rows: readonly CommitSummary[], pullReviewCoun
   };
 }
 
-export function historyEntry(report: Report): PublicHistoryEntry {
+function historyEntry(report: Report): PublicHistoryEntry {
   let lines: number | null = null;
   let functions: number | null = null;
   let maxComplexity: number | null = null;

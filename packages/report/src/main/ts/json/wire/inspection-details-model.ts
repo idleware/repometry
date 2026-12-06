@@ -55,7 +55,7 @@ export interface ProfileLanguage {
   readonly unavailableReason?: string;
 }
 
-export interface ProfileRule {
+interface ProfileRule {
   readonly source: string;
   readonly kind: 'check' | 'scanner';
   readonly rule: string;

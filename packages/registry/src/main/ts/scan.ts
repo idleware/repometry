@@ -8,7 +8,7 @@ import type { RegistryMirrors } from './mirrors.js';
 import { registryTargets } from './targets.js';
 
 export const concurrency = 8;
-export const timeBudget = 60_000;
+const timeBudget = 60_000;
 
 export interface RegistryScan {
   readonly licenses: readonly RegistryLicense[];

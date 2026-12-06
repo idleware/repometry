@@ -9,7 +9,7 @@ import type { MetricSpec } from './viewer-metric-registry.js';
 import { labelOf, pluginMetrics, size } from './viewer-metrics.js';
 
 /** What a scope holds that decides which columns open by default. */
-export interface ColumnScope {
+interface ColumnScope {
   readonly ignored: boolean;
   readonly sized: boolean;
 }

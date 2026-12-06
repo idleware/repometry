@@ -1,7 +1,7 @@
 import { line, plotRight, text } from './viewer-chart-svg.js';
 import type { Layout } from './viewer-chart-svg.js';
 
-export interface YScale {
+interface YScale {
   readonly values: readonly number[];
   /** Values are ratios within [0, 1]. */
   readonly ratio: boolean;

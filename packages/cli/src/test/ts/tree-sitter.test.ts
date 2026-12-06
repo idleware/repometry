@@ -61,7 +61,7 @@ test('unused language packages leave report data and the profile digest intact',
   const expanded = languageRegistry([...languagePlugins, extra]);
   const updated = languageRegistry([...languagePlugins, { ...extra, version: '9.0.0', tools: { grammar: '2' } }]);
   const input = { snapshot: workingSnapshot([{ path: 'unit.go', bytes: Buffer.from(go) }]), excludedOutput: null };
-  const analyze = (registry: typeof base) => analyzeSnapshot(input, [], undefined, undefined, registry);
+  const analyze = (registry: typeof base) => analyzeSnapshot(input, [], undefined, registry);
   const before = await analyze(base);
   for (const registry of [expanded, updated]) {
     const report = await analyze(registry);
@@ -80,7 +80,7 @@ test('adding or changing measurements for an unused grammar preserves the inspec
   const parsers = { go: [plugin.id], python: [plugin.id] };
   const input = { snapshot: workingSnapshot([{ path: 'file.go', bytes: Buffer.from(go) }]), excludedOutput: null };
   const analyze = (provider: typeof plugin) => analyzeSnapshot(
-    input, [provider], undefined, undefined, languageRegistry([provider], parsers));
+    input, [provider], undefined, languageRegistry([provider], parsers));
   const before = await analyze(plugin);
   const declarations = plugin.providesLanguages!;
   const expanded = await analyze({ ...plugin, providesLanguages: [

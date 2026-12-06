@@ -54,7 +54,7 @@ export function findingGrade(counts: { readonly critical?: number; readonly high
   return counts.critical ? 'F' : counts.high ? 'D' : counts.medium ? 'C' : counts.low || counts.unknown ? 'B' : 'A';
 }
 
-export const metricDefinitions: Record<BuiltinMetric, string> = {
+const metricDefinitions: Record<BuiltinMetric, string> = {
   coverage: 'Share of measured lines executed by tests, read from LCOV.',
   lines: 'All lines in inspected source files, including blanks and comments.',
   commits: 'Commits in the history up to the inspected commit.',

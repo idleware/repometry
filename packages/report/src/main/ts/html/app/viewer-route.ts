@@ -9,7 +9,7 @@ export type Page = typeof pages[number];
 export const areas = ['digest', 'maintainability', 'coverage', 'security', 'legal', 'dependencies'] as const;
 export type Area = typeof areas[number];
 /** The Dependencies page's views other than its package list. */
-export type DependencyView = 'advisories';
+type DependencyView = 'advisories';
 
 /** Where the viewer is: a page at a commit, and what the page shows there. */
 export interface Route extends LinkOptions {

@@ -5,7 +5,7 @@ import { reviewFindingCategory } from '@repometry/core/internal/usecases/review-
 import { debtEffect } from '@repometry/core/internal/usecases/review-effect.js';
 
 /** The first line of every review comment, which finds the comment to update. */
-export const reviewMarker = '<!-- repometry-review -->';
+const reviewMarker = '<!-- repometry-review -->';
 const maxLength = 60_000;
 const assets = 'https://raw.githubusercontent.com/idleware/repometry/master/.github/assets';
 const groups: readonly { readonly effect: IssueEffect; readonly title: string; readonly folded: boolean }[] = [

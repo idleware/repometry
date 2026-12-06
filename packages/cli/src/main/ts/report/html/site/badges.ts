@@ -5,7 +5,7 @@ import type { PublicHistoryEntry } from '@repometry/report/internal/json/wire/pu
 const colors: Record<Grade, string> = { A: '#5ec269', B: '#74a83a', C: '#f3b01d', D: '#ec8a2c', F: '#db4a3f' };
 const unavailable = '#6b7684';
 
-export interface SecurityCounts { readonly critical?: number; readonly high: number; readonly medium: number; readonly low: number; readonly unknown: number }
+interface SecurityCounts { readonly critical?: number; readonly high: number; readonly medium: number; readonly low: number; readonly unknown: number }
 
 /**
  * The README badges, all always written. A category is measured when its input exists: coverage lines,

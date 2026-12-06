@@ -1,4 +1,3 @@
-import type { OperationCacheOptions } from '../../engine/operation-cache.js';
 import { maxSourceBytes } from '../../model/source.js';
 import type { Report } from '../../model/report.js';
 import type { AnalysisInput } from '../inspect.js';
@@ -16,16 +15,15 @@ import { pluginScope } from './plugin-scope.js';
 import type { LicenseReportProjection } from './license-projection.js';
 
 interface AnalysisOptions {
-  readonly cache?: OperationCacheOptions;
   readonly history?: AnalysisHistory;
   readonly progress?: Progress;
   readonly startFiles?: StartFiles;
 }
 
 export async function analyzeSnapshot(input: AnalysisInput, languages: AnalysisLanguages, license: LicenseReportProjection,
-  { cache, history, progress = silentProgress, startFiles }: AnalysisOptions = {}): Promise<Report> {
+  { history, progress = silentProgress, startFiles }: AnalysisOptions = {}): Promise<Report> {
   const sources = selectAnalysisSources(input.snapshot, input.coverage !== undefined, languages, input.licenseImport);
-  const reusable = history?.begin(input.snapshot, historyProfile(input, sources, cache?.configurationDigest));
+  const reusable = history?.begin(input.snapshot, historyProfile(input, sources));
   const reportPlugins = sources.plugins.map(plugin => license.inspectionLicenseMetadata(plugin, sources.projectLicenseInputs.length > 0));
   const results = new AnalysisResults(reportPlugins, input.snapshot.oversizedClaims ?? [], inspectionFileLimit(languages, input.licenseImport === undefined));
   for (const path of input.snapshot.oversizedSources ?? []) {
@@ -39,12 +37,12 @@ export async function analyzeSnapshot(input: AnalysisInput, languages: AnalysisL
   for (const task of defaults) results.remember(task);
 
   progress.phase(`Inspecting ${count(sources.sources.length)} files.`, 'inspecting');
-  const batchFacts = await collectRepositorySyntax(sources, results, cache, reusable);
-  const parsed = await inspectFiles(sources, batchFacts, results, cache, reusable, progress, startFiles);
+  const batchFacts = await collectRepositorySyntax(sources, results, reusable);
+  const parsed = await inspectFiles(sources, batchFacts, results, reusable, progress, startFiles);
   progress.phase('Running repository checks.', 'checking the repository');
-  await inspectRepositories(sources, results, cache);
+  await inspectRepositories(sources, results);
   progress.phase(`Comparing ${count(parsed.length)} parsed files for duplication.`, 'comparing duplicates');
-  await inspectAfterFiles(input, sources, parsed, results, cache);
+  await inspectAfterFiles(input, sources, parsed, results);
 
   const project = await license.readProjectManifest(input.snapshot.projectManifests ?? []);
   const report = assembleAnalysisReport(input, sources, results, license);

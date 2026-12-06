@@ -8,19 +8,19 @@ import { LocalReportStore } from './local-store.js';
 import { ObjectError, matchesObjectId, objectPath, objectText } from './report-tree.js';
 import type { ObjectSource } from './report-tree.js';
 
-export const storeCheckSchema = 'urn:repometry:schema:store-check:1';
+const storeCheckSchema = 'urn:repometry:schema:store-check:1';
 
 /** Objects this recent may belong to a save that has not published its report yet. */
 const unreferencedGraceMs = 60 * 60 * 1000;
 
-export interface StoreProblem {
+interface StoreProblem {
   readonly subject: Subject;
   readonly problem: 'missing-objects' | 'corrupt-objects' | 'unreadable';
   readonly objects?: readonly string[];
   readonly message: string;
 }
 
-export interface StoreCheck {
+interface StoreCheck {
   readonly schema: typeof storeCheckSchema;
   readonly reports: number;
   readonly objects: number;
@@ -30,7 +30,7 @@ export interface StoreCheck {
   readonly repaired?: { readonly restored: number; readonly removed: number; readonly summary: boolean };
 }
 
-export interface StoreRepair {
+interface StoreRepair {
   /** Another copy of the objects, such as the storage branch, to restore missing or corrupt ones from. */
   readonly from?: ObjectSource;
 }

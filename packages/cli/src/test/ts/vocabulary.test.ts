@@ -25,7 +25,7 @@ type ExportedAuthorFields = Keys<PluginManifest | NonNullable<PluginManifest['la
   | Candidate | Check | CloneSource | CodeStructure | DataContract | Finding | FindingLocation | FindingResult | FunctionComplexity
   | InspectionInputs | LanguageDisplay | LanguageSyntax | Measurement | MetricDescriptor | Operation | SourceFile | StructuralObservation
   | DiffCoveragePorts | DiffCoverageRequest | DiffCoverageSource | FindingInput | IgnoreEntry | InspectRequest | ReviewOptions | ReviewRequest>;
-type RetiredAuthorFields = Extract<typeof retiredFields[number] | 'operationCache', ExportedAuthorFields>;
+type RetiredAuthorFields = Extract<typeof retiredFields[number], ExportedAuthorFields>;
 
 test('inspection config, manifest and discovery use the same vocabulary', async () => {
   const typeFields: RetiredAuthorFields extends never ? true : RetiredAuthorFields = true;

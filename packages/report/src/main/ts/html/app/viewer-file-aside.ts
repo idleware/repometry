@@ -74,7 +74,7 @@ export function directorySummary(entry: Directory, files: readonly Metrics[], se
   return aside;
 }
 
-export interface SourceHooks {
+interface SourceHooks {
   /** Brings a line of the open source into view. */
   readonly reveal?: (line: number) => void;
   /** The loaded source text, which names anonymous functions by their first line. */

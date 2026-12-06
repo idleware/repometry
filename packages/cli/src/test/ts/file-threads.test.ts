@@ -78,8 +78,8 @@ test('an analysis on file threads saves the report one thread saves', async () =
   const files = entries.map(([path, text]) => ({ path, bytes: Buffer.from(text) }));
   const input: AnalysisInput = { snapshot: { subject: { kind: 'commit', id: digest(JSON.stringify(entries)) }, files,
     blobIds: new Map(files.map(({ path, bytes }) => [path, digest(bytes)])) }, excludedOutput: null };
-  const single = await analyzeSnapshot(input, [], undefined, undefined, threadLanguages());
-  const threaded = await analyzeSnapshot(input, [], undefined, undefined, threadLanguages(), threads);
+  const single = await analyzeSnapshot(input, [], undefined, threadLanguages());
+  const threaded = await analyzeSnapshot(input, [], undefined, threadLanguages(), threads);
   assert.ok(single.diagnostics.some(({ message }) => message.startsWith('Unexpected token in src/1.fx')));
   assert.ok(single.diagnostics.some(({ path, state }) => path === 'src/3.fx' && state === 'partial'));
   assert.deepEqual({ ...threaded, generatedAt: '' }, { ...single, generatedAt: '' });

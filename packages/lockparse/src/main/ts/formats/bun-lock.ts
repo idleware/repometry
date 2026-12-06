@@ -21,7 +21,7 @@ export interface BunWorkspace extends BunDeclarations {
   readonly endLine: number;
 }
 
-export type BunKind = PackageSource | 'workspace' | 'root';
+type BunKind = PackageSource | 'workspace' | 'root';
 
 export interface BunEntry extends BunDeclarations {
   readonly key: string;
@@ -37,7 +37,7 @@ export interface BunEntry extends BunDeclarations {
   readonly endLine: number;
 }
 
-export interface BunLock {
+interface BunLock {
   readonly workspaces: readonly BunWorkspace[];
   readonly entries: readonly BunEntry[];
 }

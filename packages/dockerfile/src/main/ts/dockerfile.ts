@@ -1,7 +1,5 @@
-import { findingResult } from '@repometry/core/internal/engine/author-contracts.js';
-import type { Finding, FindingResult } from '@repometry/core/internal/engine/author-contracts.js';
-import { bundledPlugin, pluginManifestSchema } from '@repometry/core/internal/engine/plugin-manifest.js';
-import { sourceFile } from '@repometry/core/internal/model/snapshot.js';
+import { findingResult, pluginManifestSchema, sourceFile } from '@repometry/core';
+import type { Finding, FindingResult, PluginManifest } from '@repometry/core';
 import { jsonArray, parseDockerfile, rawWords, words } from './dockerfile-parser.js';
 import type { Instruction } from './dockerfile-parser.js';
 import { pipelines, pipesDownloadToShell, runsSudo, runScript, upgradesAllPackages } from './dockerfile-shell.js';
@@ -41,24 +39,22 @@ const qualifiers = new Set(['DIR', 'ENABLED', 'ENDPOINT', 'EXPIRES', 'EXPIRY', '
 
 const paths = ['**/Dockerfile', '**/Dockerfile.*', '**/*.dockerfile', '**/Containerfile'];
 
-export const dockerfile = {
-  ...bundledPlugin({
-    schema: pluginManifestSchema, id: 'dockerfile', version: '1.0.0', category: 'security',
-    include: paths,
-    checks: Object.entries(rules).map(([id, { description }]) => ({ id, description })),
-    create: () => ({
-      produces: [{ contract: findingResult.id, persistence: 'report' }],
-      operations: [{
-        id: 'scan', role: 'inspection', inputs: { source: sourceFile }, output: findingResult,
-        execute(inputs): FindingResult {
-          const { path, bytes } = inputs.read('source', sourceFile);
-          if (bytes.includes(0)) return { measurements: [], findings: [] };
-          return { measurements: [], findings: scan(path, new TextDecoder().decode(bytes)) };
-        },
-      }],
-    }),
-  }, { tool: 'dockerfile', category: 'infrastructure', categoryBeforeRule: true }),
-  claims: { globs: paths },
+/** The Dockerfile security plugin: it reads container build files without building or running them. */
+export const dockerfile: PluginManifest = {
+  schema: pluginManifestSchema, id: 'dockerfile', category: 'security',
+  include: paths,
+  checks: Object.entries(rules).map(([id, { description }]) => ({ id, description })),
+  create: () => ({
+    produces: [{ contract: findingResult.id, persistence: 'report' }],
+    operations: [{
+      id: 'scan', role: 'inspection', inputs: { source: sourceFile }, output: findingResult,
+      execute(inputs): FindingResult {
+        const { path, bytes } = inputs.read('source', sourceFile);
+        if (bytes.includes(0)) return { measurements: [], findings: [] };
+        return { measurements: [], findings: scan(path, new TextDecoder().decode(bytes)) };
+      },
+    }],
+  }),
 };
 
 type Report = (rule: Rule, at: Instruction, message: string) => void;

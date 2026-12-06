@@ -133,7 +133,7 @@ function configurationError(file: string | undefined, error: unknown): unknown {
   return new Error(source + ': ' + message.replace(/^Config /, ''), { cause: error });
 }
 
-export async function readConfigValue(root: string, input: Invocation): Promise<unknown> {
+async function readConfigValue(root: string, input: Invocation): Promise<unknown> {
   const explicit = input.text('config');
   const file = configFile(root, input);
   if (file === undefined) return {};

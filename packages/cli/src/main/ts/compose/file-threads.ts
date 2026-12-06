@@ -165,14 +165,14 @@ function decodeValue({ value, recovered }: EncodedValue): unknown {
   return recovered === undefined ? value : { ...value as object, [recoveredSyntax]: recovered };
 }
 
-export function encodeOutcomes(outcomes: ReadonlyMap<string, Outcome>): readonly (readonly [string, EncodedOutcome])[] {
+function encodeOutcomes(outcomes: ReadonlyMap<string, Outcome>): readonly (readonly [string, EncodedOutcome])[] {
   return [...outcomes].map(([key, outcome]) => [key, outcome.state !== 'completed' ? outcome : {
     state: 'completed', contract: outcome.product.contract, value: encodeValue(outcome.product.value),
     ...(outcome.diagnostics === undefined ? {} : { diagnostics: outcome.diagnostics }),
   }]);
 }
 
-export function decodeOutcomes(entries: readonly (readonly [string, EncodedOutcome])[]): ReadonlyMap<string, Outcome> {
+function decodeOutcomes(entries: readonly (readonly [string, EncodedOutcome])[]): ReadonlyMap<string, Outcome> {
   return new Map(entries.map(([key, outcome]) => [key, outcome.state !== 'completed' ? outcome : {
     state: 'completed', product: { contract: outcome.contract, value: decodeValue(outcome.value) },
     ...(outcome.diagnostics === undefined ? {} : { diagnostics: outcome.diagnostics }),

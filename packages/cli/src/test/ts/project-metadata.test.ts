@@ -16,7 +16,8 @@ import { inspectionAsset } from '@repometry/report/internal/json/projections/ins
 import { LocalReportStore } from '@repometry/report/internal/json/store/local-store.js';
 import { readReport } from '@repometry/report/internal/json/validation/report.js';
 import { unpackJson } from '@repometry/report/internal/json/wire/compact-json.js';
-import { inspectionDecoder, localInspectionFile } from '@repometry/report/internal/json/wire/inspection-delta.js';
+import { inspectionDecoder } from '@repometry/report/internal/json/wire/inspection-delta.js';
+import { localInspectionFile } from './helpers/legacy-inspection-files.js';
 
 const source = (path: string, text: string) => ({ path, bytes: Buffer.from(text) });
 

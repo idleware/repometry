@@ -37,7 +37,6 @@ function writeObservation(value: unknown): unknown {
 export interface BundledFindingEncoding {
   readonly tool: string;
   readonly category: StoredFinding['category'];
-  readonly categoryBeforeRule?: true;
 }
 
 export function writeFindings(value: unknown, id?: string, dimension?: PluginCategory, encoding?: BundledFindingEncoding): unknown {
@@ -55,7 +54,7 @@ function writeFinding(value: unknown, id: string | undefined, dimension: PluginC
   }
   if (encoding) {
     const { tool, category } = encoding;
-    const identity = encoding.categoryBeforeRule ? { tool, category, rule: check } : { tool, rule: check, category };
+    const identity = { tool, rule: check, category };
     return { ...identity, ...fields, ...identity };
   }
   const group = findingCategory(dimension, fields.effortMinutes !== undefined);

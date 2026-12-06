@@ -13,7 +13,7 @@ type LicenseInputSummary = NonNullable<InspectionDetails['licenseInputs']>[numbe
 /** A set is a category, neither good nor bad: the first five take a hue each in order, the rest share a grey. */
 const hues = 5;
 
-export interface LabelSet {
+interface LabelSet {
   /** The labels as the package manager wrote them, joined with " + "; "no label" for none. */
   readonly name: string;
   readonly count: number;

@@ -23,7 +23,7 @@ export function offersAdvisories(counts: DependencyCounts | undefined, inventory
 }
 
 /** The level first (critical first), then the higher CVSS score, then the label. */
-export function advisoryOrder(a: AdvisoryRow, b: AdvisoryRow): number {
+function advisoryOrder(a: AdvisoryRow, b: AdvisoryRow): number {
   return levelOrder[a.advisory.level] - levelOrder[b.advisory.level] || (b.advisory.cvss ?? -1) - (a.advisory.cvss ?? -1)
     || collator.compare(a.label, b.label);
 }
@@ -108,7 +108,7 @@ export function sortAdvisories(list: readonly AdvisoryRow[], column: AdvisoryCol
   return [...list].sort((a, b) => compareValues(key(a), key(b)) * direction || advisoryOrder(a, b));
 }
 
-export interface AdvisoryTotals {
+interface AdvisoryTotals {
   readonly advisories: number;
   /** Advisories by level, most severe first; only the levels present. */
   readonly levels: readonly (readonly [level: DependencyAdvisory['level'], count: number])[];

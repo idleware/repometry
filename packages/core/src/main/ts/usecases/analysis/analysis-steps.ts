@@ -1,6 +1,5 @@
 import { execute } from '../../engine/execute.js';
 import type { Outcome } from '../../engine/execute.js';
-import type { OperationCacheOptions } from '../../engine/operation-cache.js';
 import { plan } from '../../engine/plan.js';
 import type { PlannedOperation } from '../../engine/plan.js';
 import type { Plugin, Product } from '../../engine/plugin.js';
@@ -34,7 +33,7 @@ import type { Progress } from '../../model/progress.js';
 const { repository: repositoryPhase } = analysisPhases(false);
 
 /** A parsed file's structure, kept for the inspections after the files, and the plugin that parsed it. */
-export type ParsedFile = Readonly<{ path: string; structure: CodeStructure; parser: string }>;
+type ParsedFile = Readonly<{ path: string; structure: CodeStructure; parser: string }>;
 
 /** The plan of a file the first provider parses and nothing claims, recorded before any file so the records keep their order. */
 export function defaultFilePlan(sources: AnalysisSources): readonly PlannedOperation[] {
@@ -47,14 +46,13 @@ export function defaultFilePlan(sources: AnalysisSources): readonly PlannedOpera
 }
 
 /** Runs each language parsed over the repository on its files, with the plugin's other repository operations. */
-export async function collectRepositorySyntax(sources: AnalysisSources, results: AnalysisResults, cache?: OperationCacheOptions,
-  history?: HistoryFiles) {
+export async function collectRepositorySyntax(sources: AnalysisSources, results: AnalysisResults, history?: HistoryFiles) {
   const facts = new Map<string, CodeStructure>();
   for (const { provider, ...step } of sources.steps.repositorySyntax) {
     const files = sources.sources.filter(source => source.provider === provider).map(({ file }) => file);
     if (!files.length) continue;
     const reusable = canReuseBatch(provider) ? history : undefined;
-    const outcomes = await runRepository(step, files, [provider.key, ...step.inspections.map(({ key }) => key)], results, cache, reusable);
+    const outcomes = await runRepository(step, files, [provider.key, ...step.inspections.map(({ key }) => key)], results, reusable);
     const syntax = outcomes.get(provider.key); // execute() checked its value against the contract
     if (syntax?.state === 'completed') collectFacts(facts, syntax.product.value as CodeStructure[], files, provider.key, results);
   }
@@ -70,10 +68,10 @@ type FileWork = FileJob & Readonly<{ source: SelectedSource; history: HistoryFil
  * the files that need running spread over them; the outcomes are recorded in file order whichever thread runs them.
  */
 export async function inspectFiles(sources: AnalysisSources, batchFacts: ReadonlyMap<string, CodeStructure>,
-  results: AnalysisResults, cache?: OperationCacheOptions, history?: HistoryFiles, progress: Progress = silentProgress,
+  results: AnalysisResults, history?: HistoryFiles, progress: Progress = silentProgress,
   startFiles?: StartFiles): Promise<ParsedFile[]> {
   const plans = new Map<string, readonly PlannedOperation[]>();
-  // A process plugin's operation stays on this thread, as do the files of an operation cache, which this thread holds.
+  // A process plugin's operation stays on this thread.
   const processPlugins = new Set(sources.plugins.filter(plugin => pluginRegistration(plugin)?.image !== undefined).map(({ id }) => id));
   const files = sources.sources.map(source => {
     const { file, provider } = source;
@@ -83,7 +81,7 @@ export async function inspectFiles(sources: AnalysisSources, batchFacts: Readonl
     const facts = batchFacts.get(file.path);
     const reusable = provider?.batch && (!facts || !canReuseBatch(provider)) ? undefined : history;
     const work: FileWork = { source, file, plan, tasks, facts, history: reusable, saved: reusable?.read(file.path)?.outcomes,
-      threadable: cache === undefined && !plugins.some(({ id }) => processPlugins.has(id)) };
+      threadable: !plugins.some(({ id }) => processPlugins.has(id)) };
     return { path: file.path, oversized, work };
   });
   const threaded = files.flatMap(({ work }) => work !== undefined && work.saved === undefined && work.threadable ? [work] : []);
@@ -98,7 +96,7 @@ export async function inspectFiles(sources: AnalysisSources, batchFacts: Readonl
       if (!work) continue;
       const { source: { provider }, tasks, facts, saved } = work;
       const job = index.get(work);
-      const outcomes = saved ?? await (job === undefined ? executeFile(work.file, tasks, facts, cache) : run!.outcomes(job));
+      const outcomes = saved ?? await (job === undefined ? executeFile(work.file, tasks, facts) : run!.outcomes(job));
       if (saved || reusableOutcomes(outcomes)) work.history?.retain(path, { outcomes });
       const structure = facts ?? parsedStructure(provider && outcomes.get(provider.key));
       if (structure) parsed.push(recordParsed({ path, structure, parser: provider!.plugin.id }, results, sources.plugins));
@@ -111,18 +109,18 @@ export async function inspectFiles(sources: AnalysisSources, batchFacts: Readonl
 }
 
 /** Runs every other repository inspection on the files its plugin claims. */
-export async function inspectRepositories(sources: AnalysisSources, results: AnalysisResults, cache?: OperationCacheOptions): Promise<void> {
+export async function inspectRepositories(sources: AnalysisSources, results: AnalysisResults): Promise<void> {
   const step = sources.steps.repository;
   for (const plugin of new Set(step.inspections.map(({ plugin }) => plugin))) {
     const inspections = step.inspections.filter(inspection => inspection.plugin === plugin);
     const files = sources.sources.map(({ file }) => file).filter(file => inspections[0]!.matches(file.path, false) && isClaimedText(file.bytes));
-    if (files.length) await runRepository(step, files, inspections.map(({ key }) => key), results, cache);
+    if (files.length) await runRepository(step, files, inspections.map(({ key }) => key), results);
   }
 }
 
 /** Runs the inspections that read what the files phase gathered: clone sources and, when given, the coverage input. */
 export async function inspectAfterFiles({ coverage: input, excludedPaths = [], snapshot, ignoresCoverage, repositoryRoot }: AnalysisInput,
-  sources: AnalysisSources, parsed: readonly ParsedFile[], results: AnalysisResults, cache?: OperationCacheOptions): Promise<void> {
+  sources: AnalysisSources, parsed: readonly ParsedFile[], results: AnalysisResults): Promise<void> {
   const clones = parsed.flatMap(({ structure: { clones }, parser }) => clones ? [{ ...clones, scheme: clones.scheme ?? parser }] : []);
   const products = new Map<string, Product>([['sources', { contract: cloneSourcesContract.id, value: clones }]]);
   if (sources.licenseInputs.length) {
@@ -146,7 +144,7 @@ export async function inspectAfterFiles({ coverage: input, excludedPaths = [], s
   const { candidates, inspections } = sources.steps.afterFiles;
   const tasks = plan({ plugins: candidates, select: inspections.map(({ key }) => key),
     inputs: new Map([...products].map(([port, { contract }]) => [port, contract])) });
-  const outcomes = await execute(tasks, products, cache);
+  const outcomes = await execute(tasks, products);
   for (const task of tasks) {
     results.remember(task);
     results.record(task, outcomes.get(task.key)!);
@@ -199,10 +197,10 @@ function recordParsed(file: ParsedFile, results: AnalysisResults, plugins: reado
 }
 
 async function runRepository({ candidates }: Step, files: readonly SourceFile[], select: readonly string[],
-  results: AnalysisResults, cache?: OperationCacheOptions, history?: HistoryFiles) {
+  results: AnalysisResults, history?: HistoryFiles) {
   const tasks = plan({ plugins: candidates, select, inputs: phaseInputs(repositoryPhase) });
   const outcomes = history && tasks.length === 1
-    ? await runIndependentProvider(tasks[0]!, files, history, cache) : await executeRepository(tasks, files, cache);
+    ? await runIndependentProvider(tasks[0]!, files, history) : await executeRepository(tasks, files);
   const paths = files.map(({ path }) => path);
   for (const task of tasks) {
     results.remember(task);
@@ -211,27 +209,26 @@ async function runRepository({ candidates }: Step, files: readonly SourceFile[],
   return outcomes;
 }
 
-function executeRepository(tasks: readonly PlannedOperation[], files: readonly SourceFile[], cache?: OperationCacheOptions) {
-  return execute(tasks, new Map([['files', { contract: sourceFiles.id, value: files }]]), cache);
+function executeRepository(tasks: readonly PlannedOperation[], files: readonly SourceFile[]) {
+  return execute(tasks, new Map([['files', { contract: sourceFiles.id, value: files }]]));
 }
 
-async function runIndependentProvider(task: PlannedOperation, files: readonly SourceFile[], history: HistoryFiles,
-  cache?: OperationCacheOptions): Promise<ReadonlyMap<string, Outcome>> {
+async function runIndependentProvider(task: PlannedOperation, files: readonly SourceFile[], history: HistoryFiles): Promise<ReadonlyMap<string, Outcome>> {
   const saved = new Map(files.flatMap(({ path }) => {
     const syntax = history.read(path)?.syntax;
     return syntax === undefined ? [] : [[path, syntax] as const];
   }));
   const missing = files.filter(({ path }) => !saved.has(path));
-  const outcomes = missing.length === 0 ? undefined : await executeRepository([task], missing, cache);
+  const outcomes = missing.length === 0 ? undefined : await executeRepository([task], missing);
   const fresh = outcomes === undefined ? [] : successfulBatch(outcomes.get(task.key), missing);
 
   // Preserve complete-batch diagnostics if an incremental run produces incomplete facts or a warning.
-  if (!fresh) return saved.size ? executeRepository([task], files, cache) : outcomes!;
+  if (!fresh) return saved.size ? executeRepository([task], files) : outcomes!;
   for (const syntax of fresh) saved.set(syntax.path, syntax);
   const values = files.map(({ path }) => saved.get(path)!);
   const { output } = task.operation;
   if (missing.length !== files.length && (!output.accepts(values) || (task.validateOutput && !task.validateOutput(values)))) {
-    return executeRepository([task], files, cache);
+    return executeRepository([task], files);
   }
   for (const syntax of values) history.retain(syntax.path, { syntax });
   return missing.length === files.length ? outcomes! : new Map([[task.key, {

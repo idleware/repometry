@@ -8,20 +8,20 @@ import type { LineReading, LineState, SourceLayer } from './viewer-line-coverage
 import { highlighter, runNodes, sourceTokenizer } from './viewer-tokenizer.js';
 import type { Run } from './viewer-tokenizer.js';
 
-export interface SourceFunction {
+interface SourceFunction {
   readonly line: number;
   readonly complexity: number;
   readonly name: string;
 }
 
-export interface SourceNote {
+interface SourceNote {
   readonly line: number;
   readonly level: string;
   readonly title: string;
   readonly message: string;
 }
 
-export interface SourceOptions {
+interface SourceOptions {
   readonly path: string;
   readonly changed?: readonly LineRange[];
   readonly functions: readonly SourceFunction[];
@@ -141,7 +141,7 @@ function digits(box: HTMLElement, last: number): void {
   box.style.setProperty('--digits', String(String(last).length));
 }
 
-export interface ExcerptOptions {
+interface ExcerptOptions {
   readonly path: string;
   /** The flagged range; the excerpt shows its head with a line of context before it. */
   readonly line: number;

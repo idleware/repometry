@@ -40,11 +40,11 @@ const placeholder = new RegExp([
   '<[^>]*>', '\\$\\{', '\\{\\{', '%\\(', '^\\$[A-Za-z_]\\w*$', 'process\\.env', 'os\\.environ', '(.)\\1{5,}',
 ].join('|'), 'i');
 
-export function isPlaceholder(value: string): boolean {
+function isPlaceholder(value: string): boolean {
   return placeholder.test(value);
 }
 
-export function shannonEntropy(value: string): number {
+function shannonEntropy(value: string): number {
   const counts = new Map<string, number>();
   for (const char of value) counts.set(char, (counts.get(char) ?? 0) + 1);
   let entropy = 0;

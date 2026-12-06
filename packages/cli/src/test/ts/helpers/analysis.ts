@@ -4,7 +4,6 @@ import type { Distribution } from '../../../main/ts/compose/distribution.js';
 import type { FileThreads } from '../../../main/ts/compose/file-threads.js';
 import type { HistoryCache } from '../../../main/ts/compose/history-cache.js';
 import { languageRegistry } from '../../../main/ts/compose/languages.js';
-import type { OperationCacheOptions } from '@repometry/core/internal/engine/operation-cache.js';
 import type { Plugin } from '@repometry/core/internal/engine/plugin.js';
 import type { AnalysisInput } from '@repometry/core/internal/usecases/inspect.js';
 
@@ -17,7 +16,7 @@ export function withLanguageJs(plugins: readonly Plugin[] = []): readonly Plugin
   return [...[babelProvider, jsSecurity].filter(({ id }) => !ids.has(id)), ...plugins];
 }
 
-export async function analyzeSnapshot(input: AnalysisInput, plugins: readonly Plugin[] = [], cache?: OperationCacheOptions,
-  history?: HistoryCache, languages = languageRegistry(withLanguageJs(plugins)), threads?: FileThreads) {
-  return analyze(input, languages, cache, history, undefined, threads);
+export async function analyzeSnapshot(input: AnalysisInput, plugins: readonly Plugin[] = [], history?: HistoryCache,
+  languages = languageRegistry(withLanguageJs(plugins)), threads?: FileThreads) {
+  return analyze(input, languages, history, undefined, threads);
 }

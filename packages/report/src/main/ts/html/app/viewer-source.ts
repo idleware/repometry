@@ -4,7 +4,7 @@ import type { SourceLocator } from '../../json/wire/summary-model.js';
 /** Where the viewer fetches a file's text, as the export names it: a URL template and the page a person would open. */
 export type { SourceLocator } from '../../json/wire/summary-model.js';
 
-export interface SourcePlace {
+interface SourcePlace {
   readonly revision: string;
   readonly path: string;
   readonly line?: number | undefined;

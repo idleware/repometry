@@ -4,14 +4,14 @@ import { compareValues, count, element, tallied } from './viewer-dom.js';
 import { pageSize } from './viewer-inspection.js';
 import { markSort, sortableTable } from './viewer-table-cells.js';
 
-export interface Column<T> {
+interface Column<T> {
   readonly label: string;
   readonly numeric?: boolean;
   readonly cell: (row: T) => Node | string;
   readonly sort: (row: T) => string | number;
 }
 
-export interface TableSpec<T> {
+interface TableSpec<T> {
   readonly label: string;
   readonly noun: readonly [string, string];
   readonly rows: readonly T[];

@@ -1,6 +1,6 @@
 import type { InspectionAsset, InspectionDetails } from './inspection-details-model.js';
 
-export const inspectionPathSchema = 'urn:repometry:schema:viewer-inspection-paths:1';
+const inspectionPathSchema = 'urn:repometry:schema:viewer-inspection-paths:1';
 export const inspectionPathRoute = /^details\/paths-[a-f0-9]{64}\.txt$/;
 
 type Entry = { readonly path: string; readonly directory: boolean };

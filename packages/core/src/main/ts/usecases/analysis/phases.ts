@@ -26,7 +26,7 @@ import { pathMemo } from './path-memo.js';
  * A phase of a run: the host inputs it offers by external port name, and what one of its tasks covers: one file, the files
  * one plugin claims, or the whole run once. An operation runs only where the task matches its scope; a run task takes any.
  */
-export type Phase = Readonly<{ offers: Readonly<Record<string, DataContract>>; task: 'file' | 'repository' | 'run' }>;
+type Phase = Readonly<{ offers: Readonly<Record<string, DataContract>>; task: 'file' | 'repository' | 'run' }>;
 
 /** The phases of an analysis in run order. The coverage input is offered only when coverage is given. */
 export function analysisPhases(withCoverage: boolean, withLicenseFiles = false, withProjectLicenses = false, withForeignCode = false) {
@@ -51,7 +51,7 @@ const hostContracts = new Set([...analysisRun, ...diffCoverageRun].flatMap(({ of
 // Reserve both parse outputs. The host supplies per-file structure directly to phases.
 const languageOutputs = new Set([codeStructure.id, codeStructures.id]);
 
-export type ActiveOperation = Readonly<{ plugin: Plugin; operation: Operation; key: string }>;
+type ActiveOperation = Readonly<{ plugin: Plugin; operation: Operation; key: string }>;
 
 /**
  * The one rule for every plugin. An input is satisfied in a phase by a host input the phase offers, or by the output of

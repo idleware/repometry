@@ -4,7 +4,7 @@ import { commitIndex, dayTime, hit, marked, searchCommits, typedWords, when } fr
 import type { CommitMatch } from './viewer-commits.js';
 import { element } from './viewer-dom.js';
 
-export interface CommitPicker {
+interface CommitPicker {
   set(sha: string): void;
   add(entries: readonly PublicHistoryEntry[]): void;
   hidden: boolean;

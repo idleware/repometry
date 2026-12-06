@@ -7,8 +7,8 @@ export const dependencyFacts = ['direct', 'integrity', 'installScripts', 'deprec
 export type DependencyFact = typeof dependencyFacts[number];
 export const licenseSources = ['go-module-cache', 'package-store-declaration', 'package-store-fingerprint', 'registry'] as const;
 
-export type DependencySourceKind = 'registry' | 'git' | 'path' | 'url' | 'workspace' | 'unknown';
-export interface DependencyGraph {
+type DependencySourceKind = 'registry' | 'git' | 'path' | 'url' | 'workspace' | 'unknown';
+interface DependencyGraph {
   readonly format: string;
   readonly ecosystem: string;
   readonly roots: readonly string[];

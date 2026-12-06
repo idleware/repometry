@@ -33,14 +33,14 @@ test('range reuse depends on path, blob, profile and every plugin version', asyn
   };
   const old = input({ 'a.js': 'let x = 1;', 'b.js': 'let y = 1;' });
   const newer = input({ 'a.js': 'let x = 1;', 'c.js': 'let y = 1;' });
-  await analyzeSnapshot(old, [plugin], undefined, cache);
-  await analyzeSnapshot(newer, [plugin], undefined, cache);
+  await analyzeSnapshot(old, [plugin], cache);
+  await analyzeSnapshot(newer, [plugin], cache);
   assert.deepEqual(calls.splice(0), ['a.js', 'b.js', 'c.js']);
-  await analyzeSnapshot(input({ 'a.js': 'let x = 2;', 'c.js': 'let y = 1;' }), [plugin], undefined, cache);
+  await analyzeSnapshot(input({ 'a.js': 'let x = 2;', 'c.js': 'let y = 1;' }), [plugin], cache);
   assert.deepEqual(calls.splice(0), ['a.js']);
-  await analyzeSnapshot({ ...newer, excludedPaths: ['vendor/**'] }, [plugin], undefined, cache);
+  await analyzeSnapshot({ ...newer, excludedPaths: ['vendor/**'] }, [plugin], cache);
   assert.deepEqual(calls.splice(0), ['a.js', 'c.js']);
-  await analyzeSnapshot({ ...newer, excludedPaths: ['vendor/**'] }, [{ ...plugin, version: '2' }], undefined, cache);
+  await analyzeSnapshot({ ...newer, excludedPaths: ['vendor/**'] }, [{ ...plugin, version: '2' }], cache);
   assert.deepEqual(calls, ['a.js', 'c.js']);
 });
 
@@ -58,10 +58,10 @@ test('batch reuse requires file independence and retries the full batch if the s
           return files.map(({ path }) => ({ path, lines: 1 }));
         } }],
     };
-    await analyzeSnapshot(input({ 'a.fixture': 'a', 'b.fixture': 'b' }), [provider], undefined, cache);
-    await analyzeSnapshot(input({ 'a.fixture': 'a', 'b.fixture': 'c' }), [provider], undefined, cache);
+    await analyzeSnapshot(input({ 'a.fixture': 'a', 'b.fixture': 'b' }), [provider], cache);
+    await analyzeSnapshot(input({ 'a.fixture': 'a', 'b.fixture': 'c' }), [provider], cache);
     const snapshot = input({ 'a.fixture': 'a', 'b.fixture': '!' });
-    const result = await analyzeSnapshot(snapshot, [provider], undefined, cache);
+    const result = await analyzeSnapshot(snapshot, [provider], cache);
     const uncached = await analyzeSnapshot(snapshot, [provider]);
     const paths = ['a.fixture', 'b.fixture'];
     const subset = ['b.fixture'];
@@ -77,8 +77,8 @@ test('unchanged file facts still produce fresh clone groups and coverage for eac
   const coverage = (hits: number) => ({ text: `SF:a.js\nDA:2,${hits}\nend_of_record\n`, sourceRoot: '/repo' });
   const old = { ...input({ 'a.js': source }), coverage: coverage(1) };
   const next = { ...input({ 'a.js': source, 'b.js': source }), coverage: coverage(0) };
-  const before = await analyzeSnapshot(old, [], undefined, history);
-  const after = await analyzeSnapshot(next, [], undefined, history);
+  const before = await analyzeSnapshot(old, [], history);
+  const after = await analyzeSnapshot(next, [], history);
   const baseline = await analyzeSnapshot(next);
   assert.equal(before.findings?.some(({ category }) => category === 'duplication'), false);
   assert.equal(after.findings?.some(({ category, path, related }) => category === 'duplication'
@@ -103,7 +103,7 @@ test('a range keeps one language registry and its analysis steps while plugins a
   assert.notEqual(reordered, languages, 'another parser order builds another registry');
   assert.notEqual(selectAnalysisSources(snapshot.snapshot, false, reordered).steps, steps);
   assert.notEqual(history.languages([...plugins], { ...parsers }), reordered, 'other plugins build another registry');
-  const reused = await analyzeSnapshot(snapshot, [], undefined, history, history.languages(plugins, parsers));
+  const reused = await analyzeSnapshot(snapshot, [], history, history.languages(plugins, parsers));
   assert.deepEqual({ ...reused, generatedAt: '' }, { ...await analyzeSnapshot(snapshot), generatedAt: '' });
 });
 
@@ -112,11 +112,11 @@ test('a parse that rejects its input is reused for the same blob; a crash runs a
   const languages = threadLanguages(parses);
   const cache = new HistoryCache();
   const files = { 'ok.fx': 'a', 'rejected.fx': '! a', 'crashed.fx': '# a', 'recovered.fx': '? a' };
-  await analyzeSnapshot(input(files), [], undefined, cache, languages);
+  await analyzeSnapshot(input(files), [], cache, languages);
   const next = input({ ...files, 'new.fx': 'b' });
-  const reused = await analyzeSnapshot(next, [], undefined, cache, languages);
+  const reused = await analyzeSnapshot(next, [], cache, languages);
   assert.deepEqual(Object.fromEntries(parses), { 'ok.fx': 1, 'rejected.fx': 1, 'crashed.fx': 2, 'recovered.fx': 1, 'new.fx': 1 });
-  const fresh = await analyzeSnapshot(next, [], undefined, undefined, threadLanguages());
+  const fresh = await analyzeSnapshot(next, [], undefined, threadLanguages());
   assert.deepEqual({ ...reused, generatedAt: '' }, { ...fresh, generatedAt: '' });
   const states = (path: string) => reused.diagnostics.filter(row => row.path === path).map(({ operation, state }) => `${operation} ${state}`);
   assert.deepEqual(states('rejected.fx').filter(row => row.startsWith('test-fx')), ['test-fx/parse failed', 'test-fx-reader/read blocked']);

@@ -1,0 +1,210 @@
+{
+  "plugins": [
+    "babel-syntax",
+    "structure",
+    "maintainability",
+    "duplication",
+    "secrets",
+    "js-security",
+    "actions-security",
+    "npm-supply-chain",
+    "dockerfile",
+    "licenses"
+  ],
+  "findings": [
+    {
+      "tool": "secrets",
+      "rule": "sensitive-file",
+      "category": "secret",
+      "level": "medium",
+      "message": "Sensitive file: environment file",
+      "path": ".env",
+      "line": 1,
+      "endLine": 1
+    },
+    {
+      "tool": "actions-security",
+      "rule": "missing-permissions",
+      "category": "infrastructure",
+      "level": "low",
+      "message": "No permissions are set for the workflow or any of its jobs, so the GITHUB_TOKEN gets the repository default, which may allow writes.",
+      "path": ".github/workflows/ci.yml",
+      "line": 3
+    },
+    {
+      "tool": "actions-security",
+      "rule": "persisted-credentials",
+      "category": "infrastructure",
+      "level": "low",
+      "message": "This actions/checkout step keeps the GITHUB_TOKEN in .git/config for every later step because persist-credentials is not set to false.",
+      "path": ".github/workflows/ci.yml",
+      "line": 7
+    },
+    {
+      "tool": "actions-security",
+      "rule": "unpinned-first-party-action",
+      "category": "infrastructure",
+      "level": "low",
+      "message": "Action actions/checkout@v4 is not pinned to a full commit SHA, so the code behind that ref can still change.",
+      "path": ".github/workflows/ci.yml",
+      "line": 7
+    },
+    {
+      "tool": "actions-security",
+      "rule": "unpinned-action",
+      "category": "infrastructure",
+      "level": "medium",
+      "message": "Action example/setup@main is not pinned to a full commit SHA, so whoever controls that ref can change the code this workflow runs.",
+      "path": ".github/workflows/ci.yml",
+      "line": 8
+    },
+    {
+      "tool": "actions-security",
+      "rule": "script-injection",
+      "category": "infrastructure",
+      "level": "high",
+      "message": "The run script expands github.head_ref directly into the shell, so a crafted value can run arbitrary commands; pass it through an env variable instead.",
+      "path": ".github/workflows/ci.yml",
+      "line": 9
+    },
+    {
+      "tool": "dockerfile",
+      "category": "infrastructure",
+      "rule": "runs-as-root",
+      "level": "medium",
+      "message": "The final stage never sets USER, so the container runs as root; add a USER with an unprivileged account.",
+      "path": "Dockerfile",
+      "line": 1,
+      "endLine": 1
+    },
+    {
+      "tool": "dockerfile",
+      "category": "infrastructure",
+      "rule": "unpinned-base-image",
+      "level": "medium",
+      "message": "Base image node:latest uses the mutable latest tag; pin a version tag or a digest.",
+      "path": "Dockerfile",
+      "line": 1,
+      "endLine": 1
+    },
+    {
+      "tool": "dockerfile",
+      "category": "infrastructure",
+      "rule": "remote-add",
+      "level": "medium",
+      "message": "ADD downloads a remote URL without checksum verification; fetch it with curl and verify a checksum, or COPY a local file.",
+      "path": "Dockerfile",
+      "line": 2,
+      "endLine": 2
+    },
+    {
+      "tool": "dockerfile",
+      "category": "infrastructure",
+      "rule": "pipe-to-shell",
+      "level": "high",
+      "message": "RUN pipes a curl or wget download straight into a shell; download to a file and verify its checksum before running it.",
+      "path": "Dockerfile",
+      "line": 3,
+      "endLine": 3
+    },
+    {
+      "tool": "dockerfile",
+      "category": "infrastructure",
+      "rule": "runs-as-root",
+      "level": "medium",
+      "message": "The final stage never sets USER, so the container runs as root; add a USER with an unprivileged account.",
+      "path": "docker/Dockerfile.dev",
+      "line": 1,
+      "endLine": 1
+    },
+    {
+      "tool": "dockerfile",
+      "category": "infrastructure",
+      "rule": "unpinned-base-image",
+      "level": "medium",
+      "message": "Base image node has no tag or digest, so every build pulls whatever latest points to; pin a version tag or a digest.",
+      "path": "docker/Dockerfile.dev",
+      "line": 1,
+      "endLine": 1
+    },
+    {
+      "tool": "dockerfile",
+      "category": "infrastructure",
+      "rule": "apt-unpinned-upgrade",
+      "level": "low",
+      "message": "RUN upgrades every installed package with apt, which makes the build unreproducible; use a newer base image or pin packages.",
+      "path": "docker/Dockerfile.dev",
+      "line": 2,
+      "endLine": 2
+    },
+    {
+      "tool": "dockerfile",
+      "category": "infrastructure",
+      "rule": "sudo-usage",
+      "level": "low",
+      "message": "RUN uses sudo, which behaves unpredictably in containers; run the step before switching USER or use gosu instead.",
+      "path": "docker/Dockerfile.dev",
+      "line": 2,
+      "endLine": 2
+    },
+    {
+      "tool": "npm-supply-chain",
+      "rule": "install-script",
+      "category": "dependency",
+      "level": "medium",
+      "message": "Package fixture runs a postinstall script on every install: \"node setup.js\".",
+      "path": "package.json",
+      "line": 5,
+      "endLine": 5
+    },
+    {
+      "tool": "npm-supply-chain",
+      "rule": "dependency-from-url",
+      "category": "dependency",
+      "level": "high",
+      "message": "Dependency tool is downloaded over plain HTTP from http://example.com/tool.tgz.",
+      "path": "package.json",
+      "line": 6,
+      "endLine": 6
+    },
+    {
+      "tool": "npm-supply-chain",
+      "rule": "dependency-unbounded",
+      "category": "dependency",
+      "level": "low",
+      "message": "Dependency left-pad accepts any version (\"*\").",
+      "path": "package.json",
+      "line": 6,
+      "endLine": 6
+    },
+    {
+      "tool": "js-security",
+      "rule": "eval",
+      "category": "security",
+      "level": "high",
+      "message": "eval() runs a string that is not a literal, so attacker-controlled input can execute as code.",
+      "path": "src/app.js",
+      "line": 2,
+      "endLine": 2
+    },
+    {
+      "tool": "js-security",
+      "rule": "weak-hash",
+      "category": "security",
+      "level": "medium",
+      "message": "MD5 is vulnerable to collision attacks and must not protect integrity, signatures or passwords; use SHA-256 or stronger.",
+      "path": "src/app.js",
+      "line": 3,
+      "endLine": 3
+    },
+    {
+      "level": "medium",
+      "path": "package.json",
+      "anchor": "missing-root",
+      "message": "Add a LICENSE, LICENCE, COPYING or UNLICENSE file for this package.",
+      "tool": "licenses",
+      "rule": "project-license",
+      "category": "legal"
+    }
+  ]
+}

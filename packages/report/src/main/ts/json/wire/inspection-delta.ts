@@ -1,9 +1,8 @@
 import { checkInspectionDigest, compactPagesSchema, gzipText, inspectionPagesSchema, packedIndexRoute, readPage } from './inspection-pages.js';
 import { applyInspectionChanges } from './inspection-changes.js';
-import { packJson } from './compact-json.js';
-import { InspectionPaths, inspectionPathIndex, inspectionPathRoute } from './inspection-path-index.js';
+import { InspectionPaths, inspectionPathRoute } from './inspection-path-index.js';
 import { inspectionRowsRoute, readInspectionRows } from './inspection-parts.js';
-import { inspectionRecords, isInspectionPathKey, isInspectionRecord, restoreInspection } from './inspection-records.js';
+import { isInspectionPathKey, isInspectionRecord, restoreInspection } from './inspection-records.js';
 import type { InspectionRecords, InspectionRecordVersion } from './inspection-records.js';
 import type { InspectionAsset } from './inspection-details-model.js';
 import { inspectionSectionsRoute, readInspectionSections } from './inspection-sections.js';
@@ -28,23 +27,6 @@ type InspectionFile = {
   readonly chain?: readonly string[];
   readonly drop?: readonly string[];
 };
-
-type ChangeReference = { readonly chain: readonly string[]; readonly drop: readonly string[] };
-
-/** A keyframe names the parts that hold its path records; a change names its chain instead. */
-export function packedInspectionFile(sha: string, index: string, set: InspectionRecords, change?: ChangeReference,
-  parts?: readonly string[]) {
-  return packJson({ schema: inspectionDeltaSchema, sha, index, ...change, ...(parts === undefined ? {} : { parts }), set });
-}
-
-export function inspectionFile(sha: string, index: string, set: InspectionRecords, change?: ChangeReference): string {
-  return JSON.stringify(packedInspectionFile(sha, index, set, change)) + '\n';
-}
-
-export function localInspectionFile(asset: InspectionAsset): string {
-  const index = inspectionPathIndex([asset]);
-  return inspectionFile(asset.sha, index, inspectionRecords(asset, new InspectionPaths(index)));
-}
 
 function parseFile(path: string, file: unknown): InspectionFile {
   const route = inspectionRoute.exec(path);

@@ -30,6 +30,4 @@ repometry store check --repair --from git:origin/repometry
 
 ## Exported reports
 
-An exported report stores each commit's details as compressed pages, which the viewer checks against their SHA-256 before use. Serve the files as they are, without recompressing them. The viewer still opens reports exported by earlier versions, but an older `repometry view` can't open new ones.
-
-If a file of an exported report goes missing or is damaged, export again to the same folder: the export replaces only what differs.
+Serve an exported report's files as they are: the viewer checks each one before use. If a file is lost or damaged, export again to the same folder. An older `repometry view` can't open reports from a newer version.

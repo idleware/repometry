@@ -1,8 +1,8 @@
 import { clampLabel } from './viewer-chart-svg.js';
 import type { Layout } from './viewer-chart-svg.js';
 
-export type TickUnit = 'minute' | 'hour' | 'day' | 'month' | 'year';
-export interface TimeTick { readonly time: number; readonly label: string; readonly unit: TickUnit }
+type TickUnit = 'minute' | 'hour' | 'day' | 'month' | 'year';
+interface TimeTick { readonly time: number; readonly label: string; readonly unit: TickUnit }
 
 const monthLabel = new Intl.DateTimeFormat(undefined, { month: 'short' });
 const monthYearLabel = new Intl.DateTimeFormat(undefined, { month: 'short', year: 'numeric' });

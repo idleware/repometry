@@ -24,7 +24,7 @@ export interface ChartOptions {
   readonly boundaries?: boolean;
 }
 
-export interface SecondarySeries {
+interface SecondarySeries {
   /** One value per point, in the same order. */
   readonly values: readonly (number | null)[];
   readonly format: (value: number) => string;

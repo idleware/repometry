@@ -66,10 +66,14 @@
     "@repometry/language-bash": "0.0.0",
     "@repometry/language-dart": "0.0.0",
     "@repometry/advisories": "0.0.0",
+    "@repometry/actions-security": "0.0.0",
+    "@repometry/dockerfile": "0.0.0",
     "@repometry/registry": "0.0.0",
     "@repometry/lint-oxlint": "0.0.0",
     "@repometry/lint-eslint": "0.0.0",
     "@repometry/lint-shellcheck": "0.0.0",
-    "@repometry/lint-stylelint": "0.0.0"
+    "@repometry/lint-stylelint": "0.0.0",
+    "@repometry/lint-zizmor": "0.0.0",
+    "@repometry/lint-actionlint": "0.0.0"
   }
 }

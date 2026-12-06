@@ -42,7 +42,7 @@ export function syntaxOf(path: string): LanguageSyntax | undefined {
  * Dependency lockfiles, by exact file name. They are generated, often the largest files in a repository, and no
  * plugin reads them: the language bar and the Metrics list give them a category of their own beside the ignored files.
  */
-export const lockfileNames: ReadonlySet<string> = new Set([
+const lockfileNames: ReadonlySet<string> = new Set([
   'package-lock.json', 'npm-shrinkwrap.json', 'yarn.lock', 'pnpm-lock.yaml', 'bun.lock', 'bun.lockb', 'deno.lock',
   'Cargo.lock', 'Gemfile.lock', 'composer.lock', 'poetry.lock', 'Pipfile.lock', 'uv.lock', 'go.sum', 'flake.lock',
   'mix.lock', 'pubspec.lock', 'packages.lock.json', 'gradle.lockfile',
@@ -63,7 +63,7 @@ export const lockfilesLabel = 'Lockfiles';
 export const ignoredLabel = 'Ignored';
 
 /** What the language bar weighs: size in bytes, physical lines, or code lines. */
-export type ShareMeasure = 'bytes' | 'lines' | 'code-lines';
+type ShareMeasure = 'bytes' | 'lines' | 'code-lines';
 
 /** Whether every file carries its size: inspections made before sizes were recorded carry none. */
 export function sized(files: readonly Pick<FileEntry, 'bytes'>[]): boolean {
