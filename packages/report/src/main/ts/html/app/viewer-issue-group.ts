@@ -8,7 +8,7 @@ import { allLocations, formatLocation } from './viewer-locations.js';
 import type { Location } from './viewer-locations.js';
 import { duration } from './viewer-metrics.js';
 import { lineSnippet, renderExcerpt } from './viewer-source-view.js';
-import { highlighter } from './viewer-tokenizer.js';
+import { highlighter } from './viewer-highlight.js';
 
 export const issueCategories: Readonly<Record<string, string>> = {
   structure: 'Structure', duplication: 'Duplication', lint: 'Lint', security: 'Security', legal: 'Legal',

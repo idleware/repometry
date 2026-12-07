@@ -14,8 +14,9 @@ export interface LanguageLookup {
 }
 
 /**
- * How the viewer colours a language's source: data for a scanner, not a grammar. Every field is optional; a language
- * with no syntax shows as plain text.
+ * How the viewer colours a language's source: data for a scanner, not a grammar. Every field is optional. A language
+ * with no syntax is coloured by the viewer's own scanner for its language id where the viewer has one, such as JSON,
+ * YAML or shell, and shows as plain text otherwise.
  */
 export interface LanguageSyntax {
   /** Markers that start a comment running to the end of the line, such as `//` or `#`. */

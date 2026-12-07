@@ -414,7 +414,10 @@ test('the command registry handles scoped help, suggestions, version and plugin 
   const directory = process.cwd();
   const help = invoke(directory, ['help', 'report']);
   assert.equal(help.status, 0, help.stderr);
-  assert.match(help.stdout, /^Usage: repometry report/);
+  assert.match(help.stdout, /^Usage: repometry report \[html\|json\|codequality\[=PATH\]\]\.\.\./);
+  const overview = invoke(directory, ['help']);
+  assert.equal(overview.stdout.match(/Usage:/g)?.length, 1);
+  assert.match(overview.stdout, /^ {7}repometry TARGET /m);
   assert.match(help.stdout, /--source/);
   const unknown = invoke(directory, ['report', '--soruces', 'example']);
   assert.equal(unknown.status, 1);

@@ -71,7 +71,9 @@ Pull requests get annotations and one comment, updated on every push. A pull req
 
 ## GitLab CI
 
-1. Copy [`.gitlab/repometry.yml`](../.gitlab/repometry.yml) and include it:
+1. Make a runner available that can use the template’s `node:24` image and reach your npm registry. On GitLab Self-Managed, enable [GitLab Pages](https://docs.gitlab.com/administration/pages/) on the instance.
+
+2. Copy [`.gitlab/repometry.yml`](../.gitlab/repometry.yml) into your project and add this to its `.gitlab-ci.yml`.
 
    ```yaml
    include:
@@ -82,9 +84,11 @@ Pull requests get annotations and one comment, updated on every push. A pull req
        - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
    ```
 
-2. Under **Settings → CI/CD → Job token permissions**, allow Git push requests to the repository.
+3. Under **Settings → CI/CD → Job token permissions**, enable **Allow Git push requests to the repository**. The history job needs permission to write the `repometry` branch.
 
-The report goes to GitLab Pages and the issues to Code Quality. For a review note on merge requests, add a masked, protected `REPOMETRY_MR_TOKEN` variable with the `api` scope.
+4. Push to the default branch and wait for `repometry-pages`. The site appears under **Deploy → Pages**. For Code Quality comparisons, GitLab also needs an artifact from the [target branch’s baseline pipeline](https://docs.gitlab.com/ci/testing/#baseline-pipeline-selection).
+
+To post a review note on same-project merge requests, save an API token with the `api` scope as a masked, protected `REPOMETRY_MR_TOKEN` variable. Both branches must be protected. Enable [access to protected variables in merge request pipelines](https://docs.gitlab.com/ci/pipelines/merge_request_pipelines/#control-access-to-protected-variables-and-runners) and run the pipeline as a user with push or merge access to the target branch. The Markdown and Code Quality artifacts are available without the note token.
 
 ## Private repositories
 

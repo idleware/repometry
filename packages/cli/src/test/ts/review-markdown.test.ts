@@ -137,7 +137,7 @@ test('GitHub output annotates new and worsened issues and uncovered ranges, at m
 });
 
 test('changed files without coverage are counted in one line', () => {
-  const unmapped = Array.from({ length: 5 }, (_, index) => ({ path: `src/test/t${index}.ts`, reason: 'Changed file has no LCOV source record' }));
+  const unmapped = Array.from({ length: 5 }, (_, index) => ({ path: `src/test/t${index}.ts`, reason: 'Changed file has no coverage record' }));
   const text = pullReviewMarkdown(review([], { coverage: { ...sample.coverage, unmapped } }));
   assert.match(text, /^- Coverage has no record for 5 changed files: <code>src\/test\/t0\.ts<\/code>, <code>src\/test\/t1\.ts<\/code>, <code>src\/test\/t2\.ts<\/code> and 2 more$/m);
   assert.doesNotMatch(text, /t4\.ts/);

@@ -474,6 +474,7 @@
 .tok-k { color: var(--code-keyword); }
 .tok-s { color: var(--code-string); }
 .tok-n { color: var(--code-number); }
+.tok-p { color: var(--code-key); }
 .tok-c { color: var(--muted); font-style: italic; }
 
 /* Functions that lead into the code: the name or its first line, then the line number, then the score. */

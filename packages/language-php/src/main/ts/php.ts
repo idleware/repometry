@@ -1,6 +1,7 @@
 import { measures } from '@repometry/tree-sitter';
 import type { LanguageUnit as Grammar } from '@repometry/tree-sitter';
 import manifest from '../resources/grammar.json' with { type: 'json' };
+import { phpSyntax } from '@repometry/core/internal/model/file-type-syntax.js';
 
 const tokens: Grammar['tokens'] = {
   candidates: new Set([
@@ -20,7 +21,7 @@ const tokens: Grammar['tokens'] = {
 };
 
 export const php: Grammar = {
-  language: { id: 'php', label: 'PHP', color: '#4f5d95', extensions: ['.php'], measures: [...measures, 'classes'] },
+  language: { id: 'php', label: 'PHP', color: '#4f5d95', extensions: ['.php'], measures: [...measures, 'classes'], syntax: phpSyntax },
   tool: { package: manifest.package, version: manifest.version },
   asset: new URL('../resources/tree-sitter.wasm', import.meta.url),
   prepareSource: text => text,

@@ -34,6 +34,8 @@ npm install --global repometry   # or run any command with npx
 | `@repometry/cli` | The command without languages | 8 MB |
 | `@repometry/core` | The engine, for use from code | 4 MB |
 
+With npx, plugins from the config need `npx @repometry/all …`, or `npx -p repometry -p PLUGIN repometry …`.
+
 ## Usage
 
 | Command | What it does |

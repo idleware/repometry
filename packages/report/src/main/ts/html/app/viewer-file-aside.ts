@@ -10,7 +10,7 @@ import { atPath } from './viewer-locations.js';
 import { format } from './viewer-metric-format.js';
 import { labelOf, size } from './viewer-metrics.js';
 import { lineSnippet } from './viewer-source-view.js';
-import { highlighter } from './viewer-tokenizer.js';
+import { highlighter } from './viewer-highlight.js';
 
 /** A fact where the inspection took the measurement; a measurement it did not take leaves no row behind. */
 function factIf(shown: boolean, label: string, value: string, context?: string): HTMLElement[] {

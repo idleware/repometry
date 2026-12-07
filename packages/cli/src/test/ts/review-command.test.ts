@@ -77,6 +77,20 @@ test('raising a function\'s complexity from 17 to 19 fails with one worsened iss
   assert.deepEqual(allowed.review?.issues, result.review?.issues);
 });
 
+test('a review of the checked-out HEAD says that uncommitted changes are not reviewed', async t => {
+  const root = await project(t, { 'src/run.js': branchy('run', 2) });
+  await change(root, { 'src/run.js': branchy('run', 3) });
+  const note = 'Uncommitted changes are not reviewed; commit them first.\n';
+  for (const args of [['main'], ['main', 'HEAD'], ['main..']]) assert.ok(!review(root, args).stderr.includes(note), args.join(' '));
+  await write(root, { 'src/run.js': branchy('run', 4), 'untracked.js': '' });
+  for (const args of [['main'], ['main', 'HEAD'], ['main..']]) {
+    const result = review(root, args);
+    assert.equal(result.status, 0, result.stderr);
+    assert.ok(result.stderr.includes(note), args.join(' '));
+  }
+  assert.ok(!review(root, ['main', 'feature']).stderr.includes(note));
+});
+
 test('editing a line inside an already complex function is touched only', async t => {
   const root = await project(t, { 'src/run.js': branchy('run', 31) });
   await change(root, { 'src/run.js': branchy('run', 31).replace('if (v === 5) total++;', 'if (v === 5) total += 1;') });

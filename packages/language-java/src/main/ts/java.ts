@@ -1,7 +1,7 @@
 import { measures } from '@repometry/tree-sitter';
 import type { LanguageUnit as Grammar } from '@repometry/tree-sitter';
 import manifest from '../resources/grammar.json' with { type: 'json' };
-import { javaSyntax } from './java-syntax.js';
+import { javaSyntax } from '@repometry/core/internal/model/file-type-syntax.js';
 
 const tokens: Grammar['tokens'] = {
   candidates: new Set([

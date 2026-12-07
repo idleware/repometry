@@ -44,7 +44,7 @@ function measure(changes: GitChanges, input: CoverageInput): DiffCoverageResult 
     const addedLines = ranges.reduce((sum, range) => sum + range.last - range.first + 1, 0);
     const lines = lcov.files.get(path);
     if (gaps.has(path) || lines === undefined) {
-      if (!gaps.has(path)) gaps.set(path, 'Changed file has no LCOV source record');
+      if (!gaps.has(path)) gaps.set(path, 'Changed file has no coverage record');
       files.push({ path, addedLines, covered: null, total: null });
       continue;
     }

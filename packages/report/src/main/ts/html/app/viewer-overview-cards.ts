@@ -5,7 +5,7 @@ import { dependencyCounts } from './viewer-dependency-data.js';
 import type { DependencyCounts } from './viewer-dependency-data.js';
 import { byId, count, element, link, percent, quantity, svgElement } from './viewer-dom.js';
 import { codeSmellCategories, securityCategories } from './viewer-files.js';
-import { coverageGrade, legalFindings, securityGrades, securityRisks } from './viewer-metrics.js';
+import { coverageGrade, findingGrade, legalFindings, securityGrades, securityRisks } from './viewer-metrics.js';
 import { href } from './viewer-route.js';
 
 /** A detail that counts something leads to exactly what it counts, where the report has a page for it. */
@@ -126,13 +126,6 @@ type Security = NonNullable<InspectionContext['security']>;
 /** The words of the five steps, as every grade has them: clear A, low B, medium C, high D, critical F. */
 const severities = ['clear', 'low', 'medium', 'high', 'critical'] as const;
 
-/** A grade like maintainability's, by the worst finding: 4 critical, 3 high, 2 medium, 1 anything else, 0 none. */
-function securityStep(security: Security): number {
-  const worst = [security.critical ?? 0, security.high, security.medium].findIndex(amount => amount > 0);
-  if (worst >= 0) return 4 - worst;
-  return security.low + security.unknown > 0 ? 1 : 0;
-}
-
 function securityText(security: Security | undefined): { text: string; counted: boolean } {
   if (!security) return { text: 'No scanner report', counted: false };
   const levels = ([['critical', security.critical ?? 0], ['high', security.high], ['medium', security.medium], ['low', security.low],
@@ -149,10 +142,11 @@ export function renderScannerContext(context: InspectionContext | undefined, sha
   advisories?: { readonly counts?: DependencyCounts | undefined; readonly findings?: readonly Finding[] | undefined }): void {
   const security = context?.security;
   const mark = byId('security-mark');
-  const step = security ? securityStep(security) : null;
-  mark.textContent = step === null ? '–' : securityGrades[step]!;
-  mark.title = step === null ? '' : `Security ${securityGrades[step]}: ${securityRisks[step]!.toLowerCase()}`;
-  mark.dataset.severity = step === null ? 'none' : severities[step];
+  const grade = security === undefined ? undefined : findingGrade(security);
+  const step = grade === undefined ? undefined : securityGrades.indexOf(grade);
+  mark.textContent = grade ?? '–';
+  mark.title = step === undefined ? '' : `Security ${grade}: ${securityRisks[step]!.toLowerCase()}`;
+  mark.dataset.severity = step === undefined ? 'none' : severities[step];
   // The mark carries the level; the text gives the counts by severity.
   const { text, counted } = securityText(security);
   const target = advisoriesOnly(advisories?.counts, advisories?.findings) ? advisoriesLink(sha) : securityLink(sha);

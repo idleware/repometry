@@ -53,7 +53,7 @@ To share it, publish it as an npm package and list the package name.
 | `optionsSchema` | JSON Schema of its options, which `create` receives |
 | `requires` | What it needs, such as `{ "tools": ["git"] }`. Without it, the plugin is skipped |
 
-An issue's `level` is `low`, `medium`, `high` or `unknown`. Give it `effortMinutes` to count toward technical debt. The types in `repometry/plugin` describe every field.
+An issue's `level` is `low`, `medium`, `high`, `critical` or `unknown`. Advisories use `critical` for a CVSS score of 9 or more. One critical security issue gives Security an F; a critical legal issue counts as high. Give an issue `effortMinutes` to count toward technical debt. The types in `repometry/plugin` describe every field.
 
 ## Languages
 

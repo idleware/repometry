@@ -284,7 +284,7 @@ test('an interrupt stops pending revisions and releases the signal listener', as
   const result = await analysis;
   assert.equal(process.listenerCount('SIGINT'), listeners);
   assert.deepEqual(result, {
-    analyzed: [], partial: [], skipped: [], failed: [], interrupted: true, missingLanguagePlugins: [],
+    analyzed: [], partial: [], skipped: [], failed: [], interrupted: true, missingLanguagePlugins: [], diagnostics: [],
   });
 });
 

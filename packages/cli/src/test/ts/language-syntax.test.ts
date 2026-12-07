@@ -87,18 +87,20 @@ test('display syntax reaches view assets without recording a parser or syntax in
     excludedOutput: null,
   });
   const metrics = inspectionAsset(report, { languages: bundledLanguages }).inspection.metrics;
-  for (const id of ['c', 'cpp', 'json', 'toml', 'css', 'dockerfile']) {
+  for (const id of ['c', 'cpp', 'css', 'dockerfile', 'ruby']) {
     assert.ok(isLanguageSyntax(metrics.languages?.find(entry => entry.id === id)?.syntax), id);
   }
   assert.ok(metrics.files.filter(file => displayOnly.includes(file.path)).every(file => file.provider === undefined));
-  assert.equal(metrics.languages?.find(entry => entry.id === 'ruby')?.syntax, undefined);
+  // The viewer's own scanners colour JSON and TOML.
+  for (const id of ['json', 'toml']) assert.equal(metrics.languages?.find(entry => entry.id === id)?.syntax, undefined, id);
   assert.ok(report.pluginData?.languages?.every(language => !Object.hasOwn(language, 'syntax')));
 });
 
-test('a language provider controls the display syntax for its language', () => {
+test('a language provider controls the display syntax for its language, and core fills in where it declares none', () => {
   assert.ok(bundledLanguages.syntax('c'));
   assert.equal(languageRegistry([provider('c', '.c', fixtureSyntax)]).syntax('c'), fixtureSyntax);
-  assert.equal(languageRegistry([provider('c', '.c')]).syntax('c'), undefined);
+  assert.equal(languageRegistry([provider('c', '.c')]).syntax('c'), bundledLanguages.syntax('c'));
+  assert.equal(languageRegistry([provider('fixture', '.fixture')]).syntax('fixture'), undefined);
 });
 
 test('registered syntax goes to the inspection asset, validates on the wire, and stays out of saved data and show', async t => {

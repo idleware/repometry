@@ -104,4 +104,21 @@ for (const mode of ['working tree', 'commit']) {
     assert.equal(clean.status, 'complete');
     if (mode === 'commit') assert.ok(clean.pluginData?.inventory?.some(file => file.path === 'grammar.wasm'));
   });
+
+  test(`a binary source over 1 MiB is skipped silently (${mode})`, async t => {
+    const directory = await mkdtemp(join(tmpdir(), 'repometry-binary-source-'));
+    t.after(() => rm(directory, { recursive: true, force: true }));
+    const repo = join(directory, 'repo');
+    await mkdir(repo);
+    await gitText(repo, ['init', '--quiet']);
+    // A binary file can share a source extension, as an MPEG transport stream shares .ts.
+    const stream = Buffer.from('const a = 1;\n'.repeat(180_000));
+    stream[1] = 0;
+    await Promise.all([writeFile(join(repo, 'clip.ts'), stream), writeFile(join(repo, 'source.js'), 'export const value = 1;\n')]);
+    await gitText(repo, ['add', '.']);
+    if (mode === 'commit') await gitText(repo, ['-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '--quiet', '-m', 'test']);
+    const report = await inspect({ directory: repo, output: join(directory, 'out'), plugins: withLanguageJs(),
+      source: mode === 'commit' ? { revision: 'HEAD' } : { workingTree: true } });
+    assert.deepEqual(report.diagnostics.filter(({ operation }) => operation === 'source/claims'), []);
+  });
 }

@@ -84,6 +84,28 @@ test('a base before the first commit starts the range at the beginning of histor
   }
 });
 
+test('a partial analysis tells why on stderr, one line per operation and message', async t => {
+  const repository = await mkdtemp(join(tmpdir(), 'repometry-partial-'));
+  t.after(() => rm(repository, { recursive: true, force: true }));
+  const git = (...args: string[]) => spawnSync('git', ['-c', 'user.name=Test', '-c', 'user.email=test@example.com', ...args],
+    { cwd: repository, encoding: 'utf8' }).stdout.trim();
+  git('init', '--quiet');
+  await Promise.all(['a.sql', 'b.sql'].map(name => writeFile(join(repository, name), Buffer.alloc(2 * 1024 * 1024, 'x'))));
+  git('add', '.');
+  git('commit', '--quiet', '-m', 'dumps');
+  const reason = 'Partial: source/claims on 2 files, first a.sql: Plugin inspection skipped a file larger than 1 MiB\n';
+  const run = (...args: string[]) => spawnSync(process.execPath, [cli, 'analyze', ...args, '--no-config', '--store', join(repository, 'store')],
+    { cwd: repository, encoding: 'utf8' });
+  const single = run();
+  assert.equal(single.status, 2, single.stderr);
+  assert.equal(JSON.parse(single.stdout).status, 'partial');
+  assert.ok(single.stderr.endsWith(reason), single.stderr);
+  const range = run('HEAD~1..');
+  assert.equal(range.status, 2, range.stderr);
+  assert.deepEqual(JSON.parse(range.stdout).partial, [git('rev-parse', 'HEAD')]);
+  assert.ok(range.stderr.includes(reason), range.stderr);
+});
+
 test('help for analyze shows the range form and --skip-saved', () => {
   const help = invoke(['help', 'analyze']);
   assert.equal(help.status, 0, help.stderr);

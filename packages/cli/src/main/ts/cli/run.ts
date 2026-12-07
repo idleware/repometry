@@ -1,10 +1,10 @@
-import { diagnosticLine } from '@repometry/core/internal/model/diagnostic-text.js';
+import { diagnosticLine, partialReasons } from '@repometry/core/internal/model/diagnostic-text.js';
 import { legalSummary } from '@repometry/core/internal/model/quality-summary.js';
 import { statSync } from 'node:fs';
 import { availableParallelism } from 'node:os';
 import { readFile, writeFile } from 'node:fs/promises';
 import { basename, relative, resolve, sep } from 'node:path';
-import { firstParentRange, gitRoot, gitTreeFiles, resolveGitCommit } from '../api/git/git.js';
+import { firstParentRange, gitRoot, gitText, gitTreeFiles, resolveGitCommit } from '../api/git/git.js';
 import { sourceRemotes } from '../api/git/local-sources.js';
 import { isRepositoryUrl, parseRepositoryUrl, prefetchCommits, withCachedRepository } from '../api/git/remote-repository.js';
 import { gitReportObjects } from '../api/git/git-reader.js';
@@ -90,7 +90,7 @@ function commands({ distribution, name }: CliDistribution): Readonly<Record<stri
         html: option('DIR', 'Also write the change as an HTML report.') }, run: input => review(input, distribution),
     },
     report: {
-      description: 'Render HTML, JSON or Code Quality from saved reports.', parameters: '[FORMAT[=PATH]]...', max: Infinity,
+      description: 'Render HTML, JSON or Code Quality from saved reports.', parameters: `[${reporterIds.join('|')}[=PATH]]...`, max: Infinity,
       options: { ...displayOptions, ...storageOptions, source: sourceOption },
       async run(input) {
         const { root, store } = await context(input);
@@ -253,7 +253,9 @@ async function analyzeCommit(input: Invocation, progress: CommandProgress, distr
   announceMissingLanguages(inventory.results());
   emit({ schema: 'urn:repometry:schema:analysis-result:1', ...inspectionSummary(report), ...(skipped ? { skipped: true } : {}),
     store: output });
-  return report.status === 'partial' ? 2 : 0;
+  if (report.status !== 'partial') return 0;
+  announceReasons(report.diagnostics);
+  return 2;
 }
 
 function analyzeRange(input: Invocation, range: RevisionRange, distribution?: Distribution, emit = print): Promise<number> {
@@ -278,7 +280,7 @@ async function analyzeCommitRange(input: Invocation, range: RevisionRange, progr
     : `${range.base} is before the first commit; analyzing all ${commits.length} commits.\n`);
   const exclude = listOption(input, 'exclude', config.exclude);
   const inspection = { directory, output, exclude, profileKey: inspectionProfileKey(config, exclude) };
-  const { interrupted, missingLanguagePlugins, ...results } = await analyzeCommits(commits, {
+  const { interrupted, missingLanguagePlugins, diagnostics, ...results } = await analyzeCommits(commits, {
     inspection, config, configuration,
     // Workers need the distribution module to recreate its executable plugins.
     concurrency: distribution !== undefined && distribution.moduleUrl === undefined ? 1 : concurrency,
@@ -288,9 +290,14 @@ async function analyzeCommitRange(input: Invocation, range: RevisionRange, progr
   announceMissingLanguages(missingLanguagePlugins);
   emit({ schema: 'urn:repometry:schema:analyze-range:1', range: base ? `${base}..${head}` : head,
     ...results, store: output });
+  announceReasons(diagnostics);
   const code = interrupted ? 130 : results.failed.length > 0 && results.failed.length === commits.length ? 1
     : results.failed.length || results.partial.length ? 2 : 0;
   return { commits: results.analyzed.length, code };
+}
+
+function announceReasons(diagnostics: Report['diagnostics']): void {
+  for (const line of partialReasons(diagnostics)) process.stderr.write(line + '\n');
 }
 
 /** The configuration, and how a worker or thread loads the same plugins again. */
@@ -335,7 +342,11 @@ async function reviewChange(input: Invocation, progress: CommandProgress, distri
   const range = parseRange(input.args[0]!);
   if (range && input.args.length > 1) throw new Error('Use BASE [HEAD] or BASE..[HEAD]');
   const base = range?.base ?? input.args[0]!;
-  const revisions = await resolveReviewRevisions(root, base, range?.head ?? input.args[1]);
+  const head = range?.head ?? input.args[1] ?? 'HEAD';
+  const revisions = await resolveReviewRevisions(root, base, head);
+  if (head === 'HEAD' && !input.remote && (await gitText(root, ['--no-optional-locks', 'status', '--porcelain', '--untracked-files=no'])).trim()) {
+    process.stderr.write('Uncommitted changes are not reviewed; commit them first.\n');
+  }
   const { config, configuration, file: profileFile, fromMergeBase } = await readReviewConfig(root, input, revisions.mergeBase, distribution);
   const imports = input.many('import');
   const { findings, licenseInputs = [], ...coverage } = await inspectionInputs(input, root, directory, config.imports);

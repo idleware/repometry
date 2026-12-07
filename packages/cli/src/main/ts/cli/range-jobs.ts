@@ -217,7 +217,11 @@ export async function analyzeCommits(commits: readonly string[], options: RangeO
     }
     const latest = outcomes.get(results.analyzed.at(-1) ?? '');
     const missingLanguagePlugins = latest && 'missingLanguagePlugins' in latest ? latest.missingLanguagePlugins : [];
-    return { ...results, interrupted: signal.aborted, missingLanguagePlugins };
+    const diagnostics = results.partial.flatMap(commit => {
+      const outcome = outcomes.get(commit);
+      return outcome?.state === 'partial' ? outcome.diagnostics ?? [] : [];
+    });
+    return { ...results, interrupted: signal.aborted, missingLanguagePlugins, diagnostics };
   } finally {
     process.removeListener('SIGINT', stop);
   }

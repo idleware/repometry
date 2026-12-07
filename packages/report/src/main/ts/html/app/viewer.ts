@@ -144,7 +144,7 @@ function start(data: ViewerData): void {
     });
   }
 
-  /** The Dependencies page: the details name the package list, which loads only here, once per path. */
+  /** The Dependencies page: the details name the package list, loaded on demand and reused while cached. */
   function showDependencies(target: HTMLElement, details: InspectionDetails, current: Route, sha: string, version: number): void {
     const path = details.dependencyAsset;
     // The summary's counts say whether the advisory check ran and whether the inspection looked for lockfiles at all.

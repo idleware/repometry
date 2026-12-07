@@ -1,5 +1,6 @@
 import type { LanguageUnit as Grammar } from '@repometry/tree-sitter';
 import manifest from '../resources/grammar.json' with { type: 'json' };
+import { hclSyntax } from '@repometry/core/internal/model/file-type-syntax.js';
 
 const tokens: Grammar['tokens'] = {
   candidates: new Set(['block', 'body', 'attribute']),
@@ -13,9 +14,7 @@ const tokens: Grammar['tokens'] = {
 export const hcl: Grammar = {
   language: {
     id: 'hcl', label: 'HCL', color: '#844fba', extensions: ['.tf', '.tfvars', '.hcl'],
-    measures: ['codeLines', 'commentLines', 'duplication'],
-    // Forms stay within the line so comment-like text in a heredoc cannot recolor later code.
-    syntax: { lineComments: ['#', '//'], strings: [{ quote: '"' }], keywords: ['true', 'false', 'null'] },
+    measures: ['codeLines', 'commentLines', 'duplication'], syntax: hclSyntax,
   },
   tool: { package: manifest.package, version: manifest.version },
   asset: new URL('../resources/tree-sitter.wasm', import.meta.url),

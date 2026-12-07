@@ -1,6 +1,7 @@
 import { measures } from '@repometry/tree-sitter';
 import type { LanguageUnit as Grammar } from '@repometry/tree-sitter';
 import manifest from '../resources/grammar.json' with { type: 'json' };
+import { luaSyntax } from '@repometry/core/internal/model/file-type-syntax.js';
 
 type Node = Parameters<Grammar['name']>[0];
 
@@ -37,13 +38,7 @@ const tokens: Grammar['tokens'] = {
 
 export const lua: Grammar = {
   language: {
-    id: 'lua', label: 'Lua', color: '#000080', extensions: ['.lua'], measures,
-    // Long brackets may use any number of equals signs; keep the viewer's forms line-scoped.
-    syntax: {
-      lineComments: ['--'], strings: [{ quote: "'" }, { quote: '"' }],
-      keywords: ['and', 'break', 'do', 'else', 'elseif', 'end', 'false', 'for', 'function', 'goto', 'if', 'in',
-        'local', 'nil', 'not', 'or', 'repeat', 'return', 'then', 'true', 'until', 'while'],
-    },
+    id: 'lua', label: 'Lua', color: '#000080', extensions: ['.lua'], measures, syntax: luaSyntax,
   },
   tool: { package: manifest.package, version: manifest.version },
   asset: new URL('../resources/tree-sitter.wasm', import.meta.url),

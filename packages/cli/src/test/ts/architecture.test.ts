@@ -269,6 +269,8 @@ const vocabulary = new Map<string, string>([
 ].filter(([word]) => pluginIds.has(word)));
 // A section of the stored repository summary, named by its schema, may name a field: an object key or a type member.
 const fieldNames = new Set(propertyNames(summarySchema).filter(word => pluginIds.has(word)));
+// The syntax data of the file types lists language keywords, such as Lua's local, that share a plugin's name.
+const syntaxKeywords = new Set(fileTypes.flatMap(({ syntax }) => syntax?.keywords ?? []));
 
 function propertyNames(schema: unknown): string[] {
   if (typeof schema !== 'object' || schema === null) return [];
@@ -316,7 +318,8 @@ function pluginBoundaryViolations(file: string, text: string): Violation[] {
     path(node, value);
     if (!namesChecked) return;
     const allowed = (name: string) => vocabulary.has(name) || (keys.has(node) && fieldNames.has(name))
-      || (name === 'maintainability' && file === 'core/model/inspection-category.ts');
+      || (name === 'maintainability' && file === 'core/model/inspection-category.ts')
+      || (file === 'core/model/file-type-syntax.ts' && syntaxKeywords.has(name));
     const id = [...pluginIds].find(name => value.startsWith(`${name}/`) || (value === name && !allowed(name)));
     if (id) report(node, `names the built-in plugin ${id} in '${value}'`);
     else if (inCompose && /^repometry\.[a-z0-9-]+\/v\d+$/.test(value)) report(node, `writes the contract id '${value}'`);

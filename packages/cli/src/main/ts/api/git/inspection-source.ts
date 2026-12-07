@@ -4,15 +4,15 @@ import { basename, dirname, join, relative, resolve, sep } from 'node:path';
 import { isExcludedDirectory } from '@repometry/core/internal/model/snapshot.js';
 import { binaryProbeBytes } from '@repometry/core/internal/model/source.js';
 import { foreignCodeInventory, hasVendorLicenseBanner, vendorBannerCandidate, withLicensedHeaders } from './foreign-code.js';
-import { gitRoot, gitWorkingTreePaths, readGitCommit } from './git.js';
+import { gitRoot, gitWorkingTreePaths, readGitCommit, readGitCommitId } from './git.js';
 import { containsPath, readWorkingTree } from './local.js';
 import type { GitSelection } from './git.js';
 import type { InventoryObserver } from './local.js';
 
-interface SourceSelection {
+export interface SourceSelection {
   readonly directory: string;
   readonly output: string;
-  readonly source: { readonly workingTree: true } | { readonly revision: string };
+  readonly source: { readonly workingTree: true } | { readonly revision: string } | { readonly commitId: string };
 }
 
 export async function readInspectionSource(request: SourceSelection, selection: GitSelection, inventory?: InventoryObserver) {
@@ -22,9 +22,10 @@ export async function readInspectionSource(request: SourceSelection, selection: 
   if (containsPath(output, root) || output.split(sep).includes('.git')) {
     throw new Error('Choose a dedicated report directory outside Git metadata');
   }
-  const snapshot = 'workingTree' in request.source
+  const { source } = request;
+  const snapshot = 'workingTree' in source
     ? await readWorkingTree(root, output, excludes, isSource, claims, await gitWorkingTreePaths(root), inventory, claimLimit, supplemental)
-    : await readGitCommit(root, request.source.revision, selection);
+    : await ('commitId' in source ? readGitCommitId(root, source.commitId, selection) : readGitCommit(root, source.revision, selection));
   if (inventory && snapshot.subject.kind === 'commit') {
     for (const { path } of snapshot.inventory ?? []) inventory.record(path);
   }

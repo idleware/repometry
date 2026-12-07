@@ -108,7 +108,7 @@ function digestLines({ digest, issues, coverage }: PullReview): string[] {
     maintainability: maintainabilityLine(maintainability),
     coverage: coverageDigest(coverage),
     security: effectCounts(security, true) || 'ok · no new findings',
-    legal: [effectCounts(legal), ...licenseLines].filter(Boolean).join(' · ') || 'ok · no licence changes',
+    legal: [effectCounts(legal), ...licenseLines].filter(Boolean).join(' · ') || 'ok · no license changes',
     dependencies: dependencies === undefined || !Object.values(dependencies).some(count => count > 0) ? 'ok · no changes'
       : Object.entries(dependencies).filter(([, count]) => count > 0).map(([effect, count]) => `${count} ${effect}`).join(', '),
   };

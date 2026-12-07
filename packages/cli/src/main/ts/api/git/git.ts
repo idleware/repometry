@@ -162,11 +162,11 @@ async function startOf(directory: string, base: string): Promise<string> {
 interface GitFile { readonly path: string; readonly oid: string; readonly size?: number; readonly symlink?: true }
 
 export async function gitTreeFiles(directory: string, commit: string, prefix?: string, includeSize = false,
-  trackSymlink?: (path: string) => boolean): Promise<readonly GitFile[]> {
+  trackSymlink?: (path: string) => boolean, objectType?: 'commit'): Promise<readonly GitFile[]> {
   if (!oidPattern.test(commit)) throw new Error('A full commit object ID is required');
   const args = ['--no-replace-objects', '--literal-pathspecs', 'ls-tree', '-r', '-z', '--full-tree'];
   if (includeSize) args.push('--long');
-  args.push(commit);
+  args.push(objectType === undefined ? commit : `${commit}^{${objectType}}`);
   if (prefix !== undefined) args.push('--', prefix);
   const tree = await git(gitExecutable(), args, { cwd: directory, env: gitEnvironment(), encoding: 'buffer', maxBuffer });
   const entries: GitFile[] = [];
@@ -315,10 +315,14 @@ export interface GitSelection {
   readonly history?: GitBlobHistory;
 }
 
-export async function readGitCommit(directory: string, revision: string,
+export async function readGitCommit(directory: string, revision: string, selection: GitSelection): Promise<SourceSnapshot> {
+  return readGitCommitId(directory, await resolveGitCommit(directory, revision), selection);
+}
+
+/** Read a canonical commit ID already obtained from Git, such as a revision returned by rev-list. */
+export async function readGitCommitId(directory: string, id: string,
   { excludes, isSource, claims, claimLimit = () => maxClaimedFileBytes, history, supplemental, foreignCode }: GitSelection): Promise<SourceSnapshot> {
-  const id = await resolveGitCommit(directory, revision);
-  const listed = (await gitTreeFiles(directory, id, undefined, true, supplemental?.recordUnavailable)).filter(({ path }) =>
+  const listed = (await gitTreeFiles(directory, id, undefined, true, supplemental?.recordUnavailable, 'commit')).filter(({ path }) =>
     !path.split('/').slice(0, -1).some(isExcludedDirectory));
   const tree = listed.filter(({ symlink }) => !symlink);
   const tracked = tree.filter(({ path }) => !excludes(path));

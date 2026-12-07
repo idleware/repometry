@@ -12,6 +12,8 @@ repometry analyze HEAD~50..HEAD --skip-saved   # history, only what is missing o
 
 Inspections are saved in `.repometry/`. `repometry TARGET` takes a folder or a Git URL, inspects what is missing and serves the report. An analysis range exits with 1 when every commit fails, and with 2 for a partial result.
 
+Use an HTTPS or SSH clone URL for a remote repository, including GitLab Self-Managed. Set up Git credentials for private repositories before running Repometry.
+
 ## Import results
 
 Add coverage, scanner results or an SBOM with `--import FORMAT=PATH`. Repeat it for each file. A range takes no imports. An SBOM can be up to 64 MiB.
@@ -27,7 +29,7 @@ Add coverage, scanner results or an SBOM with `--import FORMAT=PATH`. Repeat it 
 ```sh
 repometry view                  # serve the report locally
 repometry report html=public    # a static site with badges
-repometry report json           # the summary as JSON
+repometry report json           # the summary, in .repometry/report/summary.json
 repometry report codequality    # GitLab Code Quality
 ```
 
@@ -83,23 +85,25 @@ Globs are relative to the repository root. `*` stays within a folder and `**` cr
 
 ## Ignore rules
 
-A rule needs a `reason` and at least one of `category`, `plugin`, `check`, `path` and `anchor`, which names what an issue is about, such as a CVE or a package. All given keys must match. **Ignore rule** on an issue in the report gives you the entry to copy.
+A rule needs a `reason` and at least one of `category`, `plugin`, `check`, `path` and `anchor`, which names what an issue is about, such as a CVE or a package. All given keys must match. `plugin` is the plugin ID that `repometry plugins` lists, such as `zizmor`, or the scanner named in an imported result. **Ignore rule** on an issue in the report gives you the entry to copy.
 
 The categories are `maintainability`, `security`, `legal` and `coverage`. A `coverage` rule leaves files out of the coverage totals.
 
 ## Plugins
 
-`@repometry/all` includes these plugins. With another package, install them next to Repometry. They run only when listed in `plugins`.
+`@repometry/all` includes these plugins. With another package, install them next to Repometry. They run only when listed in `plugins`. With npx, run `npx @repometry/all analyze`, or name each plugin: `npx -p repometry -p @repometry/advisories repometry analyze`.
 
 | Plugin | Adds | Needs |
 | --- | --- | --- |
-| `@repometry/advisories` | Known vulnerabilities in dependencies | [Network](network.md) |
+| `@repometry/advisories` | Known vulnerabilities in dependencies, except Go modules | [Network](network.md) |
 | `@repometry/registry` | Missing licenses and authors of dependencies | [Network](network.md) |
 | `@repometry/actions-security` | Pinning, injection and permission issues in GitHub Actions workflows | — |
 | `@repometry/dockerfile` | Security issues in Dockerfiles | — |
 | `@repometry/lint-oxlint`, `-eslint`, `-shellcheck`, `-stylelint` | Linter findings | The linter on `PATH` |
 | `@repometry/lint-actionlint` | GitHub Actions workflow errors | The checker on `PATH` |
 | `@repometry/lint-zizmor` | Security issues in GitHub Actions workflows | The checker on `PATH` |
+
+`@repometry/actions-security` and `@repometry/lint-zizmor` both report unpinned actions. List one of them.
 
 An entry can also be an object with `use`, `options`, `include` and `exclude`. You can [write your own](plugins.md). The limits of the built-in checks are [options too](metrics.md#maintainability).
 

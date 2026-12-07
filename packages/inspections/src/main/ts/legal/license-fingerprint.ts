@@ -12,8 +12,11 @@ const apacheAppendix = /^appendix: how to apply the apache license to your work\
 const apacheOwner = /^copyright\s+(?:(?:\(c\)|©)\s*)?\d{4}\b.{1,240}$/i;
 const apacheExample = /^licensed under the apache license, version 2\.0\b/i;
 const copyright = /^(?:copyright\b|©|\(c\))(?:\s|[:(]|$)/i;
+const listMarker = /^(?:\d{1,2}[.)]|\([a-z\d]{1,2}\)|[*•-])\s+/;
+const bsdPreamble = 'redistribution and use in source and binary forms';
 
-function licenseFingerprint(text: string): string {
+/** SHA-256 of the license text with its variable fields (title, copyright, list markers, BSD holders) normalized. */
+export function licenseFingerprint(text: string): string {
   const lines = text.trim().split(/\r?\n/).map(line => line.trim());
   let first = title.test(lines[0]!) ? 1 : 0;
   while (first < lines.length && (lines[first] === '' || copyright.test(lines[first]!) || /^all rights reserved\.?$/i.test(lines[first]!))) {
@@ -23,10 +26,20 @@ function licenseFingerprint(text: string): string {
   if (/^apache license$/i.test(body[0] ?? '') && /^version 2\.0\b/i.test(body[1] ?? '')) {
     normalizeApacheOwner(body);
   }
-  const normalized = body.join(' ').normalize('NFC').toLowerCase()
+  const normalized = body.map(line => line.replace(listMarker, '')).join(' ').normalize('NFC').toLowerCase()
     .replace(/[‘’]/g, "'").replace(/[“”]/g, '"').replace(/https?:\/\//g, 'http://')
     .replace(/\s+/g, ' ').trim();
-  return createHash('sha256').update(normalized).digest('hex');
+  return createHash('sha256').update(normalized.includes(bsdPreamble) ? normalizeBsdHolders(normalized) : normalized).digest('hex');
+}
+
+/** Replace the holder named in the standard BSD endorsement clause and disclaimer with fixed tokens. */
+function normalizeBsdHolders(text: string): string {
+  return text
+    .replace(/(?:``|''|"|')as is(?:''|"|')/g, '"as is"')
+    .replace(/\bneither the name of (?:[^"]{1,200}?) nor the names of (its|any|their) contributors\b/g,
+      'neither the name of <holder> nor the names of $1 contributors')
+    .replace(/\bis provided by [^"]{1,200}? "as is"/g, 'is provided by <holder> "as is"')
+    .replace(/\bin no event shall [^"]{1,200}? be liable\b/g, 'in no event shall <holder> be liable');
 }
 
 /** Normalize only the example copyright line in the standard Apache application appendix. */

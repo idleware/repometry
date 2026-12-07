@@ -157,11 +157,12 @@ function parsedStructure(outcome: Outcome | undefined): CodeStructure | undefine
 
 /**
  * The inspections that run on a file. Those that run because their plugin claims it need a text file under the size limit;
- * `oversized` marks a claimed file over it.
+ * `oversized` marks a claimed text file over it. A binary file is skipped whatever its size.
  */
 function fileInspections({ file, provider }: SelectedSource, { matching }: Step) {
   const matched = matching(file.path, provider !== undefined);
-  const oversized = matched.some(({ parsed }) => !parsed) && file.bytes.byteLength > maxClaimedFileBytes;
+  const oversized = matched.some(({ parsed }) => !parsed) && file.bytes.byteLength > maxClaimedFileBytes
+    && isClaimedText(file.bytes, file.bytes.byteLength);
   return { oversized, inspections: isClaimedText(file.bytes) ? matched : matched.filter(({ parsed }) => parsed) };
 }
 

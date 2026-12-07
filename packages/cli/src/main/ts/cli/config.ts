@@ -100,12 +100,23 @@ export async function loadConfig(value: unknown, root: string, file: string | un
     const { plugins: references, ...config } = parseConfig(value, distribution);
     if (fromMergeBase || remote) requireInstalledPlugins(references, remote);
     const plugins = await loadPlugins(references, root, file, metadataOnly, distribution, clone);
+    checkIgnoredPlugins(config.ignore, references, registeredPlugins(plugins).map(({ id }) => id));
     const parsers = distributionParsers(distribution, config.parsers);
     if (metadataOnly) selectParsers(registeredPlugins(plugins), parsers, 'Config parsers');
     else if (plugins.length) languageRegistry(plugins, parsers, 'Config parsers');
     return { ...config, parsers, plugins };
   } catch (error) {
     throw configurationError(file, error);
+  }
+}
+
+/** An ignore rule names a plugin by its id; a package name, such as `@repometry/lint-zizmor`, would match nothing. */
+function checkIgnoredPlugins(ignore: ReturnType<typeof parseConfig>['ignore'], references: ReturnType<typeof readPluginReferences>,
+  ids: readonly string[]): void {
+  const packages = new Set(references.map(({ use }) => use.replace(/^npm:/, '')));
+  for (const [index, { plugin }] of ignore.entries()) {
+    if (plugin === undefined || ids.includes(plugin) || !packages.has(plugin)) continue;
+    throw new Error(`Config ignore/${index}/plugin "${plugin}" is not a plugin in effect; use one of: ${ids.join(', ')}`);
   }
 }
 

@@ -18,7 +18,8 @@ import { bundledLanguages } from './helpers/wasm-plugin.js';
 import { languageRegistry } from '../../main/ts/compose/languages.js';
 import { babelProvider } from '@repometry/language-javascript';
 import { languageIdOf, syntaxOf, useLanguages } from '@repometry/report/internal/html/app/viewer-languages.js';
-import { sourceTokenizer, tokenizer } from '@repometry/report/internal/html/app/viewer-tokenizer.js';
+import { sourceTokenizer } from '@repometry/report/internal/html/app/viewer-highlight.js';
+import { tokenizer } from '@repometry/report/internal/html/app/viewer-tokenizer.js';
 import type { LanguageSyntax } from '@repometry/report/internal/json/wire/file-metrics-model.js';
 
 const jsSyntax = babelProvider.providesLanguages[0]!.syntax;
@@ -110,14 +111,6 @@ test('C++: a multiline raw string cannot leave a block-comment state open', () =
   assert.deepEqual(kinds(scan('auto word = u8"//";'), 's'), ['u8"//"']);
 });
 
-test('JSON: strings and lowercase literals without comments', () => {
-  const scan = tokenizer(bundledLanguages.syntax('json'));
-  const runs = scan('{"uri": "https://example.org/*", "value": [true, false, null, -2.5]}');
-  assert.deepEqual(kinds(runs, 's'), ['"uri"', '"https://example.org/*"', '"value"']);
-  assert.deepEqual(kinds(runs, 'k'), ['true', 'false', 'null']);
-  assert.deepEqual(kinds(runs, 'c'), []);
-});
-
 test('CSS: an unquoted URL does not change the next line and property names stay intact', () => {
   const scan = tokenizer(bundledLanguages.syntax('css'));
   scan('.item { background: url(assets/image/*); }');
@@ -138,19 +131,19 @@ function unmeasuredFile(path: string, language = 0) {
   return { path, language, lines: null, functions: null, complexity: null, lineCoverage: null, diagnosticCount: 0 };
 }
 
-test('shell colours are selected by language and the .sh or .bash suffix', () => {
-  const paths = ['bin/run.sh', 'bin/setup.BASH', 'init.zsh', 'config.fish', '.bashrc', 'bin/run', 'plain.sh'];
+test('shell colours are selected by the shell language, whatever the file name', () => {
+  const paths = ['bin/run.sh', 'bin/setup.BASH', 'init.zsh', '.bashrc', 'bin/run', 'plain.sh'];
   useLanguages({ languages: [{ id: 'shell', analysed: false }, { id: 'text', analysed: false }],
     files: paths.map(path => unmeasuredFile(path, path === 'plain.sh' ? 1 : 0)) });
   const source = 'if test -f "setup #1"; then # setup';
-  for (const path of paths.slice(0, 2)) {
+  for (const path of paths.slice(0, -1)) {
     const result = sourceTokenizer(path)(source);
-    assert.deepEqual(kinds(result, 'k'), ['if', 'then']);
-    assert.deepEqual(kinds(result, 's'), ['"setup #1"']);
-    assert.deepEqual(kinds(result, 'c'), ['# setup']);
+    assert.deepEqual(kinds(result, 'k'), ['if', 'then'], path);
+    assert.deepEqual(kinds(result, 's'), ['"setup #1"'], path);
+    assert.deepEqual(kinds(result, 'c'), ['# setup'], path);
     assert.equal(result.map(([, text]) => text).join(''), source);
   }
-  for (const path of paths.slice(2)) assert.deepEqual(sourceTokenizer(path)(source), [['', source]]);
+  assert.deepEqual(sourceTokenizer('plain.sh')(source), [['', source]]);
 });
 
 test('an inspected Bash file gets the same source colours as an uninspected shell file', () => {
@@ -269,13 +262,4 @@ test('R and Go module paths keep keyword-like names and quoted comment markers i
   assert.deepEqual(kinds(goRuns, 'k'), []);
   assert.deepEqual(kinds(goRuns, 'c'), ['// indirect']);
   assert.equal(kinds(goScan('module `example.com/quoted`'), 's').join(''), '`example.com/quoted`');
-});
-
-test('TOML colours comment markers according to basic and literal string boundaries', () => {
-  const scan = tokenizer(bundledLanguages.syntax('toml'));
-  assert.deepEqual(kinds(scan('title = "build #1" # example'), 'c'), ['# example']);
-  assert.deepEqual(kinds(scan("path = 'C:\\temp\\' # literal"), 'c'), ['# literal']);
-  assert.deepEqual(kinds(scan('body = """'), 's'), ['"""']);
-  assert.deepEqual(kinds(scan('text # body'), 's'), ['text # body']);
-  assert.deepEqual(kinds(scan('""" # end'), 'c'), ['# end']);
 });

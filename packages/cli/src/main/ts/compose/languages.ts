@@ -45,7 +45,8 @@ export function languageRegistry(plugins: readonly Plugin[], parsers?: ParserOrd
     reportSelection: (present: ReadonlySet<string>) => languageSelection(
       entries.filter(entry => !entry.requiresSource || present.has(entry.id))),
     describe: (plugin: ParserPlugin) => describeProvider(plugin, byProvider, competing),
-    syntax: (id: string) => selection.has(id) ? syntaxById.get(id) : fileTypeSyntax.get(id), skipped };
+    // A selected plugin's syntax wins; where it declares none, the core file type's syntax for the same id stands in.
+    syntax: (id: string) => syntaxById.get(id) ?? fileTypeSyntax.get(id), skipped };
 
   function skipped(path: string): boolean {
     const entry = match(path);

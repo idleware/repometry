@@ -237,3 +237,13 @@ test('the limits of the built-in checks are plugin options, and the defaults kee
   // A schema on these plugins would become part of the key and make every saved inspection outdated.
   for (const id of ['maintainability', 'duplication']) assert.equal(builtInPlugins.find(plugin => plugin.id === id)?.config, undefined);
 });
+
+test('an ignore rule names a plugin by the id in effect, not by its package', async () => {
+  const { loadConfig } = await import('../../main/ts/cli/config.js');
+  const config = (plugin: string) => ({ plugins: ['@repometry/lint-zizmor'], ignore: [{ plugin, reason: 'Reviewed' }] });
+  await assert.rejects(loadConfig(config('@repometry/lint-zizmor'), '.', undefined),
+    /^Error: Config ignore\/0\/plugin "@repometry\/lint-zizmor" is not a plugin in effect; use one of: .*\bzizmor\b/);
+  assert.equal((await loadConfig(config('zizmor'), '.', undefined)).ignore[0]?.plugin, 'zizmor');
+  // An imported finding names its reporter, which no plugin needs to match.
+  assert.equal((await loadConfig(config('semgrep'), '.', undefined)).ignore[0]?.plugin, 'semgrep');
+});

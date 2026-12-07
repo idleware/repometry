@@ -22,7 +22,9 @@ export interface RangeInspection {
 export type CommitOutcome =
   | { readonly commit: string; readonly state: 'analyzed' | 'partial'; readonly missingLanguagePlugins: readonly MissingLanguagePlugin[];
     /** Milliseconds this commit spent in each named phase. */
-    readonly times: PhaseTimes }
+    readonly times: PhaseTimes;
+    /** Why a partial commit is partial. */
+    readonly diagnostics?: Report['diagnostics'] }
   | { readonly commit: string; readonly state: 'failed'; readonly error: string };
 
 export interface RangeConfiguration {
@@ -68,12 +70,12 @@ export function rangeInspector(inspection: RangeInspection, config: Awaited<Retu
   const save = rangeSaveSession();
   const { directory, output, exclude, profileKey } = inspection;
   const store = new LocalReportStore(output);
-  return async (revision: string): Promise<ObservedCommit> => {
+  return async (commitId: string): Promise<ObservedCommit> => {
     const inventory = detectMissingLanguages(plugins);
     const timer = phaseTimer();
-    const carried = await savedImports(store, revision, await savedCommitConfig(store, revision));
+    const carried = await savedImports(store, commitId, await savedCommitConfig(store, commitId));
     const key = inspectionKey(profileKey, carried?.key);
-    const report = await save(() => inspectWithOptions({ directory, output, source: { revision }, exclude,
+    const report = await save(() => inspectWithOptions({ directory, output, source: { commitId }, exclude,
       ignore: config.ignore, plugins, parsers: config.parsers }, { history, deferSummary: true, inventory, progress: timer, threads: threads(), inspectionKey: key, importKey: carried?.key, carried }));
     return { report, missingLanguagePlugins: inventory.results(), times: timer.times() };
   };
@@ -109,7 +111,8 @@ export async function inspectCommits(commits: Iterable<string> | AsyncIterable<s
 async function inspectOne(commit: string, inspectCommit: (id: string) => Promise<ObservedCommit>): Promise<CommitOutcome> {
   try {
     const { report, missingLanguagePlugins, times } = await inspectCommit(commit);
-    return { commit, state: report.status === 'partial' ? 'partial' : 'analyzed', missingLanguagePlugins, times };
+    return report.status === 'partial' ? { commit, state: 'partial', missingLanguagePlugins, times, diagnostics: report.diagnostics }
+      : { commit, state: 'analyzed', missingLanguagePlugins, times };
   } catch (error) {
     return { commit, state: 'failed', error: error instanceof Error ? error.message : String(error) };
   }

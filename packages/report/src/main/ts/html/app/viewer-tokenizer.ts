@@ -2,10 +2,9 @@
 // expressions, numbers and keywords as the inspection's language declares them. A language that declares no syntax
 // comes back as plain text, never in another language's colours.
 import type { LanguageSyntax } from '../../json/wire/file-metrics-model.js';
-import { element } from './viewer-dom.js';
-import { languageIdOf, syntaxOf } from './viewer-languages.js';
 
-type TokenKind = '' | 'c' | 's' | 'n' | 'k';
+/** Plain text, then comment, string, number, keyword, and a key or name: the `tok-*` classes the viewer colours. */
+export type TokenKind = '' | 'c' | 's' | 'n' | 'k' | 'p';
 export type Run = [TokenKind, string];
 
 /** A comment or string form: its start and end markers, the end empty for a comment that runs to the line's end. */
@@ -19,11 +18,11 @@ interface Form {
   readonly doubleEnd?: boolean;
 }
 
-const form = (kind: Form['kind'], start: string, end: string, multiline = false, raw = false): Form =>
+export const form = (kind: Form['kind'], start: string, end: string, multiline = false, raw = false): Form =>
   ({ kind, start, end, multiline, raw });
 
 /** The syntax data in the shape the scanner reads: forms longest marker first, words as sets. */
-function grammarOf({ lineComments = [], blockComments = [], strings = [], stringPrefixes = [], keywords,
+export function grammarOf({ lineComments = [], blockComments = [], strings = [], stringPrefixes = [], keywords,
   regexAfter, nestedBlockComments }: LanguageSyntax) {
   const forms = [
     ...lineComments.map(start => form('c', start, '', false, true)),
@@ -39,7 +38,7 @@ function grammarOf({ lineComments = [], blockComments = [], strings = [], string
   };
 }
 
-type Grammar = ReturnType<typeof grammarOf>;
+export type Grammar = ReturnType<typeof grammarOf>;
 
 /** What carries from one line to the next: a form still open, and what a slash means. */
 interface ScanState {
@@ -49,7 +48,7 @@ interface ScanState {
 }
 
 /** One line being scanned: where the scan stands, by which grammar, and where its runs go. */
-interface Cursor {
+export interface Cursor {
   readonly line: string;
   readonly grammar: Grammar;
   at: number;
@@ -72,7 +71,7 @@ function closeAt(line: string, from: number, open: Form): [number, boolean] {
 }
 
 /** Takes the run up to `stop` as one token. */
-function take(cursor: Cursor, kind: TokenKind, stop: number): void {
+export function take(cursor: Cursor, kind: TokenKind, stop: number): void {
   cursor.push(kind, cursor.line.slice(cursor.at, stop));
   cursor.at = stop;
 }
@@ -136,9 +135,10 @@ function regexEnd(line: string, at: number): number {
   return end;
 }
 
-const char = (cursor: Cursor, offset = 0) => cursor.line[cursor.at + offset];
+export const char = (cursor: Cursor, offset = 0) => cursor.line[cursor.at + offset];
 
-function marked(cursor: Cursor): boolean {
+/** Takes a comment or string form that starts where the cursor stands, and says whether one did. */
+export function marked(cursor: Cursor): boolean {
   const found = cursor.grammar.forms.find(candidate => cursor.line.startsWith(candidate.start, cursor.at));
   if (!found) return false;
   begin(cursor, found, 0);
@@ -188,7 +188,7 @@ const starts: readonly ((cursor: Cursor) => boolean)[] = [
 ];
 
 /** Adds a run to a line's runs, joining plain text into one run between coloured ones. */
-function pushRun(result: Run[], kind: TokenKind, value: string): void {
+export function pushRun(result: Run[], kind: TokenKind, value: string): void {
   if (!value) return;
   const last = result.at(-1);
   if (!kind && last?.[0] === '') last[1] += value;
@@ -213,71 +213,12 @@ function scanLine(cursor: Cursor): void {
   }
 }
 
-function scanLines(grammar: Grammar, scan: (cursor: Cursor) => void): (line: string) => Run[] {
+/** A tokenizer that scans each line by `scan`, with the state the grammar's forms carry from line to line. */
+export function scanLines(grammar: Grammar, scan: (cursor: Cursor) => void): (line: string) => Run[] {
   const state: ScanState = { open: undefined, commentDepth: 0, regexAllowed: true };
   return line => {
     const result: Run[] = [];
     scan({ line, grammar, at: 0, state, push: (kind, value) => pushRun(result, kind, value) });
     return result;
   };
-}
-
-// Bash Reference Manual §§3.1.2, 3.1.3 and 3.2.1. Colour complete unquoted words without parsing their command position.
-const shellGrammar = {
-  ...grammarOf({ keywords: ['case', 'coproc', 'do', 'done', 'elif', 'else', 'esac', 'fi', 'for', 'function',
-    'if', 'in', 'select', 'then', 'time', 'until', 'while'] }),
-  forms: [
-    form('s', "$'", "'"), form('s', '$"', '"'),
-    form('s', "'", "'", false, true), form('s', '"', '"'),
-  ],
-};
-const shellBoundary = /^[ \t;|&()<>]$/;
-const shellWord = /^(?:[^ \t;|&()<>'"\\$]|\$(?!['"]))+/;
-
-function scanShellLine(cursor: Cursor): void {
-  let wordStart = true;
-  while (cursor.at < cursor.line.length) wordStart = scanShellPart(cursor, wordStart);
-}
-
-/** Returns whether the next token begins a shell word. */
-function scanShellPart(cursor: Cursor, wordStart: boolean): boolean {
-  if (marked(cursor)) return false;
-  const current = char(cursor)!;
-  if (wordStart && current === '#') {
-    take(cursor, 'c', cursor.line.length);
-    return false;
-  }
-  if (shellBoundary.test(current)) {
-    take(cursor, '', cursor.at + 1);
-    return true;
-  }
-  if (current === '\\') {
-    take(cursor, '', Math.min(cursor.at + 2, cursor.line.length));
-    return false;
-  }
-  const word = shellWord.exec(cursor.line.slice(cursor.at))![0];
-  const next = char(cursor, word.length);
-  const keyword = wordStart && (next === undefined || shellBoundary.test(next)) && cursor.grammar.keywords.has(word);
-  take(cursor, keyword ? 'k' : '', cursor.at + word.length);
-  return false;
-}
-
-export function sourceTokenizer(path: string): (line: string) => Run[] {
-  const syntax = syntaxOf(path);
-  const language = languageIdOf(path);
-  if (syntax === undefined && (language === 'shell' || language === 'bash') && /\.(?:sh|bash)$/i.test(path)) {
-    return scanLines(shellGrammar, scanShellLine);
-  }
-  return tokenizer(syntax);
-}
-
-/** A line's runs as nodes: coloured spans and plain text. */
-export function runNodes(lineRuns: readonly Run[]): Node[] {
-  return lineRuns.map(([kind, value]) => kind ? element('span', `tok-${kind}`, value) : document.createTextNode(value));
-}
-
-/** Highlights a file's lines, or a snippet of them, by the syntax of the file's language. */
-export function highlighter(path: string): (line: string) => Node[] {
-  const tokenize = sourceTokenizer(path);
-  return line => runNodes(tokenize(line));
 }

@@ -229,7 +229,7 @@ test('review digest reports worsening and inventory changes without changing the
     '- Maintainability: 1 worsened · debt +20 min, −0 min',
     '- Coverage: ok · no measured lines changed',
     '- Security: ok · no new findings',
-    '- Legal: ok · no licence changes',
+    '- Legal: ok · no license changes',
     '- Dependencies: 1 added, 1 removed, 1 updated',
   ]);
   const clean = projectReview({}, inputs([], [], { base: { ...base, findings: [] }, head: { ...head, findings: [] } }));
@@ -248,4 +248,37 @@ test('review digest omits unconfigured categories and names failed measurements'
     '- Not measured: secrets/scan: The scanner did not complete.',
   ]);
   assert.equal(reviewExitCode(review), 2);
+});
+
+test('coverage is measured when a changed line is, and files without a record stay listed', () => {
+  const gaps = [{ path: 'src/a_test.go', reason: 'Changed file has no coverage record' }];
+  const measured = coverage(12, 12);
+  const partial = { ...measured, report: { ...measured.report, status: 'partial' as const, gaps } };
+  const review = projectReview({}, inputs([], [], { base: configuredReport(baseId, []), head: configuredReport(headId, []), coverage: partial }));
+  assert.equal(review.digest?.categories.coverage, true);
+  assert.deepEqual(review.coverage.unmapped, gaps);
+  assert.deepEqual(pullReviewMarkdown(review).split('\n').filter(line => line.startsWith('- Coverage')), [
+    '- Coverage: ok · 100.00% of changed lines (12 of 12), minimum 80% applies from 20 measured lines',
+    '- Coverage has no record for 1 changed file: <code>src/a_test.go</code>',
+  ]);
+  const none = { ...partial, report: { ...partial.report, covered: 0, total: 0, percent: null } };
+  const unmeasured = projectReview({}, inputs([], [], { coverage: none }));
+  assert.deepEqual(unmeasured.digest?.categories.coverage, { message: 'coverage has no record for some changed files' });
+});
+
+test('unverified dependency evidence leaves legal unmeasured only when the change touches the dependencies', () => {
+  const unverified = (report: Report): Report => {
+    const [product] = report.pluginData!.products['repometry.license-dependencies/v2']!;
+    const [source] = product!.value as Record<string, unknown>[];
+    return { ...report, pluginData: { ...report.pluginData!, products: {
+      'repometry.license-dependencies/v2': [{ ...product!, value: [{ ...source, unverified: true }] }] } } };
+  };
+  const base = unverified(configuredReport(baseId, [], { stable: '1.0.0' }));
+  const same = projectReview({}, inputs([], [], { base, head: unverified(configuredReport(headId, [], { stable: '1.0.0' })) }));
+  assert.equal(same.digest?.categories.legal, true);
+  const updated = projectReview({}, inputs([], [], { base, head: unverified(configuredReport(headId, [], { stable: '2.0.0' })) }));
+  assert.deepEqual(updated.digest?.categories.legal, { message: 'dependency license evidence is incomplete' });
+  const lockfile = projectReview({}, inputs([], [], { base, head: unverified(configuredReport(headId, [], { stable: '1.0.0' })),
+    changes: { files: [edit('package-lock.json')] } }));
+  assert.deepEqual(lockfile.digest?.categories.legal, { message: 'dependency license evidence is incomplete' });
 });

@@ -75,6 +75,8 @@
   --code-keyword: #9a2f6e;
   --code-string: #0a6f57;
   --code-number: #a5560f;
+  /* Keys and names in data and markup: a blue apart from the magenta keywords, green strings and amber numbers. */
+  --code-key: #1f5fae;
   --chevron-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 8'%3E%3Cpath d='M1 1.5l5 5 5-5' fill='none' stroke='black' stroke-width='1.6'/%3E%3C/svg%3E");
   --chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 8'%3E%3Cpath d='M1 1.5l5 5 5-5' fill='none' stroke='%237d8793' stroke-width='1.6'/%3E%3C/svg%3E");
   font: 400 100%/1.5 var(--sans);
@@ -120,6 +122,7 @@
     --code-keyword: #e48fc4;
     --code-string: #5fd0a6;
     --code-number: #e5a45a;
+    --code-key: #7cb4f5;
     --event: #e8a362;
     --heat-0: #c9b04a;
     --heat-1: #dcae3a;

@@ -1,6 +1,7 @@
 import { measures } from '@repometry/tree-sitter';
 import type { LanguageUnit } from '@repometry/tree-sitter';
 import provenance from '../resources/grammar.json' with { type: 'json' };
+import { ocamlSyntax } from '@repometry/core/internal/model/file-type-syntax.js';
 
 type SyntaxNode = Parameters<LanguageUnit['name']>[0];
 type Rule = LanguageUnit['rules'][string];
@@ -118,7 +119,7 @@ const grammar: Omit<LanguageUnit, 'language' | 'asset'> = {
 
 export const ocamlLanguage = {
   id: 'ocaml', label: 'OCaml', color: '#ef7a08', extensions: ['.ml', '.mli'],
-  measures: [...measures, 'classes' as const],
+  measures: [...measures, 'classes' as const], syntax: ocamlSyntax,
 };
 
 export const ocaml: LanguageUnit = {

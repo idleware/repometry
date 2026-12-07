@@ -1,4 +1,4 @@
-import { diagnosticLine } from '../model/diagnostic-text.js';
+import { diagnosticCauses, diagnosticLine, groupDiagnostics } from '../model/diagnostic-text.js';
 import type { LineChanges } from '../model/changes.js';
 import { pullReviewSchema } from '../model/pull-review.js';
 import type { PullReview, ReviewReason } from '../model/pull-review.js';
@@ -121,11 +121,8 @@ function diagnose({ base, head, changes }: ReviewInputs): { unmeasured: ReviewRe
   const coverageImports = coverageImporters(head);
   const unmeasured: ReviewReason[] = [];
   const notes: ReviewReason[] = [];
-  const outside = new Map<string, ReviewReason[]>();
-  const brokenPaths = new Set(head.diagnostics.filter(item => item.state === 'failed' && item.path !== undefined).map(item => item.path));
-  // An operation blocked by a failure on the same file adds nothing to that failure.
-  const reported = head.diagnostics.filter(item => item.state !== 'blocked' || item.path === undefined || !brokenPaths.has(item.path));
-  for (const diagnostic of reported) {
+  const outside: ReviewReason[] = [];
+  for (const diagnostic of diagnosticCauses(head.diagnostics)) {
     const reason = { operation: diagnostic.operation, ...diagnostic.path === undefined ? {} : { path: diagnostic.path },
       message: diagnostic.message };
     if (diagnostic.operation === 'source/claims') {
@@ -137,12 +134,10 @@ function diagnose({ base, head, changes }: ReviewInputs): { unmeasured: ReviewRe
     } else if (diagnostic.path === undefined) {
       notes.push(reason);
     } else {
-      const reasons = outside.get(diagnostic.operation);
-      if (reasons) reasons.push(reason);
-      else outside.set(diagnostic.operation, [reason]);
+      outside.push(reason);
     }
   }
-  const unchanged = [...outside].map(([operation, reasons]) => reasons.length === 1 ? reasons[0]!
-    : { operation, message: `Failed on ${count(reasons.length)} files outside this change` });
+  const unchanged = groupDiagnostics(outside, ({ operation }) => operation ?? '').map(({ first, size }) => size === 1 ? first
+    : { operation: first.operation, message: `Failed on ${count(size)} files outside this change` });
   return { unmeasured, notes: [...notes, ...unchanged] };
 }

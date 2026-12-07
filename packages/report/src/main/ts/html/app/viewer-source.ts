@@ -1,4 +1,5 @@
 // Source text for a file at a commit, fetched where the export says it can be had, and the file's page on its forge.
+import { textAsset, ViewerAssetCache } from './viewer-asset-cache.js';
 import type { SourceLocator } from '../../json/wire/summary-model.js';
 
 /** Where the viewer fetches a file's text, as the export names it: a URL template and the page a person would open. */
@@ -47,7 +48,7 @@ function sourceAddress(url: string): boolean {
 
 const providerNames: Readonly<Record<string, string>> = { github: 'GitHub', gitlab: 'GitLab', bitbucket: 'Bitbucket', gitea: 'Gitea' };
 let locator: SourceLocator | undefined;
-const requests = new Map<string, Promise<string | null>>();
+const sources = new ViewerAssetCache<string>(64, 8 * 1024 ** 2, true);
 
 /** The export's locator, from the summary; none means the report has no source navigation. */
 export function useSources(value: SourceLocator | undefined): void {
@@ -56,18 +57,13 @@ export function useSources(value: SourceLocator | undefined): void {
 
 /**
  * The file's text at the commit, or null when it cannot be had: no locator, a private repository, a commit that was
- * never pushed, a network failure. Nothing is requested until a file or an excerpt opens; each URL is fetched once.
+ * never pushed, a network failure. Nothing is requested until a file or an excerpt opens; recent URLs share the result.
  */
 export function loadSource(sha: string, path: string): Promise<string | null> {
   if (!locator) return Promise.resolve(null);
   const url = expandLocator(locator.url, { revision: sha, path });
   if (!sourceAddress(url)) return Promise.resolve(null);
-  let request = requests.get(url);
-  if (!request) {
-    request = fetch(url).then(response => response.ok ? response.text() : null).catch(() => null);
-    requests.set(url, request);
-  }
-  return request;
+  return sources.load(url, () => fetch(url).then(response => response.ok ? response.text() : null).catch(() => null).then(textAsset));
 }
 
 /** The page that shows the file on its forge, when the export names one. */

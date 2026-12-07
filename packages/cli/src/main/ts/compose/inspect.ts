@@ -3,6 +3,7 @@ import { gitTreeFiles } from '../api/git/git.js';
 import type { GitSelection } from '../api/git/git.js';
 import type { InventoryObserver } from '../api/git/local.js';
 import { readInspectionSource } from '../api/git/inspection-source.js';
+import type { SourceSelection } from '../api/git/inspection-source.js';
 import { readLicenseImports } from '../api/import/license-import.js';
 import type { ImportedLicenseEvidence, LicenseInput } from '@repometry/core/internal/model/license-evidence.js';
 import { importFindings } from '../api/import/finding-import.js';
@@ -50,6 +51,8 @@ export interface InspectRequest extends CoverageInputs {
   readonly parsers?: ParserOrder;
 }
 
+type InspectionRequest = Omit<InspectRequest, 'source'> & SourceSelection;
+
 interface InspectionExecution {
   readonly history?: HistoryCache;
   readonly deferSummary?: boolean;
@@ -70,7 +73,7 @@ export function inspect(request: InspectRequest): Promise<Report> {
   return inspectWithOptions(request);
 }
 
-export async function inspectWithOptions(request: InspectRequest,
+export async function inspectWithOptions(request: InspectionRequest,
   { history, deferSummary = false, save = true, recordChurn = true, inventory, progress = silentProgress, threads,
     inspectionKey, importKey, carried, readImportBytes, licenseEvidence }: InspectionExecution = {}): Promise<Report> {
   const { findingInputs = [], licenseInputs = [], plugins = [] } = request;
@@ -110,7 +113,7 @@ export async function inspectWithOptions(request: InspectRequest,
   return executeInspection(request, ports);
 }
 
-async function readSource(request: InspectRequest, selection: GitSelection, save: boolean, deferSummary: boolean, inventory: InventoryObserver | undefined,
+async function readSource(request: InspectionRequest, selection: GitSelection, save: boolean, deferSummary: boolean, inventory: InventoryObserver | undefined,
   progress: Progress) {
   const source = await readInspectionSource(request, selection, inventory);
   if (!save) return { ...source, save: async (report: Report) => { readReport(report); } };

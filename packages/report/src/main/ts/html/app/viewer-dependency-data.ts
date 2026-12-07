@@ -3,6 +3,7 @@
 import { decodeDependencyAsset, dependencyParts } from '../../json/wire/dependency-table.js';
 import type { DependencyAdvisory, DependencyFact, DependencyPackage as WirePackage } from '../../json/wire/inspection-details-model.js';
 import type { PublicHistoryEntry } from '../../json/wire/public-history-model.js';
+import { textAsset, ViewerAssetCache } from './viewer-asset-cache.js';
 
 export type { DependencyAdvisory, DependencyFact };
 
@@ -69,14 +70,12 @@ export interface DependencyInventory {
   readonly advisories?: readonly DependencyAdvisory[];
 }
 
-const assets = new Map<string, Promise<DependencyInventory | null>>();
-const loaded = new Map<string, DependencyInventory>();
-/** Parts by path: inventories of nearby commits share most of theirs, so each is fetched once. */
-const parts = new Map<string, Promise<string | null>>();
+const assets = new ViewerAssetCache<DependencyInventory>(3, 24 * 1024 ** 2);
+const parts = new ViewerAssetCache<string>(1024, 16 * 1024 ** 2);
 
 /** An inventory already here, so a page drawn again shows it at once instead of a loading line. */
 export function loadedDependencies(path: string): DependencyInventory | undefined {
-  return loaded.get(path);
+  return assets.get(path) ?? undefined;
 }
 
 /** A relative path inside the report, as the inspection names it; anything else is not fetched. */
@@ -113,19 +112,8 @@ async function readText(path: string): Promise<string | null> {
   }
 }
 
-function readPart(path: string): Promise<string | null> {
-  const known = parts.get(path);
-  if (known) return known;
-  const request = readText(path).then(text => {
-    if (text === null) parts.delete(path);
-    return text;
-  });
-  parts.set(path, request);
-  return request;
-}
-
 /** The index, then every part it lists at once, from the index's folder. */
-async function readInventory(path: string): Promise<DependencyInventory | null> {
+async function readInventory(path: string): Promise<{ value: DependencyInventory; weight: number } | null> {
   const index = await readText(path);
   if (index === null) return null;
   let names: readonly string[];
@@ -135,29 +123,31 @@ async function readInventory(path: string): Promise<DependencyInventory | null> 
     return null;
   }
   const folder = path.slice(0, path.lastIndexOf('/') + 1);
-  const texts = await Promise.all(names.map(name => readPart(`${folder}${name}.tsv`)));
+  const texts = await Promise.all(names.map(name => {
+    const part = `${folder}${name}.tsv`;
+    return parts.load(part, () => readText(part).then(textAsset));
+  }));
   const found = new Map<string, string>();
   names.forEach((name, position) => {
     const text = texts[position];
     if (text !== null && text !== undefined) found.set(name, text);
   });
-  return found.size === names.length ? decode(index, found) : null;
+  const value = found.size === names.length ? decode(index, found) : null;
+  if (value === null) return null;
+  // Charge for encoded strings and approximate the decoded object overhead by row count.
+  let weight = index.length * 2 + (value.advisories?.length ?? 0) * 256;
+  for (const text of found.values()) weight += text.length * 2;
+  for (const input of value.inputs) {
+    weight += 256 * (1 + input.packages.length) + 64 * (input.lockfile?.edges.length ?? 0);
+  }
+  return { value, weight };
 }
 
 /**
  * The packages of an inspection, by the path its details name, which is taken as it is. Commits with the same
- * lockfiles share one index, and nearby commits most of its parts, so each file is fetched once; a failed fetch is
- * forgotten, and the next visit tries again.
+ * lockfiles share one index, and nearby commits reuse recent parts. A failed fetch is retried on the next visit.
  */
 export function loadDependencies(path: string): Promise<DependencyInventory | null> {
-  const known = assets.get(path);
-  if (known) return known;
   if (!local(path)) return Promise.resolve(null);
-  const request = readInventory(path).then(inventory => {
-    if (inventory) loaded.set(path, inventory);
-    else assets.delete(path);
-    return inventory;
-  });
-  assets.set(path, request);
-  return request;
+  return assets.load(path, () => readInventory(path));
 }

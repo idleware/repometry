@@ -8,6 +8,8 @@ Once installed, Repometry works offline. Use the installed `repometry` command w
 | You list `@repometry/registry` | The package registries below | Package names and versions |
 | You pass a Git URL | That Git host | Git's own requests |
 
+Only packages from a public registry are sent. Go modules are never sent, because a module path doesn't show whether the module is private.
+
 The registries are `registry.npmjs.org`, `pypi.org`, `crates.io`, `rubygems.org`, `api.nuget.org`, `repo.packagist.org`, `hex.pm`, `pub.dev` and `crandb.r-pkg.org`. Packages from other registries stay local, unless you set one as a [mirror](#mirrors). A JavaScript plugin of your own can make any request.
 
 An HTML export can select GitHub or GitLab from CI or Git remote metadata. The reader’s browser sends the commit and file path to that forge when opening a source file. Use `--source none` to disable those requests.

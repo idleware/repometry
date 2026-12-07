@@ -116,7 +116,7 @@ function placeLeadingOptions(input: readonly string[], commands: readonly Comman
 
 function showHelp(commands: Readonly<Record<string, Command>>, name?: string, shortcut?: Shortcut): void {
   if (name === undefined) {
-    process.stdout.write(['Usage: repometry <command> [options]', ...(shortcut ? [usage('TARGET', shortcut)] : []), '', ...Object.entries(commands)
+    process.stdout.write(['Usage: repometry <command> [options]', ...(shortcut ? [usage('TARGET', shortcut).replace('Usage:', '      ')] : []), '', ...Object.entries(commands)
       .map(([id, command]) => `  ${id.padEnd(15)} ${command.description}`), '  help            Show help for any command.', ''].join('\n'));
     return;
   }

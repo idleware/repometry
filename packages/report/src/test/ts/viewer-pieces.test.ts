@@ -1,10 +1,11 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { coverageGrade as coreCoverageGrade, securityGrade } from '@repometry/core/internal/model/quality-summary.js';
 import { pickerStatus } from '../../main/ts/html/app/viewer-commit-picker.js';
 import { chosenLabel } from '../../main/ts/html/app/viewer-controls.js';
 import { ignoreReason, ignoreRecord, literalPath } from '../../main/ts/html/app/viewer-issue-group.js';
 import { shareText, toggleLanguage } from '../../main/ts/html/app/viewer-language-bar.js';
-import { coverageGrade, gradeScope } from '../../main/ts/html/app/viewer-metrics.js';
+import { coverageGrade, findingGrade, gradeScope } from '../../main/ts/html/app/viewer-metrics.js';
 import { tableSummary } from '../../main/ts/html/app/viewer-profile-table.js';
 import { areaHash, href, readRoute } from '../../main/ts/html/app/viewer-route.js';
 import { excerptRange } from '../../main/ts/html/app/viewer-source-view.js';
@@ -92,6 +93,29 @@ test('the counts under lists read the same way everywhere', () => {
 
 test('line coverage is graded as the coverage badge grades it', () => {
   assert.deepEqual([.95, .9, .85, .73, .691, .6, .2].map(coverageGrade), ['A', 'A', 'B', 'C', 'D', 'D', 'F']);
+});
+
+test('the browser and exported badges agree at the coverage grade boundaries', () => {
+  for (const boundary of [.6, .7, .8, .9]) {
+    const ratios = [boundary - Number.EPSILON, boundary, boundary + Number.EPSILON];
+    assert.deepEqual(ratios.map(coverageGrade), ratios.map(coreCoverageGrade));
+  }
+});
+
+test('the browser and exported badges agree for mixed security severities', () => {
+  const cases = 1 << 5;
+  for (let mask = 0; mask < cases; mask++) {
+    const counts = {
+      low: mask & 1,
+      unknown: mask & 2,
+      medium: mask & 4,
+      high: mask & 8,
+      critical: mask & 16,
+    };
+    assert.equal(findingGrade(counts), securityGrade(counts));
+  }
+  const old = { low: 0, unknown: 1, medium: 0, high: 0 };
+  assert.equal(findingGrade(old), securityGrade(old));
 });
 
 test('an excerpt shows a line of context and the head of the range, and counts the rest', () => {

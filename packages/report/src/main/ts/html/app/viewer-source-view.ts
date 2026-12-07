@@ -5,7 +5,7 @@ import { withAdvisoryLinks } from './viewer-advisory-links.js';
 import { element } from './viewer-dom.js';
 import { bridgeStates, hitLabel } from './viewer-line-coverage.js';
 import type { LineReading, LineState, SourceLayer } from './viewer-line-coverage.js';
-import { highlighter, runNodes, sourceTokenizer } from './viewer-tokenizer.js';
+import { highlighter, runNodes, sourceTokenizer } from './viewer-highlight.js';
 import type { Run } from './viewer-tokenizer.js';
 
 interface SourceFunction {

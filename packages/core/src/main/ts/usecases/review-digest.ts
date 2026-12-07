@@ -39,9 +39,13 @@ export function projectReviewDigest({ base, head, changes, coverage }: ReviewInp
   }
   // Changed-line coverage is a host capability, including when the input was not supplied.
   categories.coverage ??= true;
-  if (coverage?.report.gaps.length) incomplete(categories, 'coverage', { message: 'coverage has no record for some changed files' });
+  // Changed files without a coverage record stay listed; coverage is measured once a changed line is.
+  if (coverage?.report.gaps.length && coverage.report.total === 0) {
+    incomplete(categories, 'coverage', { message: 'coverage has no record for some changed files' });
+  }
   const [previous = [], current = []] = [before, after];
-  reviewInventories(categories, [...previous, ...current], [before, after].some(inventory => inventory !== undefined));
+  const changed = new Set(changes.files.flatMap(({ path, previous }) => [path, previous]));
+  reviewInventories(categories, touchedInventories(previous, current, renamed, changed), [before, after].some(inventory => inventory !== undefined));
   const licenseChanges = reviewedLicenseChanges(previous, current, renamed, issues);
   return { categories,
     ...(categories.dependencies === true ? { dependencies: compareDependencySources(previous, current, renamed) } : {}),
@@ -104,8 +108,22 @@ function incomplete(categories: Categories, category: ReviewCategory, reason: Re
   if (typeof categories[category] !== 'object') categories[category] = reason;
 }
 
+/** The dependency inputs a change can affect: those whose lockfile it changes or whose dependencies differ between base and head. */
+function touchedInventories(before: Inventory, after: Inventory, renamed: ReadonlyMap<string, string>, changed: ReadonlySet<string | null>): Inventory {
+  const previous = new Map(before.map(input => [input.path, input]));
+  const touched = after.flatMap(head => {
+    const path = renamed.get(head.path) ?? head.path;
+    const base = previous.get(path);
+    previous.delete(path);
+    if (base === undefined) return [head];
+    const differ = changed.has(head.path) || Object.values(compareDependencySources([base], [head], renamed)).some(count => count > 0);
+    return differ ? [head, base] : [];
+  });
+  return [...touched, ...previous.values()];
+}
+
 function reviewInventories(categories: Categories, inputs: Inventory, inventoried: boolean): void {
-  if (inputs.some(input => input.unverified)) incomplete(categories, 'legal', { message: 'dependency licence evidence is incomplete' });
+  if (inputs.some(input => input.unverified)) incomplete(categories, 'legal', { message: 'dependency license evidence is incomplete' });
   if (inputs.some(input => input.unverified && input.lockfile === undefined && input.packages.length === 0)) {
     incomplete(categories, 'dependencies', { message: 'a dependency inventory is unavailable for one or more lockfiles' });
   }

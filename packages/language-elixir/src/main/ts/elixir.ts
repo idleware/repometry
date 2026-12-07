@@ -1,7 +1,7 @@
 import { measures } from '@repometry/tree-sitter';
 import type { LanguageUnit as Grammar } from '@repometry/tree-sitter';
 import manifest from '../resources/grammar.json' with { type: 'json' };
-import { elixirSyntax } from './elixir-syntax.js';
+import { elixirSyntax } from '@repometry/core/internal/model/file-type-syntax.js';
 
 type Node = Parameters<Grammar['name']>[0];
 type Rule = Grammar['rules'][string];

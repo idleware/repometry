@@ -11,7 +11,7 @@ import { functionFacts } from './function-facts.js';
 import { qualifiedNames } from './qualified-names.js';
 import { structuralObservations } from './structural-observations.js';
 import { jsTsExtensions } from './extensions.js';
-import { jsSyntax } from './syntax.js';
+import { jsSyntax } from '@repometry/core/internal/model/file-type-syntax.js';
 
 const languages = [{ ...javascriptType, syntax: jsSyntax }, { ...typescriptType, syntax: jsSyntax }];
 

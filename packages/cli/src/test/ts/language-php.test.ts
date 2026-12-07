@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import manifest, { php } from '@repometry/language-php';
+import { phpSyntax } from '@repometry/core/internal/model/file-type-syntax.js';
 import type { Case } from './helpers/language.js';
 import { cases, parser } from './helpers/language.js';
 
@@ -28,7 +29,7 @@ const alternatives = [
   ['keeps an if inside an else block nested', 'else {\n        if ($second) { return 2; } else { return 3; }\n    }', 5, 2, 6],
 ] as const;
 
-test('PHP leaves display syntax to the default', () => assert.equal(php.language.syntax, undefined));
+test('PHP takes its display syntax from the core file type', () => assert.equal(php.language.syntax, phpSyntax));
 
 cases('PHP', parse, [{
   name: 'measures class-like declarations, functions and closures in a mixed template',

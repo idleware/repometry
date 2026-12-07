@@ -1,6 +1,7 @@
 import { measures } from '@repometry/tree-sitter';
 import type { LanguageUnit as Grammar } from '@repometry/tree-sitter';
 import manifest from '../resources/grammar.json' with { type: 'json' };
+import { rubySyntax } from '@repometry/core/internal/model/file-type-syntax.js';
 
 type Node = Parameters<Grammar['name']>[0];
 
@@ -37,7 +38,7 @@ const tokens: Grammar['tokens'] = {
 };
 
 export const ruby: Grammar = {
-  language: { id: 'ruby', label: 'Ruby', color: '#701516', extensions: ['.rb'], measures: [...measures, 'classes'] },
+  language: { id: 'ruby', label: 'Ruby', color: '#701516', extensions: ['.rb'], measures: [...measures, 'classes'], syntax: rubySyntax },
   tool: { package: manifest.package, version: manifest.version },
   asset: new URL('../resources/tree-sitter.wasm', import.meta.url),
   prepareSource: text => text,
