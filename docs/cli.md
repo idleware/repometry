@@ -95,7 +95,7 @@ The categories are `maintainability`, `security`, `legal` and `coverage`. A `cov
 
 | Plugin | Adds | Needs |
 | --- | --- | --- |
-| `@repometry/advisories` | Known vulnerabilities in dependencies, except Go modules | [Network](network.md) |
+| `@repometry/advisories` | Known vulnerabilities in dependencies | [Network](network.md) |
 | `@repometry/registry` | Missing licenses and authors of dependencies | [Network](network.md) |
 | `@repometry/actions-security` | Pinning, injection and permission issues in GitHub Actions workflows | — |
 | `@repometry/dockerfile` | Security issues in Dockerfiles | — |

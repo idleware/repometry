@@ -14,12 +14,22 @@ export async function gzipText(bytes: Uint8Array, expected?: string): Promise<st
   const response = new Response(stream);
   if (!expected) return response.text();
   const raw = await response.arrayBuffer();
-  checkInspectionDigest(raw, expected);
+  const subtle = raw.byteLength < 8 * 1024 ? undefined : globalThis.crypto?.subtle;
+  if (subtle) {
+    const digest = new Uint8Array(await subtle.digest('SHA-256', raw));
+    validateDigest(Array.from(digest, byte => byte.toString(16).padStart(2, '0')).join(''), expected);
+  } else {
+    checkInspectionDigest(raw, expected);
+  }
   return new TextDecoder().decode(raw);
 }
 
 export function checkInspectionDigest(raw: ArrayBuffer | Uint8Array, expected: string): void {
-  if (sha256(raw instanceof Uint8Array ? raw : new Uint8Array(raw)) !== expected) throw new Error('Inspection asset digest mismatch');
+  validateDigest(sha256(raw instanceof Uint8Array ? raw : new Uint8Array(raw)), expected);
+}
+
+function validateDigest(actual: string, expected: string): void {
+  if (actual !== expected) throw new Error('Inspection asset digest mismatch');
 }
 
 export async function readPage(bytes: Uint8Array, expected?: string) {

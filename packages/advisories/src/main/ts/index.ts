@@ -1,3 +1,4 @@
+import { resolve } from 'node:path';
 import { dependencySources } from '@repometry/core/internal/model/dependency-inventory.js';
 import { licenseFiles } from '@repometry/core/internal/model/license-evidence.js';
 import { findingResult, pluginManifestSchema } from '@repometry/core';
@@ -7,12 +8,14 @@ import { dependencyAdvisories, dependencyAdvisoryRecords } from '@repometry/core
 import { advisoryRule, scanAdvisories } from './scan.js';
 import type { AdvisoryScan } from './scan.js';
 import { OsvClient } from './osv.js';
+import { GoDatabase } from './go-database.js';
 import { AdvisorySession } from './lookup.js';
 import { publicRegistryOrigins } from './public-registry-origins.js';
 
 const scan: DataContract<AdvisoryScan> = { id: 'repometry.dependency-advisory-scan/v1',
   accepts: (value): value is AdvisoryScan => isRecord(value) && dependencyAdvisories.accepts(value.result)
     && (value.failed === undefined || value.failed === true && value.result.state === 'not-checked')
+    && (value.diagnostic === undefined || typeof value.diagnostic === 'string' && value.result.state === 'checked')
     && dependencyAdvisoryRecords.accepts(value.records)
     && findingResult.accepts({ measurements: [], findings: value.findings }) };
 
@@ -37,12 +40,30 @@ const resultSchema = {
   else: { required: ['reason'], not: { anyOf: [{ required: ['checkedAt'] }, { required: ['links'] }] } },
 };
 
-const manifest: PluginManifest<{ readonly groups?: readonly string[]; readonly baseUrl?: string }> = {
+const goDatabaseSchema = {
+  type: 'object', additionalProperties: false,
+  properties: {
+    url: { type: 'string', pattern: '^https?://[^/?#]+' }, cacheDir: { type: 'string', minLength: 1 },
+    maxAgeMinutes: { type: 'integer', minimum: 0 }, maxSizeMiB: { type: 'integer', minimum: 1, maximum: 1024 },
+  },
+};
+
+interface Options {
+  readonly groups?: readonly string[];
+  readonly baseUrl?: string;
+  readonly goDatabase?: { readonly url?: string; readonly cacheDir?: string; readonly maxAgeMinutes?: number; readonly maxSizeMiB?: number };
+}
+
+const manifest: PluginManifest<Options> = {
   schema: pluginManifestSchema, id: 'advisories', category: 'security', tools: { osv: 'v1' },
-  checks: [{ id: advisoryRule, description: 'A public registry dependency version matches a known advisory.' }],
-  optionsSchema: { type: 'object', additionalProperties: false, properties: { groups: groupsSchema, baseUrl: { type: 'string', minLength: 1 } } },
-  create(options, { matchesPath, repometryVersion }): Awaited<ReturnType<PluginManifest['create']>> {
+  checks: [{ id: advisoryRule, description: 'A dependency version matches a known advisory.' }],
+  optionsSchema: { type: 'object', additionalProperties: false,
+    properties: { groups: groupsSchema, baseUrl: { type: 'string', minLength: 1 }, goDatabase: goDatabaseSchema } },
+  create(options, { root, matchesPath, repometryVersion }): Awaited<ReturnType<PluginManifest['create']>> {
     const lookup = new AdvisorySession(new OsvClient(options?.baseUrl, repometryVersion));
+    const { cacheDir, ...goDatabase } = options?.goDatabase ?? {};
+    const database = new GoDatabase({ ...goDatabase, ...cacheDir === undefined ? {} : { cacheDir: resolve(root, cacheDir) },
+      version: repometryVersion });
     return {
       produces: [
         { contract: scan.id, persistence: 'transient' },
@@ -56,10 +77,11 @@ const manifest: PluginManifest<{ readonly groups?: readonly string[]; readonly b
         async execute(context) {
           const origins = await publicRegistryOrigins(context.read('lockfiles', licenseFiles));
           const checked = await scanAdvisories(context.read('dependencies', dependencySources), origins,
-            { lookup, include: matchesPath, groups: options?.groups });
+            { lookup, database, include: matchesPath, groups: options?.groups });
           if (checked.failed && checked.result.state === 'not-checked') {
             context.emitDiagnostic?.('Advisories not checked: ' + checked.result.reason);
           }
+          if (checked.diagnostic !== undefined) context.emitDiagnostic?.(checked.diagnostic);
           return checked;
         },
       }, {

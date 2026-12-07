@@ -8,6 +8,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import type { TestContext } from 'node:test';
 import { reportAdvisories, reportAdvisoryRecords } from '@repometry/core/internal/model/dependency-advisory.js';
+import type { JsonValue } from '@repometry/core/internal/model/plugin-data.js';
 import { inspectWithOptions } from '../../main/ts/compose/inspect.js';
 import { loadPlugins } from '../../main/ts/compose/load-plugins.js';
 import { LocalReportStore } from '@repometry/report/internal/json/store/local-store.js';
@@ -59,11 +60,11 @@ test('an advisory check with no public registry evidence completes without a req
   assert.equal(report.status, 'complete');
   assert.deepEqual(report.diagnostics, []);
   assert.deepEqual(reportAdvisories(report.pluginData?.products), {
-    source: 'osv.dev', state: 'not-checked', unchecked: 1, reason: 'No dependencies with a known public registry origin',
+    source: 'osv.dev', state: 'not-checked', unchecked: 1, reason: 'No dependencies that can be checked',
   });
   const row = commitSummary(report);
   assert.equal(row.dependencies?.advisoryStatus, 'not-checked');
-  assert.equal(row.dependencies?.advisoryReason, 'No dependencies with a known public registry origin');
+  assert.equal(row.dependencies?.advisoryReason, 'No dependencies that can be checked');
   assert.equal(row.dependencies?.vulnerable, undefined);
   assert.equal(validateSummaryRow(row), true);
   assert.equal(validateSummaryRow({ ...row, dependencies: { ...row.dependencies, advisoryReason: ' ' } }), false);
@@ -254,5 +255,19 @@ test('advisory groups filter native npm labels before querying and are saved wit
   });
   for (const groups of [[], ['prod', 'prod'], [''], [1], 'prod', null]) {
     await assert.rejects(loadPlugins([{ use, options: { groups } }], directory, undefined), /@repometry\/advisories.*options\/groups/);
+  }
+});
+
+test('goDatabase options are checked against the advisories schema', async t => {
+  const directory = await mkdtemp(join(tmpdir(), 'repometry-advisory-options-'));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  const use = '@repometry/advisories';
+  const goDatabase = { url: 'https://mirror.example/osv/Go/all.zip', cacheDir: '.cache/osv', maxAgeMinutes: 0, maxSizeMiB: 128 };
+  assert.ok((await loadPlugins([{ use, options: { baseUrl: 'https://mirror.example/osv', goDatabase } }], directory, undefined)).length > 0);
+  const invalid: JsonValue[] = [{ extra: true }, { url: 'mirror.example/go.zip' }, { url: 1 }, { cacheDir: '' }, { maxAgeMinutes: -1 },
+    { maxAgeMinutes: 1.5 }, { maxSizeMiB: 0 }, { maxSizeMiB: 2048 }, { maxSizeMiB: '64' }, 'all.zip', null];
+  for (const value of invalid) {
+    await assert.rejects(loadPlugins([{ use, options: { goDatabase: value } }], directory, undefined),
+      /@repometry\/advisories.*options\/goDatabase/, JSON.stringify(value));
   }
 });

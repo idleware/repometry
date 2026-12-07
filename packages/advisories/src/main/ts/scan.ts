@@ -1,9 +1,10 @@
 import { advisoryLabel, advisoryLevel, dependencyPackageUrl, osvSource } from '@repometry/core/internal/model/dependency-advisory.js';
 import type { AdvisoryLevel, AdvisoryLink, AdvisoryRecord, AdvisoryReference, AdvisoryResult } from '@repometry/core/internal/model/dependency-advisory.js';
 import type { Dependency, DependencySource } from '@repometry/core/internal/model/dependency-inventory.js';
-import { versionedPackageUrl } from '@repometry/core/internal/model/package-url.js';
+import { packageUrl, versionedPackageUrl } from '@repometry/core/internal/model/package-url.js';
 import { comparePaths } from '@repometry/core/internal/model/snapshot.js';
 import { osvBatchSize, osvRequestTimeout } from './osv.js';
+import { GoDatabase, goDatabaseTimeout } from './go-database.js';
 import { AdvisorySession } from './lookup.js';
 
 export const advisoryRule = 'vulnerable-dependency';
@@ -23,6 +24,8 @@ export interface AdvisoryScan {
   readonly findings: readonly AdvisoryFinding[];
   readonly records: readonly AdvisoryRecord[];
   readonly failed?: true;
+  /** Why some dependencies were not checked while the others were. Transient, for the CLI's diagnostics. */
+  readonly diagnostic?: string;
 }
 
 interface Target {
@@ -31,7 +34,13 @@ interface Target {
   readonly dependency: Dependency & { readonly id: string; readonly version: string };
   readonly packageUrl: string;
   readonly purl: string;
+  readonly go: boolean;
 }
+
+/** The advisories found for each target of one source (the OSV API or the Go export), or why the source failed. */
+type Part = { readonly targets: readonly Target[] } & (
+  | { readonly found: ReadonlyMap<Target, readonly AdvisoryRecord[]>; readonly undecided: number }
+  | { readonly reason: string });
 
 function hasPublicOrigin(source: DependencySource, row: Dependency, origins: ReadonlyMap<string, ReadonlySet<string>>): boolean {
   if (source.format || source.lockfile === undefined || row.source !== 'registry' || row.id === undefined) return false;
@@ -54,17 +63,21 @@ function targets(sources: readonly DependencySource[], origins: ReadonlyMap<stri
         outsideGroups++;
         return [];
       }
-      if (row.id === undefined || row.version === undefined || !hasPublicOrigin(source, row, origins)) return [];
-      const base = dependencyPackageUrl(source, row);
+      if (row.id === undefined || row.version === undefined) return [];
+      // A Go module path does not show whether the module is private, so Go modules are matched on this machine.
+      const go = !source.format && source.lockfile?.ecosystem === 'go' && row.source !== 'path';
+      if (!go && !hasPublicOrigin(source, row, origins)) return [];
+      const base = go ? packageUrl('golang', row.name) : dependencyPackageUrl(source, row);
       const purl = base === undefined ? undefined : versionedPackageUrl(base, row.version);
       return purl === undefined || base === undefined ? [] : [{ source: index, path: source.path,
-        dependency: { ...row, id: row.id, version: row.version }, packageUrl: base, purl }];
+        dependency: { ...row, id: row.id, version: row.version }, packageUrl: base, purl, go }];
     });
   });
   return { eligible, outsideGroups };
 }
 
 type Lookup = Pick<AdvisorySession, 'query' | 'record'>;
+type Database = Pick<GoDatabase, 'index'>;
 
 async function matchedAdvisories(lookup: Lookup, matches: Iterable<readonly AdvisoryReference[]>,
   signal: AbortSignal) {
@@ -103,43 +116,83 @@ function findingFor(target: Target, advisory: AdvisoryRecord): AdvisoryFinding {
     message: `${name} ${version} is affected by ${advisoryLabel(advisory)}: ${summary}.${fixed ? ' Fixed in ' + fixed + '.' : ''}` };
 }
 
+function failure(error: unknown, timedOut: boolean): string {
+  return timedOut ? 'OSV check timed out' : error instanceof Error && /^(?:OSV\b|Could not (?:reach|download) OSV\b)/.test(error.message)
+    ? error.message : 'Could not read advisory data';
+}
+
+async function osvPart(lookup: Lookup, targets: readonly Target[], signal: AbortSignal | undefined): Promise<Part> {
+  const purls = [...new Set(targets.map(({ purl }) => purl))];
+  const deadline = signal ?? AbortSignal.timeout(osvScanTimeout(purls.length));
+  try {
+    const matches = await lookup.query(purls, deadline);
+    const advisories = await matchedAdvisories(lookup, matches.values(), deadline);
+    return { targets, undecided: 0, found: new Map(targets.map(target =>
+      [target, (matches.get(target.purl) ?? []).flatMap(({ id }) => advisories.get(id) ?? [])])) };
+  } catch (error) {
+    return { targets, reason: failure(error, deadline.aborted) };
+  }
+}
+
+async function goPart(database: Database, targets: readonly Target[], signal: AbortSignal | undefined): Promise<Part> {
+  try {
+    const index = await database.index(signal ?? AbortSignal.timeout(goDatabaseTimeout));
+    let undecided = 0;
+    const found = new Map(targets.map(target => {
+      const match = index.match(target.dependency.name, target.dependency.version);
+      if (match.undecided) undecided++;
+      return [target, match.advisories] as const;
+    }));
+    return { targets, found, undecided };
+  } catch (error) {
+    return { targets, reason: failure(error, false) };
+  }
+}
+
 export async function scanAdvisories(sources: readonly DependencySource[], origins: ReadonlyMap<string, ReadonlySet<string>>,
-  { lookup = new AdvisorySession(), signal, include = () => true, groups }:
-  { lookup?: Lookup; signal?: AbortSignal; include?: (path: string) => boolean; groups?: readonly string[] } = {}): Promise<AdvisoryScan> {
+  { lookup = new AdvisorySession(), database = new GoDatabase(), signal, include = () => true, groups }:
+  { lookup?: Lookup; database?: Database; signal?: AbortSignal; include?: (path: string) => boolean; groups?: readonly string[] } = {}): Promise<AdvisoryScan> {
   const { eligible, outsideGroups } = targets(sources, origins, include, groups);
   const total = sources.reduce((count, source) => count + source.packages.length, 0);
   const scope = groups === undefined ? {} : { groups, ...(outsideGroups ? { outsideGroups } : {}) };
   if (eligible.length === 0) {
     const reason = outsideGroups > 0 && outsideGroups === total ? 'All dependencies are outside the configured groups'
-      : 'No dependencies with a known public registry origin' + (outsideGroups > 0 ? ' within the configured groups' : '');
+      : 'No dependencies that can be checked' + (outsideGroups > 0 ? ' within the configured groups' : '');
     return { result: { source: osvSource, state: 'not-checked', unchecked: total, reason, ...scope }, findings: [], records: [] };
   }
-  const purls = [...new Set(eligible.map(({ purl }) => purl))];
-  const deadline = signal ?? AbortSignal.timeout(osvScanTimeout(purls.length));
-  try {
-    const matches = await lookup.query(purls, deadline);
-    const advisories = await matchedAdvisories(lookup, matches.values(), deadline);
-    const links: AdvisoryLink[] = [];
-    const findings: AdvisoryFinding[] = [];
-    const reported = new Set<string>();
-    for (const target of eligible) {
-      const ids = (matches.get(target.purl) ?? []).map(({ id }) => id).filter(id => advisories.has(id)).sort();
-      if (ids.length === 0) continue;
-      links.push({ source: target.source, package: target.dependency.id, ids });
-      for (const id of ids) {
-        const key = target.purl + '\0' + id;
-        if (reported.has(key)) continue;
-        reported.add(key);
-        findings.push(findingFor(target, advisories.get(id)!));
-      }
-    }
-    return { result: { source: osvSource, state: 'checked', checkedAt: new Date().toISOString(), unchecked: total - eligible.length, links, ...scope }, findings,
-      records: [...advisories.values()].sort((a, b) => comparePaths(a.id, b.id)) };
-  } catch (error) {
-    const reason = deadline.aborted ? 'OSV check timed out' : error instanceof Error && /^OSV |^Could not reach OSV/.test(error.message)
-      ? error.message : 'Could not read advisory data';
-    return { result: { source: osvSource, state: 'not-checked', unchecked: total, reason, ...scope }, findings: [], records: [], failed: true };
+  const api = eligible.filter(({ go }) => !go);
+  const go = eligible.filter(({ go }) => go);
+  const parts = await Promise.all([...api.length ? [osvPart(lookup, api, signal)] : [], ...go.length ? [goPart(database, go, signal)] : []]);
+  const failed = parts.flatMap(part => 'reason' in part ? [part] : []);
+  if (failed.length === parts.length) {
+    return { result: { source: osvSource, state: 'not-checked', unchecked: total, reason: failed[0]!.reason, ...scope }, findings: [], records: [], failed: true };
   }
+  const found = new Map(parts.flatMap(part => 'found' in part ? [...part.found] : []));
+  const skipped = parts.reduce((count, part) => count + ('found' in part ? part.undecided : part.targets.length), 0);
+  const records = new Map<string, AdvisoryRecord>();
+  const links: AdvisoryLink[] = [];
+  const findings: AdvisoryFinding[] = [];
+  const reported = new Set<string>();
+  for (const target of eligible) {
+    const advisories = new Map((found.get(target) ?? []).map(advisory => [advisory.id, advisory]));
+    if (advisories.size === 0) continue;
+    const ids = [...advisories.keys()].sort();
+    links.push({ source: target.source, package: target.dependency.id, ids });
+    for (const id of ids) {
+      const advisory = advisories.get(id)!;
+      const previous = records.get(id);
+      if (!previous || Date.parse(advisory.modified) > Date.parse(previous.modified)) records.set(id, advisory);
+      const key = target.purl + '\0' + id;
+      if (reported.has(key)) continue;
+      reported.add(key);
+      findings.push(findingFor(target, advisory));
+    }
+  }
+  const diagnostic = failed.map(({ targets, reason }) =>
+    `Advisories not checked for ${targets.length} ${targets.length === 1 ? 'dependency' : 'dependencies'}: ${reason}`).join('; ');
+  return { result: { source: osvSource, state: 'checked', checkedAt: new Date().toISOString(),
+    unchecked: total - eligible.length + skipped, links, ...scope }, findings,
+  records: [...records.values()].sort((a, b) => comparePaths(a.id, b.id)), ...diagnostic ? { diagnostic } : {} };
 }
 
 /** Allow a request window for each sequential query batch, plus one for advisory details. */

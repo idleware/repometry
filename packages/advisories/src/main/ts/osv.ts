@@ -97,7 +97,7 @@ export class OsvClient {
     }
     if (!response.ok) throw new Error('OSV returned HTTP ' + response.status);
     try {
-      return JSON.parse(await boundedText(response));
+      return JSON.parse(new TextDecoder().decode(await boundedBytes(response, responseLimit, 'OSV response exceeds 32 MiB')));
     } catch (error) {
       if (error instanceof ResponseTooLarge) throw error;
       throw new Error(deadline.aborted ? 'OSV check timed out' : 'OSV returned invalid JSON');
@@ -105,29 +105,26 @@ export class OsvClient {
   }
 }
 
-class ResponseTooLarge extends Error {
-  constructor() { super('OSV response exceeds 32 MiB'); }
-}
+export class ResponseTooLarge extends Error {}
 
-async function boundedText(response: Response): Promise<string> {
-  if (!response.body) return '';
+/** Reads a response body, cancelling it once it passes `limit` bytes. */
+export async function boundedBytes(response: Response, limit: number, message: string): Promise<Buffer> {
+  if (!response.body) return Buffer.alloc(0);
   const reader = response.body.getReader();
-  const decoder = new TextDecoder();
-  const parts: string[] = [];
+  const parts: Uint8Array[] = [];
   let bytes = 0;
   try {
     for (;;) {
       const { done, value } = await reader.read();
       if (done) break;
       bytes += value.byteLength;
-      if (bytes > responseLimit) {
+      if (bytes > limit) {
         await reader.cancel().catch(() => {});
-        throw new ResponseTooLarge();
+        throw new ResponseTooLarge(message);
       }
-      parts.push(decoder.decode(value, { stream: true }));
+      parts.push(value);
     }
-    parts.push(decoder.decode());
-    return parts.join('');
+    return Buffer.concat(parts, bytes);
   } finally {
     reader.releaseLock();
   }
