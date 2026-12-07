@@ -90,7 +90,7 @@ test('the profile lists its analyzers with their tools, the change window and th
   const claims = [...files.Included.querySelectorAll('.profile-claims > li')];
   assert.deepEqual(claims.map(claim => text(claim.querySelector('.profile-claim'))), ['TypeScript', 'Go']);
   assert.deepEqual(chips(claims[0]!), ['**/*.ts', '**/*.tsx', '**/*.mts']);
-  assert.equal(text(claims[1]!.querySelector('.detail')), 'Not analysed: go not found on PATH');
+  assert.equal(text(claims[1]!.querySelector('.detail')), 'Not analyzed: go not found on PATH');
   assert.deepEqual(chips(files['Excluded paths']), ['dist/**']);
   assert.deepEqual(chips(files['Excluded directories']), ['**/node_modules/']);
 });

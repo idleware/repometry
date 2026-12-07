@@ -80,7 +80,7 @@ test('the sunburst draws every file and folder as a linked wedge, sized by code 
   const canvas = panel.querySelector('svg')!;
   assert.equal(canvas.getAttribute('viewBox'), '0 0 400 400');
   assert.equal(canvas.getAttribute('aria-label'),
-    'Code map of the repository root. Wedge size shows code lines. Colour shows the most complex function.');
+    'Code map of the repository root. Wedge size shows code lines. Color shows the most complex function.');
   assert.deepEqual(wedges(panel).map(item => item.dataset.path).sort(),
     ['README.md', 'docs', 'docs/x.md', 'src', 'src/c.ts', 'src/core', 'src/core/b.ts', 'src/core/deep', 'src/core/deep/a.ts']);
   assert.equal(wedge(panel, 'src/core').getAttribute('href'), '#hotspots?dir=src/core');
@@ -133,7 +133,7 @@ test('the duplication and coverage maps band each place by its share, with legen
   // Coverage steps as its grades do: 90% covered is still an A, 50% an F.
   assert.deepEqual(legend(coverage), ['<10%', '10–20%', '20–30%', '30–40%', '40%+']);
   assert.deepEqual(['src/core/deep/a.ts', 'src/core/b.ts', 'src/c.ts'].map(path => band(coverage, path)), ['4', '0', '0']);
-  assert.equal(coverage.querySelector('svg')?.getAttribute('aria-label')?.endsWith('Colour shows the share of uncovered lines.'), true);
+  assert.equal(coverage.querySelector('svg')?.getAttribute('aria-label')?.endsWith('Color shows the share of uncovered lines.'), true);
 });
 
 test('the profile\'s band limits set the scale, unless they are malformed', () => {
@@ -174,7 +174,7 @@ test('the security map colours each place by its worst finding, and a folder by 
   assert.deepEqual(['src/core/b.ts', 'src/core', 'src', 'src/c.ts', 'docs/x.md', 'README.md'].map(path => band(panel, path)),
     ['3', '3', '3', '0', '0', '1']);
   assert.equal(wedge(panel, 'src/core/b.ts').getAttribute('aria-label'), 'src/core/b.ts · 50 code lines · High risk');
-  assert.match(panel.querySelector('svg')?.getAttribute('aria-label') ?? '', /Colour shows the worst security finding\.$/);
+  assert.match(panel.querySelector('svg')?.getAttribute('aria-label') ?? '', /Color shows the worst security finding\.$/);
 });
 
 test('a folder\'s map shows only what is inside it, and a folder without code lines is sized by physical lines', () => {
@@ -274,12 +274,12 @@ test('a plugin\'s metric colours the map by its own bands or relative to the hig
   const todo = draw(details, { metric: 'todo-count' as PluginMetric });
   assert.equal(todo.dataset.palette, 'heat');
   assert.match(todo.querySelector('svg')?.getAttribute('aria-label') ?? '',
-    /Colour shows todo comments relative to the highest file, or folder at the same depth\.$/);
+    /Color shows todo comments relative to the highest file, or folder at the same depth\.$/);
   assert.deepEqual([...todo.querySelectorAll('.fx-scale > span:not(.fx-scale-bar)')].map(word => word.textContent), ['Lower', 'Higher']);
   assert.equal(wedge(todo, 'src/c.ts').getAttribute('aria-label'), 'src/c.ts · 25 code lines · 2 todo comments');
   const documented = draw(details, { metric: 'doc-ratio' as PluginMetric });
   assert.deepEqual(legend(documented), ['80%+', '60–80%', '40–60%', '20–40%', '<20%']);
-  assert.match(documented.querySelector('svg')?.getAttribute('aria-label') ?? '', /Colour shows documented share\.$/);
+  assert.match(documented.querySelector('svg')?.getAttribute('aria-label') ?? '', /Color shows documented share\.$/);
   useCatalog(undefined);
 });
 

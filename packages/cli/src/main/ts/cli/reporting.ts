@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { mkdir, rename, rm, writeFile } from 'node:fs/promises';
-import { basename, dirname, relative, resolve } from 'node:path';
+import { basename, dirname, resolve } from 'node:path';
 import { repositoryPath } from '../api/import/repository-path.js';
 import { resolveGitCommit } from '../api/git/git.js';
 import { codeQuality } from '@repometry/report/internal/json/projections/code-quality.js';
@@ -23,7 +23,7 @@ import type { Store } from './store.js';
 import { lineProgress, timed } from '@repometry/core/internal/model/progress.js';
 
 const reporters = {
-  html: '.repometry/report/html', json: '.repometry/report/summary.json', codequality: 'gl-code-quality.json',
+  html: '.repometry/report/html', json: '.repometry/report/summary.json', codequality: '.repometry/report/gl-code-quality.json',
 } as const;
 export const reporterIds = Object.keys(reporters);
 
@@ -53,7 +53,7 @@ async function renderReports(root: string, store: Store, input: Invocation, conf
     if (!Object.hasOwn(reporters, format)) throw new Error(`Unknown reporter: ${format}. Choose ${reporterIds.join(', ')}.`);
     if (path === '') throw new Error('Expected an output path after FORMAT=');
     const name = format as keyof typeof reporters;
-    const fallback = remoteConfig && name === 'codequality' ? relative(root, resolve(reportRoot, reporters[name])) : reporters[name];
+    const fallback = reporters[name];
     const destination = typed && !input.remote ? resolve(path === undefined ? root : base, path ?? fallback)
       : await configuredPath(root, path ?? fallback, 'reports', input.remote);
     if (remoteConfig && repositoryPath(reportRoot, destination) === null) {

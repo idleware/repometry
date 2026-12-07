@@ -46,7 +46,7 @@ repometry-pages:
         analyze "$start..HEAD~1" --store "$store" --skip-saved
       fi
       analyze --store "$store"
-      repometry report "html=repometry-public" codequality --store "$store" --source gitlab --branch "$CI_DEFAULT_BRANCH"
+      repometry report "html=repometry-public" codequality=gl-code-quality.json --store "$store" --source gitlab --branch "$CI_DEFAULT_BRANCH"
       git -C "$store" add -A
       if ! git -C "$store" diff --cached --quiet; then
         git -C "$store" -c user.name='Repometry' -c user.email='repometry@localhost' \
@@ -72,7 +72,7 @@ repometry-review:
       head=${CI_MERGE_REQUEST_SOURCE_BRANCH_SHA:-$CI_COMMIT_SHA}
       git checkout --quiet --detach "$head"
       analyze --store "$store"
-      repometry report codequality --store "$store"
+      repometry report codequality=gl-code-quality.json --store "$store"
       status=0
       repometry review "$CI_MERGE_REQUEST_DIFF_BASE_SHA" "$head" --pull "$CI_MERGE_REQUEST_IID" \
         --markdown repometry-review.md || status=$?

@@ -113,8 +113,8 @@ function changeFacts(review: PullReview, { maintainability, security, legal, deb
       ? 'No measured lines changed' : `${coverage.percent.toFixed(2)}% · ${count(coverage.covered)} of ${count(coverage.total)} lines`,
       coverage.gate ? `${coverage.gate.minimumPercent}% minimum from ${count(coverage.gate.minimumLines)} measured lines` : undefined),
     changedFact(review, 'Security', 'security', effectSummary(security, true) || 'No new findings'),
-    changedFact(review, 'Legal', 'legal', effectSummary(legal) || (licenseChanges.length ? quantity(licenseChanges.length, 'licence change')
-      : 'No licence changes'), ...licenseChanges),
+    changedFact(review, 'Legal', 'legal', effectSummary(legal) || (licenseChanges.length ? quantity(licenseChanges.length, 'license change')
+      : 'No license changes'), ...licenseChanges),
     changedFact(review, 'Dependencies', 'dependencies', !dependencies || !Object.values(dependencies).some(total => total > 0) ? 'No changes'
       : `${count(dependencies.added)} added · ${count(dependencies.removed)} removed · ${count(dependencies.updated)} updated`),
   ));

@@ -6,11 +6,11 @@ import { labelOf, pluginSpec } from './viewer-metrics.js';
 import { ancestors } from './viewer-totals.js';
 
 const bandMeaning: Record<BuiltinHotspot, string> = {
-  complexity: 'Colour shows the most complex function.',
-  cognitive: 'Colour shows cognitive complexity relative to the highest file, or folder at the same depth.',
-  missedLines: 'Colour shows the share of uncovered lines.',
-  duplication: 'Colour shows the share of duplicated code lines.',
-  churn: 'Colour shows Git changes relative to the busiest file, or folder at the same depth.',
+  complexity: 'Color shows the most complex function.',
+  cognitive: 'Color shows cognitive complexity relative to the highest file, or folder at the same depth.',
+  missedLines: 'Color shows the share of uncovered lines.',
+  duplication: 'Color shows the share of duplicated code lines.',
+  churn: 'Color shows Git changes relative to the busiest file, or folder at the same depth.',
 };
 /**
  * The band limits used when the profile sets none. Coverage steps by the coverage grades (A from 90% covered, F under
@@ -63,7 +63,7 @@ function bandLabels(metric: ScaledMetric, limits: readonly number[]): string[] {
 export function meaningOf(metric: HotspotMetric): string {
   const plugin = pluginSpec(metric);
   if (!plugin) return bandMeaning[metric as BuiltinHotspot];
-  return `Colour shows ${plugin.label.toLowerCase()}${plugin.descriptor.bands ? '' : ' relative to the highest file, or folder at the same depth'}.`;
+  return `Color shows ${plugin.label.toLowerCase()}${plugin.descriptor.bands ? '' : ' relative to the highest file, or folder at the same depth'}.`;
 }
 
 function step(value: number, bounds: readonly number[]): number {

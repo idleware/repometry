@@ -13,6 +13,8 @@ interface FileType extends ProvidedLanguage {
 
 export const javascriptType = { id: 'javascript', label: 'JavaScript', color: '#f1e05a', extensions: ['.js', '.mjs', '.cjs', '.jsx'] } as const;
 export const typescriptType = { id: 'typescript', label: 'TypeScript', color: '#3178c6', extensions: ['.ts', '.mts', '.cts', '.tsx'] } as const;
+export const vueType = { id: 'vue', label: 'Vue', color: '#41b883', extensions: ['.vue'] } as const;
+export const svelteType = { id: 'svelte', label: 'Svelte', color: '#ff3e00', extensions: ['.svelte'] } as const;
 
 export const fileTypes: readonly FileType[] = [
   { ...javascriptType, syntax: jsSyntax }, { ...typescriptType, syntax: jsSyntax },
@@ -50,8 +52,7 @@ export const fileTypes: readonly FileType[] = [
   { id: 'ocaml', label: 'OCaml', color: '#ef7a08', extensions: ['.ml', '.mli'], syntax: ocamlSyntax },
   { id: 'perl', label: 'Perl', color: '#0298c3', extensions: ['.pl', '.pm'], syntax: perlSyntax },
   { id: 'lua', label: 'Lua', color: '#000080', extensions: ['.lua'], syntax: luaSyntax },
-  { id: 'vue', label: 'Vue', color: '#41b883', extensions: ['.vue'] },
-  { id: 'svelte', label: 'Svelte', color: '#ff3e00', extensions: ['.svelte'] },
+  vueType, svelteType,
   { id: 'text', label: 'Plain text', color: '#7b8794', extensions: ['.txt'] },
   { id: 'lockfile', label: 'Lockfile', color: '#d2c3a3', exactNames: [
     'package-lock.json', 'npm-shrinkwrap.json', 'yarn.lock', 'pnpm-lock.yaml', 'bun.lock', 'bun.lockb', 'deno.lock',

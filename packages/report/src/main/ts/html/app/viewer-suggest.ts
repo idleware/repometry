@@ -56,7 +56,7 @@ function categorySuggestions(files: readonly FileEntry[], typing: Typing): Sugge
     && words.some(phrase => phrase.startsWith(query) || (phrase.includes(' ') && phrase.includes(query)));
   const categories = [
     { label: 'Ignored files', clause: { kind: 'analysed', value: 'no' } as Clause, total: files.filter(isIgnored).length,
-      words: ['ignored files', 'ignored:yes', 'not analysed', 'analysed:no'] },
+      words: ['ignored files', 'ignored:yes', 'not analyzed', 'analyzed:no', 'not analysed', 'analysed:no'] },
     { label: lockfilesLabel, clause: { kind: 'lockfile', value: 'yes' } as Clause, total: files.filter(file => isLockfile(file.path)).length,
       words: ['lockfiles', 'lockfile:yes'] },
   ];

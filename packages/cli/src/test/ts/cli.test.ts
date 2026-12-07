@@ -162,7 +162,7 @@ test('typed exclusions replace configured exclusions and apply to source files a
   assert.deepEqual(report.scope, { files: 2, parsed: 2 });
   assert.deepEqual(report.diagnostics, []);
   assert.deepEqual(report.appliedConfig.source, {
-    extensions: ['.js', '.mjs', '.cjs', '.jsx', '.ts', '.mts', '.cts', '.tsx', '.go', '.py'],
+    extensions: ['.js', '.mjs', '.cjs', '.jsx', '.ts', '.mts', '.cts', '.tsx', '.vue', '.svelte', '.go', '.py'],
     excludedDirectories: ['.git', '.repometry', 'node_modules', 'target'],
     excludedOutput: '.repometry',
     excludedPaths: ['.yarn/releases', '**/vendor', 'extra bundle.js'],

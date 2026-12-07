@@ -29,9 +29,11 @@ Add coverage, scanner results or an SBOM with `--import FORMAT=PATH`. Repeat it 
 ```sh
 repometry view                  # serve the report locally
 repometry report html=public    # a static site with badges
-repometry report json           # the summary, in .repometry/report/summary.json
+repometry report json           # the repository summary
 repometry report codequality    # GitLab Code Quality
 ```
+
+With no explicit path, `report html`, `report json`, and `report codequality` write to the repository’s `.repometry/report/` directory as `html/`, `summary.json`, and `gl-code-quality.json`, respectively. To choose another location, use `FORMAT=PATH`.
 
 A static report loads source files from GitHub or GitLab in the reader's browser. `--source none` leaves them out.
 

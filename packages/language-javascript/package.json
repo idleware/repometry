@@ -1,7 +1,7 @@
 {
   "name": "@repometry/language-javascript",
   "version": "0.0.0",
-  "description": "JavaScript and TypeScript for Repometry, parsed with Babel",
+  "description": "JavaScript, TypeScript and the scripts of Vue and Svelte components for Repometry, parsed with Babel",
   "license": "MIT",
   "repository": {
     "type": "git",
@@ -15,7 +15,9 @@
     "repometry",
     "babel",
     "javascript",
-    "typescript"
+    "typescript",
+    "vue",
+    "svelte"
   ],
   "type": "module",
   "engines": {

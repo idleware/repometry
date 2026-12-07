@@ -78,7 +78,7 @@ function claims(languages: ProfileSettings['languages']): Node {
     const item = element('li');
     const patterns = element('div', 'profile-claim-patterns');
     patterns.append(chips([...language.extensions.map(extension => `**/*${extension}`), ...language.globs]));
-    if (language.unavailableReason) patterns.append(none(`Not analysed: ${language.unavailableReason}`));
+    if (language.unavailableReason) patterns.append(none(`Not analyzed: ${language.unavailableReason}`));
     item.append(element('span', 'profile-claim', language.label), patterns);
     return item;
   }));

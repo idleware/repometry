@@ -182,7 +182,7 @@ export function renderSunburst(details: InspectionDetails, options: SunburstOpti
   const reading = (branch: Branch) => security ? securityRisks[branch.score!]!
     : branch.score === null ? 'Not measured' : `${count(branch.score)} ${scoreLabel(metric)}`;
   // What the map encodes is said to assistive technology; on screen the legend's scale carries it.
-  const meaning = security ? 'Colour shows the worst security finding.' : meaningOf(metric);
+  const meaning = security ? 'Color shows the worst security finding.' : meaningOf(metric);
   const description = `${shape === 'tiles' ? 'Tile' : 'Wedge'} size shows ${units}. ${meaning}`;
   if (!compact) panel.append(mapLegend(metric, limits, security, grey));
 

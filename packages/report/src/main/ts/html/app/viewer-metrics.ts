@@ -21,7 +21,7 @@ export type Metric = BuiltinMetric | PluginMetric;
 
 /** One name per metric, for every page: Trends, the Overview figures, the Metrics and Issues summaries and columns. */
 export const metricLabels: Record<BuiltinMetric, string> = {
-  coverage: 'Line coverage', lines: 'Physical lines', files: 'Analysed files', functions: 'Functions',
+  coverage: 'Line coverage', lines: 'Physical lines', files: 'Analyzed files', functions: 'Functions',
   complexity: 'Peak cyclomatic', cognitive: 'Cognitive complexity', duplication: 'Duplication',
   debt: 'Technical debt ratio', effort: 'Remediation time', smells: 'Code smells', 'code-lines': 'Code lines',
   classes: 'Classes', comments: 'Comment lines', security: 'Security findings', legal: 'Legal findings',
@@ -59,7 +59,7 @@ const metricDefinitions: Record<BuiltinMetric, string> = {
   lines: 'All lines in inspected source files, including blanks and comments.',
   commits: 'Commits in the history up to the inspected commit.',
   contributors: 'Authors of those commits, by name and email after .mailmap.',
-  files: 'Files in the inspection scope that a plugin analysed.',
+  files: 'Files in the inspection scope that a plugin analyzed.',
   functions: 'Functions and methods found in inspected source files.',
   complexity: 'Highest cyclomatic complexity of any single function.',
   cognitive: 'Sum of cognitive complexity over all functions.',

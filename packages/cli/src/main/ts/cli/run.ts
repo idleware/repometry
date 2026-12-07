@@ -90,7 +90,7 @@ function commands({ distribution, name }: CliDistribution): Readonly<Record<stri
         html: option('DIR', 'Also write the change as an HTML report.') }, run: input => review(input, distribution),
     },
     report: {
-      description: 'Render HTML, JSON or Code Quality from saved reports.', parameters: `[${reporterIds.join('|')}[=PATH]]...`, max: Infinity,
+      description: 'Render HTML, JSON or Code Quality in .repometry/report by default.', parameters: `[${reporterIds.join('|')}[=PATH]]...`, max: Infinity,
       options: { ...displayOptions, ...storageOptions, source: sourceOption },
       async run(input) {
         const { root, store } = await context(input);
@@ -135,19 +135,23 @@ function commands({ distribution, name }: CliDistribution): Readonly<Record<stri
     store: {
       description: 'Check saved inspections and repair what can be restored.', parameters: 'check', min: 1, max: 1,
       options: {
-        ...storageOptions, repair: flag('Restore missing data from a copy.'),
+        ...storageOptions, repair: flag('Restore missing data from a copy and remove old unreferenced objects.'),
         from: option('PATH|git:REF', 'The copy: another store or a storage branch.'),
       },
       async run(input) {
         if (input.args[0] !== 'check') throw new Error('Use store check');
         const from = input.text('from');
-        if (from !== undefined && !input.flag('repair')) throw new Error('--from requires --repair');
+        const repair = input.flag('repair');
+        if (from !== undefined && !repair) throw new Error('--from requires --repair');
         const { directory, root, store } = await context(input);
         const path = writableStore(store);
         const source = from === undefined ? undefined
           : from.startsWith('git:') ? await gitReportObjects(root, from.slice(4)) : new LocalObjectStore(resolve(directory, from)).source();
-        const result = await checkStore(path, input.flag('repair') ? { from: source } : undefined);
+        const result = await checkStore(path, repair ? { from: source } : undefined);
         print({ ...result, store: path });
+        if (!repair && result.unreferenced > 0 && result.problems.length === 0) {
+          process.stderr.write('Rerun with --repair to remove unreferenced objects older than one hour.\n');
+        }
         return result.problems.length ? 3 : 0;
       },
     },

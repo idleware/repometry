@@ -268,7 +268,7 @@ test('a folder’s totals say what it holds and what was measured in only some o
   assert.equal(summary.querySelector('h2')?.textContent, 'app');
   assert.equal(summary.querySelector('.fx-aside-selection'), null);
   assert.deepEqual(factsOf(summary), {
-    'Tracked files': '3', 'Analysed files': '2', Lockfiles: '1', 'Code lines': '10 | Measured in 1 of 2 files', 'Physical lines': '19', Size: '4 KB',
+    'Tracked files': '3', 'Analyzed files': '2', Lockfiles: '1', 'Code lines': '10 | Measured in 1 of 2 files', 'Physical lines': '19', Size: '4 KB',
     Functions: '3', 'Peak cyclomatic': '12 | Measured in 1 of 2 files', 'Cognitive complexity': '7 | Measured in 1 of 2 files',
     Duplication: '20% | Measured in 1 of 2 files', 'Remediation time': '45 min | Measured in 1 of 2 files', 'Line coverage': '75%',
     'Branch coverage': '75%', TODOs: '2',

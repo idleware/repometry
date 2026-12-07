@@ -29,7 +29,7 @@ npm install --global repometry   # or run any command with npx
 
 | Package | Includes | Installed size |
 | --- | --- | --- |
-| `repometry` | JavaScript, TypeScript, Go, Python, Java, PHP | 20 MB |
+| `repometry` | JavaScript, TypeScript, Vue, Svelte, Go, Python, Java, PHP | 20 MB |
 | `@repometry/all` | Every [language](docs/native-languages.md) and [plugin](docs/cli.md#plugins) | 58 MB |
 | `@repometry/cli` | The command without languages | 8 MB |
 | `@repometry/core` | The engine, for use from code | 4 MB |

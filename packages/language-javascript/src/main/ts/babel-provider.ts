@@ -2,22 +2,24 @@ import { codeStructure } from '@repometry/core/internal/engine/author-contracts.
 import type { CodeStructure } from '@repometry/core/internal/engine/author-contracts.js';
 import { bundledPlugin, pluginManifestSchema } from '@repometry/core/internal/engine/plugin-manifest.js';
 import type { BundledManifest } from '@repometry/core/internal/engine/plugin-manifest.js';
-import { javascriptType, typescriptType } from '@repometry/core/internal/model/file-types.js';
+import { javascriptType, svelteType, typescriptType, vueType } from '@repometry/core/internal/model/file-types.js';
 import { sourceFile, utf8 } from '@repometry/core/internal/model/snapshot.js';
-import { SourceLines } from '@repometry/core/internal/model/source-lines.js';
-import { babelTools, parseBabel, parserDefaults } from './babel-parse.js';
+import { babelTools, parseSource, parserDefaults } from './babel-parse.js';
 import { cloneCandidates } from './clone-candidates.js';
 import { functionFacts } from './function-facts.js';
 import { qualifiedNames } from './qualified-names.js';
 import { structuralObservations } from './structural-observations.js';
-import { jsTsExtensions } from './extensions.js';
+import { componentExtensions, jsTsExtensions } from './extensions.js';
 import { jsSyntax } from '@repometry/core/internal/model/file-type-syntax.js';
+import type { LanguageDisplay, LanguageSyntax } from '@repometry/core/internal/model/language.js';
 
-const languages = [{ ...javascriptType, syntax: jsSyntax }, { ...typescriptType, syntax: jsSyntax }];
+// Vue and Svelte components measure their top-level scripts. The viewer colours their markup by itself.
+const languages: readonly (LanguageDisplay & { readonly extensions: readonly string[]; readonly syntax?: LanguageSyntax })[] =
+  [{ ...javascriptType, syntax: jsSyntax }, { ...typescriptType, syntax: jsSyntax }, vueType, svelteType];
 
 /** The manifest Repometry loads when the package is referenced from a config. */
 export const babelManifest: BundledManifest = {
-  schema: pluginManifestSchema, id: 'babel-syntax', version: '1.2.0', category: 'language',
+  schema: pluginManifestSchema, id: 'babel-syntax', version: '1.3.0', category: 'language',
   languages: languages.map(({ extensions, ...language }) =>
     ({ ...language, include: extensions.map(extension => '**/*' + extension) })),
   tools: babelTools,
@@ -30,8 +32,7 @@ export const babelManifest: BundledManifest = {
       output: codeStructure,
       execute(inputs): CodeStructure {
         const file = inputs.read('source', sourceFile);
-        const source = new SourceLines(utf8(file.bytes), /\n/g);
-        const ast = parseBabel(file.path, source);
+        const { ast, source } = parseSource(file.path, utf8(file.bytes));
         const masked = [...(ast.program.interpreter ? [ast.program.interpreter] : []), ...ast.comments ?? []]
           .flatMap(({ start, end }) => start == null || end == null ? [] : [{ start, end }]);
         const { codeLines, commentLines } = source.classify(masked);
@@ -46,7 +47,7 @@ export const babelManifest: BundledManifest = {
 /** The parser a distribution bundles, with the selectors and settings that reports from the built-in parser recorded. */
 export const babelProvider = {
   ...bundledPlugin(babelManifest),
-  claims: { extensions: jsTsExtensions, languages: languages.map(({ id }) => id) },
+  claims: { extensions: [...jsTsExtensions, ...componentExtensions], languages: languages.map(({ id }) => id) },
   // Existing reports record suffix selectors and the effective Babel settings.
   providesLanguages: languages,
   settings: parserDefaults,

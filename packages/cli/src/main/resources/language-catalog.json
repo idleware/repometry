@@ -180,6 +180,14 @@
     ]
   },
   {
+    "language": "svelte",
+    "label": "Svelte",
+    "package": "@repometry/language-javascript",
+    "extensions": [
+      ".svelte"
+    ]
+  },
+  {
     "language": "swift",
     "label": "Swift",
     "package": "@repometry/language-swift",
@@ -197,6 +205,14 @@
       ".mts",
       ".cts",
       ".tsx"
+    ]
+  },
+  {
+    "language": "vue",
+    "label": "Vue",
+    "package": "@repometry/language-javascript",
+    "extensions": [
+      ".vue"
     ]
   },
   {
