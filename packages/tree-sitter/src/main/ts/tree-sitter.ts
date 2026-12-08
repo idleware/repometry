@@ -1,5 +1,5 @@
 import { readFile } from 'node:fs/promises';
-import { extname } from 'node:path';
+import { basename, extname } from 'node:path';
 import type { Node, Parser, Tree } from 'web-tree-sitter';
 import { codeStructure, pluginManifestSchema } from '@repometry/core';
 import type { Operation, PluginManifest } from '@repometry/core';
@@ -25,10 +25,22 @@ const structureMeasures = new Set<StructureMeasure>([
 
 type NativeManifest = PluginManifest & { readonly version: string; create(): Awaited<ReturnType<PluginManifest['create']>> };
 
-/** The public manifest backed by one grammar. */
-export function treeSitter(grammar: Grammar): NativeManifest {
-  const byExtension = new Map(grammar.language.extensions!.map(extension => [extension, grammar] as const));
-  const parse = parseOperation(byExtension);
+interface GrammarVariants {
+  readonly extensions?: Readonly<Record<string, Grammar>>;
+  /** Basenames claimed only through explicit profile includes. */
+  readonly names?: Readonly<Record<string, Grammar>>;
+}
+
+/** The public manifest backed by one language and its grammar variants. */
+export function treeSitter(grammar: Grammar, variants: GrammarVariants = {}): NativeManifest {
+  const byExtension = new Map((grammar.language.extensions ?? []).map(extension => [extension, grammar] as const));
+  for (const [extension, variant] of Object.entries(variants.extensions ?? {})) byExtension.set(extension, variant);
+  const byName = new Map(Object.entries(variants.names ?? {}));
+  const parseFor = (limits?: CloneLimits) => {
+    const operation = parseOperation(byExtension, limits);
+    return byName.size === 0 ? operation : withNamedFiles(operation, byName, limits);
+  };
+  const parse = parseFor();
   const implementation = grammar.recoverDeclarations
     ? JSON.stringify([parse.execute.toString(), 'tree-sitter-root-recovery/v1']) : parse.execute.toString();
   const { extensions, globs, measures, ...language } = grammar.language;
@@ -40,7 +52,7 @@ export function treeSitter(grammar: Grammar): NativeManifest {
     create: () => ({
       produces: [{ contract: codeStructure.id, persistence: 'transient' }],
       operations: [{ ...parse, implementation,
-        execute: async inputs => readStructure(await parseOperation(byExtension, inputs.duplication).execute(inputs) as CodeStructure) }],
+        execute: async inputs => readStructure(await parseFor(inputs.duplication).execute(inputs) as CodeStructure) }],
     }),
   };
 }
@@ -58,6 +70,14 @@ function parseOperation(byExtension: ReadonlyMap<string, Grammar>, limits: Clone
     },
   }] satisfies [Operation];
   return parse;
+}
+
+function withNamedFiles(operation: Operation, byName: ReadonlyMap<string, Grammar>, limits: CloneLimits = duplicationSettings): Operation {
+  return { ...operation, async execute(inputs) {
+    const file = inputs.read('file', sourceFile);
+    const grammar = byName.get(basename(file.path));
+    return grammar ? parseFile(file, grammar, limits) : operation.execute(inputs);
+  } };
 }
 
 async function parseFile({ path, bytes }: SourceFile, grammar: Grammar, limits: CloneLimits) {

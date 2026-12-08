@@ -19,6 +19,16 @@
     ]
   },
   {
+    "language": "clojure",
+    "label": "Clojure",
+    "package": "@repometry/language-clojure",
+    "extensions": [
+      ".clj",
+      ".cljs",
+      ".cljc"
+    ]
+  },
+  {
     "language": "cpp",
     "label": "C++",
     "package": "@repometry/language-cpp",
@@ -67,11 +77,33 @@
     ]
   },
   {
+    "language": "fsharp",
+    "label": "F#",
+    "package": "@repometry/language-fsharp",
+    "experimental": true,
+    "extensions": [
+      ".fs",
+      ".fsi",
+      ".fsx"
+    ]
+  },
+  {
     "language": "go",
     "label": "Go",
     "package": "@repometry/language-go",
     "extensions": [
       ".go"
+    ]
+  },
+  {
+    "language": "groovy",
+    "label": "Groovy",
+    "package": "@repometry/language-groovy",
+    "experimental": true,
+    "extensions": [
+      ".groovy",
+      ".gradle",
+      ".gvy"
     ]
   },
   {
@@ -109,6 +141,15 @@
       ".mjs",
       ".cjs",
       ".jsx"
+    ]
+  },
+  {
+    "language": "julia",
+    "label": "Julia",
+    "package": "@repometry/language-julia",
+    "experimental": true,
+    "extensions": [
+      ".jl"
     ]
   },
   {

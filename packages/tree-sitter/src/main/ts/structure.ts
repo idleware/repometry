@@ -4,10 +4,10 @@ import type { FunctionComplexity, StructuralCheck, StructuralObservation } from 
 import { Control } from './control.js';
 import { Flow, Traversal } from './flow.js';
 import type { Visit } from './flow.js';
-import type { Grammar } from './language.js';
+import type { FunctionRegion, Grammar } from './language.js';
 import type { RecoveredScope } from './recovery.js';
 import { lowerBound } from '@repometry/core/internal/model/source-lines.js';
-import type { SourceLines } from '@repometry/core/internal/model/source-lines.js';
+import type { SourceLines, Span } from '@repometry/core/internal/model/source-lines.js';
 
 export class Structure {
   private readonly cyclomaticFunctions: FunctionComplexity[] = [];
@@ -55,7 +55,9 @@ export class Structure {
 
   private visit(task: Visit): void {
     const rule = ruleFor(this.grammar, task.node);
-    if (rule?.flow === 'function') this.scope(task, false);
+    const regions = rule?.functionRegions?.(task.node);
+    if (regions?.length) this.regionScopes(task, regions);
+    else if (rule?.flow === 'function') this.scope(task, false);
     else if (rule?.flow === 'class') this.scope(task, true);
     else if (rule?.flow === 'decorated') this.decorated(task);
     else this.control.visit(task, rule);
@@ -79,6 +81,15 @@ export class Structure {
     this.walk.next([...header, () => this.enterScope(node, body, isClass)]);
   }
 
+  private regionScopes({ node, flow, depth }: Visit, regions: readonly FunctionRegion[]): void {
+    const byBody = new Map(regions.map(region => [region.body.id, region]));
+    this.walk.next(this.walk.named(node).map(child => {
+      const region = byBody.get(child.id);
+      if (region) return () => this.enterScope(node, [child], false, region);
+      return { node: child, flow, depth };
+    }));
+  }
+
   private header(node: Node, body: readonly Node[], decorators: readonly Node[]): readonly Node[] {
     const bodies = new Set(body.map(member => member.id));
     const header = this.walk.named(node).filter(child => !bodies.has(child.id));
@@ -88,16 +99,20 @@ export class Structure {
     return index === -1 ? [...header, ...decorators] : [...header.slice(0, index), ...decorators, ...header.slice(index)];
   }
 
-  private enterScope(node: Node, body: readonly Node[], isClass: boolean): void {
-    const simple = this.grammar.name(node);
+  private enterScope(node: Node, body: readonly Node[], isClass: boolean, region?: FunctionRegion): void {
+    const simple = region ? region.name : this.grammar.name(node);
     const name = simple && [...this.names, simple].join('.');
     const label = name ?? '(anonymous)';
     if (simple) this.names.push(simple);
     this.anchors.push(name ?? [...this.anchors.slice(-1), label].join('.'));
     const own = new Flow();
+    const rule = ruleFor(this.grammar, node);
+    const decision = rule?.decision;
+    if (decision) own.cyclomatic += decision === true ? 1 : decision(node);
     this.walk.next([() => {
-      if (isClass) this.classes++;
-      else this.recordFunction(node, own, label, name);
+      if (isClass) this.classes += Number(rule?.countsAsClass?.(node) ?? true);
+      else this.recordFunction(region ?? { start: node.startIndex, end: node.endIndex },
+        region?.parameters ?? this.parameters(node), own, label, name);
       this.finish(own, label + ' · Control-flow depth');
       this.anchors.pop();
       if (simple) this.names.pop();
@@ -105,15 +120,15 @@ export class Structure {
     this.walk.next(body.map(member => ({ node: member, flow: own, depth: 0 })));
   }
 
-  private recordFunction(node: Node, own: Flow, label: string, name: string | undefined): void {
-    const line = this.lines.line(node.startIndex);
-    const column = this.lines.column(node.startIndex, this.grammar.columns);
+  private recordFunction(span: Span, parameters: number, own: Flow, label: string, name: string | undefined): void {
+    const line = this.lines.line(span.start);
+    const column = this.lines.column(span.start, this.grammar.columns);
     const position = { ...(name ? { name } : {}), line, column };
     this.cyclomaticFunctions.push({ ...position, value: own.cyclomatic });
     this.cognitiveFunctions.push({ ...position, value: own.cognitive });
-    this.observe('function-parameters', this.parameters(node), label + ' · Parameters', node);
-    this.observe('return-statements', own.returns, label + ' · Return statements', node);
-    this.observe('function-complexity', own.cognitive, label + ' · Cognitive complexity', node);
+    this.observeSpan('function-parameters', parameters, label + ' · Parameters', span);
+    this.observeSpan('return-statements', own.returns, label + ' · Return statements', span);
+    this.observeSpan('function-complexity', own.cognitive, label + ' · Cognitive complexity', span);
   }
 
   private parameters(node: Node): number {
@@ -134,8 +149,12 @@ export class Structure {
   }
 
   private observe(rule: StructuralCheck, value: number, label: string, node: Node): void {
+    this.observeSpan(rule, value, label, { start: node.startIndex, end: node.endIndex });
+  }
+
+  private observeSpan(rule: StructuralCheck, value: number, label: string, span: Span): void {
     const anchor = this.anchors.at(-1);
-    const { line, endLine } = this.lines.position({ start: node.startIndex, end: node.endIndex });
+    const { line, endLine } = this.lines.position(span);
     const end = this.grammar.trimObservationComments ? this.codeLines[lowerBound(this.codeLines, endLine + 1) - 1] : endLine;
     this.observations.push({ rule, value, label, line, endLine: Math.max(line, end ?? line), ...(anchor ? { anchor } : {}) });
   }

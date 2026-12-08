@@ -1,4 +1,5 @@
 import type { Node } from 'web-tree-sitter';
+import type { Span } from '@repometry/core/internal/model/source-lines.js';
 import type { ProvidedLanguage } from '@repometry/core/internal/model/language.js';
 
 // The published web-tree-sitter 0.27.2 declarations reference browser globals from their optional Emscripten and WASM
@@ -22,15 +23,26 @@ interface TokenRules {
   readonly normalize?: (type: string, text: string, kind: string | undefined) => readonly [string, string | undefined];
 }
 
+export interface FunctionRegion extends Span {
+  readonly body: Node;
+  readonly name: string | undefined;
+  readonly parameters: number;
+}
+
 export interface NodeRule {
   /** Resolve a semantic rule when multiple constructs share a syntax node type. */
   readonly select?: (node: Node) => NodeRule | undefined;
   readonly flow?: 'function' | 'class' | 'decorated' | 'if' | 'elif' | 'else' | 'nest' | 'sequence' | 'clause' | 'filter';
+  /** Cyclomatic increment. For a function scope it belongs to that function. */
   readonly decision?: true | ((node: Node) => number);
   readonly exit?: 'return' | 'label';
   readonly order?: readonly number[];
   /** Body members when the grammar does not expose a single body field. */
   readonly body?: (node: Node) => readonly Node[];
+  /** Whether a type scope contributes to the class count. */
+  readonly countsAsClass?: (node: Node) => boolean;
+  /** Separate function bodies and source spans flattened into one AST node. */
+  readonly functionRegions?: (node: Node) => readonly FunctionRegion[] | undefined;
   /** Keep a signature without a body outside measured functions. */
   readonly requiresBody?: boolean;
   /** Lexical parameter count when the grammar does not expose a list of formal parameters. */
@@ -69,6 +81,8 @@ export interface Grammar {
   readonly logicalOperators: ReadonlySet<string>;
   /** Match named operator tokens by source spelling. */
   readonly logicalOperatorSpelling?: true;
+  /** A shared named token type whose text carries the operator spelling. */
+  readonly logicalOperatorToken?: string;
   /** Logical operator tokens are named direct children and use their node types. */
   readonly namedLogicalOperators?: true;
   readonly logicalCognitive: 'parent' | 'sequence';

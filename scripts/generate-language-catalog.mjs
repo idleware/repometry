@@ -6,6 +6,7 @@ const { workspaces } = await read('package.json');
 const catalog = [];
 const experimental = new Set([
   '@repometry/language-c', '@repometry/language-cpp', '@repometry/language-swift',
+  '@repometry/language-groovy', '@repometry/language-fsharp', '@repometry/language-julia',
   '@repometry/language-objc', '@repometry/language-powershell', '@repometry/language-erlang',
 ]);
 

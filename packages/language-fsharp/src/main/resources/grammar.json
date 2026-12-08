@@ -1,0 +1,29 @@
+{
+  "package": "tree-sitter-fsharp",
+  "version": "0.3.13",
+  "license": "MIT",
+  "source": "https://codeload.github.com/ionide/tree-sitter-fsharp/tar.gz/refs/tags/0.3.13",
+  "sourceCommit": "12ed86cfef3ed8c7106a6e599dafe5de911d01b3",
+  "sourceArchiveSha256": "618baec23cd072acc719ae639d17f44e2ee76f38557bde953bd8fae6b253e3ea",
+  "sha256": "9173d0e382fab231d59bf2c8ea8d3201657476ad94e9735c4901d505120b5383",
+  "abi": 15,
+  "build": {
+    "image": "emscripten/emsdk:4.0.4",
+    "platform": "linux/amd64",
+    "imageDigest": "sha256:47d573d5a86379a06f850de200d69407e6baa2d2f9c19d9e156a67db57f80f2f",
+    "directory": "Parent of the source archive extracted as fsharp/",
+    "command": "emcc -sWASM=1 -sSIDE_MODULE=2 -sTOTAL_MEMORY=33554432 -sNODEJS_CATCH_EXIT=0 -sEXPORTED_FUNCTIONS='[\"_tree_sitter_fsharp\"]' -fno-exceptions -Os -I fsharp/fsharp/src -o fsharp.wasm fsharp/fsharp/src/parser.c fsharp/fsharp/src/scanner.c"
+  },
+  "signature": {
+    "asset": "tree-sitter-signature.wasm",
+    "sha256": "977f5f2728ec2c933b114f66fd5abc3f681ce866b71ed64445d982d76e8d28b6",
+    "abi": 15,
+    "build": {
+      "image": "emscripten/emsdk:4.0.4",
+      "platform": "linux/amd64",
+      "imageDigest": "sha256:47d573d5a86379a06f850de200d69407e6baa2d2f9c19d9e156a67db57f80f2f",
+      "directory": "Parent of the source archive extracted as fsharp/",
+      "command": "emcc -sWASM=1 -sSIDE_MODULE=2 -sTOTAL_MEMORY=33554432 -sNODEJS_CATCH_EXIT=0 -sEXPORTED_FUNCTIONS='[\"_tree_sitter_fsharp_signature\"]' -fno-exceptions -Os -I fsharp/fsharp_signature/src -o fsharp_signature.wasm fsharp/fsharp_signature/src/parser.c fsharp/fsharp_signature/src/scanner.c"
+    }
+  }
+}

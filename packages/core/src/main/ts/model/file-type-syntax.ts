@@ -332,3 +332,50 @@ export const erlangSyntax: LanguageSyntax = {
   keywords: ['after', 'and', 'andalso', 'begin', 'case', 'catch', 'div', 'else', 'end', 'fun', 'if',
     'maybe', 'not', 'of', 'or', 'orelse', 'receive', 'rem', 'try', 'when', 'xor'],
 };
+
+export const groovySyntax: LanguageSyntax = {
+  lineComments: ['//'],
+  blockComments: [['/*', '*/']],
+  strings: [
+    { quote: '"""', multiline: true }, { quote: "'''", multiline: true },
+    { quote: '$/', end: '/$', multiline: true, raw: true }, { quote: '"' }, { quote: "'" },
+  ],
+  keywords: ['abstract', 'as', 'assert', 'break', 'case', 'catch', 'class', 'continue', 'def', 'default', 'do',
+    'else', 'enum', 'extends', 'false', 'final', 'finally', 'for', 'if', 'implements', 'import', 'in',
+    'instanceof', 'interface', 'new', 'null', 'package', 'private', 'protected', 'public', 'record',
+    'return', 'sealed', 'static', 'super', 'switch', 'synchronized', 'this', 'throw', 'throws', 'trait',
+    'true', 'try', 'var', 'void', 'while', 'yield'],
+};
+
+export const fsharpSyntax: LanguageSyntax = {
+  lineComments: ['//'],
+  blockComments: [['(*', '*)']],
+  nestedBlockComments: true,
+  strings: [{ quote: '"""', raw: true, multiline: true }, { quote: '@"', end: '"', raw: true, doubleEnd: true },
+    { quote: '"' }],
+  keywords: ['abstract', 'and', 'as', 'assert', 'base', 'begin', 'class', 'default', 'delegate', 'do', 'done',
+    'downcast', 'downto', 'elif', 'else', 'end', 'exception', 'extern', 'false', 'finally', 'fixed', 'for',
+    'fun', 'function', 'if', 'in', 'inherit', 'inline', 'interface', 'internal', 'lazy', 'let', 'match', 'member',
+    'module', 'mutable', 'namespace', 'new', 'null', 'of', 'open', 'or', 'override', 'private', 'public',
+    'rec', 'return', 'static', 'struct', 'then', 'to', 'true', 'try', 'type', 'upcast', 'use', 'val', 'when',
+    'while', 'with', 'yield'],
+};
+
+export const juliaSyntax: LanguageSyntax = {
+  lineComments: ['#'],
+  blockComments: [['#=', '=#']],
+  nestedBlockComments: true,
+  strings: [{ quote: '"""', multiline: true }, { quote: '"' }, { quote: '`', multiline: true }],
+  keywords: ['abstract', 'baremodule', 'begin', 'break', 'catch', 'const', 'continue', 'do', 'else', 'elseif',
+    'end', 'export', 'false', 'finally', 'for', 'function', 'global', 'if', 'import', 'let', 'local',
+    'macro', 'module', 'mutable', 'nothing', 'primitive', 'public', 'quote', 'return', 'struct', 'true',
+    'try', 'type', 'using', 'where', 'while'],
+};
+
+export const clojureSyntax: LanguageSyntax = {
+  lineComments: [';'],
+  strings: [{ quote: '#"', end: '"', multiline: true }, { quote: '"', multiline: true }],
+  keywords: ['and', 'case', 'catch', 'cond', 'def', 'defmacro', 'defmethod', 'defmulti', 'defn', 'defprotocol',
+    'defrecord', 'deftype', 'do', 'doseq', 'dotimes', 'false', 'finally', 'fn', 'for', 'if', 'let', 'loop',
+    'new', 'nil', 'ns', 'or', 'quote', 'recur', 'set', 'throw', 'true', 'try', 'var', 'when'],
+};

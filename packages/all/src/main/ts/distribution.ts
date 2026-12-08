@@ -28,6 +28,11 @@ import powershellManifest, { powershell } from '@repometry/language-powershell';
 import haskellManifest, { haskell } from '@repometry/language-haskell';
 import erlangManifest, { erlang } from '@repometry/language-erlang';
 
+import groovyManifest, { groovy } from '@repometry/language-groovy';
+import fsharpManifest, { fsharp } from '@repometry/language-fsharp';
+import juliaManifest, { julia } from '@repometry/language-julia';
+import clojureManifest, { clojure } from '@repometry/language-clojure';
+
 const distribution: Distribution = {
   bundled: [
     babelProvider,
@@ -57,6 +62,10 @@ const distribution: Distribution = {
     bundleLanguage(powershellManifest, powershell.language, true),
     bundleLanguage(haskellManifest, haskell.language, true),
     bundleLanguage(erlangManifest, erlang.language, true),
+    bundleLanguage(groovyManifest, groovy.language, true),
+    bundleLanguage(fsharpManifest, fsharp.language, true),
+    bundleLanguage(juliaManifest, julia.language, true),
+    bundleLanguage(clojureManifest, clojure.language, true),
   ],
   moduleUrl: import.meta.url,
   packageUrl: new URL('../../../package.json', import.meta.url).href,

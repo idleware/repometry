@@ -5,14 +5,20 @@ Repometry parses source files itself. You need no compiler or language tools.
 | Package | Languages |
 | --- | --- |
 | `repometry` | JavaScript, TypeScript, Vue, Svelte, Go, Python, Java, PHP |
-| `@repometry/all` | The same, and Ruby, Kotlin, HCL (Terraform), Lua, Scala, Elixir, Rust, R, Zig, OCaml, Perl, C#, C, C++, Swift, Bash, Dart, Objective-C, PowerShell, Haskell, Erlang |
+| `@repometry/all` | The same, and Ruby, Kotlin, HCL (Terraform), Lua, Scala, Elixir, Rust, R, Zig, OCaml, Perl, C#, C, C++, Swift, Bash, Dart, Objective-C, PowerShell, Haskell, Erlang, Groovy, F#, Julia, Clojure |
 | `@repometry/cli` | None |
 
 In Vue and Svelte components Repometry measures the top-level `<script>` blocks, not template expressions or `<style>` blocks.
 
-C, C++, Swift, Objective-C, PowerShell and Erlang are experimental. On public repositories their parsers often fail on part of a file: C, C++ and Objective-C on macros, Swift on conditional compilation, PowerShell on unquoted paths and script blocks, and Erlang on macros in `catch` clauses. Where a parser can't read part of a file, Repometry measures the rest and the report says so.
+C, C++, Swift, Objective-C, PowerShell, Erlang, Groovy, F# and Julia are experimental. On public repositories their parsers often fail on part of a file: C, C++ and Objective-C on macros, Swift on conditional compilation, PowerShell on unquoted paths and script blocks, Erlang on macros in `catch` clauses, Groovy on test DSLs, F# on preprocessor directives, and Julia on some macros. Where a parser can't read part of a file, Repometry measures the rest and the report says so.
 
-Objective-C measures `.m` files; to measure `.h` headers with it, assign them to the Objective-C plugin in your profile. Each Haskell equation and each Erlang clause counts as one function, as each Elixir `def` clause does.
+What counts as one function:
+
+- each Haskell equation, Erlang clause and Elixir `def` clause;
+- each Julia method and each Clojure arity;
+- each F# binding with arguments, method and lambda.
+
+Objective-C measures `.m` files and Groovy doesn't measure `Jenkinsfile`; to measure them, add `.h` headers or `**/Jenkinsfile` to the plugin's `include` in your profile. Clojure's `.edn` files are data and aren't measured.
 
 ## Add a language
 

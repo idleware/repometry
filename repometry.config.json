@@ -76,6 +76,34 @@
       "description": "Language plugin @repometry/language-erlang"
     },
     {
+      "name": "language-groovy",
+      "include": [
+        "packages/language-groovy/*"
+      ],
+      "description": "Language plugin @repometry/language-groovy"
+    },
+    {
+      "name": "language-fsharp",
+      "include": [
+        "packages/language-fsharp/*"
+      ],
+      "description": "Language plugin @repometry/language-fsharp"
+    },
+    {
+      "name": "language-julia",
+      "include": [
+        "packages/language-julia/*"
+      ],
+      "description": "Language plugin @repometry/language-julia"
+    },
+    {
+      "name": "language-clojure",
+      "include": [
+        "packages/language-clojure/*"
+      ],
+      "description": "Language plugin @repometry/language-clojure"
+    },
+    {
       "name": "language-haskell",
       "include": [
         "packages/language-haskell/*"

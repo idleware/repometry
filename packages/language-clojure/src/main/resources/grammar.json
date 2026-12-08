@@ -1,0 +1,17 @@
+{
+  "package": "tree-sitter-clojure",
+  "version": "0.0.13",
+  "license": "CC0-1.0",
+  "source": "https://codeload.github.com/sogaiu/tree-sitter-clojure/tar.gz/refs/tags/v0.0.13",
+  "sourceCommit": "3a1ace906c151dd631cf6f149b5083f2b60e6a9e",
+  "sourceArchiveSha256": "c1b92ec48ca6f5b7c87388c06e39dc49fe5aacfb41ec9481be359d4584e5880b",
+  "sha256": "f63ecd31939b06c315c49794a628059b6f16de191a17b148a290e5f8faffbc0a",
+  "abi": 14,
+  "build": {
+    "image": "emscripten/emsdk:4.0.4",
+    "platform": "linux/amd64",
+    "imageDigest": "sha256:47d573d5a86379a06f850de200d69407e6baa2d2f9c19d9e156a67db57f80f2f",
+    "directory": "Parent of the source archive extracted as clojure/",
+    "command": "emcc -sWASM=1 -sSIDE_MODULE=2 -sTOTAL_MEMORY=33554432 -sNODEJS_CATCH_EXIT=0 -sEXPORTED_FUNCTIONS='[\"_tree_sitter_clojure\"]' -fno-exceptions -Os -I clojure/src -o clojure.wasm clojure/src/parser.c"
+  }
+}

@@ -1,0 +1,17 @@
+{
+  "package": "tree-sitter-groovy",
+  "version": "0.7.0",
+  "license": "MIT OR Apache-2.0",
+  "source": "https://codeload.github.com/dekobon/tree-sitter-groovy/tar.gz/refs/tags/v0.7.0",
+  "sourceCommit": "fc6c8f52df39ff0816e69d545e013368dcf8f449",
+  "sourceArchiveSha256": "7ddbb3e67c82beb8dd2e0817658f4c45c4d87b406c2417b11764c81125da5452",
+  "sha256": "0609b58b9f3cb174bb322db25b358e5e0427f1d7a7fec555ab44580ad3702db2",
+  "abi": 15,
+  "build": {
+    "image": "emscripten/emsdk:4.0.4",
+    "platform": "linux/amd64",
+    "imageDigest": "sha256:47d573d5a86379a06f850de200d69407e6baa2d2f9c19d9e156a67db57f80f2f",
+    "directory": "Parent of the source archive extracted as groovy/",
+    "command": "emcc -sWASM=1 -sSIDE_MODULE=2 -sTOTAL_MEMORY=33554432 -sNODEJS_CATCH_EXIT=0 -sEXPORTED_FUNCTIONS='[\"_tree_sitter_groovy\"]' -fno-exceptions -Os -I groovy/src -o groovy.wasm groovy/src/parser.c groovy/src/scanner.c"
+  }
+}

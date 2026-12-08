@@ -525,6 +525,12 @@ test('working-tree discovery marks only experimental parser hints', async t => {
     writeFile(join(dir, 'Example.hs'), 'module Example where\n'),
     writeFile(join(dir, 'Example.m'), '@interface Example\n@end\n'),
     writeFile(join(dir, 'example.ps1'), 'Write-Output 1\n'),
+    writeFile(join(dir, 'build.gradle'), 'def count() { 1 }\n'),
+    writeFile(join(dir, 'Example.fs'), 'module Example\n'),
+    writeFile(join(dir, 'example.jl'), 'count() = 1\n'),
+    writeFile(join(dir, 'example.clj'), '(defn count [] 1)\n'),
+    writeFile(join(dir, 'project.edn'), '{:deps {}}\n'),
+    writeFile(join(dir, 'Jenkinsfile'), 'pipeline {}\n'),
     writeFile(join(dir, 'index.js'), 'const x = 1;\n'),
   ]);
   const scan = invoke(dir, ['analyze', '--working-tree']);
@@ -532,10 +538,14 @@ test('working-tree discovery marks only experimental parser hints', async t => {
   assert.deepEqual(scan.stderr.trim().split('\n'), [
     ['Bash', '@repometry/language-bash', ''],
     ['C', '@repometry/language-c', ' (experimental)'],
+    ['Clojure', '@repometry/language-clojure', ''],
     ['C++', '@repometry/language-cpp', ' (experimental)'],
     ['C#', '@repometry/language-csharp', ''],
     ['Erlang', '@repometry/language-erlang', ' (experimental)'],
+    ['F#', '@repometry/language-fsharp', ' (experimental)'],
+    ['Groovy', '@repometry/language-groovy', ' (experimental)'],
     ['Haskell', '@repometry/language-haskell', ''],
+    ['Julia', '@repometry/language-julia', ' (experimental)'],
     ['Objective-C', '@repometry/language-objc', ' (experimental)'],
     ['PowerShell', '@repometry/language-powershell', ' (experimental)'],
     ['Swift', '@repometry/language-swift', ' (experimental)'],
