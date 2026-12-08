@@ -1,0 +1,17 @@
+{
+  "package": "tree-sitter-haskell",
+  "version": "0.24.1",
+  "license": "MIT",
+  "source": "https://codeload.github.com/tree-sitter/tree-sitter-haskell/tar.gz/refs/tags/v0.24.1",
+  "sourceCommit": "97288e585b0bd44199720280d067fa35bacd81ff",
+  "sourceArchiveSha256": "d0d6807bd9dc3098e230e947e07974f1aa7defadfccc95f5dad67bcf4fdf2f90",
+  "sha256": "ebe100cd62cf0d6e11195a8a11a718d9f3e5693ab341af2885c9aa8e36978441",
+  "abi": 15,
+  "build": {
+    "image": "emscripten/emsdk:4.0.4",
+    "platform": "linux/amd64",
+    "imageDigest": "sha256:47d573d5a86379a06f850de200d69407e6baa2d2f9c19d9e156a67db57f80f2f",
+    "directory": "Parent of the source archive extracted as haskell/",
+    "command": "emcc -sWASM=1 -sSIDE_MODULE=2 -sTOTAL_MEMORY=33554432 -sNODEJS_CATCH_EXIT=0 -sEXPORTED_FUNCTIONS='[\"_tree_sitter_haskell\"]' -fno-exceptions -Os -I haskell/src -o haskell.wasm haskell/src/parser.c haskell/src/scanner.c"
+  }
+}

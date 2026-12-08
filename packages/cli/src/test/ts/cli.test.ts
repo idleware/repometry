@@ -521,6 +521,10 @@ test('working-tree discovery marks only experimental parser hints', async t => {
     writeFile(join(dir, 'example.cpp'), 'constexpr int x = 1;\n'),
     writeFile(join(dir, 'Example.cs'), 'class Example {}\n'),
     writeFile(join(dir, 'Example.swift'), 'let x = 1\n'),
+    writeFile(join(dir, 'example.erl'), '-module(example).\n'),
+    writeFile(join(dir, 'Example.hs'), 'module Example where\n'),
+    writeFile(join(dir, 'Example.m'), '@interface Example\n@end\n'),
+    writeFile(join(dir, 'example.ps1'), 'Write-Output 1\n'),
     writeFile(join(dir, 'index.js'), 'const x = 1;\n'),
   ]);
   const scan = invoke(dir, ['analyze', '--working-tree']);
@@ -530,6 +534,10 @@ test('working-tree discovery marks only experimental parser hints', async t => {
     ['C', '@repometry/language-c', ' (experimental)'],
     ['C++', '@repometry/language-cpp', ' (experimental)'],
     ['C#', '@repometry/language-csharp', ''],
+    ['Erlang', '@repometry/language-erlang', ' (experimental)'],
+    ['Haskell', '@repometry/language-haskell', ''],
+    ['Objective-C', '@repometry/language-objc', ' (experimental)'],
+    ['PowerShell', '@repometry/language-powershell', ' (experimental)'],
     ['Swift', '@repometry/language-swift', ' (experimental)'],
   ].map(([label, name, status]) => `${label}: 1 file has no configured parser. Install ${name}${status} next to Repometry ` +
     `(npm install -D ${name}) and add it to plugins in repometry.config.json.`));

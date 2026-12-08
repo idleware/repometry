@@ -1,0 +1,17 @@
+{
+  "package": "tree-sitter-powershell",
+  "version": "0.26.6",
+  "license": "MIT",
+  "source": "https://codeload.github.com/airbus-cert/tree-sitter-powershell/tar.gz/refs/tags/v0.26.6",
+  "sourceCommit": "65ea6919e816a7ac142acec7ee72757f89db8439",
+  "sourceArchiveSha256": "ef50282d95bb66fac71e0ae65308358a5f4bd1da1606cb01149b201eb92c42c5",
+  "sha256": "b4457a5c369429b3d17f0070dda1744ebe82a189eeddeeb13e68a07ff8d67388",
+  "abi": 15,
+  "build": {
+    "image": "emscripten/emsdk:4.0.4",
+    "platform": "linux/amd64",
+    "imageDigest": "sha256:47d573d5a86379a06f850de200d69407e6baa2d2f9c19d9e156a67db57f80f2f",
+    "directory": "Parent of the source archive extracted as powershell/",
+    "command": "emcc -sWASM=1 -sSIDE_MODULE=2 -sTOTAL_MEMORY=33554432 -sNODEJS_CATCH_EXIT=0 -sEXPORTED_FUNCTIONS='[\"_tree_sitter_powershell\"]' -fno-exceptions -Os -I powershell/src -o powershell.wasm powershell/src/parser.c powershell/src/scanner.c"
+  }
+}

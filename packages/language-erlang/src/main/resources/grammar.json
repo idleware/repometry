@@ -1,0 +1,17 @@
+{
+  "package": "tree-sitter-erlang",
+  "version": "0.23.0",
+  "license": "Apache-2.0",
+  "source": "https://codeload.github.com/WhatsApp/tree-sitter-erlang/tar.gz/refs/tags/0.23.0",
+  "sourceCommit": "050f27b277519c217b370b25e1977f1fa5da3027",
+  "sourceArchiveSha256": "5c50c7776eddb87d90ddbe524225d02988dbd90bf281ffb972784f7c5eabc9f5",
+  "sha256": "150bc11ee3c08b8c75b57538f654fdee08dd5b52f074c5cb7f624aec15620635",
+  "abi": 15,
+  "build": {
+    "image": "emscripten/emsdk:4.0.4",
+    "platform": "linux/amd64",
+    "imageDigest": "sha256:47d573d5a86379a06f850de200d69407e6baa2d2f9c19d9e156a67db57f80f2f",
+    "directory": "Parent of the source archive extracted as erlang/",
+    "command": "emcc -sWASM=1 -sSIDE_MODULE=2 -sTOTAL_MEMORY=33554432 -sNODEJS_CATCH_EXIT=0 -sEXPORTED_FUNCTIONS='[\"_tree_sitter_erlang\"]' -fno-exceptions -Os -I erlang/src -o erlang.wasm erlang/src/parser.c erlang/src/scanner.c"
+  }
+}

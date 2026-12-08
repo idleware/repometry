@@ -69,6 +69,20 @@
       "description": "@repometry/inspections: built-in inspections and source links"
     },
     {
+      "name": "language-erlang",
+      "include": [
+        "packages/language-erlang/*"
+      ],
+      "description": "Language plugin @repometry/language-erlang"
+    },
+    {
+      "name": "language-haskell",
+      "include": [
+        "packages/language-haskell/*"
+      ],
+      "description": "Language plugin @repometry/language-haskell"
+    },
+    {
       "name": "language-javascript",
       "include": [
         "packages/language-javascript/*"
@@ -188,6 +202,13 @@
       "description": "Language plugin @repometry/language-lua"
     },
     {
+      "name": "language-objc",
+      "include": [
+        "packages/language-objc/*"
+      ],
+      "description": "Language plugin @repometry/language-objc"
+    },
+    {
       "name": "language-ocaml",
       "include": [
         "packages/language-ocaml/*"
@@ -207,6 +228,13 @@
         "packages/language-php/*"
       ],
       "description": "Language plugin @repometry/language-php"
+    },
+    {
+      "name": "language-powershell",
+      "include": [
+        "packages/language-powershell/*"
+      ],
+      "description": "Language plugin @repometry/language-powershell"
     },
     {
       "name": "language-python",

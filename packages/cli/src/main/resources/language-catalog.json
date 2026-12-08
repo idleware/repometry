@@ -57,11 +57,29 @@
     ]
   },
   {
+    "language": "erlang",
+    "label": "Erlang",
+    "package": "@repometry/language-erlang",
+    "experimental": true,
+    "extensions": [
+      ".erl",
+      ".hrl"
+    ]
+  },
+  {
     "language": "go",
     "label": "Go",
     "package": "@repometry/language-go",
     "extensions": [
       ".go"
+    ]
+  },
+  {
+    "language": "haskell",
+    "label": "Haskell",
+    "package": "@repometry/language-haskell",
+    "extensions": [
+      ".hs"
     ]
   },
   {
@@ -111,6 +129,15 @@
     ]
   },
   {
+    "language": "objc",
+    "label": "Objective-C",
+    "package": "@repometry/language-objc",
+    "experimental": true,
+    "extensions": [
+      ".m"
+    ]
+  },
+  {
     "language": "ocaml",
     "label": "OCaml",
     "package": "@repometry/language-ocaml",
@@ -134,6 +161,17 @@
     "package": "@repometry/language-php",
     "extensions": [
       ".php"
+    ]
+  },
+  {
+    "language": "powershell",
+    "label": "PowerShell",
+    "package": "@repometry/language-powershell",
+    "experimental": true,
+    "extensions": [
+      ".ps1",
+      ".psm1",
+      ".psd1"
     ]
   },
   {

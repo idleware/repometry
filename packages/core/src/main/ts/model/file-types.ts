@@ -3,7 +3,7 @@ import type { ProvidedLanguage } from './language.js';
 import {
   batchSyntax, cppSyntax, csharpSyntax, cssSyntax, cSyntax, dartSyntax, dockerfileSyntax, elixirSyntax, goModuleSyntax, goSyntax,
   hclSyntax, javaSyntax, jsSyntax, kotlinSyntax, lessSyntax, luaSyntax, ocamlSyntax, perlSyntax, phpSyntax, pythonSyntax,
-  rSyntax, rubySyntax, rustSyntax, scalaSyntax, scssSyntax, swiftSyntax, zigSyntax,
+  erlangSyntax, haskellSyntax, objcSyntax, powershellSyntax, rSyntax, rubySyntax, rustSyntax, scalaSyntax, scssSyntax, swiftSyntax, zigSyntax,
 } from './file-type-syntax.js';
 
 interface FileType extends ProvidedLanguage {
@@ -15,6 +15,11 @@ export const javascriptType = { id: 'javascript', label: 'JavaScript', color: '#
 export const typescriptType = { id: 'typescript', label: 'TypeScript', color: '#3178c6', extensions: ['.ts', '.mts', '.cts', '.tsx'] } as const;
 export const vueType = { id: 'vue', label: 'Vue', color: '#41b883', extensions: ['.vue'] } as const;
 export const svelteType = { id: 'svelte', label: 'Svelte', color: '#ff3e00', extensions: ['.svelte'] } as const;
+
+export const objcType = { id: 'objc', label: 'Objective-C', color: '#438eff', extensions: ['.m'], syntax: objcSyntax } as const;
+export const powershellType = { id: 'powershell', label: 'PowerShell', color: '#012456', extensions: ['.ps1', '.psm1', '.psd1'], syntax: powershellSyntax } as const;
+export const haskellType = { id: 'haskell', label: 'Haskell', color: '#5e5086', extensions: ['.hs'], syntax: haskellSyntax } as const;
+export const erlangType = { id: 'erlang', label: 'Erlang', color: '#b83998', extensions: ['.erl', '.hrl'], syntax: erlangSyntax } as const;
 
 export const fileTypes: readonly FileType[] = [
   { ...javascriptType, syntax: jsSyntax }, { ...typescriptType, syntax: jsSyntax },
@@ -52,6 +57,7 @@ export const fileTypes: readonly FileType[] = [
   { id: 'ocaml', label: 'OCaml', color: '#ef7a08', extensions: ['.ml', '.mli'], syntax: ocamlSyntax },
   { id: 'perl', label: 'Perl', color: '#0298c3', extensions: ['.pl', '.pm'], syntax: perlSyntax },
   { id: 'lua', label: 'Lua', color: '#000080', extensions: ['.lua'], syntax: luaSyntax },
+  objcType, powershellType, haskellType, erlangType,
   vueType, svelteType,
   { id: 'text', label: 'Plain text', color: '#7b8794', extensions: ['.txt'] },
   { id: 'lockfile', label: 'Lockfile', color: '#d2c3a3', exactNames: [

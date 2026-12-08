@@ -31,8 +31,9 @@ export function languageRegistry(plugins: readonly Plugin[], parsers?: ParserOrd
   const bindings = new Map<Plugin, Plugin>();
   const entries = registered.filter(plugin => plugin.kinds.includes('language')).flatMap(plugin =>
     languageEntry(plugin, byProvider.get(plugin.id) ?? [], bindings));
-  // The official C++ package accepts .h only through a configured include.
-  const cpp = entries.find(entry => entry.id === 'language-cpp' && entry.requiresSource && entry.explicitInclude);
+  // C++ and Objective-C accept .h only when a configured include assigns it.
+  const headerParsers = entries.filter(entry => (entry.id === 'language-cpp' || entry.id === 'language-objc')
+    && entry.requiresSource && entry.explicitInclude);
   const active = entries.flatMap(({ provider }) => provider ?? []);
   const { extensions, globs, catalog } = languageSelection(entries);
   const syntaxById = selectedSyntax(selection);
@@ -55,9 +56,9 @@ export function languageRegistry(plugins: readonly Plugin[], parsers?: ParserOrd
 
   function matchOnce(path: string) {
     let matched: (typeof entries)[number] | undefined;
-    const cppHeader = cpp !== undefined && extname(path) === '.h' && cpp.matches(path);
+    const explicitHeader = headerParsers.length > 0 && extname(path) === '.h' && headerParsers.some(entry => entry.matches(path));
     for (const entry of entries) {
-      if (cppHeader && entry.id === 'language-c' && entry.requiresSource) continue;
+      if (explicitHeader && entry.id === 'language-c' && entry.requiresSource) continue;
       if (!entry.matches(path)) continue;
       if (matched) throw new Error(`Parsers ${matched.id} and ${entry.id} both include ${path}`);
       if (path.split('/').slice(0, -1).some(isExcludedDirectory)) return undefined;

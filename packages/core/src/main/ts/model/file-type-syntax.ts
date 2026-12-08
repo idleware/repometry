@@ -295,3 +295,40 @@ export const luaSyntax: LanguageSyntax = {
 
 // Forms stay within the line so comment-like text in a heredoc cannot recolor later code.
 export const hclSyntax: LanguageSyntax = { lineComments: ['#', '//'], strings: [{ quote: '"' }], keywords: ['true', 'false', 'null'] };
+
+export const objcSyntax: LanguageSyntax = {
+  ...cSyntax,
+  keywords: [...cSyntax.keywords ?? [], 'BOOL', 'Class', 'IMP', 'NO', 'SEL', 'YES', 'id', 'instancetype',
+    'nil', 'self', 'super'],
+};
+
+export const powershellSyntax: LanguageSyntax = {
+  lineComments: ['#'],
+  blockComments: [['<#', '#>']],
+  strings: [
+    { quote: '"', doubleEnd: true },
+    { quote: "'", raw: true, doubleEnd: true },
+    { quote: '@"', end: '"@', multiline: true },
+    { quote: "@'", end: "'@", multiline: true, raw: true },
+  ],
+  keywords: ['begin', 'break', 'catch', 'class', 'continue', 'data', 'do', 'else', 'elseif', 'end', 'enum', 'exit',
+    'filter', 'finally', 'for', 'foreach', 'function', 'if', 'in', 'param', 'process', 'return', 'switch',
+    'throw', 'trap', 'try', 'until', 'using', 'while', 'workflow'],
+};
+
+export const haskellSyntax: LanguageSyntax = {
+  lineComments: ['--'],
+  blockComments: [['{-', '-}']],
+  nestedBlockComments: true,
+  strings: [{ quote: '"' }],
+  keywords: ['as', 'case', 'class', 'data', 'default', 'deriving', 'do', 'else', 'family', 'forall', 'foreign',
+    'hiding', 'if', 'import', 'in', 'infix', 'infixl', 'infixr', 'instance', 'let', 'module', 'newtype',
+    'of', 'qualified', 'then', 'type', 'where'],
+};
+
+export const erlangSyntax: LanguageSyntax = {
+  lineComments: ['%'],
+  strings: [{ quote: '"' }, { quote: "'" }],
+  keywords: ['after', 'and', 'andalso', 'begin', 'case', 'catch', 'div', 'else', 'end', 'fun', 'if',
+    'maybe', 'not', 'of', 'or', 'orelse', 'receive', 'rem', 'try', 'when', 'xor'],
+};

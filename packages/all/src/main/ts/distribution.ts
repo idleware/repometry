@@ -23,6 +23,10 @@ import cppManifest, { cpp } from '@repometry/language-cpp';
 import swiftManifest, { swift } from '@repometry/language-swift';
 import bashManifest, { bash } from '@repometry/language-bash';
 import dartManifest, { dart } from '@repometry/language-dart';
+import objcManifest, { objc } from '@repometry/language-objc';
+import powershellManifest, { powershell } from '@repometry/language-powershell';
+import haskellManifest, { haskell } from '@repometry/language-haskell';
+import erlangManifest, { erlang } from '@repometry/language-erlang';
 
 const distribution: Distribution = {
   bundled: [
@@ -49,6 +53,10 @@ const distribution: Distribution = {
     bundleLanguage(swiftManifest, swift.language, true),
     bundleLanguage(bashManifest, bash.language, true),
     bundleLanguage(dartManifest, dart.language, true),
+    bundleLanguage(objcManifest, objc.language, true),
+    bundleLanguage(powershellManifest, powershell.language, true),
+    bundleLanguage(haskellManifest, haskell.language, true),
+    bundleLanguage(erlangManifest, erlang.language, true),
   ],
   moduleUrl: import.meta.url,
   packageUrl: new URL('../../../package.json', import.meta.url).href,

@@ -1,0 +1,17 @@
+{
+  "package": "tree-sitter-objc",
+  "version": "3.0.2",
+  "license": "MIT",
+  "source": "https://codeload.github.com/tree-sitter-grammars/tree-sitter-objc/tar.gz/refs/tags/v3.0.2",
+  "sourceCommit": "18802acf31d0b5c1c1d50bdbc9eb0e1636cab9ed",
+  "sourceArchiveSha256": "186d03ecb9ae41cde85efbe283dcbe67c277fff766a946f7efd6d51fee72370d",
+  "sha256": "ede2d58688f085d4d36ccdf7f2b50aa61f70ea4f134dd3741c23ad857473a148",
+  "abi": 14,
+  "build": {
+    "image": "emscripten/emsdk:4.0.4",
+    "platform": "linux/amd64",
+    "imageDigest": "sha256:47d573d5a86379a06f850de200d69407e6baa2d2f9c19d9e156a67db57f80f2f",
+    "directory": "Parent of the source archive extracted as objc/",
+    "command": "emcc -sWASM=1 -sSIDE_MODULE=2 -sTOTAL_MEMORY=33554432 -sNODEJS_CATCH_EXIT=0 -sEXPORTED_FUNCTIONS='[\"_tree_sitter_objc\"]' -fno-exceptions -Os -I objc/src -o objc.wasm objc/src/parser.c"
+  }
+}
