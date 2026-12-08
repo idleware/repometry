@@ -548,7 +548,7 @@ test('working-tree discovery marks only experimental parser hints', async t => {
     ['Julia', '@repometry/language-julia', ' (experimental)'],
     ['Objective-C', '@repometry/language-objc', ' (experimental)'],
     ['PowerShell', '@repometry/language-powershell', ' (experimental)'],
-    ['Swift', '@repometry/language-swift', ' (experimental)'],
+    ['Swift', '@repometry/language-swift', ''],
   ].map(([label, name, status]) => `${label}: 1 file has no configured parser. Install ${name}${status} next to Repometry ` +
     `(npm install -D ${name}) and add it to plugins in repometry.config.json.`));
   assert.deepEqual(JSON.parse(scan.stdout).scope, { files: 1, parsed: 1 });

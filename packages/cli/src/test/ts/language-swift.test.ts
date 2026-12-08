@@ -26,9 +26,9 @@ const clonesSource = lines(
   "}",
 );
 
-test('Swift claims only Swift and pins the exact official parser', async () => {
-  await expectManifest(plugin, { id: 'language-swift', tools: { 'tree-sitter-swift': '0.7.3' }, languages: [['swift', ['**/*.swift']]],
-    asset: swift.asset, sha256: '0258a7ef17303a8079ffe0748b3583d59656b5c3e8653fca7b6451b3e6689eb2' });
+test('Swift claims only Swift and pins the exact upstream grammar', async () => {
+  await expectManifest(plugin, { id: 'language-swift', tools: { 'tree-sitter-swift': '0.7.4+git.1522fed' }, languages: [['swift', ['**/*.swift']]],
+    asset: swift.asset, sha256: '5c5821168236840501b2656eb2d5d725f11e50c5d4b240fad8ad62fb39e4432d' });
 });
 
 cases('Swift', parse, [{
@@ -147,22 +147,30 @@ cases('Swift', parse, [{
     ],
   },
 }, {
-  name: 'recovers a clean named neighbor beside a compiler-valid Swift expression the grammar rejects',
-  source: lines("func consume(_ value: Void) {}", "", "struct Fixture {", "    func affected() {",
-    "        consume(())", "    }", "    func nearby() -> Int { 7 }", "}"),
+  name: 'measures an empty tuple argument and its enclosing declarations',
+  source: lines('func consume(_ value: Void) {}', '', 'struct Fixture {', '    func affected() {',
+    '        consume(())', '    }', '    func nearby() -> Int { 7 }', '}'),
   expect: {
-    classes: 0, functions: 2,
-    cyclomaticFunctions: [
-      { name: 'consume', line: 1, column: 1, value: 1 }, { name: 'Fixture.nearby', line: 7, column: 5, value: 1 },
-    ],
-    recovery: { reason: 'Expected "!"', location: 'line 5, column 18', omitted: 2 },
+    classes: 1, functions: 3,
+    'cyclomaticFunctions:name,line,value': [['consume', 1, 1], ['Fixture.affected', 4, 1], ['Fixture.nearby', 7, 1]],
+    recovery: undefined,
   },
 }, {
-  name: 'keeps only line facts when recovery has no measurable declarations', source: 'func affected() {\n  consume(())\n}\n',
+  name: 'recovers a clean named neighbor beside a broken expression',
+  source: lines('struct Fixture {', '    func affected() {', '        consume(1 + )', '    }',
+    '    func nearby() -> Int { 7 }', '}'),
+  expect: {
+    classes: 0, functions: 1,
+    cyclomaticFunctions: [{ name: 'Fixture.nearby', line: 5, column: 5, value: 1 }],
+    recovery: { reason: 'Expected "!"', location: 'line 3, column 20', omitted: 2 },
+  },
+}, {
+  name: 'keeps only line facts when recovery has no measurable declarations',
+  source: lines('func affected() {', '  consume(1 + )', '}'),
   expect: {
     codeLines: [1, 2, 3], lines: 3, commentLines: 0,
     functions: undefined, classes: undefined, cyclomaticFunctions: undefined, cognitiveComplexity: undefined, clones: undefined,
-    recovery: { reason: 'Expected "!"', location: 'line 2, column 12', omitted: 1 },
+    recovery: { reason: 'Expected "!"', location: 'line 2, column 14', omitted: 1 },
   },
 },
 { name: 'rejects invalid UTF-8', source: Buffer.from([0xff]), rejects: { code: 'ERR_ENCODING_INVALID_ENCODED_DATA' } },
