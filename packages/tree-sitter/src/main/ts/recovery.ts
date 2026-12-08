@@ -13,10 +13,12 @@ export interface RecoveredScope {
 export function damagedSyntax(root: Node): (span: Span) => boolean {
   const intervals: Span[] = [];
   const missing: number[] = [];
-  const pending = [root];
+  const errorsIn = (node: Node) => node.children.filter(child => child.hasError || child.isError || child.isMissing);
+  // An error used as the tree root can wrap intact declarations. Index damage inside that wrapper.
+  const pending = root.isError ? errorsIn(root) : [root];
   while (pending.length) {
     const node = pending.pop()!;
-    const children = node.children.filter(child => child.hasError || child.isError || child.isMissing);
+    const children = errorsIn(node);
     if (node.isMissing) missing.push(node.startIndex);
     else if (node.isError || !children.length) intervals.push({ start: node.startIndex, end: node.endIndex });
     pending.push(...children);

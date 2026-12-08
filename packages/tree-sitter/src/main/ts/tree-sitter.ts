@@ -29,6 +29,8 @@ type NativeManifest = PluginManifest & { readonly version: string; create(): Awa
 export function treeSitter(grammar: Grammar): NativeManifest {
   const byExtension = new Map(grammar.language.extensions!.map(extension => [extension, grammar] as const));
   const parse = parseOperation(byExtension);
+  const implementation = grammar.recoverDeclarations
+    ? JSON.stringify([parse.execute.toString(), 'tree-sitter-root-recovery/v1']) : parse.execute.toString();
   const { extensions, globs, measures, ...language } = grammar.language;
   return {
     schema: pluginManifestSchema, id: 'language-' + language.id.replaceAll('-', ''), category: 'language', version: '1.0.0',
@@ -37,7 +39,7 @@ export function treeSitter(grammar: Grammar): NativeManifest {
     tools: { [grammar.tool.package]: grammar.tool.version },
     create: () => ({
       produces: [{ contract: codeStructure.id, persistence: 'transient' }],
-      operations: [{ ...parse, implementation: parse.execute.toString(),
+      operations: [{ ...parse, implementation,
         execute: async inputs => readStructure(await parseOperation(byExtension, inputs.duplication).execute(inputs) as CodeStructure) }],
     }),
   };

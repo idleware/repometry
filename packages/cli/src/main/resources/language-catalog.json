@@ -3,7 +3,6 @@
     "language": "bash",
     "label": "Bash",
     "package": "@repometry/language-bash",
-    "experimental": true,
     "extensions": [
       ".sh",
       ".bash"
@@ -44,7 +43,6 @@
     "language": "dart",
     "label": "Dart",
     "package": "@repometry/language-dart",
-    "experimental": true,
     "extensions": [
       ".dart"
     ]

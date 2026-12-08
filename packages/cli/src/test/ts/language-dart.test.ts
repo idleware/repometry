@@ -48,6 +48,27 @@ cases('Dart', parse, [{
   ].join('\n'),
   expect: { 'cyclomaticFunctions:value': [6], 'cognitiveFunctions:value': [5], 'boolean-logic:value': [2] },
 }, {
+  name: 'counts one branch per exception handler and measures its nesting',
+  source: [
+    'void send(bool shouldSend) {',
+    '  try {',
+    '    if (shouldSend) perform();',
+    '  } on StateError {',
+    '    retry();',
+    '  } on FormatException catch (error) {',
+    '    report(error);',
+    '  } catch (error, stack) {',
+    '    if (shouldSend) report(error);',
+    '  } finally {',
+    '    cleanup();',
+    '  }',
+    '}',
+  ].join('\n'),
+  expect: {
+    'cyclomaticFunctions:name,line,value': [['send', 1, 6]], 'cognitiveFunctions:value': [6],
+    'function-parameters:line,endLine': [[1, 13]], 'nested-control-flow:value': [2],
+  },
+}, {
   name: 'keeps neighbouring declarations and reports a recovery', source: 'int first() => 1;\nint broken() { return ;??? }\nint last() => 3;\n',
   expect: { 'cyclomaticFunctions:name': ['first', 'last'], 'recovery:omitted': 1 },
   then: facts => assert.match(recovery(facts)!.location, /^line 2, column \d+$/),

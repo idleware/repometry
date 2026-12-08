@@ -1,7 +1,7 @@
 {
   "name": "@repometry/language-dart",
   "version": "0.0.0",
-  "description": "Experimental Dart analysis for Repometry, with its Tree-sitter grammar",
+  "description": "Dart for Repometry, with its tree-sitter grammar",
   "license": "MIT",
   "repository": {
     "type": "git",

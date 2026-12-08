@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import plugin, { bash } from '@repometry/language-bash';
-import { cases, compareClones, expectManifest, lines, parser, spans, tokenHash } from './helpers/language.js';
+import { cases, compareClones, expectManifest, fixtureDirectory, inspectTree, lines, parser, spans, tokenHash } from './helpers/language.js';
 
 const parse = parser(plugin, 'fixture.bash');
+const outerError = lines('{', 'before() { :; }', 'broken() { ) }', 'after() { return 0; }');
 
 const clones = lines(
   "score() {",
@@ -113,6 +114,18 @@ cases('Bash', parse, [{
     recovery: { reason: 'Unexpected syntax', location: 'line 1, column 13', omitted: 1 },
   },
 }, {
+  name: 'keeps intact Bash declarations inside a root error',
+  source: outerError,
+  expect: {
+    functions: 2, 'cyclomaticFunctions:name,line,value': [['before', 2, 1], ['after', 4, 1]],
+    'function-parameters:line,endLine': [[2, 2], [4, 4]], 'clones:candidates': [],
+    recovery: { reason: 'Unexpected syntax', location: 'line 3, column 12', omitted: 0, omittedCountIncomplete: true },
+  },
+}, {
+  name: 'reports the grammar error on a case pattern with a quoted space beside wildcards',
+  source: "probe() { case \"$word\" in --*' '*) :;; *) :;; esac; }\n",
+  expect: { functions: undefined, recovery: { reason: 'Unexpected syntax', location: 'line 1, column 32', omitted: 0 } },
+}, {
   name: 'keeps line facts when extglob damage hides functions entirely',
   source: 'bad() { [[ $OSTYPE == *@(bsd|darwin)* ]] || return 1; }\ngood() { :; }\n',
   expect: {
@@ -138,4 +151,11 @@ test('Bash pins exact clone spans and normalizes literals and variables while pr
     'if [[ $ amount -gt 0 ]] ; then', "printf '%s\\n' \" $ title \"", 'else',
     "printf '%s\\n' \" $ key \"", 'fi', 'return 0', '}',
   ]));
+});
+
+test('Bash reports an unknown number of omissions after a root syntax error', async t => {
+  const directory = await fixtureDirectory(t, { 'partial.bash': outerError });
+  const report = await inspectTree(directory, ['@repometry/language-bash']);
+  assert.deepEqual(report.scope, { files: 1, parsed: 1, recovered: 1 });
+  assert.match(report.diagnostics[0]!.message, /line 3, column 12\. Some declarations may be missing\./);
 });

@@ -25,6 +25,7 @@ export interface RecoveryDetails {
   readonly reason: string;
   readonly location: string;
   readonly omitted: number;
+  readonly omittedCountIncomplete?: true;
 }
 
 export interface FunctionComplexity {

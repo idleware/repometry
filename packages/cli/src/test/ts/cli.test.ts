@@ -526,7 +526,7 @@ test('working-tree discovery marks only experimental parser hints', async t => {
   const scan = invoke(dir, ['analyze', '--working-tree']);
   assert.equal(scan.status, 0, scan.stderr);
   assert.deepEqual(scan.stderr.trim().split('\n'), [
-    ['Bash', '@repometry/language-bash', ' (experimental)'],
+    ['Bash', '@repometry/language-bash', ''],
     ['C', '@repometry/language-c', ' (experimental)'],
     ['C++', '@repometry/language-cpp', ' (experimental)'],
     ['C#', '@repometry/language-csharp', ''],

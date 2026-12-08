@@ -96,7 +96,10 @@ export class AnalysisResults {
     const facts = value as CodeStructure;
     const details = recoveryDetails(facts[recoveredSyntax]);
     if (details === undefined) return;
-    const message = details.reason + ' at ' + details.location + '. Declarations omitted: ' + details.omitted + '.';
+    const omissions = details.omittedCountIncomplete
+      ? 'Some declarations may be missing.'
+      : 'Declarations omitted: ' + details.omitted + '.';
+    const message = details.reason + ' at ' + details.location + '. ' + omissions;
     const measured = (facts.functions ?? 0) + (facts.classes ?? 0);
     const diagnostic: Diagnostic = { operation: recoveredSourceOperation, state: 'partial', path,
       message: measured ? message : message + ' No declarations could be measured.' };
@@ -123,7 +126,7 @@ function recoveryDetails(value: unknown) {
   if (typeof reason !== 'string' || !reason.trim()
     || typeof location !== 'string' || !/^line [1-9]\d*, column [1-9]\d*$/.test(location)
     || typeof omitted !== 'number' || !Number.isSafeInteger(omitted) || omitted < 0) return undefined;
-  return { reason, location, omitted };
+  return { reason, location, omitted, omittedCountIncomplete: value.omittedCountIncomplete === true };
 }
 
 function operationProvenance(task: PlannedOperation, syntaxProvider?: string) {

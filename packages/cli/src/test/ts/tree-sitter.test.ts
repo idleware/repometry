@@ -119,6 +119,12 @@ test('the shared extractor counts a leaf parameter only when the grammar declare
   assert.deepEqual(await count(new Set(['identifier'])), [1, 1]);
 });
 
+test('recovery behavior is part of the parser implementation fingerprint', () => {
+  const strict = treeSitter(java).create().operations[0];
+  const recovering = treeSitter({ ...java, recoverDeclarations: true }).create().operations[0];
+  assert.notEqual(strict?.implementation, recovering?.implementation);
+});
+
 test('changing the extractor fixture output requires a plugin version bump', async () => {
   const fixtures = [await parse('fixture.go', go), await parse('fixture.py', python)]
     .map(facts => ({ ...facts, observations: facts.observations?.map(({ rule, ...observation }) => ({ rule, ...observation })) }));

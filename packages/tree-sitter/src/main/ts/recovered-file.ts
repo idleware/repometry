@@ -10,13 +10,16 @@ import type { CloneLimits } from './tokens.js';
 /** Whole-file line facts plus measurable declarations from a syntax-error tree. */
 export function extractRecovered(path: string, tree: Tree, source: SourceLines, grammar: Grammar, limits: CloneLimits) {
   const root = tree.rootNode;
+  const outerError = root.isError;
   const damaged = damagedSyntax(root);
   const { scopes, omitted } = recoveredScopes(root, grammar, damaged);
-  const facts = scanClones(path, tree, source, grammar, limits, scopes.length ? damaged : false);
+  // A root error can leave fragments between recognizable declarations. Only their structures are reliable.
+  const facts = scanClones(path, tree, source, grammar, limits, scopes.length && !outerError ? damaged : false);
   const measured = scopes.length ? new Structure(grammar, source, facts.codeLines).measureRecovered(scopes) : undefined;
   const structure = measured && (measured.functions || measured.classes)
     ? { path, ...measured, ...facts }
     : { path, lines: source.count, codeLines: facts.codeLines, commentLines: facts.commentLines };
   const { reason, offset } = firstSyntaxIssue(root, grammar);
-  return { structure, omitted, reason, location: source.location(offset, grammar.columns) };
+  return { structure, omitted, reason, location: source.location(offset, grammar.columns),
+    ...(outerError ? { omittedCountIncomplete: true as const } : {}) };
 }

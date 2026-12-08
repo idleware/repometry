@@ -48,6 +48,12 @@ const typeScope = { flow: 'class' } as const;
 const decision = { flow: 'nest', decision: true } as const;
 const conditional = { flow: 'if', decision: true } as const;
 
+function exceptionHandler(node: Node) {
+  const parent = node.parent;
+  // Handler bodies are direct children of the try. The try body has a field and finally wraps its body.
+  return parent?.type === 'try_statement' && parent.childForFieldName('body')?.id !== node.id ? decision : undefined;
+}
+
 export const dart: Grammar = {
   language: { id: 'dart', label: 'Dart', color: '#00b4ab', extensions: ['.dart'], measures: [...measures, 'classes'], syntax: dartSyntax },
   tool: { package: manifest.package, version: manifest.version },
@@ -65,6 +71,7 @@ export const dart: Grammar = {
     mixin_declaration: { ...typeScope, body: node => node.namedChildren.filter(child => child.type === 'class_body') },
     extension_declaration: typeScope,
     extension_type_declaration: typeScope,
+    block: { select: exceptionHandler },
     if_statement: conditional,
     if_element: conditional,
     conditional_expression: decision,

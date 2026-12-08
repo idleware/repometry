@@ -10,7 +10,7 @@ Repometry parses source files itself. You need no compiler or language tools.
 
 In Vue and Svelte components Repometry measures the top-level `<script>` blocks, not template expressions or `<style>` blocks.
 
-C, C++, Swift, Bash and Dart are experimental. Where a parser can't read part of a file, Repometry measures the rest and the report says so.
+C, C++ and Swift are experimental. On public repositories their parsers often fail on part of a file: C and C++ on macros, and Swift on conditional compilation. Where a parser can't read part of a file, Repometry measures the rest and the report says so.
 
 ## Add a language
 
