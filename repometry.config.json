@@ -104,6 +104,34 @@
       "description": "Language plugin @repometry/language-clojure"
     },
     {
+      "name": "language-fortran",
+      "include": [
+        "packages/language-fortran/*"
+      ],
+      "description": "Language plugin @repometry/language-fortran"
+    },
+    {
+      "name": "language-pascal",
+      "include": [
+        "packages/language-pascal/*"
+      ],
+      "description": "Language plugin @repometry/language-pascal"
+    },
+    {
+      "name": "language-matlab",
+      "include": [
+        "packages/language-matlab/*"
+      ],
+      "description": "Language plugin @repometry/language-matlab"
+    },
+    {
+      "name": "language-solidity",
+      "include": [
+        "packages/language-solidity/*"
+      ],
+      "description": "Language plugin @repometry/language-solidity"
+    },
+    {
       "name": "language-haskell",
       "include": [
         "packages/language-haskell/*"

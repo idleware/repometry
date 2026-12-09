@@ -379,3 +379,37 @@ export const clojureSyntax: LanguageSyntax = {
     'defrecord', 'deftype', 'do', 'doseq', 'dotimes', 'false', 'finally', 'fn', 'for', 'if', 'let', 'loop',
     'new', 'nil', 'ns', 'or', 'quote', 'recur', 'set', 'throw', 'true', 'try', 'var', 'when'],
 };
+
+export const fortranSyntax: LanguageSyntax = {
+  lineComments: ['!'],
+  strings: [{ quote: "'", raw: true, doubleEnd: true }, { quote: '"', raw: true, doubleEnd: true }],
+  keywords: ['allocate', 'associate', 'block', 'call', 'case', 'class', 'contains', 'continue', 'cycle',
+    'deallocate', 'do', 'else', 'elseif', 'elsewhere', 'end', 'enddo', 'endif', 'exit', 'function', 'if', 'implicit',
+    'interface', 'module', 'none', 'procedure', 'program', 'pure', 'recursive', 'return', 'select', 'stop',
+    'submodule', 'subroutine', 'then', 'type', 'use', 'where', 'while'].flatMap(keyword => [keyword, keyword.toUpperCase()]),
+};
+
+export const pascalSyntax: LanguageSyntax = {
+  lineComments: ['//'], blockComments: [['{', '}'], ['(*', '*)']],
+  strings: [{ quote: "'", raw: true, doubleEnd: true }],
+  keywords: ['and', 'array', 'as', 'begin', 'case', 'class', 'const', 'constructor', 'destructor', 'do', 'downto', 'else',
+    'end', 'except', 'exit', 'false', 'finally', 'for', 'function', 'goto', 'if', 'implementation', 'in', 'interface',
+    'is', 'nil', 'not', 'of', 'on', 'or', 'procedure', 'program', 'property', 'raise', 'record', 'repeat', 'then',
+    'to', 'true', 'try', 'type', 'unit', 'until', 'uses', 'var', 'while', 'with'].flatMap(keyword => [keyword, keyword.toUpperCase()]),
+};
+
+export const matlabSyntax: LanguageSyntax = {
+  lineComments: ['%'], blockComments: [['%{', '%}']],
+  strings: [{ quote: "'", raw: true, doubleEnd: true }, { quote: '"', raw: true, doubleEnd: true }],
+  keywords: ['arguments', 'break', 'case', 'catch', 'classdef', 'continue', 'else', 'elseif', 'end', 'enumeration',
+    'events', 'for', 'function', 'if', 'methods', 'otherwise', 'parfor', 'persistent', 'properties', 'return', 'spmd',
+    'switch', 'try', 'while'],
+};
+
+export const soliditySyntax: LanguageSyntax = {
+  lineComments: ['//'], blockComments: [['/*', '*/']], strings: [{ quote: '"' }, { quote: "'" }],
+  keywords: ['abstract', 'assembly', 'break', 'catch', 'constructor', 'continue', 'contract', 'delete', 'do', 'else',
+    'emit', 'enum', 'error', 'event', 'external', 'fallback', 'false', 'for', 'function', 'if', 'immutable', 'import',
+    'interface', 'library', 'mapping', 'modifier', 'new', 'override', 'payable', 'pragma', 'private', 'public', 'pure',
+    'receive', 'return', 'returns', 'revert', 'struct', 'true', 'try', 'type', 'unchecked', 'using', 'view', 'virtual', 'while'],
+};

@@ -1,0 +1,17 @@
+{
+  "package": "tree-sitter-pascal",
+  "version": "0.10.3",
+  "license": "MIT",
+  "source": "https://codeload.github.com/Isopod/tree-sitter-pascal/tar.gz/3a274dce7346b7d5e3238ff7450e0a45c0701d78",
+  "sourceCommit": "3a274dce7346b7d5e3238ff7450e0a45c0701d78",
+  "sourceArchiveSha256": "c5ffebe7982d8404843f15e7810677ba9664f02913a9db0609a81f7499abc7a6",
+  "sha256": "c9cd5552b993f74f45c291e87fd7d6e8cebad3cbffc813a4e8067e2ce1a8c5c6",
+  "abi": 14,
+  "build": {
+    "image": "emscripten/emsdk:4.0.4",
+    "platform": "linux/amd64",
+    "imageDigest": "sha256:47d573d5a86379a06f850de200d69407e6baa2d2f9c19d9e156a67db57f80f2f",
+    "directory": "Parent of the source archive extracted as pascal/src-tree/",
+    "command": "emcc -sWASM=1 -sSIDE_MODULE=2 -sTOTAL_MEMORY=33554432 -sNODEJS_CATCH_EXIT=0 -sEXPORTED_FUNCTIONS='[\"_tree_sitter_pascal\"]' -fno-exceptions -Os -I pascal/src-tree/src -o pascal.wasm pascal/src-tree/src/parser.c"
+  }
+}

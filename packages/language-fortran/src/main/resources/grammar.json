@@ -1,0 +1,17 @@
+{
+  "package": "tree-sitter-fortran",
+  "version": "0.6.0",
+  "license": "MIT",
+  "source": "https://codeload.github.com/stadelmanma/tree-sitter-fortran/tar.gz/48593829df8a929bfe58528eedcf405171921005",
+  "sourceCommit": "48593829df8a929bfe58528eedcf405171921005",
+  "sourceArchiveSha256": "e7f87ad365f254b4048b7a3655407ea669382ff2b4ae7cfd3f5cbdabab16dacd",
+  "sha256": "fe629e24654c7883bb2df66afdfdcf79bee041fd8f3a810a92d88b943b3a317e",
+  "abi": 15,
+  "build": {
+    "image": "emscripten/emsdk:4.0.4",
+    "platform": "linux/amd64",
+    "imageDigest": "sha256:47d573d5a86379a06f850de200d69407e6baa2d2f9c19d9e156a67db57f80f2f",
+    "directory": "Parent of the source archive extracted as fortran/src-tree/",
+    "command": "emcc -sWASM=1 -sSIDE_MODULE=2 -sTOTAL_MEMORY=33554432 -sNODEJS_CATCH_EXIT=0 -sEXPORTED_FUNCTIONS='[\"_tree_sitter_fortran\"]' -fno-exceptions -Os -I fortran/src-tree/src -o fortran.wasm fortran/src-tree/src/parser.c fortran/src-tree/src/scanner.c"
+  }
+}

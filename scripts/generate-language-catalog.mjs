@@ -7,6 +7,7 @@ const catalog = [];
 const experimental = new Set([
   '@repometry/language-c', '@repometry/language-cpp',
   '@repometry/language-groovy', '@repometry/language-fsharp', '@repometry/language-julia',
+  '@repometry/language-fortran', '@repometry/language-pascal',
   '@repometry/language-objc', '@repometry/language-powershell', '@repometry/language-erlang',
 ]);
 
@@ -14,8 +15,8 @@ for (const workspace of workspaces.filter(path => path.startsWith('packages/lang
   const { name } = await read(workspace + '/package.json');
   const { default: manifest } = await import(name);
   for (const { id, label, include } of manifest.languages) {
-    const extensions = include.filter(pattern => /^\*\*\/\*\.[a-z0-9]+$/i.test(pattern)).map(pattern => pattern.slice(4));
-    if (extensions.length > 0) catalog.push({ language: id, label, package: name,
+    const extensions = manifest.include?.length === 0 ? [] : include.filter(pattern => /^\*\*\/\*\.[a-z0-9]+$/i.test(pattern)).map(pattern => pattern.slice(4));
+    if (extensions.length > 0 || manifest.include?.length === 0) catalog.push({ language: id, label, package: name,
       ...(experimental.has(name) ? { experimental: true } : {}), extensions });
   }
 }

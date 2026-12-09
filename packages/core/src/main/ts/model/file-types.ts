@@ -3,7 +3,7 @@ import type { ProvidedLanguage } from './language.js';
 import {
   batchSyntax, cppSyntax, csharpSyntax, cssSyntax, cSyntax, dartSyntax, dockerfileSyntax, elixirSyntax, goModuleSyntax, goSyntax,
   hclSyntax, javaSyntax, jsSyntax, kotlinSyntax, lessSyntax, luaSyntax, ocamlSyntax, perlSyntax, phpSyntax, pythonSyntax,
-  clojureSyntax, fsharpSyntax, groovySyntax, juliaSyntax, erlangSyntax, haskellSyntax, objcSyntax, powershellSyntax, rSyntax, rubySyntax, rustSyntax, scalaSyntax, scssSyntax, swiftSyntax, zigSyntax,
+  clojureSyntax, fsharpSyntax, groovySyntax, juliaSyntax, fortranSyntax, pascalSyntax, matlabSyntax, soliditySyntax, erlangSyntax, haskellSyntax, objcSyntax, powershellSyntax, rSyntax, rubySyntax, rustSyntax, scalaSyntax, scssSyntax, swiftSyntax, zigSyntax,
 } from './file-type-syntax.js';
 
 interface FileType extends ProvidedLanguage {
@@ -25,6 +25,10 @@ export const groovyType = { id: 'groovy', label: 'Groovy', color: '#4298b8', ext
 export const fsharpType = { id: 'fsharp', label: 'F#', color: '#b845fc', extensions: ['.fs', '.fsi', '.fsx'], syntax: fsharpSyntax } as const;
 export const juliaType = { id: 'julia', label: 'Julia', color: '#a270ba', extensions: ['.jl'], syntax: juliaSyntax } as const;
 export const clojureType = { id: 'clojure', label: 'Clojure', color: '#db5855', extensions: ['.clj', '.cljs', '.cljc'], syntax: clojureSyntax } as const;
+export const fortranType = { id: 'fortran', label: 'Fortran', color: '#4d41b1', extensions: ['.f90', '.F90', '.f95', '.F95', '.f03', '.F03', '.f08', '.F08'], syntax: fortranSyntax } as const;
+export const pascalType = { id: 'pascal', label: 'Delphi/Pascal', color: '#e3f171', extensions: ['.pas', '.dpr', '.lpr'], syntax: pascalSyntax } as const;
+export const matlabType = { id: 'matlab', label: 'MATLAB', color: '#e16737', syntax: matlabSyntax } as const;
+export const solidityType = { id: 'solidity', label: 'Solidity', color: '#aa6746', extensions: ['.sol'], syntax: soliditySyntax } as const;
 
 export const fileTypes: readonly FileType[] = [
   { ...javascriptType, syntax: jsSyntax }, { ...typescriptType, syntax: jsSyntax },
@@ -64,6 +68,7 @@ export const fileTypes: readonly FileType[] = [
   { id: 'lua', label: 'Lua', color: '#000080', extensions: ['.lua'], syntax: luaSyntax },
   objcType, powershellType, haskellType, erlangType,
   { ...groovyType, exactNames: ['Jenkinsfile'] }, fsharpType, juliaType, clojureType,
+  fortranType, pascalType, matlabType, solidityType,
   vueType, svelteType,
   { id: 'text', label: 'Plain text', color: '#7b8794', extensions: ['.txt'] },
   { id: 'lockfile', label: 'Lockfile', color: '#d2c3a3', exactNames: [

@@ -32,6 +32,9 @@ import groovyManifest, { groovy } from '@repometry/language-groovy';
 import fsharpManifest, { fsharp } from '@repometry/language-fsharp';
 import juliaManifest, { julia } from '@repometry/language-julia';
 import clojureManifest, { clojure } from '@repometry/language-clojure';
+import fortranManifest, { fortran } from '@repometry/language-fortran';
+import pascalManifest, { pascalType } from '@repometry/language-pascal';
+import solidityManifest, { solidity } from '@repometry/language-solidity';
 
 const distribution: Distribution = {
   bundled: [
@@ -66,6 +69,9 @@ const distribution: Distribution = {
     bundleLanguage(fsharpManifest, fsharp.language, true),
     bundleLanguage(juliaManifest, julia.language, true),
     bundleLanguage(clojureManifest, clojure.language, true),
+    bundleLanguage(fortranManifest, fortran.language, true),
+    bundleLanguage(pascalManifest, pascalType, true),
+    bundleLanguage(solidityManifest, solidity.language, true),
   ],
   moduleUrl: import.meta.url,
   packageUrl: new URL('../../../package.json', import.meta.url).href,

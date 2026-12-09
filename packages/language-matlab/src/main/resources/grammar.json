@@ -1,0 +1,17 @@
+{
+  "package": "tree-sitter-matlab",
+  "version": "1.3.4",
+  "license": "MIT",
+  "source": "https://codeload.github.com/acristoffers/tree-sitter-matlab/tar.gz/1bdb8cf5e73620892a199f659ceb9c06d02e4b2f",
+  "sourceCommit": "1bdb8cf5e73620892a199f659ceb9c06d02e4b2f",
+  "sourceArchiveSha256": "04952037bbcc066030710f6ad9ecc0acd2587a6c5e0d9a6e5003e720b5b987c1",
+  "sha256": "242db81943789678e3980e5c6847098b454c22c9e65ab3ad43e48af97715c724",
+  "abi": 15,
+  "build": {
+    "image": "emscripten/emsdk:4.0.4",
+    "platform": "linux/amd64",
+    "imageDigest": "sha256:47d573d5a86379a06f850de200d69407e6baa2d2f9c19d9e156a67db57f80f2f",
+    "directory": "Parent of the source archive extracted as matlab/src-tree/",
+    "command": "emcc -sWASM=1 -sSIDE_MODULE=2 -sTOTAL_MEMORY=33554432 -sNODEJS_CATCH_EXIT=0 -sEXPORTED_FUNCTIONS='[\"_tree_sitter_matlab\"]' -fno-exceptions -Os -I matlab/src-tree/src -o matlab.wasm matlab/src-tree/src/parser.c matlab/src-tree/src/scanner.c"
+  }
+}

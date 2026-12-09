@@ -8,6 +8,7 @@ import { DockerToolRunner } from '../../main/ts/api/process/docker-tool-runner.j
 import { processPlugin } from '../../main/ts/api/process/plugin.js';
 import { analyzeSnapshot, withLanguageJs } from './helpers/analysis.js';
 import { inspect } from '../../main/ts/compose/inspect.js';
+import { languageRegistry } from '../../main/ts/compose/languages.js';
 import { execute } from '@repometry/core/internal/engine/execute.js';
 import { plan } from '@repometry/core/internal/engine/plan.js';
 import { pluginApi } from '@repometry/core/internal/engine/plugin.js';
@@ -23,6 +24,7 @@ import { findingResult } from '@repometry/core/internal/model/finding.js';
 import { structure } from '@repometry/inspections/internal/structure/structure.js';
 import { bundledPlugin } from '@repometry/core/internal/engine/plugin-manifest.js';
 import { unmeasuredStructure } from '@repometry/core/internal/usecases/analysis/structure-measures.js';
+import { registeredPlugin } from '@repometry/core/internal/usecases/analysis/registered-plugin.js';
 import { commitSummary } from '@repometry/report/internal/json/projections/commit-summary.js';
 import { inspectionDetails } from '@repometry/report/internal/json/projections/inspection-details.js';
 import { fileMetrics } from '@repometry/report/internal/json/projections/file-metrics.js';
@@ -101,6 +103,33 @@ test('an inspection uses the provider that claims the current file', async t => 
     { syntax: { operation: 'babel-syntax/parse' } },
     { syntax: { operation: 'fixture-provider/read' } },
   ]);
+});
+
+test('matching explicit parser scopes take precedence over default claims in either registration order', () => {
+  function defaultProvider(id: string): Plugin {
+    return {
+      id, version: '1.0.0', api: pluginApi, kinds: ['language'], claims: { extensions: ['.fixture'] },
+      produces: [{ contract: codeStructure.id, persistence: 'transient' }],
+      operations: [{ id: 'read', role: 'provider', inputs: { source: sourceFile }, output: codeStructure,
+        execute: input => structureFacts(input.read('source', sourceFile).path) }],
+    };
+  }
+  function scopedProvider(id: string) {
+    return registeredPlugin(defaultProvider(id), {
+      use: id, builtIn: false, versionSource: 'test', include: ['src/**'], exclude: ['src/generated/**'],
+    });
+  }
+  const defaults = [defaultProvider('fixture-first'), defaultProvider('fixture-second')];
+  const scoped = scopedProvider('fixture-explicit');
+  for (const plugins of [[...defaults, scoped], [scoped, ...defaults]]) {
+    const registry = languageRegistry(plugins);
+    assert.equal(registry.select('src/example.fixture')?.plugin.id, scoped.id);
+    assert.throws(() => registry.select('other/example.fixture'), /fixture-first and fixture-second both include/);
+  }
+  const registry = languageRegistry([defaults[0]!, scoped]);
+  assert.equal(registry.select('src/generated/example.fixture')?.plugin.id, defaults[0]!.id);
+  const conflict = languageRegistry([defaults[0]!, scoped, scopedProvider('fixture-other-explicit')]);
+  assert.throws(() => conflict.select('src/example.fixture'), /fixture-explicit and fixture-other-explicit both include/);
 });
 
 test('one repository-scoped language process supplies facts for all of its selected files', async t => {

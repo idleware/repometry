@@ -77,6 +77,22 @@
     ]
   },
   {
+    "language": "fortran",
+    "label": "Fortran",
+    "package": "@repometry/language-fortran",
+    "experimental": true,
+    "extensions": [
+      ".f90",
+      ".F90",
+      ".f95",
+      ".F95",
+      ".f03",
+      ".F03",
+      ".f08",
+      ".F08"
+    ]
+  },
+  {
     "language": "fsharp",
     "label": "F#",
     "package": "@repometry/language-fsharp",
@@ -170,6 +186,12 @@
     ]
   },
   {
+    "language": "matlab",
+    "label": "MATLAB",
+    "package": "@repometry/language-matlab",
+    "extensions": []
+  },
+  {
     "language": "objc",
     "label": "Objective-C",
     "package": "@repometry/language-objc",
@@ -185,6 +207,17 @@
     "extensions": [
       ".ml",
       ".mli"
+    ]
+  },
+  {
+    "language": "pascal",
+    "label": "Delphi/Pascal",
+    "package": "@repometry/language-pascal",
+    "experimental": true,
+    "extensions": [
+      ".pas",
+      ".dpr",
+      ".lpr"
     ]
   },
   {
@@ -254,6 +287,14 @@
     "package": "@repometry/language-scala",
     "extensions": [
       ".scala"
+    ]
+  },
+  {
+    "language": "solidity",
+    "label": "Solidity",
+    "package": "@repometry/language-solidity",
+    "extensions": [
+      ".sol"
     ]
   },
   {

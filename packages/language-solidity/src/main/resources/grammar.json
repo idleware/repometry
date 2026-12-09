@@ -1,0 +1,17 @@
+{
+  "package": "tree-sitter-solidity",
+  "version": "1.2.13",
+  "license": "MIT",
+  "source": "https://codeload.github.com/JoranHonig/tree-sitter-solidity/tar.gz/4e938a46c7030dd001bc99e1ac0f0c750ac98254",
+  "sourceCommit": "4e938a46c7030dd001bc99e1ac0f0c750ac98254",
+  "sourceArchiveSha256": "8e8b5c17594847dd540c413f66eebf42194a124253e7657dd04e6a35a1848b4a",
+  "sha256": "ac4d44dc54b7a475c2284ae27ab0af932043e2cfd4e200a416b2ac5d40f433d7",
+  "abi": 15,
+  "build": {
+    "image": "emscripten/emsdk:4.0.4",
+    "platform": "linux/amd64",
+    "imageDigest": "sha256:47d573d5a86379a06f850de200d69407e6baa2d2f9c19d9e156a67db57f80f2f",
+    "directory": "Parent of the source archive extracted as solidity/src-tree/",
+    "command": "emcc -sWASM=1 -sSIDE_MODULE=2 -sTOTAL_MEMORY=33554432 -sNODEJS_CATCH_EXIT=0 -sEXPORTED_FUNCTIONS='[\"_tree_sitter_solidity\"]' -fno-exceptions -Os -I solidity/src-tree/src -o solidity.wasm solidity/src-tree/src/parser.c"
+  }
+}
