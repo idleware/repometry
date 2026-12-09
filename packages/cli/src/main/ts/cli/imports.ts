@@ -2,6 +2,8 @@ import { licenseImportFormats } from '@repometry/core/internal/model/license-evi
 import type { LicenseInput } from '@repometry/core/internal/model/license-evidence.js';
 import { resolve } from 'node:path';
 import type { FindingInput } from '../api/import/finding-import.js';
+import type { CoverageInputs } from '../api/import/lcov-files.js';
+import { coverageImportFormats } from '../api/import/lcov-files.js';
 import { configuredPath } from './config-path.js';
 
 const scanners = {
@@ -12,7 +14,7 @@ const scanners = {
   osv: { format: 'osv', category: 'dependency' },
 } as const;
 
-export const importerIds = ['lcov', 'go-cover', 'cobertura', 'jacoco', ...Object.keys(scanners), ...licenseImportFormats];
+export const importerIds = [...coverageImportFormats.keys(), ...Object.keys(scanners), ...licenseImportFormats];
 
 export function readInputs(base: string, inputs: readonly string[]) {
   return classifyInputs(inputs.map(value => {
@@ -29,21 +31,16 @@ export async function readConfiguredInputs(root: string, inputs: readonly string
 }
 
 function classifyInputs(inputs: readonly { format: string; file: string }[]) {
-  const lcov: string[] = [];
-  const goCover: string[] = [];
-  const cobertura: string[] = [];
-  const jacoco: string[] = [];
+  const coverage: Partial<Record<keyof CoverageInputs, string[] | undefined>> = { lcov: undefined, goCover: undefined, cobertura: undefined };
   const findings: FindingInput[] = [];
   const licenseInputs: LicenseInput[] = [];
-  const coverageInputs = new Map([['lcov', lcov], ['go-cover', goCover], ['cobertura', cobertura], ['jacoco', jacoco]]);
   for (const { format, file } of inputs) {
-    const coverage = coverageInputs.get(format);
-    if (coverage !== undefined) coverage.push(file);
+    const field = coverageImportFormats.get(format);
+    if (field !== undefined) (coverage[field] ??= []).push(file);
     else if (format === 'cyclonedx' || format === 'spdx') licenseInputs.push({ format, file });
     else findings.push(scannerInput(format, file));
   }
-  return { lcov: lcov.length ? lcov : undefined, goCover: goCover.length ? goCover : undefined,
-    cobertura: cobertura.length ? cobertura : undefined, ...(jacoco.length ? { jacoco } : {}), findings, ...(licenseInputs.length ? { licenseInputs } : {}) };
+  return { ...coverage, findings, ...(licenseInputs.length ? { licenseInputs } : {}) };
 }
 
 function importInput(value: string) {

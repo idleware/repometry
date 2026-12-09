@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { findMergeBase } from '../api/git/changes.js';
 import { GitBlobReader, resolveGitCommit } from '../api/git/git.js';
 import { readLineChanges } from '../api/git/line-changes.js';
-import { hasCoverageInputs } from '../api/import/lcov-files.js';
+import { coverageEntries, hasCoverageInputs } from '../api/import/lcov-files.js';
 import type { CoverageInputs } from '../api/import/lcov-files.js';
 import type { Plugin } from '@repometry/core/internal/engine/plugin.js';
 import type { LineChanges } from '@repometry/core/internal/model/changes.js';
@@ -68,8 +68,8 @@ interface ResolvedReview {
 
 export async function reviewResolved(request: ReviewRequest, { head, mergeBase }: { head: string; mergeBase: string },
   { progress = silentProgress, threads }: { readonly progress?: Progress; readonly threads?: FileThreads } = {}): Promise<ResolvedReview> {
-  const { directory, lcov, goCover, cobertura, jacoco, exclude, ignore, plugins, parsers } = request;
-  const inputs = { lcov, goCover, cobertura, jacoco };
+  const { directory, exclude, ignore, plugins, parsers } = request;
+  const inputs: CoverageInputs = Object.fromEntries(coverageEntries(request));
   const withCoverage = hasCoverageInputs(inputs);
   checkOptions(request);
   // Neither inspection is saved, so the store they need a path for never exists.

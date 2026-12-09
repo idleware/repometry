@@ -223,7 +223,8 @@ function allowed({ from, to, kind }: Edge): boolean {
   const sharedModelType = kind === 'type' && origin === 'report/json/wire' && to.startsWith('core/model/');
   const summaryType = kind === 'type' && origin === 'api/git' && to === reportPackagePrefix + 'json/wire/summary-model.ts';
   const composesPlugins = from === compositionRoot && target === 'plugins';
-  const lockfileReader = from.startsWith(inspectionPackagePrefix + 'legal/') && target === 'lockparse';
+  const lockfileReader = target === 'lockparse' && (from.startsWith(inspectionPackagePrefix + 'legal/')
+    || from === inspectionPackagePrefix + 'security/npm-supply-chain.ts' && to === 'lockparse/json-spans.ts');
   return origin === target || (origin === 'entry' && target !== 'plugins') || sharedModelType || summaryType || composesPlugins || lockfileReader
     || (dependencies[origin]?.includes(target) ?? false);
 }

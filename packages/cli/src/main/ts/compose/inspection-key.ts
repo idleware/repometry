@@ -14,7 +14,7 @@ import type { ParserOrder } from '@repometry/core/internal/usecases/analysis/par
 import { pluginRegistration } from '@repometry/core/internal/usecases/analysis/registered-plugin.js';
 import type { RegisteredPlugin } from '@repometry/core/internal/usecases/analysis/registered-plugin.js';
 import type { CoverageInputs } from '../api/import/lcov-files.js';
-import { hasCoverageInputs } from '../api/import/lcov-files.js';
+import { coverageEntries, coveragePaths, hasCoverageInputs } from '../api/import/lcov-files.js';
 import { readLicenseImports } from '../api/import/license-import.js';
 import { registeredPlugins } from './built-ins.js';
 import { profileForConfiguredPlugins } from './inspect.js';
@@ -53,16 +53,15 @@ export async function inspectionImports(root: string, request: ImportRequest) {
     bytes.set(file, pending);
     return pending;
   };
-  const coverageFiles = (input: string | readonly string[] | undefined) => input === undefined
-    ? undefined : Promise.all((typeof input === 'string' ? [input] : input).map(async file => [file, digest(await readImportBytes(file))]));
-  const [lcov, goCover, cobertura, jacoco, findings, licenseEvidence] = await Promise.all([
-    coverageFiles(request.lcov), coverageFiles(request.goCover), coverageFiles(request.cobertura), coverageFiles(request.jacoco),
+  const [coverage, findings, licenseEvidence] = await Promise.all([
+    Promise.all(coverageEntries(request).map(async ([field, input]) => [field, input === undefined
+      ? undefined : await Promise.all(coveragePaths(input).map(async file => [file, digest(await readImportBytes(file))]))] as const)),
     Promise.all(findingInputs.map(async ({ file, ...input }) => [input, digest(await readImportBytes(file))])),
     licenseInputs.length ? readLicenseImports(licenseInputs, root) : undefined,
   ]);
   const license = licenseEvidence && { ...licenseEvidence,
     files: licenseEvidence.files.map(({ bytes, ...file }) => [file, digest(bytes)]) };
-  const imports = digest(canonicalJson({ root, findingRoot, lcov, goCover, cobertura, jacoco, findings, license }));
+  const imports = digest(canonicalJson({ root, findingRoot, ...Object.fromEntries(coverage), findings, license }));
   return { imports, readImportBytes, licenseEvidence };
 }
 

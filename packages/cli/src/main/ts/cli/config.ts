@@ -1,7 +1,8 @@
 import { readBoundedFile } from '../api/files/bounded.js';
 import { basename, isAbsolute, resolve } from 'node:path';
 import { isRecord } from '@repometry/core/internal/engine/plugin.js';
-import { normalizeProfile } from '@repometry/core/internal/profile/profile.js';
+import { normalizeExclusions } from '@repometry/core/internal/profile/exclusions.js';
+import { readIgnoreRules } from '@repometry/core/internal/profile/ignore.js';
 import type { Component } from '@repometry/report/internal/json/wire/component-model.js';
 import type { Invocation } from './arguments.js';
 import { readPluginReferences } from '../compose/plugin-reference.js';
@@ -31,13 +32,14 @@ export function parseConfig(value: unknown, distribution?: Distribution) {
   const unknown = Object.keys(value).find(key => !keys.has(key));
   if (unknown !== undefined) throw new Error('Config /' + unknown + ' is not a supported field');
   string(value.$schema, '$schema');
-  const profile = normalizeProfile({ exclude: value.exclude, ignore: value.ignore });
+  const exclude = normalizeExclusions(value.exclude === undefined ? [] : value.exclude);
+  const ignore = readIgnoreRules(value.ignore === undefined ? [] : value.ignore);
   const plugins = readPluginReferences(value.plugins);
   const parsers = readParserOrder(value.parsers, 'Config parsers');
   if (!plugins.length && parsers !== undefined) {
     languageRegistry(distribution?.bundled ?? [], distributionParsers(distribution, parsers), 'Config parsers');
   }
-  return { ...profile, plugins, parsers, imports: list(value.imports, 'imports'), reports: list(value.reports, 'reports'),
+  return { exclude, ignore, plugins, parsers, imports: list(value.imports, 'imports'), reports: list(value.reports, 'reports'),
     source: configuredSource(value.source), branch: string(value.branch, 'branch'),
     components: parseComponents(value.components),
     minCoverage: number(value.minCoverage, 'minCoverage', 100), minLines: number(value.minLines, 'minLines'),

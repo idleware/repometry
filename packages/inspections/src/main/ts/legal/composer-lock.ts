@@ -1,5 +1,5 @@
 import { isRecord } from '@repometry/core/internal/engine/plugin.js';
-import { locateJsonSpans, pointer } from '@repometry/core/internal/model/json-spans.js';
+import { locateJsonSpans, pointer } from '@repometry/lockparse/internal/json-spans.js';
 import type { composerEvidence } from '@repometry/lockparse';
 import type { Dependency } from './dependencies.js';
 

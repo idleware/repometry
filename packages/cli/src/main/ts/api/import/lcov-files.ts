@@ -14,58 +14,67 @@ export interface CoverageInputs {
   readonly jacoco?: LcovFiles;
 }
 
-export function hasCoverageInputs({ lcov, goCover, cobertura, jacoco }: CoverageInputs): boolean {
-  return lcov !== undefined || goCover !== undefined || cobertura !== undefined || jacoco !== undefined;
+type ReadBytes = (path: string) => Promise<Buffer>;
+type ReadCoverage = (files: readonly string[], source: CoverageSource, readBytes: ReadBytes) =>
+  Promise<readonly { text: string; digest: string }[]>;
+
+const coverageFormats = {
+  lcov: { id: 'lcov', label: 'LCOV file', read: (files, _source, readBytes) =>
+    Promise.all(files.map(file => readInput(file, readBytes))) },
+  goCover: { id: 'go-cover', label: 'Go coverprofile', read: readGoCoverFiles },
+  cobertura: { id: 'cobertura', label: 'Cobertura file', read: readXmlFiles('Cobertura', coberturaToLcov) },
+  jacoco: { id: 'jacoco', label: 'JaCoCo file', read: readXmlFiles('JaCoCo', jacocoToLcov) },
+} satisfies Record<keyof CoverageInputs, { id: string; label: string; read: ReadCoverage }>;
+
+const coverageFields = Object.keys(coverageFormats) as (keyof CoverageInputs)[];
+export const coverageImportFormats: ReadonlyMap<string, keyof CoverageInputs> =
+  new Map(coverageFields.map(field => [coverageFormats[field].id, field]));
+
+export function coverageEntries(inputs: CoverageInputs) {
+  return coverageFields.map(field => [field, inputs[field]] as const);
 }
 
-export async function readCoverageFiles({ lcov, goCover, cobertura, jacoco }: CoverageInputs, source: CoverageSource,
-  readBytes: (path: string) => Promise<Buffer> = readTextImport) {
-  const lcovPaths = paths(lcov);
-  const goPaths = paths(goCover);
-  const coberturaPaths = paths(cobertura);
-  const jacocoPaths = paths(jacoco);
-  if (lcov !== undefined && lcovPaths.length === 0) throw new Error('Provide at least one LCOV file');
-  if (goCover !== undefined && goPaths.length === 0) throw new Error('Provide at least one Go coverprofile');
-  if (cobertura !== undefined && coberturaPaths.length === 0) throw new Error('Provide at least one Cobertura file');
-  if (jacoco !== undefined && jacocoPaths.length === 0) throw new Error('Provide at least one JaCoCo file');
-  if (lcovPaths.length === 0 && goPaths.length === 0 && coberturaPaths.length === 0 && jacocoPaths.length === 0) throw new Error('Provide at least one coverage input');
-  const [lcovSources, goSources, coberturaSources, jacocoSources] = await Promise.all([
-    Promise.all(lcovPaths.map(path => readInput(path, readBytes))),
-    readGoCoverFiles(goPaths, source, readBytes),
-    Promise.all(coberturaPaths.map(file => readXmlCoverage(file, source, readBytes, 'Cobertura', coberturaToLcov))),
-    Promise.all(jacocoPaths.map(file => readXmlCoverage(file, source, readBytes, 'JaCoCo', jacocoToLcov))),
-  ]);
-  const sources = [...lcovSources, ...goSources, ...coberturaSources, ...jacocoSources];
+export function hasCoverageInputs(inputs: CoverageInputs): boolean {
+  return coverageFields.some(field => inputs[field] !== undefined);
+}
+
+export async function readCoverageFiles(inputs: CoverageInputs, source: CoverageSource, readBytes: ReadBytes = readTextImport) {
+  const entries = coverageEntries(inputs).map(([field, input]) => {
+    const format = coverageFormats[field];
+    const files = coveragePaths(input);
+    if (input !== undefined && !files.length) throw new Error('Provide at least one ' + format.label);
+    return { format, files };
+  });
+  if (!entries.some(({ files }) => files.length)) throw new Error('Provide at least one coverage input');
+  const sources = (await Promise.all(entries.map(({ format, files }) => format.read(files, source, readBytes)))).flat();
   sources.sort((a, b) => comparePaths(a.digest, b.digest));
   return { text: importString('Joined coverage inputs', () => sources.map(source => source.text).join('\n')),
     inputDigests: sources.map(source => source.digest) };
 }
 
-function paths(input: LcovFiles | undefined): readonly string[] {
+export function coveragePaths(input: LcovFiles | undefined): readonly string[] {
   return typeof input === 'string' ? [input] : input ?? [];
 }
 
-async function readGoCoverFiles(files: readonly string[], source: CoverageSource, readBytes: (path: string) => Promise<Buffer>) {
+function readXmlFiles(format: string, convert: typeof coberturaToLcov): ReadCoverage {
+  return (files, source, readBytes) => Promise.all(files.map(file => readInput(file, readBytes, { source, format, convert })));
+}
+
+async function readGoCoverFiles(files: readonly string[], source: CoverageSource, readBytes: ReadBytes) {
   if (files.length === 0) return [];
   const [goSource, inputs] = await Promise.all([goCoverSource(source), Promise.all(files.map(path => readInput(path, readBytes)))]);
   return inputs.map((input, index) => ({ ...input, text: importString(files[index]!, () => goCoverToLcov(input.text, files[index]!, goSource)) }));
 }
 
-async function readXmlCoverage(path: string, source: CoverageSource, readBytes: (path: string) => Promise<Buffer>,
-  format: string, convert: typeof coberturaToLcov) {
+async function readInput(path: string, readBytes: ReadBytes,
+  xml?: { source: CoverageSource; format: string; convert: typeof coberturaToLcov }) {
   const bytes = await readBytes(path);
   let text: string;
   try {
     text = importString(path, () => utf8(bytes));
   } catch (error) {
-    if (!(error instanceof TypeError)) throw error;
-    throw new Error('Invalid ' + format + ' report ' + path + ' at line 1: invalid UTF-8', { cause: error });
+    if (xml === undefined || !(error instanceof TypeError)) throw error;
+    throw new Error('Invalid ' + xml.format + ' report ' + path + ' at line 1: invalid UTF-8', { cause: error });
   }
-  return { text: importString(path, () => convert(text, path, source)), digest: digest(text) };
-}
-
-async function readInput(path: string, readBytes: (path: string) => Promise<Buffer>) {
-  const bytes = await readBytes(path);
-  const text = importString(path, () => utf8(bytes));
-  return { text, digest: digest(text) };
+  return { text: xml === undefined ? text : importString(path, () => xml.convert(text, path, xml.source)), digest: digest(text) };
 }

@@ -156,9 +156,8 @@ function siteIndex(commits: readonly CommitSummary[], { sources, branch, change 
 const packedSummary = (data: ViewerSummary): Buffer => Buffer.from(JSON.stringify(encodeViewerSummary(data)) + '\n');
 
 export function siteSummary(rows: readonly CommitSummary[], options: SiteOptions,
-  inspectionPath?: (row: CommitSummary) => string | undefined, format: 'json' | 'html' = 'json'): Buffer {
-  const data = siteIndex(siteRows(rows, options, inspectionPath), options);
-  return format === 'html' ? packedSummary(data) : Buffer.from(JSON.stringify(data) + '\n');
+  inspectionPath?: (row: CommitSummary) => string | undefined): Buffer {
+  return Buffer.from(JSON.stringify(siteIndex(siteRows(rows, options, inspectionPath), options)) + '\n');
 }
 
 export async function writeSiteHistory(rows: readonly CommitSummary[], options: SiteOptions,

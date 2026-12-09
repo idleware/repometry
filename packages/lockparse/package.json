@@ -15,6 +15,10 @@
     ".": {
       "types": "./target/main/ts/index.d.ts",
       "default": "./target/main/ts/index.js"
+    },
+    "./internal/json-spans.js": {
+      "types": "./target/main/ts/json-spans.d.ts",
+      "default": "./target/main/ts/json-spans.js"
     }
   },
   "files": [

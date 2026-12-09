@@ -3,7 +3,7 @@ import { findingResult } from '@repometry/core/internal/engine/author-contracts.
 import type { Finding, FindingResult } from '@repometry/core/internal/engine/author-contracts.js';
 import { bundledPlugin, pluginManifestSchema } from '@repometry/core/internal/engine/plugin-manifest.js';
 import { sourceFile } from '@repometry/core/internal/model/snapshot.js';
-import { locateJsonSpans, pointer } from '@repometry/core/internal/model/json-spans.js';
+import { locateJsonSpans, pointer } from '@repometry/lockparse/internal/json-spans.js';
 import { host, packageLockHits, pnpmLockHits, registryHosts, yarnLockHits } from './npm-lockfile-security.js';
 
 const tool = 'npm-supply-chain';

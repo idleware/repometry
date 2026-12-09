@@ -1,6 +1,6 @@
 import { isRecord } from '@repometry/core/internal/engine/plugin.js';
 import type { LicenseImportFormat } from '@repometry/core/internal/model/license-evidence.js';
-import { locateJsonSpans, pointer } from '@repometry/core/internal/model/json-spans.js';
+import { locateJsonSpans, pointer } from '@repometry/lockparse/internal/json-spans.js';
 import type { Dependency } from './dependencies.js';
 
 import { cyclone } from './cyclonedx.js';
