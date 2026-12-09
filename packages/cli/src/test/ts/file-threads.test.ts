@@ -5,7 +5,7 @@ import { recoveredSyntax } from '@repometry/core/internal/model/code-structure.j
 import type { CodeStructure } from '@repometry/core/internal/model/code-structure.js';
 import { digest } from '@repometry/core/internal/model/snapshot.js';
 import type { AnalysisInput } from '@repometry/core/internal/usecases/inspect.js';
-import { minimumFilesPerThread, startFileThreads } from '../../main/ts/compose/file-threads.js';
+import { fileThreadCount, minimumFilesPerThread, startFileThreads } from '../../main/ts/compose/file-threads.js';
 import type { FileJob } from '@repometry/core/internal/usecases/analysis/file-execution.js';
 import type { FileThreads } from '../../main/ts/compose/file-threads.js';
 import { filePlan, filesStep } from '@repometry/core/internal/usecases/analysis/phases.js';
@@ -20,7 +20,7 @@ function parseJobs(texts: readonly string[]): FileJob[] {
   const plugins = filesStep(languages).candidates.filter(({ id }) => id === 'test-fx');
   const tasks = filePlan(provider, [], plugins);
   const plan = JSON.stringify([provider.key, [], ['test-fx']]);
-  return texts.map((text, index) => ({ file: { path: `f${index}.fx`, bytes: Buffer.from(text) }, plan, tasks, facts: undefined }));
+  return texts.map((text, index) => ({ file: { path: `f${index}.fx`, bytes: Buffer.from(text) }, plan, tasks, scanOnly: false, facts: undefined }));
 }
 
 function parse(outcomes: ReadonlyMap<string, Outcome>): Outcome {
@@ -30,6 +30,24 @@ function parse(outcomes: ReadonlyMap<string, Outcome>): Outcome {
 test('file threads start only for enough files, two at least', () => {
   assert.equal(startFileThreads(threads, parseJobs(Array(2 * minimumFilesPerThread - 1).fill('a'))), undefined);
   assert.equal(startFileThreads({ ...threads, count: 1 }, parseJobs(Array(4 * minimumFilesPerThread).fill('a'))), undefined);
+});
+
+test('scan-only work cannot grow the pool past four threads', () => {
+  const parsed = parseJobs(['example'])[0]!;
+  const parseTask = parsed.tasks[0]!;
+  const inspection = { ...parseTask, key: 'fixture/inspect', operation: { ...parseTask.operation, role: 'inspection' as const } };
+  const otherInspection = { ...parsed, tasks: [inspection] };
+  const scanOnly = { ...otherInspection, scanOnly: true };
+  const jobs = (job: FileJob, threads: number): FileJob[] => Array(threads * minimumFilesPerThread).fill(job);
+  const memory = 16 * 1024 ** 3;
+  const cheap = jobs(scanOnly, 8);
+  assert.equal(fileThreadCount(16, cheap, memory), 4);
+  assert.equal(fileThreadCount(16, jobs(parsed, 8), memory), 8);
+  assert.equal(fileThreadCount(16, [...jobs(parsed, 5), ...cheap], memory), 5);
+  assert.equal(fileThreadCount(16, [...jobs(otherInspection, 6), ...cheap], memory), 6);
+  assert.equal(fileThreadCount(2, cheap, memory), 2);
+  assert.equal(fileThreadCount(16, cheap, 2 * 1024 ** 3), 2);
+  assert.equal(fileThreadCount(16, jobs(scanOnly, 3), memory), 3);
 });
 
 test('each job gets its own outcomes, whichever thread finishes first', async () => {

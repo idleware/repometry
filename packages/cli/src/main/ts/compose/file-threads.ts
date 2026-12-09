@@ -28,12 +28,23 @@ export const minimumFilesPerThread = 256;
 /** A thread starts only with this much memory available: the large files of nodejs/node take up to 0.8 GiB on each. */
 const memoryPerThread = 1024 ** 3;
 
+// Jobs for a single scan-only inspection can fill up to four workers.
+const scanOnlyThreads = 4;
+
+export function fileThreadCount(count: number, jobs: readonly FileJob[], availableMemory: number): number {
+  const size = Math.min(count, Math.floor(jobs.length / minimumFilesPerThread), Math.floor(availableMemory / memoryPerThread));
+  if (size <= scanOnlyThreads) return size;
+  let substantial = 0;
+  for (const job of jobs) if (!job.scanOnly) substantial++;
+  return Math.min(size, Math.max(scanOnlyThreads, Math.floor(substantial / minimumFilesPerThread)));
+}
+
 /**
- * Starts threads for the jobs, one per {@link minimumFilesPerThread} files up to `count`; none when fewer than two would start.
+ * Starts threads for the jobs within the CPU, memory, and workload limits. The caller handles the work when fewer than two threads would start.
  * `inspected` hears how many jobs are done.
  */
 export function startFileThreads(threads: FileThreads, jobs: readonly FileJob[], inspected: (count: number) => void = () => {}): FileRun | undefined {
-  const size = Math.min(threads.count, Math.floor(jobs.length / minimumFilesPerThread), Math.floor(process.availableMemory() / memoryPerThread));
+  const size = fileThreadCount(threads.count, jobs, process.availableMemory());
   if (size < 2) return undefined;
   const settled = jobs.map(() => {
     let resolve!: (outcomes: ReadonlyMap<string, Outcome>) => void, reject!: (error: Error) => void;

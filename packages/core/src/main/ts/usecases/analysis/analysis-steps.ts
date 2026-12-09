@@ -80,7 +80,8 @@ export async function inspectFiles(sources: AnalysisSources, batchFacts: Readonl
     const { plan, tasks, plugins } = findFilePlan(sources, source, inspections, plans, results);
     const facts = batchFacts.get(file.path);
     const reusable = provider?.batch && (!facts || !canReuseBatch(provider)) ? undefined : history;
-    const work: FileWork = { source, file, plan, tasks, facts, history: reusable, saved: reusable?.read(file.path)?.outcomes,
+    const scanOnly = provider === undefined && tasks.length === 1 && inspections[0]?.plugin.claims?.scanOnly === true;
+    const work: FileWork = { source, file, plan, tasks, facts, scanOnly, history: reusable, saved: reusable?.read(file.path)?.outcomes,
       threadable: !plugins.some(({ id }) => processPlugins.has(id)) };
     return { path: file.path, oversized, work };
   });

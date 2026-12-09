@@ -12,6 +12,8 @@ export interface FileJob {
   readonly file: SourceFile;
   readonly plan: string;
   readonly tasks: readonly PlannedOperation[];
+  /** Runs one scan-only inspection and has no language provider. */
+  readonly scanOnly: boolean;
   readonly facts: CodeStructure | undefined;
 }
 
