@@ -68,8 +68,8 @@ interface ResolvedReview {
 
 export async function reviewResolved(request: ReviewRequest, { head, mergeBase }: { head: string; mergeBase: string },
   { progress = silentProgress, threads }: { readonly progress?: Progress; readonly threads?: FileThreads } = {}): Promise<ResolvedReview> {
-  const { directory, lcov, goCover, cobertura, exclude, ignore, plugins, parsers } = request;
-  const inputs = { lcov, goCover, cobertura };
+  const { directory, lcov, goCover, cobertura, jacoco, exclude, ignore, plugins, parsers } = request;
+  const inputs = { lcov, goCover, cobertura, jacoco };
   const withCoverage = hasCoverageInputs(inputs);
   checkOptions(request);
   // Neither inspection is saved, so the store they need a path for never exists.

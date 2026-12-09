@@ -12,7 +12,7 @@ const scanners = {
   osv: { format: 'osv', category: 'dependency' },
 } as const;
 
-export const importerIds = ['lcov', 'go-cover', 'cobertura', ...Object.keys(scanners), ...licenseImportFormats];
+export const importerIds = ['lcov', 'go-cover', 'cobertura', 'jacoco', ...Object.keys(scanners), ...licenseImportFormats];
 
 export function readInputs(base: string, inputs: readonly string[]) {
   return classifyInputs(inputs.map(value => {
@@ -32,9 +32,10 @@ function classifyInputs(inputs: readonly { format: string; file: string }[]) {
   const lcov: string[] = [];
   const goCover: string[] = [];
   const cobertura: string[] = [];
+  const jacoco: string[] = [];
   const findings: FindingInput[] = [];
   const licenseInputs: LicenseInput[] = [];
-  const coverageInputs = new Map([['lcov', lcov], ['go-cover', goCover], ['cobertura', cobertura]]);
+  const coverageInputs = new Map([['lcov', lcov], ['go-cover', goCover], ['cobertura', cobertura], ['jacoco', jacoco]]);
   for (const { format, file } of inputs) {
     const coverage = coverageInputs.get(format);
     if (coverage !== undefined) coverage.push(file);
@@ -42,7 +43,7 @@ function classifyInputs(inputs: readonly { format: string; file: string }[]) {
     else findings.push(scannerInput(format, file));
   }
   return { lcov: lcov.length ? lcov : undefined, goCover: goCover.length ? goCover : undefined,
-    cobertura: cobertura.length ? cobertura : undefined, findings, ...(licenseInputs.length ? { licenseInputs } : {}) };
+    cobertura: cobertura.length ? cobertura : undefined, ...(jacoco.length ? { jacoco } : {}), findings, ...(licenseInputs.length ? { licenseInputs } : {}) };
 }
 
 function importInput(value: string) {

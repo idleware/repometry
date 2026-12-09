@@ -55,14 +55,14 @@ export async function inspectionImports(root: string, request: ImportRequest) {
   };
   const coverageFiles = (input: string | readonly string[] | undefined) => input === undefined
     ? undefined : Promise.all((typeof input === 'string' ? [input] : input).map(async file => [file, digest(await readImportBytes(file))]));
-  const [lcov, goCover, cobertura, findings, licenseEvidence] = await Promise.all([
-    coverageFiles(request.lcov), coverageFiles(request.goCover), coverageFiles(request.cobertura),
+  const [lcov, goCover, cobertura, jacoco, findings, licenseEvidence] = await Promise.all([
+    coverageFiles(request.lcov), coverageFiles(request.goCover), coverageFiles(request.cobertura), coverageFiles(request.jacoco),
     Promise.all(findingInputs.map(async ({ file, ...input }) => [input, digest(await readImportBytes(file))])),
     licenseInputs.length ? readLicenseImports(licenseInputs, root) : undefined,
   ]);
   const license = licenseEvidence && { ...licenseEvidence,
     files: licenseEvidence.files.map(({ bytes, ...file }) => [file, digest(bytes)]) };
-  const imports = digest(canonicalJson({ root, findingRoot, lcov, goCover, cobertura, findings, license }));
+  const imports = digest(canonicalJson({ root, findingRoot, lcov, goCover, cobertura, jacoco, findings, license }));
   return { imports, readImportBytes, licenseEvidence };
 }
 
