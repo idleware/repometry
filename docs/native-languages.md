@@ -23,6 +23,8 @@ C, C++, Objective-C, PowerShell, Erlang, Groovy, F#, Julia, Fortran and Delphi/P
 
 Where a parser can't read part of a file, Repometry measures the rest and the report says so.
 
+Repometry reads C and C++ source as written, without a build, so it doesn't see what macros expand to. Of the functions written in the source that the compiler sees, it finds 93–95% in Redis and curl and 98% in LevelDB. In fmt, whose C++ wraps many declarations in macros, it finds about 70%.
+
 What counts as one function:
 
 - each Haskell equation, Erlang clause and Elixir `def` clause;
