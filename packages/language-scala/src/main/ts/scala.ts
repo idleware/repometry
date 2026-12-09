@@ -1,4 +1,4 @@
-import { measures } from '@repometry/tree-sitter';
+import { languageUnit, measures } from '@repometry/tree-sitter';
 import type { LanguageUnit as Grammar } from '@repometry/tree-sitter';
 import manifest from '../resources/grammar.json' with { type: 'json' };
 import { scalaSyntax } from '@repometry/core/internal/model/file-type-syntax.js';
@@ -70,13 +70,10 @@ const tokens: Grammar['tokens'] = {
   literalsWithComments: new Set(['interpolated_string']),
 };
 
-export const scala: Grammar = {
+export const scala: Grammar = languageUnit({
   language: { id: 'scala', label: 'Scala', color: '#c22d40', extensions: ['.scala'], measures: [...measures, 'classes'], syntax: scalaSyntax },
   tool: { package: manifest.package, version: manifest.version },
   asset: new URL('../resources/tree-sitter.wasm', import.meta.url),
-  prepareSource: text => text,
-  columns: 'codepoints',
-  name: node => node.childForFieldName('name')?.text,
   rules: {
     function_definition: { flow: 'function', parameters: methodParameters },
     lambda_expression: { flow: 'function', body: lambdaBody, parameters: lambdaParameters },
@@ -101,8 +98,8 @@ export const scala: Grammar = {
     catch_clause: { flow: 'nest', decision: node => Number(!node.namedChildren.some(child => cases.has(child.type))) },
     return_expression: { exit: 'return' },
   },
-  parens: new Set(['parenthesized_expression']), comments, extras: new Set(),
+  comments,
   logicalTypes: new Set(['infix_expression']), logicalOperators: new Set(['&&', '||']),
-  logicalOperatorSpelling: true, logicalCognitive: 'sequence',
-  moduleDepthLabel: 'Module · Control-flow depth', tokens,
-};
+  logicalOperatorSpelling: true,
+  tokens,
+});

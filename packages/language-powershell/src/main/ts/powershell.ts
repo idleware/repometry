@@ -1,4 +1,4 @@
-import { measures } from '@repometry/tree-sitter';
+import { languageUnit, measures } from '@repometry/tree-sitter';
 import type { LanguageUnit as Grammar } from '@repometry/tree-sitter';
 import { powershellType } from '@repometry/core/internal/model/file-types.js';
 import manifest from '../resources/grammar.json' with { type: 'json' };
@@ -26,7 +26,7 @@ function functionParameters(node: Node): number {
 
 const decision = { flow: 'nest', decision: true } as const;
 
-export const powershell: Grammar = {
+export const powershell: Grammar = languageUnit({
   language: { ...powershellType, measures: [...measures, 'classes'] },
   tool: { package: manifest.package, version: manifest.version },
   asset: new URL('../resources/tree-sitter.wasm', import.meta.url),
@@ -35,9 +35,7 @@ export const powershell: Grammar = {
       : bytes[0] === 254 && bytes[1] === 255 ? 'utf-16be' : 'utf-8';
     return new TextDecoder(encoding, { fatal: true }).decode(bytes);
   },
-  prepareSource: text => text,
   lineBreaks: /\r\n|[\r\n]/g,
-  columns: 'codepoints',
   name,
   recoverDeclarations: true,
   rules: {
@@ -59,13 +57,8 @@ export const powershell: Grammar = {
     catch_clause: decision,
     flow_control_statement: { select: node => node.firstChild?.type === 'return' ? { exit: 'return' } : undefined },
   },
-  parens: new Set(['parenthesized_expression']),
-  comments: new Set(['comment']),
-  extras: new Set(),
   logicalTypes: new Set(['logical_expression', 'logical_argument_expression']),
   logicalOperators: new Set(['-and', '-or', '-xor']),
-  logicalCognitive: 'sequence',
-  moduleDepthLabel: 'Module · Control-flow depth',
   tokens: {
     candidates: new Set(['function_statement', 'class_method_definition', 'class_statement', 'statement_block',
       'if_statement', 'switch_statement', 'switch_clause', 'foreach_statement', 'for_statement', 'while_statement',
@@ -73,4 +66,4 @@ export const powershell: Grammar = {
     kinds: new Map([['variable', 'identifier'], ['simple_name', 'identifier'], ['function_name', 'identifier'],
       ['string_literal', 'string'], ['integer_literal', 'number'], ['real_literal', 'number']]),
   },
-};
+});

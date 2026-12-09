@@ -8,7 +8,8 @@ import { recoveredSyntax } from '@repometry/core/internal/model/code-structure.j
 import type { CodeStructure, StructureMeasure } from '@repometry/core/internal/model/code-structure.js';
 import type { SourceFile } from '@repometry/core/internal/model/source.js';
 import { sourceFile } from '@repometry/core/internal/model/snapshot.js';
-import type { Grammar } from './language.js';
+import { languageUnit } from './language.js';
+import type { Grammar, LanguageConfig } from './language.js';
 import { extractRecovered } from './recovered-file.js';
 import { duplicationSettings } from '@repometry/core/internal/profile/maintainability.js';
 import { SourceLines } from '@repometry/core/internal/model/source-lines.js';
@@ -26,16 +27,26 @@ const structureMeasures = new Set<StructureMeasure>([
 type NativeManifest = PluginManifest & { readonly version: string; create(): Awaited<ReturnType<PluginManifest['create']>> };
 
 interface GrammarVariants {
-  readonly extensions?: Readonly<Record<string, Grammar>>;
+  readonly extensions?: Readonly<Record<string, LanguageConfig>>;
   /** Basenames claimed only through explicit profile includes. */
-  readonly names?: Readonly<Record<string, Grammar>>;
+  readonly names?: Readonly<Record<string, LanguageConfig>>;
 }
 
 /** The public manifest backed by one language and its grammar variants. */
-export function treeSitter(grammar: Grammar, variants: GrammarVariants = {}): NativeManifest {
+export function treeSitter(configuration: LanguageConfig, variants: GrammarVariants = {}): NativeManifest {
+  const grammars = new Map<LanguageConfig, Grammar>();
+  function resolve(options: LanguageConfig): Grammar {
+    let grammar = grammars.get(options);
+    if (!grammar) {
+      grammar = languageUnit(options);
+      grammars.set(options, grammar);
+    }
+    return grammar;
+  }
+  const grammar = resolve(configuration);
   const byExtension = new Map((grammar.language.extensions ?? []).map(extension => [extension, grammar] as const));
-  for (const [extension, variant] of Object.entries(variants.extensions ?? {})) byExtension.set(extension, variant);
-  const byName = new Map(Object.entries(variants.names ?? {}));
+  for (const [extension, variant] of Object.entries(variants.extensions ?? {})) byExtension.set(extension, resolve(variant));
+  const byName = new Map(Object.entries(variants.names ?? {}).map(([name, variant]) => [name, resolve(variant)]));
   const parseFor = (limits?: CloneLimits) => {
     const operation = parseOperation(byExtension, limits);
     return byName.size === 0 ? operation : withNamedFiles(operation, byName, limits);

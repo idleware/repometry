@@ -86,6 +86,30 @@ export default {
 
 `measures` lists what the parser supplies. Add functions, complexity and duplication as you need them. The `CodeStructure` type shows their format.
 
+### Tree-sitter
+
+Install `@repometry/tree-sitter` and place the compiled grammar beside the plugin module. This example uses a Go grammar and declares the measures its rules can supply.
+
+```js
+import { treeSitter } from '@repometry/tree-sitter';
+
+export default treeSitter({
+  language: {
+    id: 'go',
+    label: 'Go',
+    color: '#00add8',
+    extensions: ['.go'],
+    measures: ['codeLines', 'commentLines', 'functions'],
+    syntax: { lineComments: ['//'], blockComments: [['/*', '*/']] },
+  },
+  tool: { package: 'tree-sitter-go', version: '0.25.0' },
+  asset: new URL('./grammar.wasm', import.meta.url),
+  rules: { function_declaration: { flow: 'function' }, method_declaration: { flow: 'function' } },
+});
+```
+
+The keys in `rules` are grammar node types. `comments` defaults to the `comment` node type, and function names default to the grammar's `name` field. Add the npm package or module to the profile's `plugins` list.
+
 ## Docker
 
 The image carries its manifest in a label:

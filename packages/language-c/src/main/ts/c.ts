@@ -1,4 +1,4 @@
-import { measures } from '@repometry/tree-sitter';
+import { languageUnit, measures } from '@repometry/tree-sitter';
 import { cSyntax } from '@repometry/core/internal/model/file-type-syntax.js';
 import type { LanguageUnit as Grammar } from '@repometry/tree-sitter';
 import manifest from '../resources/grammar.json' with { type: 'json' };
@@ -51,13 +51,12 @@ const tokens: Grammar['tokens'] = {
   ]),
 };
 
-export const c: Grammar = {
+export const c: Grammar = languageUnit({
   language: { id: 'c', label: 'C', color: '#555555', extensions: ['.c', '.h'], measures: [...measures, 'classes'], syntax: cSyntax },
   tool: { package: manifest.package, version: manifest.version },
   asset: new URL('../resources/tree-sitter.wasm', import.meta.url),
-  prepareSource: text => text,
   lineBreaks: /\r\n|[\r\n]/g,
-  columns: 'codepoints', name,
+  name,
   recoverDeclarations: true,
   ignoredFields: { preproc_if: 'condition', preproc_elif: 'condition' },
   rules: {
@@ -77,7 +76,7 @@ export const c: Grammar = {
     goto_statement: { exit: 'label' },
     return_statement: { exit: 'return' },
   },
-  parens: new Set(['parenthesized_expression']), comments, extras: new Set(),
-  logicalTypes: new Set(['binary_expression']), logicalOperators: new Set(['&&', '||']), logicalCognitive: 'sequence',
-  moduleDepthLabel: 'Module · Control-flow depth', tokens,
-};
+  comments,
+  logicalTypes: new Set(['binary_expression']), logicalOperators: new Set(['&&', '||']),
+  tokens,
+});

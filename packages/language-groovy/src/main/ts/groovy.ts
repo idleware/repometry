@@ -1,4 +1,4 @@
-import { measures } from '@repometry/tree-sitter';
+import { languageUnit, measures } from '@repometry/tree-sitter';
 import type { LanguageUnit as Grammar } from '@repometry/tree-sitter';
 import { groovyType } from '@repometry/core/internal/model/file-types.js';
 import manifest from '../resources/grammar.json' with { type: 'json' };
@@ -19,13 +19,11 @@ const callable = { flow: 'function', requiresBody: true } as const;
 const classRule = { flow: 'class' } as const;
 const decision = { flow: 'nest', decision: true } as const;
 
-export const groovy: Grammar = {
+export const groovy: Grammar = languageUnit({
   language: { ...groovyType, measures: [...measures, 'classes'] },
   tool: { package: manifest.package, version: manifest.version },
   asset: new URL('../resources/tree-sitter.wasm', import.meta.url),
-  prepareSource: text => text,
   lineBreaks: /\r\n|[\r\n]/g,
-  columns: 'codepoints',
   name,
   recoverDeclarations: true,
   rules: {
@@ -57,13 +55,9 @@ export const groovy: Grammar = {
     return_statement: { exit: 'return' },
   },
   singleParameterTypes: new Set(['identifier']),
-  parens: new Set(['parenthesized_expression']),
   comments: new Set(['line_comment', 'block_comment', 'groovydoc_comment', 'script_header']),
-  extras: new Set(),
   logicalTypes: new Set(['binary_expression', 'logical_implication_expression']),
   logicalOperators: new Set(['&&', '||', '==>']),
-  logicalCognitive: 'sequence',
-  moduleDepthLabel: 'Module · Control-flow depth',
   tokens: {
     candidates: new Set(['class_declaration', 'method_declaration', 'constructor_declaration', 'closure', 'lambda_expression',
       'block', 'if_statement', 'for_statement', 'for_in_statement', 'while_statement', 'switch_expression', 'catch_clause',
@@ -71,4 +65,4 @@ export const groovy: Grammar = {
     kinds: new Map([['identifier', 'identifier'], ['type_identifier', 'identifier'], ['quoted_identifier', 'identifier'],
       ['string_literal', 'string'], ['number_literal', 'number']]),
   },
-};
+});

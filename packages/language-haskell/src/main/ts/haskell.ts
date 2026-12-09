@@ -1,4 +1,4 @@
-import { measures } from '@repometry/tree-sitter';
+import { languageUnit, measures } from '@repometry/tree-sitter';
 import type { LanguageUnit as Grammar } from '@repometry/tree-sitter';
 import { haskellType } from '@repometry/core/internal/model/file-types.js';
 import manifest from '../resources/grammar.json' with { type: 'json' };
@@ -24,13 +24,11 @@ function parameters(node: Node): number {
 
 const decision = { flow: 'nest', decision: true } as const;
 
-export const haskell: Grammar = {
+export const haskell: Grammar = languageUnit({
   language: { ...haskellType, measures },
   tool: { package: manifest.package, version: manifest.version },
   asset: new URL('../resources/tree-sitter.wasm', import.meta.url),
-  prepareSource: text => text,
   lineBreaks: /\r\n|[\r\n]/g,
-  columns: 'codepoints',
   name,
   recoverDeclarations: true,
   rules: {
@@ -45,16 +43,13 @@ export const haskell: Grammar = {
   },
   parens: new Set(['parens']),
   comments: new Set(['comment', 'haddock']),
-  extras: new Set(),
   logicalTypes: new Set(['infix']),
   logicalOperators: new Set(['&&', '||']),
   logicalOperatorSpelling: true,
-  logicalCognitive: 'sequence',
-  moduleDepthLabel: 'Module · Control-flow depth',
   tokens: {
     candidates: new Set(['function', 'bind', 'lambda', 'lambda_case', 'alternative', 'conditional',
       'case', 'match', 'do', 'let_in', 'list_comprehension', 'data_type', 'class', 'instance']),
     kinds: new Map([['variable', 'identifier'], ['constructor', 'identifier'], ['string', 'string'],
       ['char', 'character'], ['integer', 'number'], ['float', 'number']]),
   },
-};
+});

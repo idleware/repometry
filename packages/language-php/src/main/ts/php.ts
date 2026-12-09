@@ -1,4 +1,4 @@
-import { measures } from '@repometry/tree-sitter';
+import { languageUnit, measures } from '@repometry/tree-sitter';
 import type { LanguageUnit as Grammar } from '@repometry/tree-sitter';
 import manifest from '../resources/grammar.json' with { type: 'json' };
 import { phpSyntax } from '@repometry/core/internal/model/file-type-syntax.js';
@@ -20,14 +20,12 @@ const tokens: Grammar['tokens'] = {
   ]),
 };
 
-export const php: Grammar = {
+export const php: Grammar = languageUnit({
   language: { id: 'php', label: 'PHP', color: '#4f5d95', extensions: ['.php'], measures: [...measures, 'classes'], syntax: phpSyntax },
   tool: { package: manifest.package, version: manifest.version },
   asset: new URL('../resources/tree-sitter.wasm', import.meta.url),
-  prepareSource: text => text,
   recoverDeclarations: true,
   columns: 'bytes',
-  name: node => node.childForFieldName('name')?.text,
   rules: {
     function_definition: { flow: 'function' }, method_declaration: { flow: 'function', requiresBody: true },
     anonymous_function: { flow: 'function' }, arrow_function: { flow: 'function' },
@@ -48,9 +46,8 @@ export const php: Grammar = {
     break_statement: { exit: 'label' }, continue_statement: { exit: 'label' }, goto_statement: { exit: 'label' },
     return_statement: { exit: 'return' },
   },
-  parens: new Set(['parenthesized_expression']), comments: new Set(['comment']),
   // Markup still contributes physical lines. Comparisons use only the PHP tokens.
   extras: new Set(['php_tag', 'text', 'text_interpolation']),
-  logicalTypes: new Set(['binary_expression']), logicalOperators: new Set(['&&', '||', 'and', 'or']), logicalCognitive: 'sequence',
-  moduleDepthLabel: 'Module · Control-flow depth', tokens,
-};
+  logicalTypes: new Set(['binary_expression']), logicalOperators: new Set(['&&', '||', 'and', 'or']),
+  tokens,
+});

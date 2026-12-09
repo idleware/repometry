@@ -1,4 +1,4 @@
-import { measures } from '@repometry/tree-sitter';
+import { languageUnit, measures } from '@repometry/tree-sitter';
 import type { LanguageUnit as Grammar } from '@repometry/tree-sitter';
 import manifest from '../resources/grammar.json' with { type: 'json' };
 import { zigSyntax } from '@repometry/core/internal/model/file-type-syntax.js';
@@ -62,12 +62,10 @@ const tokens: Grammar['tokens'] = {
   ]),
 };
 
-export const zig: Grammar = {
+export const zig: Grammar = languageUnit({
   language: { id: 'zig', label: 'Zig', color: '#ec915c', extensions: ['.zig'], measures: [...measures, 'classes'], syntax: zigSyntax },
   tool: { package: manifest.package, version: manifest.version },
   asset: new URL('../resources/tree-sitter.wasm', import.meta.url),
-  prepareSource: text => text,
-  columns: 'codepoints',
   name,
   recoverDeclarations: true,
   rules: {
@@ -87,12 +85,9 @@ export const zig: Grammar = {
     break_expression: jump,
     continue_expression: jump,
   },
-  parens: new Set(['parenthesized_expression']),
   comments,
-  extras: new Set(),
   logicalTypes: new Set(['binary_expression']),
   logicalOperators: new Set(['and', 'or']),
-  logicalCognitive: 'sequence',
   moduleDepthLabel: 'Module control-flow depth',
   tokens,
-};
+});

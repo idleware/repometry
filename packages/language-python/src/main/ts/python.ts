@@ -1,4 +1,4 @@
-import { measures } from '@repometry/tree-sitter';
+import { languageUnit, measures } from '@repometry/tree-sitter';
 import type { LanguageUnit as Grammar } from '@repometry/tree-sitter';
 import manifest from '../resources/grammar.json' with { type: 'json' };
 import { pythonSource } from './python-source.js';
@@ -67,13 +67,13 @@ function tokenKind(text: string, kind: string | undefined): string | undefined {
   return (kind === 'integer' || kind === 'float') && /j$/i.test(text) ? 'imaginary' : kind;
 }
 
-export const python: Grammar = {
+export const python: Grammar = languageUnit({
   language: { id: 'python', label: 'Python', color: '#3572a5', extensions: ['.py'], measures: [...measures, 'classes'], syntax: pythonSyntax },
   tool: { package: manifest.package, version: manifest.version },
   asset: new URL('../resources/tree-sitter.wasm', import.meta.url),
   decode: pythonSource, prepareSource: text => text.replace(/\r(?!\n)/g, '\n'),
   trimObservationComments: true, requireNonemptyBlock: 'block',
-  columns: 'codepoints', name: node => node.childForFieldName('name')?.text.normalize('NFKC'),
+  name: node => node.childForFieldName('name')?.text.normalize('NFKC'),
   rules: {
     function_definition: { flow: 'function' }, lambda: { flow: 'function' }, class_definition: { flow: 'class' },
     decorated_definition: { flow: 'decorated' },
@@ -86,7 +86,7 @@ export const python: Grammar = {
     dictionary_comprehension: { flow: 'sequence' }, generator_expression: { flow: 'sequence' },
     for_in_clause: { flow: 'clause' }, if_clause: { flow: 'filter' },
   },
-  parens: new Set(['parenthesized_expression']), comments: new Set(['comment']), extras: new Set(['line_continuation']),
-  logicalTypes: new Set(['boolean_operator']), logicalOperators: new Set(['and', 'or']), logicalCognitive: 'sequence',
-  parameterSeparators: new Set(['positional_separator', 'keyword_separator']), moduleDepthLabel: 'Module · Control-flow depth', tokens,
-};
+  extras: new Set(['line_continuation']),
+  logicalTypes: new Set(['boolean_operator']), logicalOperators: new Set(['and', 'or']),
+  parameterSeparators: new Set(['positional_separator', 'keyword_separator']), tokens,
+});

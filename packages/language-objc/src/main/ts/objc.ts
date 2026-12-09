@@ -1,4 +1,4 @@
-import { measures } from '@repometry/tree-sitter';
+import { languageUnit, measures } from '@repometry/tree-sitter';
 import type { LanguageUnit as Grammar } from '@repometry/tree-sitter';
 import { objcType } from '@repometry/core/internal/model/file-types.js';
 import manifest from '../resources/grammar.json' with { type: 'json' };
@@ -47,13 +47,11 @@ const functionRule = { flow: 'function', requiresBody: true, parameters } as con
 const objcBody = (node: Node) => node.namedChildren.filter(child => child.type === 'compound_statement');
 const decision = { flow: 'nest', decision: true } as const;
 
-export const objc: Grammar = {
+export const objc: Grammar = languageUnit({
   language: { ...objcType, measures: [...measures, 'classes'] },
   tool: { package: manifest.package, version: manifest.version },
   asset: new URL('../resources/tree-sitter.wasm', import.meta.url),
-  prepareSource: text => text,
   lineBreaks: /\r\n|[\r\n]/g,
-  columns: 'codepoints',
   name,
   recoverDeclarations: true,
   rules: {
@@ -75,13 +73,8 @@ export const objc: Grammar = {
     goto_statement: { exit: 'label' },
   },
   ignoredFields: { preproc_if: 'condition', preproc_elif: 'condition' },
-  parens: new Set(['parenthesized_expression']),
-  comments: new Set(['comment']),
-  extras: new Set(),
   logicalTypes: new Set(['binary_expression']),
   logicalOperators: new Set(['&&', '||']),
-  logicalCognitive: 'sequence',
-  moduleDepthLabel: 'Module · Control-flow depth',
   tokens: {
     candidates: new Set(['function_definition', 'method_definition', 'block_literal', 'class_implementation',
       'class_interface', 'compound_statement', 'if_statement', 'for_statement', 'while_statement', 'do_statement',
@@ -90,4 +83,4 @@ export const objc: Grammar = {
     kinds: new Map([['identifier', 'identifier'], ['field_identifier', 'identifier'], ['type_identifier', 'identifier'],
       ['string_literal', 'string'], ['char_literal', 'character'], ['number_literal', 'number']]),
   },
-};
+});

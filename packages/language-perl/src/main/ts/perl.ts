@@ -1,4 +1,4 @@
-import { measures } from '@repometry/tree-sitter';
+import { languageUnit, measures } from '@repometry/tree-sitter';
 import type { LanguageUnit as Grammar } from '@repometry/tree-sitter';
 import manifest from '../resources/grammar.json' with { type: 'json' };
 import { perlSyntax } from '@repometry/core/internal/model/file-type-syntax.js';
@@ -44,15 +44,12 @@ const tokens: Grammar['tokens'] = {
   normalize: (_type, text, kind) => [text, kind === 'regexp' ? undefined : kind],
 };
 
-export const perl: Grammar = {
+export const perl: Grammar = languageUnit({
   language: { id: 'perl', label: 'Perl', color: '#0298c3', extensions: ['.pl', '.pm'], measures: [...measures, 'classes'], syntax: perlSyntax },
   tool: { package: manifest.package, version: manifest.version },
   asset: new URL('../resources/tree-sitter.wasm', import.meta.url),
-  prepareSource: text => text,
   lineBreaks: /\r\n|[\r\n]/g,
-  columns: 'codepoints',
   recoverDeclarations: true,
-  name: node => node.childForFieldName('name')?.text,
   rules: {
     subroutine_declaration_statement: callable,
     method_declaration_statement: callable,
@@ -80,7 +77,7 @@ export const perl: Grammar = {
     goto_expression: { exit: 'label' },
     return_expression: { exit: 'return' },
   },
-  parens: new Set(['parenthesized_expression']), comments: new Set(['comment', 'pod']), extras: new Set(['data_section', 'eof_marker']),
+  comments: new Set(['comment', 'pod']), extras: new Set(['data_section', 'eof_marker']),
   logicalTypes: new Set(['binary_expression', 'lowprec_logical_expression']), logicalOperators: new Set(['&&', '||', 'and', 'or']),
-  logicalCognitive: 'sequence', moduleDepthLabel: 'Module · Control-flow depth', tokens,
-};
+  tokens,
+});

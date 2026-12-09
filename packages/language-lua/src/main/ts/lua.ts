@@ -1,4 +1,4 @@
-import { measures } from '@repometry/tree-sitter';
+import { languageUnit, measures } from '@repometry/tree-sitter';
 import type { LanguageUnit as Grammar } from '@repometry/tree-sitter';
 import manifest from '../resources/grammar.json' with { type: 'json' };
 import { luaSyntax } from '@repometry/core/internal/model/file-type-syntax.js';
@@ -36,14 +36,13 @@ const tokens: Grammar['tokens'] = {
   ]),
 };
 
-export const lua: Grammar = {
+export const lua: Grammar = languageUnit({
   language: {
     id: 'lua', label: 'Lua', color: '#000080', extensions: ['.lua'], measures, syntax: luaSyntax,
   },
   tool: { package: manifest.package, version: manifest.version },
   asset: new URL('../resources/tree-sitter.wasm', import.meta.url),
-  prepareSource: text => text,
-  columns: 'codepoints', name,
+  name,
   rules: {
     function_declaration: { flow: 'function', parameters: parameterCount },
     function_definition: { flow: 'function', parameters: parameterCount },
@@ -53,8 +52,7 @@ export const lua: Grammar = {
     repeat_statement: { flow: 'nest', decision: true },
     goto_statement: { exit: 'label' }, return_statement: { exit: 'return' },
   },
-  parens: new Set(['parenthesized_expression']), comments: new Set(['comment', 'hash_bang_line']),
-  extras: new Set(),
+  comments: new Set(['comment', 'hash_bang_line']),
   logicalTypes: new Set(['binary_expression']), logicalOperators: new Set(['and', 'or']), logicalCognitive: 'parent',
-  moduleDepthLabel: 'Module · Control-flow depth', tokens,
-};
+  tokens,
+});

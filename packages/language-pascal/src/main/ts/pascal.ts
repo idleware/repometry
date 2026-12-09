@@ -1,4 +1,4 @@
-import { measures } from '@repometry/tree-sitter';
+import { languageUnit, measures } from '@repometry/tree-sitter';
 import type { LanguageUnit as Grammar } from '@repometry/tree-sitter';
 import { pascalType as fileType } from '@repometry/core/internal/model/file-types.js';
 import manifest from '../resources/grammar.json' with { type: 'json' };
@@ -40,12 +40,11 @@ const callable = { flow: 'function', requiresBody: true, body, parameters } as c
 const classScope = { flow: 'class', requiresBody: true, body: (node: Node) =>
   node.namedChildren.some(child => child.type === 'kEnd') ? node.namedChildren : [] } as const;
 
-export const pascal: Grammar = {
+export const pascal: Grammar = languageUnit({
   language: { ...pascalType, extensions: [...pascalType.extensions, '.inc', '.pp'] },
   tool: { package: manifest.package, version: manifest.version },
   asset: new URL('../resources/tree-sitter.wasm', import.meta.url),
-  prepareSource: text => text,
-  columns: 'codepoints', name, recoverDeclarations: true,
+  name, recoverDeclarations: true,
   rules: {
     defProc: callable, lambda: callable,
     ...Object.fromEntries(types.map(type => [type, classScope])),
@@ -57,13 +56,12 @@ export const pascal: Grammar = {
     exceptionHandler: decision,
     goto: { exit: 'label' }, statement: { select: namedExit },
   },
-  parens: new Set(['exprParens']), comments: new Set(['comment']), extras: new Set(['pp']),
-  logicalTypes: new Set(['exprBinary']), logicalOperators: new Set(['kAnd', 'kOr']), logicalCognitive: 'sequence',
-  moduleDepthLabel: 'Module · Control-flow depth',
+  parens: new Set(['exprParens']), extras: new Set(['pp']),
+  logicalTypes: new Set(['exprBinary']), logicalOperators: new Set(['kAnd', 'kOr']),
   tokens: {
     candidates: new Set([...types, ...routines, 'if', 'ifElse', 'assignment', 'block', 'case', 'exceptionHandler',
       'for', 'foreach', 'repeat', 'statement', 'try', 'while']),
     kinds: new Map([['identifier', 'identifier'], ['literalNumber', 'number'], ['literalString', 'string'],
       ['kTrue', 'boolean'], ['kFalse', 'boolean'], ['kNil', 'null']]),
   },
-};
+});

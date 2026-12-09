@@ -1,4 +1,4 @@
-import { measures } from '@repometry/tree-sitter';
+import { languageUnit, measures } from '@repometry/tree-sitter';
 import type { LanguageUnit as Grammar } from '@repometry/tree-sitter';
 import manifest from '../resources/grammar.json' with { type: 'json' };
 import { rubySyntax } from '@repometry/core/internal/model/file-type-syntax.js';
@@ -37,13 +37,12 @@ const tokens: Grammar['tokens'] = {
   ]),
 };
 
-export const ruby: Grammar = {
+export const ruby: Grammar = languageUnit({
   language: { id: 'ruby', label: 'Ruby', color: '#701516', extensions: ['.rb'], measures: [...measures, 'classes'], syntax: rubySyntax },
   tool: { package: manifest.package, version: manifest.version },
   asset: new URL('../resources/tree-sitter.wasm', import.meta.url),
-  prepareSource: text => text,
   recoverDeclarations: true,
-  columns: 'codepoints', name,
+  name,
   rules: {
     method: { flow: 'function' }, singleton_method: { flow: 'function' }, lambda: { flow: 'function' },
     class: { flow: 'class' }, singleton_class: { flow: 'class' },
@@ -64,8 +63,8 @@ export const ruby: Grammar = {
     while_modifier: { flow: 'nest', decision: true }, until_modifier: { flow: 'nest', decision: true },
     return: { exit: 'return' },
   },
-  parens: new Set(['parenthesized_statements']), comments: new Set(['comment']),
+  parens: new Set(['parenthesized_statements']),
   extras: new Set(['empty_statement']),
   logicalTypes: new Set(['binary']), logicalOperators: new Set(['&&', '||', 'and', 'or']), logicalCognitive: 'parent',
-  moduleDepthLabel: 'Module · Control-flow depth', tokens,
-};
+  tokens,
+});

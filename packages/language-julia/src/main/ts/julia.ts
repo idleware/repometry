@@ -1,4 +1,4 @@
-import { measures } from '@repometry/tree-sitter';
+import { languageUnit, measures } from '@repometry/tree-sitter';
 import type { LanguageUnit as Grammar } from '@repometry/tree-sitter';
 import { juliaType } from '@repometry/core/internal/model/file-types.js';
 import manifest from '../resources/grammar.json' with { type: 'json' };
@@ -41,13 +41,11 @@ const decision = { flow: 'nest', decision: true } as const;
 const callable = { flow: 'function', requiresBody: true, parameters: (node: Node) => argumentsOf(node).length } as const;
 const shortMethod = { ...callable, body: (node: Node) => node.namedChildren.slice(2) };
 
-export const julia: Grammar = {
+export const julia: Grammar = languageUnit({
   language: { ...juliaType, measures: [...measures, 'classes'] },
   tool: { package: manifest.package, version: manifest.version },
   asset: new URL('../resources/tree-sitter.wasm', import.meta.url),
-  prepareSource: text => text,
   lineBreaks: /\r\n|[\r\n]/g,
-  columns: 'codepoints',
   name,
   recoverDeclarations: true,
   rules: {
@@ -70,19 +68,15 @@ export const julia: Grammar = {
     catch_clause: decision,
     return_statement: { exit: 'return' },
   },
-  parens: new Set(['parenthesized_expression']),
   comments: new Set(['line_comment', 'block_comment']),
-  extras: new Set(),
   logicalTypes: new Set(['binary_expression']),
   logicalOperators: new Set(['&&', '||']),
   logicalOperatorSpelling: true,
   logicalOperatorToken: 'operator',
-  logicalCognitive: 'sequence',
-  moduleDepthLabel: 'Module · Control-flow depth',
   tokens: {
     candidates: new Set(['function_definition', 'macro_definition', 'assignment', 'arrow_function_expression',
       'do_clause', 'block', 'if_statement', 'for_statement', 'while_statement', 'catch_clause', 'return_statement']),
     kinds: new Map([['identifier', 'identifier'], ['string_literal', 'string'], ['character_literal', 'character'],
       ['integer_literal', 'number'], ['float_literal', 'number']]),
   },
-};
+});

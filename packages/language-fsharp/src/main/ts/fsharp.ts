@@ -1,4 +1,4 @@
-import { measures } from '@repometry/tree-sitter';
+import { languageUnit, measures } from '@repometry/tree-sitter';
 import type { LanguageUnit as Grammar } from '@repometry/tree-sitter';
 import { fsharpType } from '@repometry/core/internal/model/file-types.js';
 import manifest from '../resources/grammar.json' with { type: 'json' };
@@ -67,13 +67,12 @@ const typeScope = { flow: 'class', body: (node: Node) => node.namedChildren,
 } as const;
 const decision = { flow: 'nest', decision: true } as const;
 
-export const fsharp: Grammar = {
+export const fsharp: Grammar = languageUnit({
   language: { ...fsharpType, measures: [...measures, 'classes'] },
   tool: { package: manifest.package, version: manifest.version },
   asset: new URL('../resources/tree-sitter.wasm', import.meta.url),
   prepareSource: text => text.replace(/^\uFEFF/, ' '),
   lineBreaks: /\r\n|[\r\n]/g,
-  columns: 'codepoints',
   name: declarationName,
   recoverDeclarations: true,
   trimObservationComments: true,
@@ -97,17 +96,14 @@ export const fsharp: Grammar = {
   },
   parens: new Set(['paren_expression']),
   comments: new Set(['line_comment', 'block_comment', 'xml_doc']),
-  extras: new Set(),
   logicalTypes: new Set(['infix_expression']),
   logicalOperators: new Set(['&&', '||', 'or']),
   logicalOperatorSpelling: true,
   logicalOperatorToken: 'infix_op',
-  logicalCognitive: 'sequence',
-  moduleDepthLabel: 'Module · Control-flow depth',
   tokens: {
     candidates: new Set(['function_or_value_defn', 'function_expression', 'fun_expression', 'method_or_prop_defn',
       'if_expression', 'match_expression', 'rule', 'try_expression', 'for_expression', 'while_expression']),
     kinds: new Map([['identifier', 'identifier'], ['string', 'string'], ['char', 'character'],
       ['int', 'number'], ['float', 'number']]),
   },
-};
+});

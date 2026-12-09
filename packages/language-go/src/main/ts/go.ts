@@ -1,4 +1,4 @@
-import { measures } from '@repometry/tree-sitter';
+import { languageUnit, measures } from '@repometry/tree-sitter';
 import type { LanguageUnit as Grammar } from '@repometry/tree-sitter';
 import manifest from '../resources/grammar.json' with { type: 'json' };
 import { goSyntax } from '@repometry/core/internal/model/file-type-syntax.js';
@@ -46,7 +46,7 @@ const tokens: Grammar['tokens'] = {
   normalize: (type, text, kind) => [type === 'raw_string_literal' ? text.replaceAll('\r', '') : text, text === '_' ? undefined : kind],
 };
 
-export const go: Grammar = {
+export const go: Grammar = languageUnit({
   language: { id: 'go', label: 'Go', color: '#00add8', extensions: ['.go'], measures, syntax: goSyntax },
   tool: { package: manifest.package, version: manifest.version },
   asset: new URL('../resources/tree-sitter.wasm', import.meta.url),
@@ -61,8 +61,7 @@ export const go: Grammar = {
     break_statement: { exit: 'label' }, continue_statement: { exit: 'label' }, goto_statement: { exit: 'label' },
     return_statement: { exit: 'return' },
   },
-  parens: new Set(['parenthesized_expression']), comments: new Set(['comment']), extras: new Set(),
   logicalTypes: new Set(['binary_expression']), logicalOperators: new Set(['&&', '||']), logicalCognitive: 'parent',
   parameterNames: 'name', requireFirst: 'package_clause', reportFileRange: true,
   moduleDepthLabel: 'Module control-flow depth', tokens,
-};
+});

@@ -1,4 +1,4 @@
-import { measures } from '@repometry/tree-sitter';
+import { languageUnit, measures } from '@repometry/tree-sitter';
 import type { LanguageUnit as Grammar } from '@repometry/tree-sitter';
 import manifest from '../resources/grammar.json' with { type: 'json' };
 import { elixirSyntax } from '@repometry/core/internal/model/file-type-syntax.js';
@@ -158,12 +158,11 @@ const matchArm: Rule = { decision: node => Number(patterns(node).some(item => it
 const guard: Rule = { decision: node => Number(operator(node) === 'when') };
 const elseRule: Rule = { flow: 'else' };
 
-export const elixir: Grammar = {
+export const elixir: Grammar = languageUnit({
   language: { id: 'elixir', label: 'Elixir', color: '#6e4a7e', extensions: ['.ex', '.exs'], measures: [...measures, 'classes'], syntax: elixirSyntax },
   tool: { package: manifest.package, version: manifest.version },
   asset: new URL('../resources/tree-sitter.wasm', import.meta.url),
-  prepareSource: text => text,
-  columns: 'codepoints', name,
+  name,
   rules: {
     call: { select: callRule },
     anonymous_function: { flow: 'function', body: named, parameters: node => {
@@ -176,9 +175,8 @@ export const elixir: Grammar = {
     else_block: { select: node => target(node.parent?.parent) === 'if' || target(node.parent?.parent) === 'unless' ? elseRule : undefined },
     pair: { select: node => keyword(node) === 'else:' ? elsePair(node) : undefined },
   },
-  parens: new Set(['block']), comments, extras: new Set(),
-  logicalTypes: new Set(['binary_operator']), logicalOperators: new Set(['&&', '||', 'and', 'or']), logicalCognitive: 'sequence',
-  moduleDepthLabel: 'Module · Control-flow depth',
+  parens: new Set(['block']), comments,
+  logicalTypes: new Set(['binary_operator']), logicalOperators: new Set(['&&', '||', 'and', 'or']),
   tokens: {
     candidates: new Set(['call', 'anonymous_function', 'block', 'do_block', 'else_block', 'body', 'stab_clause',
       'after_block', 'rescue_block', 'catch_block', 'binary_operator', 'list', 'tuple', 'map']),
@@ -186,7 +184,7 @@ export const elixir: Grammar = {
       ['integer', 'integer'], ['float', 'float'], ['char', 'char'], ['string', 'string'], ['charlist', 'charlist'],
       ['boolean', 'boolean'], ['nil', 'nil']]),
   },
-};
+});
 
 function elsePair(node: Node): Rule | undefined {
   const owner = target(node.parent?.parent?.parent);

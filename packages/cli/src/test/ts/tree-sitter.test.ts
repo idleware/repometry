@@ -7,6 +7,7 @@ import { test } from 'node:test';
 import { codeStructure } from '@repometry/core/internal/model/code-structure.js';
 import { codeStructure as authorStructure } from '@repometry/core';
 import { java } from '@repometry/language-java';
+import { go as goGrammar } from '@repometry/language-go';
 import { treeSitter } from '@repometry/tree-sitter';
 import type { CodeStructure } from '@repometry/core/internal/model/code-structure.js';
 import { qualitySummary } from '@repometry/core/internal/model/quality-summary.js';
@@ -105,6 +106,24 @@ async function parse(path: string, source: string | Buffer): Promise<CodeStructu
   assert.ok(codeStructure.accepts(result));
   return result;
 }
+
+test('a minimal Tree-sitter manifest reads its grammar and applies the default node rules', async () => {
+  const language = { id: 'fixture', label: 'Fixture', color: '#005577', extensions: ['.fixture'],
+    measures: ['functions', 'codeLines', 'commentLines'] as const, syntax: { lineComments: ['//'] } };
+  const manifest = treeSitter({ language, tool: goGrammar.tool, asset: goGrammar.asset,
+    rules: { function_declaration: { flow: 'function' } } });
+  assert.deepEqual(manifest.languages, [{
+    id: 'fixture', label: 'Fixture', color: '#005577', include: ['**/*.fixture'],
+    measures: language.measures, syntax: language.syntax,
+  }]);
+  const source = { path: 'example.fixture', bytes: Buffer.from('package example\n// note\nfunc act() {}\n') };
+  const [operation] = manifest.create().operations;
+  const output = await operation!.execute({ read: <T>() => source as T });
+  assert.ok(authorStructure.accepts(output));
+  assert.equal(output.functions, 1);
+  assert.equal(output.commentLines, 1);
+  assert.equal(output.cyclomaticFunctions?.[0]?.name, 'act');
+});
 
 test('the shared extractor counts a leaf parameter only when the grammar declares its type', async () => {
   const source = { path: 'Example.java', bytes: Buffer.from(

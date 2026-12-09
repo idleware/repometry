@@ -98,6 +98,21 @@ export interface Grammar {
   readonly tokens: TokenRules;
 }
 
+type RequiredGrammarFields = 'language' | 'tool' | 'asset';
+export type LanguageConfig = Pick<Grammar, RequiredGrammarFields> & Partial<Omit<Grammar, RequiredGrammarFields>>;
+
+/** Fills in the shared Tree-sitter rules while retaining the grammar's explicit choices. */
+export function languageUnit({
+  prepareSource = text => text, columns = 'codepoints', name = node => node.childForFieldName('name')?.text,
+  rules = {}, parens = new Set(['parenthesized_expression']), comments = new Set(['comment']), extras = new Set(),
+  logicalTypes = new Set(), logicalOperators = new Set(), logicalCognitive = 'sequence',
+  moduleDepthLabel = 'Module · Control-flow depth', tokens = { candidates: new Set(), kinds: new Map() },
+  ...configuration
+}: LanguageConfig): Grammar {
+  return { ...configuration, prepareSource, columns, name, rules, parens, comments, extras, logicalTypes,
+    logicalOperators, logicalCognitive, moduleDepthLabel, tokens };
+}
+
 export const measures = ['functions', 'cyclomaticComplexity', 'cognitiveComplexity', 'commentLines', 'codeLines',
   'structuralRules', 'duplication'] as const;
 

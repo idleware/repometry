@@ -1,4 +1,4 @@
-import { measures } from '@repometry/tree-sitter';
+import { languageUnit, measures } from '@repometry/tree-sitter';
 import type { LanguageUnit as Grammar } from '@repometry/tree-sitter';
 import { clojureType } from '@repometry/core/internal/model/file-types.js';
 import manifest from '../resources/grammar.json' with { type: 'json' };
@@ -104,13 +104,11 @@ function anonymousParameters(node: Node): number {
   return Number.isSafeInteger(fixed + Number(variadic)) ? fixed + Number(variadic) : 0;
 }
 
-export const clojure: Grammar = {
+export const clojure: Grammar = languageUnit({
   language: { ...clojureType, measures: [...measures, 'classes'] },
   tool: { package: manifest.package, version: manifest.version },
   asset: new URL('../resources/tree-sitter.wasm', import.meta.url),
-  prepareSource: text => text,
   lineBreaks: /\r\n|[\r\n]/g,
-  columns: 'codepoints',
   name,
   recoverDeclarations: true,
   rules: {
@@ -119,15 +117,9 @@ export const clojure: Grammar = {
   },
   ignoredFields: { dis_expr: 'value', quoting_lit: 'value', syn_quoting_lit: 'value' },
   parens: new Set(),
-  comments: new Set(['comment']),
-  extras: new Set(),
-  logicalTypes: new Set(),
-  logicalOperators: new Set(),
-  logicalCognitive: 'sequence',
-  moduleDepthLabel: 'Module · Control-flow depth',
   tokens: {
     candidates: new Set(['list_lit', 'vec_lit', 'map_lit', 'anon_fn_lit']),
     kinds: new Map([['sym_lit', 'identifier'], ['kwd_lit', 'identifier'], ['str_lit', 'string'],
       ['regex_lit', 'string'], ['char_lit', 'character'], ['num_lit', 'number']]),
   },
-};
+});

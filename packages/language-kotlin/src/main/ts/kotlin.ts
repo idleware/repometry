@@ -1,4 +1,4 @@
-import { measures } from '@repometry/tree-sitter';
+import { languageUnit, measures } from '@repometry/tree-sitter';
 import type { LanguageUnit as Grammar } from '@repometry/tree-sitter';
 import manifest from '../resources/grammar.json' with { type: 'json' };
 import { kotlinSyntax } from '@repometry/core/internal/model/file-type-syntax.js';
@@ -67,13 +67,13 @@ function literalKind(text: string): string {
   }
 }
 
-export const kotlin: Grammar = {
+export const kotlin: Grammar = languageUnit({
   language: { id: 'kotlin', label: 'Kotlin', color: '#a97bff', extensions: ['.kt', '.kts'], measures: [...measures, 'classes'], syntax: kotlinSyntax },
   tool: { package: manifest.package, version: manifest.version },
   asset: new URL('../resources/tree-sitter.wasm', import.meta.url),
   prepareSource: text => text.replace(/\r(?!\n)/g, '\n'),
   recoverDeclarations: true,
-  columns: 'codepoints', name,
+  name,
   rules: {
     function_declaration: { flow: 'function', body: functionBody, parameters: functionParameters, requiresBody: true },
     anonymous_function: { flow: 'function', body: functionBody, parameters: functionParameters, requiresBody: true },
@@ -95,7 +95,7 @@ export const kotlin: Grammar = {
     binary_expression: { decision: node => Number(node.childForFieldName('operator')?.type === '?:') },
     return_expression: { exit: 'return' },
   },
-  parens: new Set(['parenthesized_expression']), comments, extras: new Set(),
+  comments,
   logicalTypes: new Set(['binary_expression']), logicalOperators: new Set(['&&', '||']), logicalCognitive: 'parent',
-  moduleDepthLabel: 'Module · Control-flow depth', tokens,
-};
+  tokens,
+});

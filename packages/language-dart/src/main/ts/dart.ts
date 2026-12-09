@@ -1,4 +1,4 @@
-import { measures } from '@repometry/tree-sitter';
+import { languageUnit, measures } from '@repometry/tree-sitter';
 import type { LanguageUnit as Grammar } from '@repometry/tree-sitter';
 import manifest from '../resources/grammar.json' with { type: 'json' };
 import { dartSyntax } from '@repometry/core/internal/model/file-type-syntax.js';
@@ -54,13 +54,12 @@ function exceptionHandler(node: Node) {
   return parent?.type === 'try_statement' && parent.childForFieldName('body')?.id !== node.id ? decision : undefined;
 }
 
-export const dart: Grammar = {
+export const dart: Grammar = languageUnit({
   language: { id: 'dart', label: 'Dart', color: '#00b4ab', extensions: ['.dart'], measures: [...measures, 'classes'], syntax: dartSyntax },
   tool: { package: manifest.package, version: manifest.version },
   asset: new URL('../resources/tree-sitter.wasm', import.meta.url),
-  prepareSource: text => text,
   lineBreaks: /\r\n|[\r\n]/g,
-  columns: 'codepoints', name, recoverDeclarations: true,
+  name, recoverDeclarations: true,
   rules: {
     function_declaration: executable,
     method_declaration: executable,
@@ -88,14 +87,10 @@ export const dart: Grammar = {
     break_statement: { exit: 'label' },
     continue_statement: { exit: 'label' },
   },
-  parens: new Set(['parenthesized_expression']),
   comments: new Set(['comment', 'documentation_comment']),
-  extras: new Set(),
   logicalTypes: new Set(['logical_and_expression', 'logical_or_expression']),
   logicalOperators: new Set(['logical_and_operator', 'logical_or_operator']),
   namedLogicalOperators: true,
-  logicalCognitive: 'sequence',
-  moduleDepthLabel: 'Module · Control-flow depth',
   tokens: {
     candidates: new Set(['function_declaration', 'method_declaration', 'function_expression', 'lambda_expression',
       'class_definition', 'enum_declaration', 'mixin_declaration', 'extension_declaration', 'extension_type_declaration',
@@ -109,4 +104,4 @@ export const dart: Grammar = {
     ]),
     literalsWithComments: new Set(['string_literal']),
   },
-};
+});

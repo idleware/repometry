@@ -1,4 +1,4 @@
-import { measures } from '@repometry/tree-sitter';
+import { languageUnit, measures } from '@repometry/tree-sitter';
 import type { LanguageUnit as Grammar } from '@repometry/tree-sitter';
 import { fortranType } from '@repometry/core/internal/model/file-types.js';
 import manifest from '../resources/grammar.json' with { type: 'json' };
@@ -35,12 +35,11 @@ const moduleScope = { flow: 'class', countsAsClass: () => false, body: (node: No
 const alternative = (node: Node) => node.type === 'elseif_clause' || node.type === 'else_clause' ? [node] : undefined;
 const caseBranch = { decision: (node: Node) => Number(!node.namedChildren.some(child => child.type === 'default')) } as const;
 
-export const fortran: Grammar = {
+export const fortran: Grammar = languageUnit({
   language: { ...fortranType, measures: [...measures, 'classes'] },
   tool: { package: manifest.package, version: manifest.version },
   asset: new URL('../resources/tree-sitter.wasm', import.meta.url),
-  prepareSource: text => text,
-  columns: 'codepoints', name, recoverDeclarations: true,
+  name, recoverDeclarations: true,
   ignoredFields: { preproc_if: 'condition', preproc_elif: 'condition' },
   rules: {
     ...Object.fromEntries(routines.map(type => [type, { select: executableRoutine }])),
@@ -61,13 +60,11 @@ export const fortran: Grammar = {
       if (keyword === 'goto' || keyword === 'go to') return { exit: 'label' };
     } },
   },
-  parens: new Set(['parenthesized_expression']), comments: new Set(['comment']), extras: new Set(),
-  logicalTypes: new Set(['logical_expression']), logicalOperators: new Set(['.and.', '.or.']), logicalCognitive: 'sequence',
-  moduleDepthLabel: 'Module · Control-flow depth',
+  logicalTypes: new Set(['logical_expression']), logicalOperators: new Set(['.and.', '.or.']),
   tokens: {
     candidates: new Set([...routines, 'assignment_statement', 'derived_type_definition', 'do_loop', 'if_statement',
       'module', 'submodule', 'select_case_statement', 'variable_declaration', 'where_statement', 'keyword_statement']),
     kinds: new Map([['identifier', 'identifier'], ['name', 'identifier'], ['type_name', 'identifier'],
       ['number_literal', 'number'], ['string_literal', 'string'], ['boolean_literal', 'boolean']]),
   },
-};
+});

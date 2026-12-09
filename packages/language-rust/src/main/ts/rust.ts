@@ -1,4 +1,4 @@
-import { measures } from '@repometry/tree-sitter';
+import { languageUnit, measures } from '@repometry/tree-sitter';
 import type { LanguageUnit as Grammar } from '@repometry/tree-sitter';
 import manifest from '../resources/grammar.json' with { type: 'json' };
 import { rustSyntax } from '@repometry/core/internal/model/file-type-syntax.js';
@@ -58,12 +58,10 @@ const tokens: Grammar['tokens'] = {
   ]),
 };
 
-export const rust: Grammar = {
+export const rust: Grammar = languageUnit({
   language: { id: 'rust', label: 'Rust', color: '#dea584', extensions: ['.rs'], measures: [...measures, 'classes'], syntax: rustSyntax },
   tool: { package: manifest.package, version: manifest.version },
   asset: new URL('../resources/tree-sitter.wasm', import.meta.url),
-  prepareSource: text => text,
-  columns: 'codepoints',
   name,
   recoverDeclarations: true,
   rules: {
@@ -81,12 +79,9 @@ export const rust: Grammar = {
     return_expression: { exit: 'return' },
     continue_expression: { exit: 'label' },
   },
-  parens: new Set(['parenthesized_expression']),
   comments,
-  extras: new Set(),
   logicalTypes: new Set(['binary_expression']),
   logicalOperators: new Set(['&&', '||']),
-  logicalCognitive: 'sequence',
   moduleDepthLabel: 'Module control-flow depth',
   tokens,
-};
+});

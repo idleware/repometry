@@ -1,4 +1,4 @@
-import { measures } from '@repometry/tree-sitter';
+import { languageUnit, measures } from '@repometry/tree-sitter';
 import type { LanguageUnit as Grammar } from '@repometry/tree-sitter';
 import manifest from '../resources/grammar.json' with { type: 'json' };
 import { javaSyntax } from '@repometry/core/internal/model/file-type-syntax.js';
@@ -24,14 +24,12 @@ const tokens: Grammar['tokens'] = {
   ]),
 };
 
-export const java: Grammar = {
+export const java: Grammar = languageUnit({
   language: { id: 'java', label: 'Java', color: '#b07219', extensions: ['.java'], measures: [...measures, 'classes'], syntax: javaSyntax },
   tool: { package: manifest.package, version: manifest.version },
   asset: new URL('../resources/tree-sitter.wasm', import.meta.url),
   // The grammar ends // comments at LF. Normalizing lone CR preserves the source offsets.
   prepareSource: text => text.replace(/\r(?!\n)/g, '\n'),
-  columns: 'codepoints',
-  name: node => node.childForFieldName('name')?.text,
   rules: {
     method_declaration: { flow: 'function', requiresBody: true },
     constructor_declaration: { flow: 'function' },
@@ -56,14 +54,11 @@ export const java: Grammar = {
     continue_statement: { exit: 'label' },
     return_statement: { exit: 'return' },
   },
-  parens: new Set(['parenthesized_expression']),
   comments: new Set(['line_comment', 'block_comment']),
-  extras: new Set(),
   logicalTypes: new Set(['binary_expression']),
   logicalOperators: new Set(['&&', '||']),
   logicalCognitive: 'parent',
   singleParameterTypes: new Set(['identifier']),
   parameterSeparators: new Set(['receiver_parameter']),
-  moduleDepthLabel: 'Module · Control-flow depth',
   tokens,
-};
+});

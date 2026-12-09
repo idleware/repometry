@@ -1,4 +1,4 @@
-import { measures } from '@repometry/tree-sitter';
+import { languageUnit, measures } from '@repometry/tree-sitter';
 import type { LanguageUnit as Grammar } from '@repometry/tree-sitter';
 import { matlabType } from '@repometry/core/internal/model/file-types.js';
 import manifest from '../resources/grammar.json' with { type: 'json' };
@@ -30,12 +30,11 @@ function functionRegions(node: Node) {
   }
 }
 
-export const matlab: Grammar = {
+export const matlab: Grammar = languageUnit({
   language: { ...matlabType, extensions: ['.m'], measures: [...measures, 'classes'] },
   tool: { package: manifest.package, version: manifest.version },
   asset: new URL('../resources/tree-sitter.wasm', import.meta.url),
-  prepareSource: text => text,
-  columns: 'codepoints', name, recoverDeclarations: true,
+  name, recoverDeclarations: true,
   rules: {
     function_definition: { flow: 'function', parameters, functionRegions, body: node => node.namedChildren.filter(child => child.type === 'block') },
     lambda: { flow: 'function', parameters, body: node => node.childrenForFieldName('expression') },
@@ -45,12 +44,11 @@ export const matlab: Grammar = {
     for_statement: decision, while_statement: decision, catch_clause: decision,
     switch_statement: { flow: 'nest' }, case_clause: { decision: true }, return_statement: { exit: 'return' },
   },
-  parens: new Set(['parenthesis']), comments: new Set(['comment']), extras: new Set(),
-  logicalTypes: new Set(['boolean_operator']), logicalOperators: new Set(['&&', '||']), logicalCognitive: 'sequence',
-  moduleDepthLabel: 'Module · Control-flow depth',
+  parens: new Set(['parenthesis']),
+  logicalTypes: new Set(['boolean_operator']), logicalOperators: new Set(['&&', '||']),
   tokens: {
     candidates: new Set(['assignment', 'block', 'case_clause', 'class_definition', 'for_statement', 'function_definition',
       'if_statement', 'lambda', 'switch_statement', 'try_statement', 'while_statement']),
     kinds: new Map([['identifier', 'identifier'], ['number', 'number'], ['string', 'string']]),
   },
-};
+});

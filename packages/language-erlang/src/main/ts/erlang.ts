@@ -1,4 +1,4 @@
-import { measures } from '@repometry/tree-sitter';
+import { languageUnit, measures } from '@repometry/tree-sitter';
 import type { LanguageUnit as Grammar } from '@repometry/tree-sitter';
 import { erlangType } from '@repometry/core/internal/model/file-types.js';
 import manifest from '../resources/grammar.json' with { type: 'json' };
@@ -15,13 +15,11 @@ function parameters(node: Node): number {
 
 const decision = { flow: 'nest', decision: true } as const;
 
-export const erlang: Grammar = {
+export const erlang: Grammar = languageUnit({
   language: { ...erlangType, measures },
   tool: { package: manifest.package, version: manifest.version },
   asset: new URL('../resources/tree-sitter.wasm', import.meta.url),
-  prepareSource: text => text,
   lineBreaks: /\r\n|[\r\n]/g,
-  columns: 'codepoints',
   name: node => clause(node).childForFieldName('name')?.text,
   recoverDeclarations: true,
   rules: {
@@ -42,16 +40,12 @@ export const erlang: Grammar = {
     cond_match_expr: decision,
   },
   parens: new Set(['paren_expr']),
-  comments: new Set(['comment']),
-  extras: new Set(),
   logicalTypes: new Set(['binary_op_expr']),
   logicalOperators: new Set(['andalso', 'orelse']),
-  logicalCognitive: 'sequence',
-  moduleDepthLabel: 'Module · Control-flow depth',
   tokens: {
     candidates: new Set(['fun_decl', 'anonymous_fun', 'cr_clause', 'if_clause', 'catch_clause', 'case_expr', 'if_expr',
       'receive_expr', 'try_expr', 'block_expr', 'match_expr', 'call', 'list_comprehension']),
     kinds: new Map([['atom', 'identifier'], ['var', 'identifier'], ['string', 'string'], ['char', 'character'],
       ['integer', 'number'], ['float', 'number']]),
   },
-};
+});

@@ -1,4 +1,4 @@
-import { measures } from '@repometry/tree-sitter';
+import { languageUnit, measures } from '@repometry/tree-sitter';
 import type { LanguageUnit as Grammar } from '@repometry/tree-sitter';
 import manifest from '../resources/grammar.json' with { type: 'json' };
 import { csharpSyntax } from '@repometry/core/internal/model/file-type-syntax.js';
@@ -114,13 +114,11 @@ const tokens: Grammar['tokens'] = {
   ]),
 };
 
-export const csharp: Grammar = {
+export const csharp: Grammar = languageUnit({
   language: { id: 'csharp', label: 'C#', color: '#178600', extensions: ['.cs'], measures: [...measures, 'classes'], syntax: csharpSyntax },
   tool: { package: manifest.package, version: manifest.version },
   asset: new URL('../resources/tree-sitter.wasm', import.meta.url),
-  prepareSource: text => text,
   lineBreaks: /\r\n|[\n\r]/g,
-  columns: 'codepoints',
   name,
   recoverDeclarations: true,
   ignoredFields: { preproc_if: 'condition', preproc_elif: 'condition' },
@@ -140,12 +138,8 @@ export const csharp: Grammar = {
     assignment_expression: { decision: operatorDecision('??=') },
     return_statement: { exit: 'return' },
   },
-  parens: new Set(['parenthesized_expression']),
   comments,
-  extras: new Set(),
   logicalTypes: new Set(['binary_expression']),
   logicalOperators: new Set(['&&', '||']),
-  logicalCognitive: 'sequence',
-  moduleDepthLabel: 'Module · Control-flow depth',
   tokens,
-};
+});

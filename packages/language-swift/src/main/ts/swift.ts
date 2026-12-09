@@ -1,4 +1,4 @@
-import { measures } from '@repometry/tree-sitter';
+import { languageUnit, measures } from '@repometry/tree-sitter';
 import type { LanguageUnit as Grammar } from '@repometry/tree-sitter';
 import manifest from '../resources/grammar.json' with { type: 'json' };
 import { swiftSyntax } from '@repometry/core/internal/model/file-type-syntax.js';
@@ -149,22 +149,18 @@ const tokens: Grammar['tokens'] = {
   ]),
 };
 
-export const swift: Grammar = {
+export const swift: Grammar = languageUnit({
   language: { id: 'swift', label: 'Swift', color: '#f05138', extensions: ['.swift'], measures: [...measures, 'classes'], syntax: swiftSyntax },
   tool: { package: manifest.package, version: manifest.version },
   asset: new URL('../resources/tree-sitter.wasm', import.meta.url),
-  prepareSource: text => text,
-  columns: 'codepoints',
   name,
   recoverDeclarations: true,
   rules,
   parens: new Set(['tuple_expression']),
   comments,
-  extras: new Set(),
   logicalTypes: new Set(['conjunction_expression', 'disjunction_expression']),
   logicalOperators: new Set(['&&', '||']),
   logicalOperatorSpelling: true,
-  logicalCognitive: 'sequence',
   moduleDepthLabel: 'Module control-flow depth',
   tokens,
-};
+});
