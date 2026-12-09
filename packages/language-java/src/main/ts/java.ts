@@ -1,7 +1,19 @@
-import { languageUnit, measures } from '@repometry/tree-sitter';
-import type { LanguageUnit as Grammar } from '@repometry/tree-sitter';
+import type { LanguageConfig as Grammar } from '@repometry/tree-sitter';
 import manifest from '../resources/grammar.json' with { type: 'json' };
-import { javaSyntax } from '@repometry/core/internal/model/file-type-syntax.js';
+
+const javaSyntax: NonNullable<Grammar['language']['syntax']> = {
+  lineComments: ['//'],
+  blockComments: [['/*', '*/']],
+  strings: [{ quote: '"""', multiline: true }, { quote: '"' }, { quote: "'" }],
+  // JLS §3.9 reserved keywords, plus the boolean and null literals.
+  keywords: [
+    'abstract', 'assert', 'boolean', 'break', 'byte', 'case', 'catch', 'char', 'class', 'const', 'continue', 'default',
+    'do', 'double', 'else', 'enum', 'extends', 'final', 'finally', 'float', 'for', 'goto', 'if', 'implements', 'import',
+    'instanceof', 'int', 'interface', 'long', 'native', 'new', 'package', 'private', 'protected', 'public', 'return',
+    'short', 'static', 'strictfp', 'super', 'switch', 'synchronized', 'this', 'throw', 'throws', 'transient', 'try',
+    'void', 'volatile', 'while', '_', 'true', 'false', 'null',
+  ],
+};
 
 const tokens: Grammar['tokens'] = {
   candidates: new Set([
@@ -24,8 +36,8 @@ const tokens: Grammar['tokens'] = {
   ]),
 };
 
-export const java: Grammar = languageUnit({
-  language: { id: 'java', label: 'Java', color: '#b07219', extensions: ['.java'], measures: [...measures, 'classes'], syntax: javaSyntax },
+export const java: Grammar = {
+  language: { id: 'java', label: 'Java', color: '#b07219', extensions: ['.java'], syntax: javaSyntax },
   tool: { package: manifest.package, version: manifest.version },
   asset: new URL('../resources/tree-sitter.wasm', import.meta.url),
   // The grammar ends // comments at LF. Normalizing lone CR preserves the source offsets.
@@ -61,4 +73,4 @@ export const java: Grammar = languageUnit({
   singleParameterTypes: new Set(['identifier']),
   parameterSeparators: new Set(['receiver_parameter']),
   tokens,
-});
+};

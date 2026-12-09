@@ -1,10 +1,16 @@
-import { languageUnit, measures } from '@repometry/tree-sitter';
-import type { LanguageUnit as Grammar } from '@repometry/tree-sitter';
+import type { LanguageConfig as Grammar } from '@repometry/tree-sitter';
 import manifest from '../resources/grammar.json' with { type: 'json' };
 import { pythonSource } from './python-source.js';
-import { pythonSyntax } from '@repometry/core/internal/model/file-type-syntax.js';
 
-type Node = Parameters<Grammar['name']>[0];
+const pythonSyntax: NonNullable<Grammar['language']['syntax']> = { lineComments: ['#'],
+  strings: [{ quote: '"""', multiline: true }, { quote: "'''", multiline: true }, { quote: '"' }, { quote: "'" }],
+  stringPrefixes: ['r', 'u', 'b', 'f', 't', 'br', 'rb', 'fr', 'rf', 'tr', 'rt'],
+  keywords: ['False', 'None', 'True', 'and', 'as', 'assert', 'async', 'await', 'break', 'class', 'continue', 'def', 'del',
+    'elif', 'else', 'except', 'finally', 'for', 'from', 'global', 'if', 'import', 'in', 'is', 'lambda', 'nonlocal', 'not',
+    'or', 'pass', 'raise', 'return', 'try', 'while', 'with', 'yield'],
+};
+
+type Node = Parameters<NonNullable<Grammar['name']>>[0];
 
 function irrefutable(pattern: Node): boolean {
   const pending = [pattern];
@@ -67,8 +73,8 @@ function tokenKind(text: string, kind: string | undefined): string | undefined {
   return (kind === 'integer' || kind === 'float') && /j$/i.test(text) ? 'imaginary' : kind;
 }
 
-export const python: Grammar = languageUnit({
-  language: { id: 'python', label: 'Python', color: '#3572a5', extensions: ['.py'], measures: [...measures, 'classes'], syntax: pythonSyntax },
+export const python: Grammar = {
+  language: { id: 'python', label: 'Python', color: '#3572a5', extensions: ['.py'], syntax: pythonSyntax },
   tool: { package: manifest.package, version: manifest.version },
   asset: new URL('../resources/tree-sitter.wasm', import.meta.url),
   decode: pythonSource, prepareSource: text => text.replace(/\r(?!\n)/g, '\n'),
@@ -89,4 +95,4 @@ export const python: Grammar = languageUnit({
   extras: new Set(['line_continuation']),
   logicalTypes: new Set(['boolean_operator']), logicalOperators: new Set(['and', 'or']),
   parameterSeparators: new Set(['positional_separator', 'keyword_separator']), tokens,
-});
+};

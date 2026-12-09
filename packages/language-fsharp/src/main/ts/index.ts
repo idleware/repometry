@@ -1,10 +1,8 @@
 import { treeSitter } from '@repometry/tree-sitter';
 import { fsharp } from './fsharp.js';
 
-export { fsharp };
-
 const signature = { ...fsharp, asset: new URL('../resources/tree-sitter-signature.wasm', import.meta.url) };
-const parser = treeSitter(fsharp, { extensions: { '.fsi': signature } });
+const parser = treeSitter({ ...fsharp, variants: { '.fsi': signature } });
 
 export default {
   ...parser,

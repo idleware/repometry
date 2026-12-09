@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { definitions } from '@repometry/core/internal/model/measurement.js';
-import plugin, { c } from '@repometry/language-c';
+import plugin from '@repometry/language-c';
 import type { Case } from './helpers/language.js';
 import {
   cases, compareClones, expectManifest, fixtureDirectory, inspectTree, lines, metricsOf, parser, providerOf, recovery,
@@ -53,7 +53,7 @@ const validNeighbor = lines(
 
 test('C opts into tolerant measurement for .c and .h', async () => {
   await expectManifest(plugin, { id: 'language-c', tools: { 'tree-sitter-c': '0.24.2' }, languages: [['c', ['**/*.c', '**/*.h']]] });
-  assert.equal(c.recoverDeclarations, true);
+  assert.match(plugin.create().operations[0]!.implementation!, /tree-sitter-root-recovery/);
 });
 
 const prefix = 'const char *label = "🎛"; ';

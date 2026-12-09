@@ -23,7 +23,7 @@ import { pluginApi } from '@repometry/core/internal/engine/plugin.js';
 import { codeStructures } from '@repometry/core/internal/model/code-structure.js';
 import { sourceFiles, workingSnapshot } from '@repometry/core/internal/model/snapshot.js';
 import type { appliedMaintainability } from '@repometry/core/internal/profile/maintainability.js';
-import { babelProvider } from '@repometry/language-javascript';
+import { babelProvider } from '@repometry/language-javascript/internal/bundled.js';
 import { LocalReportStore } from '@repometry/report/internal/json/store/local-store.js';
 import type { FileMetricsReport } from '@repometry/report/internal/json/wire/file-metrics-model.js';
 import type { Report } from '@repometry/core/internal/model/report.js';

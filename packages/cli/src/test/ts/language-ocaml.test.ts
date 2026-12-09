@@ -2,19 +2,16 @@ import assert from 'node:assert/strict';
 import { hash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { test } from 'node:test';
-import plugin, { ocaml, ocamlInterface, ocamlLanguage } from '@repometry/language-ocaml';
-import { cases, compareClones, expectManifest, lines, parser } from './helpers/language.js';
+import plugin from '@repometry/language-ocaml';
+import { cases, compareClones, expectManifest, lines, parser, grammarAsset } from './helpers/language.js';
 
 const parse = parser(plugin, 'sample.ml');
 
 test('OCaml registers both dialects under one provider with exact official WASMs', async () => {
   await expectManifest(plugin, { id: 'language-ocaml', tools: { 'tree-sitter-ocaml': '0.25.0' }, languages: [['ocaml', ['**/*.ml', '**/*.mli']]],
-    asset: ocaml.asset, sha256: '589e0b53a78fa7b80251cf7c1193b32ccc593849d2987666c0a303f1cbd789fc' });
-  assert.deepEqual(ocamlLanguage.extensions, ['.ml', '.mli']);
-  assert.deepEqual(ocaml.language.extensions, ['.ml']);
-  assert.deepEqual(ocamlInterface.language.extensions, ['.mli']);
+    asset: grammarAsset('ocaml', 'ocaml.wasm'), sha256: '589e0b53a78fa7b80251cf7c1193b32ccc593849d2987666c0a303f1cbd789fc' });
   assert.deepEqual(plugin.create().operations.map(({ id }) => id), ['parse']);
-  assert.equal(hash('sha256', await readFile(ocamlInterface.asset)), '583838736a0f4376e437848be410b99186b9033fc19695dce954e1abd6e8e043');
+  assert.equal(hash('sha256', await readFile(grammarAsset('ocaml', 'ocaml_interface.wasm'))), '583838736a0f4376e437848be410b99186b9033fc19695dce954e1abd6e8e043');
 });
 
 cases('OCaml', parse, [{

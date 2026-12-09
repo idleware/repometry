@@ -45,7 +45,7 @@
         "packages/cli/src/main/ts/runtime.ts",
         "packages/cli/src/main/ts/plugins/built-in.ts",
         "packages/cli/src/main/resources/report/*",
-        "packages/cli/src/main/resources/language-catalog.json",
+        "packages/report/src/main/resources/language-catalog.json",
         "packages/cli/src/test/*",
         "packages/cli/package.json",
         "packages/cli/CHANGELOG.md",

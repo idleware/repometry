@@ -1,9 +1,19 @@
-import { languageUnit, measures } from '@repometry/tree-sitter';
-import type { LanguageUnit as Grammar } from '@repometry/tree-sitter';
+import type { LanguageConfig as Grammar } from '@repometry/tree-sitter';
 import manifest from '../resources/grammar.json' with { type: 'json' };
-import { zigSyntax } from '@repometry/core/internal/model/file-type-syntax.js';
 
-type Node = Parameters<Grammar['name']>[0];
+const zigSyntax: NonNullable<Grammar['language']['syntax']> = {
+  lineComments: ['//'],
+  strings: [{ quote: '"' }, { quote: "'" }],
+  keywords: [
+    'addrspace', 'align', 'allowzero', 'and', 'anyframe', 'anytype', 'asm', 'break', 'callconv',
+    'catch', 'comptime', 'const', 'continue', 'defer', 'else', 'enum', 'errdefer', 'error', 'export', 'extern',
+    'fn', 'for', 'if', 'inline', 'linksection', 'noalias', 'noinline', 'nosuspend', 'opaque', 'or', 'orelse', 'packed', 'pub',
+    'resume', 'return', 'struct', 'suspend', 'switch', 'test', 'threadlocal', 'try', 'union',
+    'unreachable', 'var', 'volatile', 'while',
+  ],
+};
+
+type Node = Parameters<NonNullable<Grammar['name']>>[0];
 
 const containers = ['struct_declaration', 'union_declaration', 'enum_declaration', 'opaque_declaration'];
 const loops = ['for_expression', 'for_statement', 'while_expression', 'while_statement'];
@@ -62,8 +72,8 @@ const tokens: Grammar['tokens'] = {
   ]),
 };
 
-export const zig: Grammar = languageUnit({
-  language: { id: 'zig', label: 'Zig', color: '#ec915c', extensions: ['.zig'], measures: [...measures, 'classes'], syntax: zigSyntax },
+export const zig: Grammar = {
+  language: { id: 'zig', label: 'Zig', color: '#ec915c', extensions: ['.zig'], syntax: zigSyntax },
   tool: { package: manifest.package, version: manifest.version },
   asset: new URL('../resources/tree-sitter.wasm', import.meta.url),
   name,
@@ -90,4 +100,4 @@ export const zig: Grammar = languageUnit({
   logicalOperators: new Set(['and', 'or']),
   moduleDepthLabel: 'Module control-flow depth',
   tokens,
-});
+};

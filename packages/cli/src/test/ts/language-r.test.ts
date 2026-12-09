@@ -1,14 +1,14 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { definitions } from '@repometry/core/internal/model/measurement.js';
-import plugin, { r } from '@repometry/language-r';
+import plugin from '@repometry/language-r';
 import { cases, compareClones, expectManifest, fixtureDirectory, inspectTree, lines, parser, providerOf } from './helpers/language.js';
 
 const parse = parser(plugin, 'example.R');
 
 test('R selects both case-sensitive source suffixes with the pinned strict grammar', async () => {
   await expectManifest(plugin, { id: 'language-r', tools: { 'tree-sitter-r': '1.3.0' }, languages: [['r', ['**/*.r', '**/*.R']]] });
-  assert.equal(r.recoverDeclarations, undefined);
+  assert.doesNotMatch(plugin.create().operations[0]!.implementation!, /tree-sitter-root-recovery/);
 });
 
 cases('R', parse, [

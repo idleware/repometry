@@ -1,13 +1,20 @@
-import { languageUnit, measures } from '@repometry/tree-sitter';
-import type { LanguageUnit as Grammar } from '@repometry/tree-sitter';
-import { pascalType as fileType } from '@repometry/core/internal/model/file-types.js';
+import type { LanguageConfig as Grammar } from '@repometry/tree-sitter';
 import manifest from '../resources/grammar.json' with { type: 'json' };
 
-type Node = Parameters<Grammar['name']>[0];
+const pascalSyntax: NonNullable<Grammar['language']['syntax']> = {
+  lineComments: ['//'], blockComments: [['{', '}'], ['(*', '*)']],
+  strings: [{ quote: "'", raw: true, doubleEnd: true }],
+  keywords: ['and', 'array', 'as', 'begin', 'case', 'class', 'const', 'constructor', 'destructor', 'do', 'downto', 'else',
+    'end', 'except', 'exit', 'false', 'finally', 'for', 'function', 'goto', 'if', 'implementation', 'in', 'interface',
+    'is', 'nil', 'not', 'of', 'on', 'or', 'procedure', 'program', 'property', 'raise', 'record', 'repeat', 'then',
+    'to', 'true', 'try', 'type', 'unit', 'until', 'uses', 'var', 'while', 'with'].flatMap(keyword => [keyword, keyword.toUpperCase()]),
+};
+
+type Node = Parameters<NonNullable<Grammar['name']>>[0];
 const types = ['declClass', 'declHelper', 'declIntf'];
 const routines = ['defProc', 'lambda'];
 const decision = { flow: 'nest', decision: true } as const;
-export const pascalType = { ...fileType, measures: [...measures, 'classes'] } as const;
+const pascalType = { id: 'pascal', label: 'Delphi/Pascal', color: '#e3f171', extensions: ['.pas', '.dpr', '.lpr'], syntax: pascalSyntax } as const;
 
 function heading(node: Node) {
   return node.childForFieldName('header') ?? node;
@@ -40,7 +47,7 @@ const callable = { flow: 'function', requiresBody: true, body, parameters } as c
 const classScope = { flow: 'class', requiresBody: true, body: (node: Node) =>
   node.namedChildren.some(child => child.type === 'kEnd') ? node.namedChildren : [] } as const;
 
-export const pascal: Grammar = languageUnit({
+export const pascal: Grammar = {
   language: { ...pascalType, extensions: [...pascalType.extensions, '.inc', '.pp'] },
   tool: { package: manifest.package, version: manifest.version },
   asset: new URL('../resources/tree-sitter.wasm', import.meta.url),
@@ -64,4 +71,4 @@ export const pascal: Grammar = languageUnit({
     kinds: new Map([['identifier', 'identifier'], ['literalNumber', 'number'], ['literalString', 'string'],
       ['kTrue', 'boolean'], ['kFalse', 'boolean'], ['kNil', 'null']]),
   },
-});
+};

@@ -1,9 +1,15 @@
-import { languageUnit, measures } from '@repometry/tree-sitter';
-import type { LanguageUnit as Grammar } from '@repometry/tree-sitter';
-import { solidityType } from '@repometry/core/internal/model/file-types.js';
+import type { LanguageConfig as Grammar } from '@repometry/tree-sitter';
 import manifest from '../resources/grammar.json' with { type: 'json' };
 
-type Node = Parameters<Grammar['name']>[0];
+const soliditySyntax: NonNullable<Grammar['language']['syntax']> = {
+  lineComments: ['//'], blockComments: [['/*', '*/']], strings: [{ quote: '"' }, { quote: "'" }],
+  keywords: ['abstract', 'assembly', 'break', 'catch', 'constructor', 'continue', 'contract', 'delete', 'do', 'else',
+    'emit', 'enum', 'error', 'event', 'external', 'fallback', 'false', 'for', 'function', 'if', 'immutable', 'import',
+    'interface', 'library', 'mapping', 'modifier', 'new', 'override', 'payable', 'pragma', 'private', 'public', 'pure',
+    'receive', 'return', 'returns', 'revert', 'struct', 'true', 'try', 'type', 'unchecked', 'using', 'view', 'virtual', 'while'],
+};
+
+type Node = Parameters<NonNullable<Grammar['name']>>[0];
 const functions = ['function_definition', 'modifier_definition', 'constructor_definition', 'fallback_receive_definition'];
 const types = ['contract_declaration', 'interface_declaration', 'library_declaration', 'struct_declaration', 'enum_declaration'];
 const decision = { flow: 'nest', decision: true } as const;
@@ -21,8 +27,8 @@ function alternate(node: Node): Node | null {
   return position < 0 ? null : node.children.slice(position + 1).find(child => child.type === 'statement') ?? null;
 }
 
-export const solidity: Grammar = languageUnit({
-  language: { ...solidityType, measures: [...measures, 'classes'] },
+export const solidity: Grammar = {
+  language: { id: 'solidity', label: 'Solidity', color: '#aa6746', extensions: ['.sol'], syntax: soliditySyntax },
   tool: { package: manifest.package, version: manifest.version },
   asset: new URL('../resources/tree-sitter.wasm', import.meta.url),
   name, recoverDeclarations: true,
@@ -42,4 +48,4 @@ export const solidity: Grammar = languageUnit({
     kinds: new Map([['identifier', 'identifier'], ['number_literal', 'number'], ['string_literal', 'string'],
       ['hex_string_literal', 'string'], ['unicode_string_literal', 'string'], ['boolean_literal', 'boolean']]),
   },
-});
+};

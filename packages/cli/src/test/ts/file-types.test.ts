@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { fileTypeId, fileTypes } from '@repometry/core/internal/model/file-types.js';
+import { fileTypeId, fileTypes } from '@repometry/report/internal/json/projections/file-types.js';
 import { reportSchema } from '@repometry/core/internal/model/report.js';
 import type { Report } from '@repometry/core/internal/model/report.js';
 import { fileMetrics } from '@repometry/report/internal/json/projections/file-metrics.js';

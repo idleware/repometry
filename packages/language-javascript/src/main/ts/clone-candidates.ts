@@ -1,11 +1,10 @@
 import { NODE_FIELDS, VISITOR_KEYS, isFunction, isStatement } from '@babel/types';
 import type { Node } from '@babel/types';
 import { createHash } from 'node:crypto';
-import type { InspectionInputs } from '@repometry/core/internal/engine/plugin.js';
-import type { Candidate, CloneSource } from '@repometry/core/internal/model/clone-source.js';
-import { lowerBound } from '@repometry/core/internal/model/source-lines.js';
-import type { SourceLines } from '@repometry/core/internal/model/source-lines.js';
 import { duplicationSettings } from '@repometry/core/internal/profile/maintainability.js';
+import { lowerBound } from '@repometry/core/internal/model/source-lines.js';
+import type { Candidate, CloneSource, InspectionInputs } from '@repometry/core';
+import type { SourceLines } from '@repometry/core/internal/model/source-lines.js';
 
 export function cloneCandidates(path: string, ast: Node, codeLines: readonly number[], source: SourceLines,
   { minCodeLines, minNodes }: NonNullable<InspectionInputs['duplication']> = duplicationSettings): CloneSource {

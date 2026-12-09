@@ -1,9 +1,32 @@
-import { languageUnit, measures } from '@repometry/tree-sitter';
-import type { LanguageUnit as Grammar } from '@repometry/tree-sitter';
-import { objcType } from '@repometry/core/internal/model/file-types.js';
+import type { LanguageConfig as Grammar } from '@repometry/tree-sitter';
 import manifest from '../resources/grammar.json' with { type: 'json' };
 
-type Node = Parameters<Grammar['name']>[0];
+const cFamily = {
+  lineComments: ['//'],
+  strings: [{ quote: '"' }, { quote: "'" }],
+  stringPrefixes: ['L', 'u', 'U', 'u8'],
+} satisfies NonNullable<Grammar['language']['syntax']>;
+
+// WG14 N3096 §6.4.1, including the alternative spellings. Line splices can hide block markers.
+const cSyntax: NonNullable<Grammar['language']['syntax']> = {
+  ...cFamily,
+  keywords: [
+    'alignas', 'alignof', 'auto', 'bool', 'break', 'case', 'char', 'const', 'constexpr', 'continue', 'default',
+    'do', 'double', 'else', 'enum', 'extern', 'false', 'float', 'for', 'goto', 'if', 'inline', 'int', 'long',
+    'nullptr', 'register', 'restrict', 'return', 'short', 'signed', 'sizeof', 'static', 'static_assert', 'struct',
+    'switch', 'thread_local', 'true', 'typedef', 'typeof', 'typeof_unqual', 'union', 'unsigned', 'void',
+    'volatile', 'while', '_Alignas', '_Alignof', '_Atomic', '_BitInt', '_Bool', '_Complex', '_Decimal128',
+    '_Decimal32', '_Decimal64', '_Generic', '_Imaginary', '_Noreturn', '_Static_assert', '_Thread_local',
+  ],
+};
+
+const objcSyntax: NonNullable<Grammar['language']['syntax']> = {
+  ...cSyntax,
+  keywords: [...cSyntax.keywords ?? [], 'BOOL', 'Class', 'IMP', 'NO', 'SEL', 'YES', 'id', 'instancetype',
+    'nil', 'self', 'super'],
+};
+
+type Node = Parameters<NonNullable<Grammar['name']>>[0];
 
 function innerDeclarator(node: Node): Node | null {
   const part = node.childForFieldName('declarator');
@@ -47,8 +70,8 @@ const functionRule = { flow: 'function', requiresBody: true, parameters } as con
 const objcBody = (node: Node) => node.namedChildren.filter(child => child.type === 'compound_statement');
 const decision = { flow: 'nest', decision: true } as const;
 
-export const objc: Grammar = languageUnit({
-  language: { ...objcType, measures: [...measures, 'classes'] },
+export const objc: Grammar = {
+  language: { id: 'objc', label: 'Objective-C', color: '#438eff', extensions: ['.m'], syntax: objcSyntax },
   tool: { package: manifest.package, version: manifest.version },
   asset: new URL('../resources/tree-sitter.wasm', import.meta.url),
   lineBreaks: /\r\n|[\r\n]/g,
@@ -83,4 +106,4 @@ export const objc: Grammar = languageUnit({
     kinds: new Map([['identifier', 'identifier'], ['field_identifier', 'identifier'], ['type_identifier', 'identifier'],
       ['string_literal', 'string'], ['char_literal', 'character'], ['number_literal', 'number']]),
   },
-});
+};

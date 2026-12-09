@@ -1,9 +1,14 @@
-import { languageUnit, measures } from '@repometry/tree-sitter';
-import type { LanguageUnit as Grammar } from '@repometry/tree-sitter';
+import type { LanguageConfig as Grammar } from '@repometry/tree-sitter';
 import manifest from '../resources/grammar.json' with { type: 'json' };
-import { luaSyntax } from '@repometry/core/internal/model/file-type-syntax.js';
 
-type Node = Parameters<Grammar['name']>[0];
+// Long brackets may use any number of equals signs; keep the viewer's forms line-scoped.
+const luaSyntax: NonNullable<Grammar['language']['syntax']> = {
+  lineComments: ['--'], strings: [{ quote: "'" }, { quote: '"' }],
+  keywords: ['and', 'break', 'do', 'else', 'elseif', 'end', 'false', 'for', 'function', 'goto', 'if', 'in',
+    'local', 'nil', 'not', 'or', 'repeat', 'return', 'then', 'true', 'until', 'while'],
+};
+
+type Node = Parameters<NonNullable<Grammar['name']>>[0];
 
 function name(node: Node): string | undefined {
   const declared = node.childForFieldName('name');
@@ -36,9 +41,9 @@ const tokens: Grammar['tokens'] = {
   ]),
 };
 
-export const lua: Grammar = languageUnit({
+export const lua: Grammar = {
   language: {
-    id: 'lua', label: 'Lua', color: '#000080', extensions: ['.lua'], measures, syntax: luaSyntax,
+    id: 'lua', label: 'Lua', color: '#000080', extensions: ['.lua'], syntax: luaSyntax,
   },
   tool: { package: manifest.package, version: manifest.version },
   asset: new URL('../resources/tree-sitter.wasm', import.meta.url),
@@ -55,4 +60,4 @@ export const lua: Grammar = languageUnit({
   comments: new Set(['comment', 'hash_bang_line']),
   logicalTypes: new Set(['binary_expression']), logicalOperators: new Set(['and', 'or']), logicalCognitive: 'parent',
   tokens,
-});
+};

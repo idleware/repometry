@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { Candidate } from '@repometry/core';
-import plugin, { swift } from '@repometry/language-swift';
-import { cases, compareClones, expectManifest, lines, parser, spans, tokenHash } from './helpers/language.js';
+import plugin from '@repometry/language-swift';
+import { cases, compareClones, expectManifest, lines, parser, spans, tokenHash, grammarAsset } from './helpers/language.js';
 
 const parse = parser(plugin, 'fixture.swift');
 
@@ -28,7 +28,7 @@ const clonesSource = lines(
 
 test('Swift claims only Swift and pins the exact upstream grammar', async () => {
   await expectManifest(plugin, { id: 'language-swift', tools: { 'tree-sitter-swift': '0.7.4+git.1522fed' }, languages: [['swift', ['**/*.swift']]],
-    asset: swift.asset, sha256: '5c5821168236840501b2656eb2d5d725f11e50c5d4b240fad8ad62fb39e4432d' });
+    asset: grammarAsset('swift'), sha256: '5c5821168236840501b2656eb2d5d725f11e50c5d4b240fad8ad62fb39e4432d' });
 });
 
 cases('Swift', parse, [{

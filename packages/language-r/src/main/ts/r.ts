@@ -1,9 +1,12 @@
-import { languageUnit, measures } from '@repometry/tree-sitter';
-import type { LanguageUnit as Grammar } from '@repometry/tree-sitter';
+import type { LanguageConfig as Grammar } from '@repometry/tree-sitter';
 import manifest from '../resources/grammar.json' with { type: 'json' };
-import { rSyntax } from '@repometry/core/internal/model/file-type-syntax.js';
 
-type Node = Parameters<Grammar['name']>[0];
+const rSyntax: NonNullable<Grammar['language']['syntax']> = {
+  lineComments: ['#'],
+  strings: [{ quote: '"' }, { quote: "'" }, { quote: '`' }],
+};
+
+type Node = Parameters<NonNullable<Grammar['name']>>[0];
 
 const assignsLeft = new Set(['<-', '<<-', '=']);
 const assignsRight = new Set(['->', '->>']);
@@ -40,8 +43,8 @@ const tokens: Grammar['tokens'] = {
   ]),
 };
 
-export const r: Grammar = languageUnit({
-  language: { id: 'r', label: 'R', color: '#198ce7', extensions: ['.r', '.R'], measures, syntax: rSyntax },
+export const r: Grammar = {
+  language: { id: 'r', label: 'R', color: '#198ce7', extensions: ['.r', '.R'], syntax: rSyntax },
   tool: { package: manifest.package, version: manifest.version },
   asset: new URL('../resources/tree-sitter.wasm', import.meta.url),
   name,
@@ -58,4 +61,4 @@ export const r: Grammar = languageUnit({
   },
   logicalTypes: new Set(['binary_operator']), logicalOperators: new Set(['&&', '||']),
   tokens,
-});
+};

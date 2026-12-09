@@ -1,10 +1,28 @@
-import { languageUnit, measures } from '@repometry/tree-sitter';
-import type { LanguageUnit as Grammar } from '@repometry/tree-sitter';
+import type { LanguageConfig as Grammar } from '@repometry/tree-sitter';
 import manifest from '../resources/grammar.json' with { type: 'json' };
-import { swiftSyntax } from '@repometry/core/internal/model/file-type-syntax.js';
 
-type Node = Parameters<Grammar['name']>[0];
-type Rule = Grammar['rules'][string];
+const swiftSyntax: NonNullable<Grammar['language']['syntax']> = {
+  lineComments: ['//'],
+  blockComments: [['/*', '*/']],
+  nestedBlockComments: true,
+  strings: [
+    ...['"', '"""'].flatMap(quote => Array.from({ length: 8 - quote.length }, (_, index) => {
+      const hashes = '#'.repeat(index + 1);
+      return { quote: hashes + quote, end: quote + hashes, raw: true, multiline: quote.length > 1 };
+    })),
+    { quote: '"""', multiline: true },
+    { quote: '"' },
+    { quote: '`' },
+  ],
+  keywords: ['associatedtype', 'class', 'deinit', 'enum', 'extension', 'fileprivate', 'func', 'import', 'init', 'inout',
+    'internal', 'let', 'open', 'operator', 'private', 'precedencegroup', 'protocol', 'public', 'rethrows', 'static',
+    'struct', 'subscript', 'typealias', 'var', 'break', 'case', 'catch', 'continue', 'default', 'defer', 'do', 'else',
+    'fallthrough', 'for', 'guard', 'if', 'in', 'repeat', 'return', 'throw', 'switch', 'where', 'while', 'Any', 'as',
+    'false', 'is', 'nil', 'self', 'Self', 'super', 'throws', 'true', 'try'],
+};
+
+type Node = Parameters<NonNullable<Grammar['name']>>[0];
+type Rule = NonNullable<Grammar['rules']>[string];
 
 const typeKinds = new Set(['actor', 'class', 'enum', 'struct']);
 const accessors = new Map([['computed_getter', 'get'], ['computed_setter', 'set'], ['computed_modify', '_modify']]);
@@ -111,7 +129,7 @@ function transfer(node: Node): Rule | undefined {
   return undefined;
 }
 
-const rules: Grammar['rules'] = {
+const rules: NonNullable<Grammar['rules']> = {
   class_declaration: { flow: 'class', requiresBody: true, body: completeType },
   protocol_declaration: { flow: 'class', requiresBody: true },
   ...Object.fromEntries(functions.map(type => [type, { flow: 'function', requiresBody: true, parameters }])),
@@ -149,8 +167,8 @@ const tokens: Grammar['tokens'] = {
   ]),
 };
 
-export const swift: Grammar = languageUnit({
-  language: { id: 'swift', label: 'Swift', color: '#f05138', extensions: ['.swift'], measures: [...measures, 'classes'], syntax: swiftSyntax },
+export const swift: Grammar = {
+  language: { id: 'swift', label: 'Swift', color: '#f05138', extensions: ['.swift'], syntax: swiftSyntax },
   tool: { package: manifest.package, version: manifest.version },
   asset: new URL('../resources/tree-sitter.wasm', import.meta.url),
   name,
@@ -163,4 +181,4 @@ export const swift: Grammar = languageUnit({
   logicalOperatorSpelling: true,
   moduleDepthLabel: 'Module control-flow depth',
   tokens,
-});
+};

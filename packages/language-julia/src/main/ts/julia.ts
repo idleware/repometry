@@ -1,9 +1,18 @@
-import { languageUnit, measures } from '@repometry/tree-sitter';
-import type { LanguageUnit as Grammar } from '@repometry/tree-sitter';
-import { juliaType } from '@repometry/core/internal/model/file-types.js';
+import type { LanguageConfig as Grammar } from '@repometry/tree-sitter';
 import manifest from '../resources/grammar.json' with { type: 'json' };
 
-type Node = Parameters<Grammar['name']>[0];
+const juliaSyntax: NonNullable<Grammar['language']['syntax']> = {
+  lineComments: ['#'],
+  blockComments: [['#=', '=#']],
+  nestedBlockComments: true,
+  strings: [{ quote: '"""', multiline: true }, { quote: '"' }, { quote: '`', multiline: true }],
+  keywords: ['abstract', 'baremodule', 'begin', 'break', 'catch', 'const', 'continue', 'do', 'else', 'elseif',
+    'end', 'export', 'false', 'finally', 'for', 'function', 'global', 'if', 'import', 'let', 'local',
+    'macro', 'module', 'mutable', 'nothing', 'primitive', 'public', 'quote', 'return', 'struct', 'true',
+    'try', 'type', 'using', 'where', 'while'],
+};
+
+type Node = Parameters<NonNullable<Grammar['name']>>[0];
 
 function head(node: Node | undefined): Node | undefined {
   for (let part = node; part; part = part.firstNamedChild ?? undefined) {
@@ -41,8 +50,8 @@ const decision = { flow: 'nest', decision: true } as const;
 const callable = { flow: 'function', requiresBody: true, parameters: (node: Node) => argumentsOf(node).length } as const;
 const shortMethod = { ...callable, body: (node: Node) => node.namedChildren.slice(2) };
 
-export const julia: Grammar = languageUnit({
-  language: { ...juliaType, measures: [...measures, 'classes'] },
+export const julia: Grammar = {
+  language: { id: 'julia', label: 'Julia', color: '#a270ba', extensions: ['.jl'], syntax: juliaSyntax },
   tool: { package: manifest.package, version: manifest.version },
   asset: new URL('../resources/tree-sitter.wasm', import.meta.url),
   lineBreaks: /\r\n|[\r\n]/g,
@@ -79,4 +88,4 @@ export const julia: Grammar = languageUnit({
     kinds: new Map([['identifier', 'identifier'], ['string_literal', 'string'], ['character_literal', 'character'],
       ['integer_literal', 'number'], ['float_literal', 'number']]),
   },
-});
+};

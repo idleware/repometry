@@ -2,8 +2,8 @@ import assert from 'node:assert/strict';
 import { hash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { test } from 'node:test';
-import plugin, { rust } from '@repometry/language-rust';
-import { cases, compareClones, lines, parser, recovery, spans, tokenHash } from './helpers/language.js';
+import plugin from '@repometry/language-rust';
+import { cases, compareClones, lines, parser, recovery, spans, tokenHash, grammarAsset } from './helpers/language.js';
 
 const parse = parser(plugin, 'fixture.rs');
 
@@ -38,7 +38,7 @@ test('Rust public manifest claims only Rust files and pins the official parser',
     measures: ['functions', 'cyclomaticComplexity', 'cognitiveComplexity', 'commentLines', 'codeLines',
       'checks', 'duplication', 'classes'],
   });
-  assert.equal(hash('sha256', await readFile(rust.asset)), '24c89bd9252255e4aebbcbd7d2d308bd92c86dd95a130fdc80efa49577b8d738');
+  assert.equal(hash('sha256', await readFile(grammarAsset('rust'))), '24c89bd9252255e4aebbcbd7d2d308bd92c86dd95a130fdc80efa49577b8d738');
 });
 
 cases('Rust', parse, [{

@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { fileTypes } from '@repometry/core/internal/model/file-types.js';
+import { fileTypes } from '@repometry/report/internal/json/projections/file-types.js';
 import { isLanguageSyntax } from '@repometry/core/internal/model/language.js';
-import { python } from '@repometry/language-python';
-import { ruby } from '@repometry/language-ruby';
-import { babelProvider } from '@repometry/language-javascript';
+import python from '@repometry/language-python';
+import ruby from '@repometry/language-ruby';
+import { babelProvider } from '@repometry/language-javascript/internal/bundled.js';
 import { defaultLanguages } from '../../main/ts/compose/languages.js';
 import { useLanguages } from '@repometry/report/internal/html/app/viewer-languages.js';
 import { sourceTokenizer } from '@repometry/report/internal/html/app/viewer-highlight.js';
@@ -203,10 +203,10 @@ test('a declared syntax still wins over the viewer scanner for its format', () =
   assert.deepEqual(sourceTokenizer('a.yml')('name: x'), [['k', 'name'], ['', ': x']]);
 });
 
-test('code languages are coloured from core without their plugin, and the plugins reuse that data', () => {
-  assert.equal(defaultLanguages.syntax('python'), python.language.syntax);
+test('the generated fallback preserves syntax for languages with no installed parser', () => {
+  assert.deepEqual(defaultLanguages.syntax('python'), python.languages?.[0]?.syntax);
   assert.deepEqual(kinds(tokenizer(defaultLanguages.syntax('python'))('def f(): return None'), 'k'), ['def', 'return', 'None']);
-  assert.equal(defaultLanguages.syntax('ruby'), ruby.language.syntax);
+  assert.deepEqual(defaultLanguages.syntax('ruby'), ruby.languages?.[0]?.syntax);
   for (const id of ['javascript', 'typescript', 'go', 'rust', 'java', 'kotlin', 'csharp', 'dart', 'swift', 'scala',
     'elixir', 'r', 'zig', 'hcl', 'lua', 'ruby', 'php', 'perl', 'ocaml', 'batch', 'scss', 'less', 'css', 'c', 'cpp']) {
     assert.ok(isLanguageSyntax(defaultLanguages.syntax(id)), id);

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import plugin, { bash } from '@repometry/language-bash';
-import { cases, compareClones, expectManifest, fixtureDirectory, inspectTree, lines, parser, spans, tokenHash } from './helpers/language.js';
+import plugin from '@repometry/language-bash';
+import { cases, compareClones, expectManifest, fixtureDirectory, inspectTree, lines, parser, spans, tokenHash, grammarAsset } from './helpers/language.js';
 
 const parse = parser(plugin, 'fixture.bash');
 const outerError = lines('{', 'before() { :; }', 'broken() { ) }', 'after() { return 0; }');
@@ -30,7 +30,7 @@ const clones = lines(
 test('Bash advertises only the two Bash suffixes and the exact official artifact', async () => {
   await expectManifest(plugin, { id: 'language-bash', tools: { 'tree-sitter-bash': '0.25.1' },
     languages: [['bash', ['**/*.sh', '**/*.bash']]],
-    asset: bash.asset, sha256: '8292919c88a0f7d3fb31d0cd0253ca5a9531bc1ede82b0537f2c63dd8abe6a7a' });
+    asset: grammarAsset('bash'), sha256: '8292919c88a0f7d3fb31d0cd0253ca5a9531bc1ede82b0537f2c63dd8abe6a7a' });
   assert.equal(plugin.languages?.[0]?.syntax, undefined);
 });
 

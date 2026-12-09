@@ -1,9 +1,19 @@
-import { languageUnit, measures } from '@repometry/tree-sitter';
-import type { LanguageUnit as Grammar } from '@repometry/tree-sitter';
+import type { LanguageConfig as Grammar } from '@repometry/tree-sitter';
 import manifest from '../resources/grammar.json' with { type: 'json' };
-import { scalaSyntax } from '@repometry/core/internal/model/file-type-syntax.js';
 
-type Node = Parameters<Grammar['name']>[0];
+const scalaSyntax: NonNullable<Grammar['language']['syntax']> = {
+  lineComments: ['//'],
+  blockComments: [['/*', '*/']],
+  nestedBlockComments: true,
+  strings: [{ quote: '"""', multiline: true, raw: true }, { quote: '"' }, { quote: '`' }],
+  stringPrefixes: ['s', 'f', 'raw'],
+  keywords: ['abstract', 'case', 'catch', 'class', 'def', 'do', 'else', 'enum', 'export', 'extends', 'false', 'final',
+    'finally', 'for', 'forSome', 'given', 'if', 'implicit', 'import', 'lazy', 'match', 'new', 'null', 'object',
+    'override', 'package', 'private', 'protected', 'return', 'sealed', 'super', 'then', 'this', 'throw', 'trait',
+    'true', 'try', 'type', 'val', 'var', 'while', 'with', 'yield'],
+};
+
+type Node = Parameters<NonNullable<Grammar['name']>>[0];
 
 const comments = new Set(['comment', 'block_comment']);
 const cases = new Set(['case_block', 'indented_cases']);
@@ -70,8 +80,8 @@ const tokens: Grammar['tokens'] = {
   literalsWithComments: new Set(['interpolated_string']),
 };
 
-export const scala: Grammar = languageUnit({
-  language: { id: 'scala', label: 'Scala', color: '#c22d40', extensions: ['.scala'], measures: [...measures, 'classes'], syntax: scalaSyntax },
+export const scala: Grammar = {
+  language: { id: 'scala', label: 'Scala', color: '#c22d40', extensions: ['.scala'], syntax: scalaSyntax },
   tool: { package: manifest.package, version: manifest.version },
   asset: new URL('../resources/tree-sitter.wasm', import.meta.url),
   rules: {
@@ -102,4 +112,4 @@ export const scala: Grammar = languageUnit({
   logicalTypes: new Set(['infix_expression']), logicalOperators: new Set(['&&', '||']),
   logicalOperatorSpelling: true,
   tokens,
-});
+};

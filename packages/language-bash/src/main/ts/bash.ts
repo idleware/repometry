@@ -1,8 +1,7 @@
-import { languageUnit, measures } from '@repometry/tree-sitter';
-import type { LanguageUnit as Grammar } from '@repometry/tree-sitter';
+import type { LanguageConfig as Grammar } from '@repometry/tree-sitter';
 import manifest from '../resources/grammar.json' with { type: 'json' };
 
-type Node = Parameters<Grammar['name']>[0];
+type Node = Parameters<NonNullable<Grammar['name']>>[0];
 
 const branch = { flow: 'nest', decision: true } as const;
 const returns = { exit: 'return' } as const;
@@ -31,8 +30,8 @@ const tokens: Grammar['tokens'] = {
   ]),
 };
 
-export const bash: Grammar = languageUnit({
-  language: { id: 'bash', label: 'Bash', color: '#89e051', extensions: ['.sh', '.bash'], measures },
+export const bash: Grammar = {
+  language: { id: 'bash', label: 'Bash', color: '#89e051', extensions: ['.sh', '.bash'] },
   tool: { package: manifest.package, version: manifest.version },
   asset: new URL('../resources/tree-sitter.wasm', import.meta.url),
   recoverDeclarations: true,
@@ -53,4 +52,4 @@ export const bash: Grammar = languageUnit({
   logicalOperators: new Set(['&&', '||']),
   moduleDepthLabel: 'Module control-flow depth',
   tokens,
-});
+};

@@ -1,9 +1,9 @@
 import type { Node } from '@babel/types';
-import { findingResult } from '@repometry/core/internal/engine/author-contracts.js';
-import type { Finding, FindingResult } from '@repometry/core/internal/engine/author-contracts.js';
-import { bundledPlugin, pluginManifestSchema } from '@repometry/core/internal/engine/plugin-manifest.js';
-import { sourceFile, utf8 } from '@repometry/core/internal/model/snapshot.js';
+import { findingResult, pluginManifestSchema, sourceFile } from '@repometry/core';
 import { SourceLines } from '@repometry/core/internal/model/source-lines.js';
+import { bundledPlugin } from '@repometry/core/internal/engine/plugin-manifest.js';
+import { utf8 } from '@repometry/core/internal/model/snapshot.js';
+import type { Finding, FindingResult } from '@repometry/core';
 import { jsTsExtensions } from './extensions.js';
 import { babelTools, parseBabel } from './babel-parse.js';
 import { collectBindings, memberName, propertyKey, resolveImport, unwrap, walk } from './js-security-bindings.js';

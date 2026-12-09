@@ -6,10 +6,13 @@ import type { DataContract } from '@repometry/core/internal/engine/plugin.js';
 import { findingResult } from '@repometry/core/internal/model/finding.js';
 import type { Finding } from '@repometry/core/internal/model/finding.js';
 import { sourceFile, workingSnapshot } from '@repometry/core/internal/model/snapshot.js';
-import { javascriptType, typescriptType } from '@repometry/core/internal/model/file-types.js';
-import { jsSecurity } from '@repometry/language-javascript';
+import { fileTypesById } from '@repometry/report/internal/json/projections/file-types.js';
+import { jsSecurity } from '@repometry/language-javascript/internal/bundled.js';
 
-const jsTsExtensions = [...javascriptType.extensions, ...typescriptType.extensions];
+const javascriptType = fileTypesById.get('javascript')!;
+const typescriptType = fileTypesById.get('typescript')!;
+
+const jsTsExtensions = [...javascriptType.extensions!, ...typescriptType.extensions!];
 
 async function scanBytes(path: string, bytes: Uint8Array): Promise<readonly Finding[]> {
   const file = { path, bytes };

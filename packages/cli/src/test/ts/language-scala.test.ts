@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { definitions } from '@repometry/core/internal/model/measurement.js';
-import plugin, { scala } from '@repometry/language-scala';
+import plugin from '@repometry/language-scala';
 import {
   cases, compareClones, expectManifest, fixtureDirectory, flowCases, inspectTree, lines, metricsOf, parser, providerOf,
 } from './helpers/language.js';
@@ -10,7 +10,7 @@ const parse = parser(plugin, 'example.scala');
 
 test('Scala publishes its pinned parser and limits the selector to .scala', async () => {
   await expectManifest(plugin, { id: 'language-scala', tools: { 'tree-sitter-scala': '0.26.14' }, languages: [['scala', ['**/*.scala']]] });
-  assert.equal(scala.language.color, '#c22d40');
+  assert.equal(plugin.languages?.[0]?.color, '#c22d40');
 });
 
 const flows = [

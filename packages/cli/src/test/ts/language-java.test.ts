@@ -2,15 +2,15 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { test } from 'node:test';
 import { isLanguageSyntax } from '@repometry/core/internal/model/language.js';
-import manifest, { java } from '@repometry/language-java';
-import { cases, compareClones, expectManifest, parser } from './helpers/language.js';
+import manifest from '@repometry/language-java';
+import { cases, compareClones, expectManifest, parser, grammarAsset } from './helpers/language.js';
 
 const parse = parser(manifest, 'Sample.java');
 
 test('Java ships its pinned grammar and lexical data in a language manifest', async () => {
-  const provenance = JSON.parse(await readFile(new URL('grammar.json', java.asset), 'utf8'));
+  const provenance = JSON.parse(await readFile(new URL('grammar.json', grammarAsset('java')), 'utf8'));
   await expectManifest(manifest, { id: 'language-java', tools: { 'tree-sitter-java': '0.23.5' }, languages: [['java', ['**/*.java']]],
-    asset: java.asset, sha256: provenance.sha256 });
+    asset: grammarAsset('java'), sha256: provenance.sha256 });
   assert.equal(manifest.category, 'language');
   const [language] = manifest.languages!;
   assert.deepEqual(language?.measures, [
@@ -29,7 +29,7 @@ test('Java ships its pinned grammar and lexical data in a language manifest', as
   assert.equal(provenance.version, '0.23.5');
   assert.equal(provenance.license, 'MIT');
   assert.match(provenance.integrity, /^sha512-/);
-  assert.match(await readFile(new URL('tree-sitter.LICENSE', java.asset), 'utf8'), /Permission is hereby granted/);
+  assert.match(await readFile(new URL('tree-sitter.LICENSE', grammarAsset('java')), 'utf8'), /Permission is hereby granted/);
 });
 
 // Name, line, column, cyclomatic and cognitive complexity of each function in the declarations fixture.

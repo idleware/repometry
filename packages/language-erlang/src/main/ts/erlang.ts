@@ -1,9 +1,14 @@
-import { languageUnit, measures } from '@repometry/tree-sitter';
-import type { LanguageUnit as Grammar } from '@repometry/tree-sitter';
-import { erlangType } from '@repometry/core/internal/model/file-types.js';
+import type { LanguageConfig as Grammar } from '@repometry/tree-sitter';
 import manifest from '../resources/grammar.json' with { type: 'json' };
 
-type Node = Parameters<Grammar['name']>[0];
+const erlangSyntax: NonNullable<Grammar['language']['syntax']> = {
+  lineComments: ['%'],
+  strings: [{ quote: '"' }, { quote: "'" }],
+  keywords: ['after', 'and', 'andalso', 'begin', 'case', 'catch', 'div', 'else', 'end', 'fun', 'if',
+    'maybe', 'not', 'of', 'or', 'orelse', 'receive', 'rem', 'try', 'when', 'xor'],
+};
+
+type Node = Parameters<NonNullable<Grammar['name']>>[0];
 
 function clause(node: Node): Node {
   return node.childForFieldName('clause') ?? node;
@@ -15,8 +20,8 @@ function parameters(node: Node): number {
 
 const decision = { flow: 'nest', decision: true } as const;
 
-export const erlang: Grammar = languageUnit({
-  language: { ...erlangType, measures },
+export const erlang: Grammar = {
+  language: { id: 'erlang', label: 'Erlang', color: '#b83998', extensions: ['.erl', '.hrl'], syntax: erlangSyntax },
   tool: { package: manifest.package, version: manifest.version },
   asset: new URL('../resources/tree-sitter.wasm', import.meta.url),
   lineBreaks: /\r\n|[\r\n]/g,
@@ -48,4 +53,4 @@ export const erlang: Grammar = languageUnit({
     kinds: new Map([['atom', 'identifier'], ['var', 'identifier'], ['string', 'string'], ['char', 'character'],
       ['integer', 'number'], ['float', 'number']]),
   },
-});
+};

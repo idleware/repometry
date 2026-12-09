@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { definitions } from '@repometry/core/internal/model/measurement.js';
-import plugin, { hcl } from '@repometry/language-hcl';
+import plugin from '@repometry/language-hcl';
 import { cases, compareClones, fixtureDirectory, inspectTree, metricsOf, parser, providerOf, writeFiles } from './helpers/language.js';
 
 const blocks = 'repometry.hcl-blocks/v1';
@@ -15,7 +15,7 @@ test('HCL declares its native suffixes, line and clone measures, and source colo
     measures: ['codeLines', 'commentLines', 'duplication'],
     syntax: { lineComments: ['#', '//'], strings: [{ quote: '"' }], keywords: ['true', 'false', 'null'] },
   }]);
-  assert.deepEqual(hcl.language.extensions, ['.tf', '.tfvars', '.hcl']);
+  assert.deepEqual(plugin.languages?.[0]?.include.map(pattern => pattern.slice(4)), ['.tf', '.tfvars', '.hcl']);
 });
 
 const settings = (indent: string) => Array.from({ length: 18 }, (_, index) => indent + 'setting' + index + ' = true');

@@ -1,9 +1,15 @@
-import { languageUnit, measures } from '@repometry/tree-sitter';
-import type { LanguageUnit as Grammar } from '@repometry/tree-sitter';
-import { matlabType } from '@repometry/core/internal/model/file-types.js';
+import type { LanguageConfig as Grammar } from '@repometry/tree-sitter';
 import manifest from '../resources/grammar.json' with { type: 'json' };
 
-type Node = Parameters<Grammar['name']>[0];
+const matlabSyntax: NonNullable<Grammar['language']['syntax']> = {
+  lineComments: ['%'], blockComments: [['%{', '%}']],
+  strings: [{ quote: "'", raw: true, doubleEnd: true }, { quote: '"', raw: true, doubleEnd: true }],
+  keywords: ['arguments', 'break', 'case', 'catch', 'classdef', 'continue', 'else', 'elseif', 'end', 'enumeration',
+    'events', 'for', 'function', 'if', 'methods', 'otherwise', 'parfor', 'persistent', 'properties', 'return', 'spmd',
+    'switch', 'try', 'while'],
+};
+
+type Node = Parameters<NonNullable<Grammar['name']>>[0];
 const decision = { flow: 'nest', decision: true } as const;
 const alternative = (node: Node) => node.type === 'elseif_clause' || node.type === 'else_clause' ? [node] : undefined;
 
@@ -30,8 +36,8 @@ function functionRegions(node: Node) {
   }
 }
 
-export const matlab: Grammar = languageUnit({
-  language: { ...matlabType, extensions: ['.m'], measures: [...measures, 'classes'] },
+export const matlab: Grammar = {
+  language: { id: 'matlab', label: 'MATLAB', color: '#e16737', syntax: matlabSyntax, extensions: ['.m'] },
   tool: { package: manifest.package, version: manifest.version },
   asset: new URL('../resources/tree-sitter.wasm', import.meta.url),
   name, recoverDeclarations: true,
@@ -51,4 +57,4 @@ export const matlab: Grammar = languageUnit({
       'if_statement', 'lambda', 'switch_statement', 'try_statement', 'while_statement']),
     kinds: new Map([['identifier', 'identifier'], ['number', 'number'], ['string', 'string']]),
   },
-});
+};

@@ -1,9 +1,17 @@
-import { languageUnit, measures } from '@repometry/tree-sitter';
-import type { LanguageUnit as Grammar } from '@repometry/tree-sitter';
+import type { LanguageConfig as Grammar } from '@repometry/tree-sitter';
 import manifest from '../resources/grammar.json' with { type: 'json' };
-import { dartSyntax } from '@repometry/core/internal/model/file-type-syntax.js';
 
-type Node = Parameters<Grammar['name']>[0];
+const dartSyntax: NonNullable<Grammar['language']['syntax']> = {
+  lineComments: ['//'],
+  strings: [{ quote: '"' }, { quote: "'" }],
+  keywords: [
+    'assert', 'break', 'case', 'catch', 'class', 'const', 'continue', 'default', 'do', 'else', 'enum', 'extends',
+    'false', 'final', 'finally', 'for', 'if', 'in', 'is', 'new', 'null', 'rethrow', 'return', 'super', 'switch',
+    'this', 'throw', 'true', 'try', 'var', 'void', 'while', 'with',
+  ],
+};
+
+type Node = Parameters<NonNullable<Grammar['name']>>[0];
 
 function declarationSignature(node: Node): Node | null {
   const signature = node.childForFieldName('signature');
@@ -54,8 +62,8 @@ function exceptionHandler(node: Node) {
   return parent?.type === 'try_statement' && parent.childForFieldName('body')?.id !== node.id ? decision : undefined;
 }
 
-export const dart: Grammar = languageUnit({
-  language: { id: 'dart', label: 'Dart', color: '#00b4ab', extensions: ['.dart'], measures: [...measures, 'classes'], syntax: dartSyntax },
+export const dart: Grammar = {
+  language: { id: 'dart', label: 'Dart', color: '#00b4ab', extensions: ['.dart'], syntax: dartSyntax },
   tool: { package: manifest.package, version: manifest.version },
   asset: new URL('../resources/tree-sitter.wasm', import.meta.url),
   lineBreaks: /\r\n|[\r\n]/g,
@@ -104,4 +112,4 @@ export const dart: Grammar = languageUnit({
     ]),
     literalsWithComments: new Set(['string_literal']),
   },
-});
+};

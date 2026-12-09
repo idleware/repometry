@@ -1,7 +1,19 @@
-import { languageUnit, measures } from '@repometry/tree-sitter';
-import type { LanguageUnit as Grammar } from '@repometry/tree-sitter';
+import type { LanguageConfig as Grammar } from '@repometry/tree-sitter';
 import manifest from '../resources/grammar.json' with { type: 'json' };
-import { phpSyntax } from '@repometry/core/internal/model/file-type-syntax.js';
+
+// PHP Manual, Appendix: List of Keywords, plus the true, false and null constants. Heredocs stay plain.
+const phpSyntax: NonNullable<Grammar['language']['syntax']> = {
+  lineComments: ['//', '#'],
+  blockComments: [['/*', '*/']],
+  strings: [{ quote: '"' }, { quote: "'" }, { quote: '`' }],
+  keywords: ['__halt_compiler', 'abstract', 'and', 'array', 'as', 'break', 'callable', 'case', 'catch', 'class', 'clone',
+    'const', 'continue', 'declare', 'default', 'do', 'echo', 'else', 'elseif', 'empty', 'enddeclare', 'endfor',
+    'endforeach', 'endif', 'endswitch', 'endwhile', 'enum', 'eval', 'exit', 'extends', 'false', 'final', 'finally', 'fn',
+    'for', 'foreach', 'function', 'global', 'goto', 'if', 'implements', 'include', 'include_once', 'instanceof',
+    'insteadof', 'interface', 'isset', 'list', 'match', 'namespace', 'new', 'null', 'or', 'print', 'private',
+    'protected', 'public', 'readonly', 'require', 'require_once', 'return', 'static', 'switch', 'throw', 'trait', 'true',
+    'try', 'unset', 'use', 'var', 'while', 'xor', 'yield'],
+};
 
 const tokens: Grammar['tokens'] = {
   candidates: new Set([
@@ -20,8 +32,8 @@ const tokens: Grammar['tokens'] = {
   ]),
 };
 
-export const php: Grammar = languageUnit({
-  language: { id: 'php', label: 'PHP', color: '#4f5d95', extensions: ['.php'], measures: [...measures, 'classes'], syntax: phpSyntax },
+export const php: Grammar = {
+  language: { id: 'php', label: 'PHP', color: '#4f5d95', extensions: ['.php'], syntax: phpSyntax },
   tool: { package: manifest.package, version: manifest.version },
   asset: new URL('../resources/tree-sitter.wasm', import.meta.url),
   recoverDeclarations: true,
@@ -50,4 +62,4 @@ export const php: Grammar = languageUnit({
   extras: new Set(['php_tag', 'text', 'text_interpolation']),
   logicalTypes: new Set(['binary_expression']), logicalOperators: new Set(['&&', '||', 'and', 'or']),
   tokens,
-});
+};

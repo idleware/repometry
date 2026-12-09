@@ -1,9 +1,26 @@
-import { languageUnit, measures } from '@repometry/tree-sitter';
-import type { LanguageUnit as Grammar } from '@repometry/tree-sitter';
+import type { LanguageConfig as Grammar } from '@repometry/tree-sitter';
 import manifest from '../resources/grammar.json' with { type: 'json' };
-import { csharpSyntax } from '@repometry/core/internal/model/file-type-syntax.js';
 
-type Node = Parameters<Grammar['name']>[0];
+const csharpSyntax: NonNullable<Grammar['language']['syntax']> = {
+  lineComments: ['//'],
+  blockComments: [['/*', '*/']],
+  strings: [
+    { quote: '@"', end: '"', multiline: true, raw: true, doubleEnd: true },
+    { quote: '"""', multiline: true, raw: true },
+    { quote: '"' },
+    { quote: "'" },
+  ],
+  stringPrefixes: ['$'],
+  keywords: ['abstract', 'as', 'base', 'bool', 'break', 'byte', 'case', 'catch', 'char', 'checked', 'class', 'const',
+    'continue', 'decimal', 'default', 'delegate', 'do', 'double', 'else', 'enum', 'event', 'explicit', 'extern', 'false',
+    'finally', 'fixed', 'float', 'for', 'foreach', 'goto', 'if', 'implicit', 'in', 'int', 'interface', 'internal',
+    'is', 'lock', 'long', 'namespace', 'new', 'null', 'object', 'operator', 'out', 'override', 'params', 'private',
+    'protected', 'public', 'readonly', 'ref', 'return', 'sbyte', 'sealed', 'short', 'sizeof', 'stackalloc', 'static',
+    'string', 'struct', 'switch', 'this', 'throw', 'true', 'try', 'typeof', 'uint', 'ulong', 'unchecked', 'unsafe',
+    'ushort', 'using', 'virtual', 'void', 'volatile', 'while'],
+};
+
+type Node = Parameters<NonNullable<Grammar['name']>>[0];
 
 const classTypes = ['class_declaration', 'struct_declaration', 'interface_declaration', 'enum_declaration', 'record_declaration'];
 const functionTypes = [
@@ -114,8 +131,8 @@ const tokens: Grammar['tokens'] = {
   ]),
 };
 
-export const csharp: Grammar = languageUnit({
-  language: { id: 'csharp', label: 'C#', color: '#178600', extensions: ['.cs'], measures: [...measures, 'classes'], syntax: csharpSyntax },
+export const csharp: Grammar = {
+  language: { id: 'csharp', label: 'C#', color: '#178600', extensions: ['.cs'], syntax: csharpSyntax },
   tool: { package: manifest.package, version: manifest.version },
   asset: new URL('../resources/tree-sitter.wasm', import.meta.url),
   lineBreaks: /\r\n|[\n\r]/g,
@@ -142,4 +159,4 @@ export const csharp: Grammar = languageUnit({
   logicalTypes: new Set(['binary_expression']),
   logicalOperators: new Set(['&&', '||']),
   tokens,
-});
+};

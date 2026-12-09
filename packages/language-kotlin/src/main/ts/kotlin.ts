@@ -1,9 +1,17 @@
-import { languageUnit, measures } from '@repometry/tree-sitter';
-import type { LanguageUnit as Grammar } from '@repometry/tree-sitter';
+import type { LanguageConfig as Grammar } from '@repometry/tree-sitter';
 import manifest from '../resources/grammar.json' with { type: 'json' };
-import { kotlinSyntax } from '@repometry/core/internal/model/file-type-syntax.js';
 
-type Node = Parameters<Grammar['name']>[0];
+const kotlinSyntax: NonNullable<Grammar['language']['syntax']> = {
+  lineComments: ['//'],
+  blockComments: [['/*', '*/']],
+  nestedBlockComments: true,
+  strings: [{ quote: '"""', multiline: true, raw: true }, { quote: '"' }, { quote: "'" }, { quote: '`' }],
+  keywords: ['as', 'break', 'class', 'continue', 'do', 'else', 'false', 'for', 'fun', 'if', 'in', 'interface', 'is',
+    'null', 'object', 'package', 'return', 'super', 'this', 'throw', 'true', 'try', 'typealias', 'typeof', 'val', 'var',
+    'when', 'while'],
+};
+
+type Node = Parameters<NonNullable<Grammar['name']>>[0];
 
 const comments = new Set(['line_comment', 'block_comment', 'shebang']);
 const functionBody = (node: Node) => node.namedChildren.filter(child => child.type === 'function_body');
@@ -67,8 +75,8 @@ function literalKind(text: string): string {
   }
 }
 
-export const kotlin: Grammar = languageUnit({
-  language: { id: 'kotlin', label: 'Kotlin', color: '#a97bff', extensions: ['.kt', '.kts'], measures: [...measures, 'classes'], syntax: kotlinSyntax },
+export const kotlin: Grammar = {
+  language: { id: 'kotlin', label: 'Kotlin', color: '#a97bff', extensions: ['.kt', '.kts'], syntax: kotlinSyntax },
   tool: { package: manifest.package, version: manifest.version },
   asset: new URL('../resources/tree-sitter.wasm', import.meta.url),
   prepareSource: text => text.replace(/\r(?!\n)/g, '\n'),
@@ -98,4 +106,4 @@ export const kotlin: Grammar = languageUnit({
   comments,
   logicalTypes: new Set(['binary_expression']), logicalOperators: new Set(['&&', '||']), logicalCognitive: 'parent',
   tokens,
-});
+};

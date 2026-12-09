@@ -1,23 +1,23 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import objcManifest, { objc } from '@repometry/language-objc';
-import powershellManifest, { powershell } from '@repometry/language-powershell';
-import haskellManifest, { haskell } from '@repometry/language-haskell';
-import erlangManifest, { erlang } from '@repometry/language-erlang';
-import { cases, expectManifest, fixtureDirectory, inspectTree, lines, parser } from './helpers/language.js';
+import objcManifest from '@repometry/language-objc';
+import powershellManifest from '@repometry/language-powershell';
+import haskellManifest from '@repometry/language-haskell';
+import erlangManifest from '@repometry/language-erlang';
+import { cases, expectManifest, fixtureDirectory, inspectTree, lines, parser, grammarAsset } from './helpers/language.js';
 
 const grammars = [
-  [objcManifest, objc, ['**/*.m'], 'ede2d58688f085d4d36ccdf7f2b50aa61f70ea4f134dd3741c23ad857473a148'],
-  [powershellManifest, powershell, ['**/*.ps1', '**/*.psm1', '**/*.psd1'], 'b4457a5c369429b3d17f0070dda1744ebe82a189eeddeeb13e68a07ff8d67388'],
-  [haskellManifest, haskell, ['**/*.hs'], 'ebe100cd62cf0d6e11195a8a11a718d9f3e5693ab341af2885c9aa8e36978441'],
-  [erlangManifest, erlang, ['**/*.erl', '**/*.hrl'], '150bc11ee3c08b8c75b57538f654fdee08dd5b52f074c5cb7f624aec15620635'],
+  [objcManifest, 'objc', ['**/*.m'], 'ede2d58688f085d4d36ccdf7f2b50aa61f70ea4f134dd3741c23ad857473a148'],
+  [powershellManifest, 'powershell', ['**/*.ps1', '**/*.psm1', '**/*.psd1'], 'b4457a5c369429b3d17f0070dda1744ebe82a189eeddeeb13e68a07ff8d67388'],
+  [haskellManifest, 'haskell', ['**/*.hs'], 'ebe100cd62cf0d6e11195a8a11a718d9f3e5693ab341af2885c9aa8e36978441'],
+  [erlangManifest, 'erlang', ['**/*.erl', '**/*.hrl'], '150bc11ee3c08b8c75b57538f654fdee08dd5b52f074c5cb7f624aec15620635'],
 ] as const;
 
-for (const [manifest, grammar, include, sha256] of grammars) {
-  const { id, label } = grammar.language;
+for (const [manifest, id, include, sha256] of grammars) {
+  const { label } = manifest.languages![0]!;
   test(label + ' advertises its extensions and ships its pinned grammar', () =>
-    expectManifest(manifest, { id: 'language-' + id, tools: { [grammar.tool.package]: grammar.tool.version },
-      languages: [[id, include]], asset: grammar.asset, sha256 }));
+    expectManifest(manifest, { id: 'language-' + id, tools: manifest.tools!,
+      languages: [[id, include]], asset: grammarAsset(id), sha256 }));
 }
 
 cases('Objective-C', parser(objcManifest, 'worker.m'), [{

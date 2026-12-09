@@ -1,10 +1,14 @@
-import { languageUnit, measures } from '@repometry/tree-sitter';
-import type { LanguageUnit as Grammar } from '@repometry/tree-sitter';
+import type { LanguageConfig as Grammar } from '@repometry/tree-sitter';
 import manifest from '../resources/grammar.json' with { type: 'json' };
-import { elixirSyntax } from '@repometry/core/internal/model/file-type-syntax.js';
 
-type Node = Parameters<Grammar['name']>[0];
-type Rule = Grammar['rules'][string];
+const elixirSyntax: NonNullable<Grammar['language']['syntax']> = {
+  lineComments: ['#'],
+  strings: [{ quote: '"' }, { quote: "'" }],
+  keywords: ['after', 'and', 'catch', 'do', 'else', 'end', 'false', 'fn', 'in', 'nil', 'not', 'or', 'rescue', 'true', 'when'],
+};
+
+type Node = Parameters<NonNullable<Grammar['name']>>[0];
+type Rule = NonNullable<Grammar['rules']>[string];
 const functions = new Set(['def', 'defp', 'defmacro', 'defmacrop']);
 const modules = new Set(['defmodule', 'defprotocol', 'defimpl']);
 const comments = new Set(['comment']);
@@ -158,8 +162,9 @@ const matchArm: Rule = { decision: node => Number(patterns(node).some(item => it
 const guard: Rule = { decision: node => Number(operator(node) === 'when') };
 const elseRule: Rule = { flow: 'else' };
 
-export const elixir: Grammar = languageUnit({
-  language: { id: 'elixir', label: 'Elixir', color: '#6e4a7e', extensions: ['.ex', '.exs'], measures: [...measures, 'classes'], syntax: elixirSyntax },
+export const elixir: Grammar = {
+  classes: true,
+  language: { id: 'elixir', label: 'Elixir', color: '#6e4a7e', extensions: ['.ex', '.exs'], syntax: elixirSyntax },
   tool: { package: manifest.package, version: manifest.version },
   asset: new URL('../resources/tree-sitter.wasm', import.meta.url),
   name,
@@ -184,7 +189,7 @@ export const elixir: Grammar = languageUnit({
       ['integer', 'integer'], ['float', 'float'], ['char', 'char'], ['string', 'string'], ['charlist', 'charlist'],
       ['boolean', 'boolean'], ['nil', 'nil']]),
   },
-});
+};
 
 function elsePair(node: Node): Rule | undefined {
   const owner = target(node.parent?.parent?.parent);

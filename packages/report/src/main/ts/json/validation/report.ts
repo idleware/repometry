@@ -9,6 +9,7 @@ import type { Measurement } from '@repometry/core/internal/model/measurement.js'
 import { dependencyAdvisoryRecords, reportAdvisories, reportAdvisoryRecords } from '@repometry/core/internal/model/dependency-advisory.js';
 import { isProjectMetadata } from '@repometry/core/internal/model/project-metadata.js';
 import { lcovLines } from '@repometry/core/internal/model/line-coverage.js';
+import { readLanguageSyntax, savedLanguageSyntax } from '@repometry/core/internal/model/saved-language-syntax.js';
 import { digest } from '@repometry/core/internal/model/snapshot.js';
 import type { Subject } from '@repometry/core/internal/model/source.js';
 import { unpackJson } from '../wire/compact-json.js';
@@ -136,6 +137,9 @@ function readValidatedReport(value: Report, unchecked?: readonly (readonly Measu
       if (!records || !scan || records.length !== linked.size || records.some(record => !linked.has(record.id) || record.withdrawn)) {
         throw new Error('Invalid report: inconsistent advisory records');
       }
+    }
+    if (savedLanguageSyntax in value.pluginData.products && !readLanguageSyntax(value.pluginData.products)) {
+      throw new Error('Invalid report: invalid language syntax');
     }
     const lines = value.pluginData.products[lcovLines.id];
     if (lines && !lcovLines.accepts(lines[0]?.value)) throw new Error('Invalid report: LCOV line ranges must be sorted and merged');

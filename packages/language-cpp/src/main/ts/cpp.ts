@@ -1,9 +1,33 @@
-import { languageUnit, measures } from '@repometry/tree-sitter';
-import { cppSyntax } from '@repometry/core/internal/model/file-type-syntax.js';
-import type { LanguageUnit as Grammar } from '@repometry/tree-sitter';
+import type { LanguageConfig as Grammar } from '@repometry/tree-sitter';
 import manifest from '../resources/grammar.json' with { type: 'json' };
 
-type Node = Parameters<Grammar['name']>[0];
+const cFamily = {
+  lineComments: ['//'],
+  strings: [{ quote: '"' }, { quote: "'" }],
+  stringPrefixes: ['L', 'u', 'U', 'u8'],
+} satisfies NonNullable<Grammar['language']['syntax']>;
+
+// WG21 N4950 §5.11. Delimited raw strings can contain unbalanced block markers.
+const cppSyntax: NonNullable<Grammar['language']['syntax']> = {
+  ...cFamily,
+  strings: [
+    ...['R', 'LR', 'u8R', 'uR', 'UR'].map(prefix => ({ quote: prefix + '"(', end: ')"', raw: true, multiline: true })),
+    ...cFamily.strings,
+  ],
+  keywords: [
+    'alignas', 'alignof', 'and', 'and_eq', 'asm', 'auto', 'bitand', 'bitor', 'bool', 'break', 'case', 'catch',
+    'char', 'char8_t', 'char16_t', 'char32_t', 'class', 'compl', 'concept', 'const', 'consteval', 'constexpr',
+    'constinit', 'const_cast', 'continue', 'co_await', 'co_return', 'co_yield', 'decltype', 'default', 'delete',
+    'do', 'double', 'dynamic_cast', 'else', 'enum', 'explicit', 'export', 'extern', 'false', 'float', 'for',
+    'friend', 'goto', 'if', 'inline', 'int', 'long', 'mutable', 'namespace', 'new', 'noexcept', 'not', 'not_eq',
+    'nullptr', 'operator', 'or', 'or_eq', 'private', 'protected', 'public', 'register', 'reinterpret_cast',
+    'requires', 'return', 'short', 'signed', 'sizeof', 'static', 'static_assert', 'static_cast', 'struct',
+    'switch', 'template', 'this', 'thread_local', 'throw', 'true', 'try', 'typedef', 'typeid', 'typename', 'union',
+    'unsigned', 'using', 'virtual', 'void', 'volatile', 'wchar_t', 'while', 'xor', 'xor_eq',
+  ],
+};
+
+type Node = Parameters<NonNullable<Grammar['name']>>[0];
 
 export const cppExtensions = ['.cc', '.cpp', '.cxx', '.hpp', '.hh'] as const;
 const comments = new Set(['comment']);
@@ -105,8 +129,8 @@ const tokens: Grammar['tokens'] = {
   ]),
 };
 
-export const cpp: Grammar = languageUnit({
-  language: { id: 'cpp', label: 'C++', color: '#f34b7d', extensions: cppExtensions, measures: [...measures, 'classes'], syntax: cppSyntax },
+export const cpp: Grammar = {
+  language: { id: 'cpp', label: 'C++', color: '#f34b7d', extensions: cppExtensions, syntax: cppSyntax },
   tool: { package: manifest.package, version: manifest.version },
   asset: new URL('../resources/tree-sitter.wasm', import.meta.url),
   lineBreaks: /\r\n|[\r\n]/g,
@@ -138,4 +162,4 @@ export const cpp: Grammar = languageUnit({
   comments,
   logicalTypes: new Set(['binary_expression']), logicalOperators: new Set(['&&', '||', 'and', 'or']),
   tokens,
-});
+};

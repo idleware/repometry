@@ -3,18 +3,18 @@ import { readFile } from 'node:fs/promises';
 import { test } from 'node:test';
 import type { CodeStructure } from '@repometry/core';
 import { definitions } from '@repometry/core/internal/model/measurement.js';
-import manifest, { elixir } from '@repometry/language-elixir';
-import { cases, expectManifest, fixtureDirectory, inspectTree, parser } from './helpers/language.js';
+import manifest from '@repometry/language-elixir';
+import { cases, expectManifest, fixtureDirectory, inspectTree, parser, grammarAsset } from './helpers/language.js';
 
 const parse = parser(manifest, 'fixture.ex');
 const rows = 'name,line,column,value';
 
 test('the Elixir package keeps its official WASM, license and notice', async () => {
   await expectManifest(manifest, { id: 'language-elixir', tools: { 'tree-sitter-elixir': '0.3.5' }, languages: [['elixir', ['**/*.ex', '**/*.exs']]],
-    asset: elixir.asset, sha256: '1818ae0d7343f880abb0b7932c9a815f09896ca67b3e126096a2dd7677d1477b' });
-  assert.deepEqual(elixir.language.extensions, ['.ex', '.exs']);
-  assert.match(await readFile(new URL('tree-sitter.LICENSE', elixir.asset), 'utf8'), /Apache License\s+Version 2\.0/);
-  assert.match(await readFile(new URL('tree-sitter.NOTICE', elixir.asset), 'utf8'), /The MIT License/);
+    asset: grammarAsset('elixir'), sha256: '1818ae0d7343f880abb0b7932c9a815f09896ca67b3e126096a2dd7677d1477b' });
+  assert.deepEqual(manifest.languages?.[0]?.include.map(pattern => pattern.slice(4)), ['.ex', '.exs']);
+  assert.match(await readFile(new URL('tree-sitter.LICENSE', grammarAsset('elixir')), 'utf8'), /Apache License\s+Version 2\.0/);
+  assert.match(await readFile(new URL('tree-sitter.NOTICE', grammarAsset('elixir')), 'utf8'), /The MIT License/);
 });
 
 cases('Elixir', parse, [{

@@ -88,27 +88,31 @@ export default {
 
 ### Tree-sitter
 
-Install `@repometry/tree-sitter` and place the compiled grammar beside the plugin module. This example uses a Go grammar and declares the measures its rules can supply.
+Install `@repometry/tree-sitter` and put `grammar.wasm` beside the plugin module. Build it in the [Gleam grammar repository](https://github.com/gleam-lang/tree-sitter-gleam) with [`tree-sitter build --wasm`](https://tree-sitter.github.io/tree-sitter/cli/build.html), using grammar ABI 13 through 15.
 
 ```js
 import { treeSitter } from '@repometry/tree-sitter';
 
 export default treeSitter({
   language: {
-    id: 'go',
-    label: 'Go',
-    color: '#00add8',
-    extensions: ['.go'],
+    id: 'gleam',
+    label: 'Gleam',
+    color: '#ffaff3',
+    extensions: ['.gleam'],
     measures: ['codeLines', 'commentLines', 'functions'],
-    syntax: { lineComments: ['//'], blockComments: [['/*', '*/']] },
+    syntax: { lineComments: ['//'] },
   },
-  tool: { package: 'tree-sitter-go', version: '0.25.0' },
+  tool: { package: 'tree-sitter-gleam', version: '1.0.0' },
   asset: new URL('./grammar.wasm', import.meta.url),
-  rules: { function_declaration: { flow: 'function' }, method_declaration: { flow: 'function' } },
+  rules: { function: { flow: 'function', requiresBody: true } },
 });
 ```
 
 The keys in `rules` are grammar node types. `comments` defaults to the `comment` node type, and function names default to the grammar's `name` field. Add the npm package or module to the profile's `plugins` list.
+
+By default the plugin parses files with its `extensions` and files that match its `globs`. `exactNames` lists file names, matched case-sensitively, that the report shows as your language without parsing them. To parse such a file, add it to the plugin's `include` in the profile.
+
+The report saves your `syntax` once per language, so a saved report keeps its highlighting where your plugin isn't installed.
 
 ## Docker
 

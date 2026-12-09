@@ -1,11 +1,10 @@
 import { extname } from 'node:path';
 import type { FileClaims, Plugin } from '../../engine/plugin.js';
-import { fileTypeId } from '../../model/file-types.js';
 import type { ProvidedLanguage } from '../../model/language.js';
 import { exclusionMatcher } from '../../profile/exclusions.js';
 import { pluginScope, scopedMatcher } from './plugin-scope.js';
 
-export function languageFileSelection(plugin: Plugin, declared: readonly ProvidedLanguage[]) {
+export function languageFileSelection(plugin: Plugin, declared: readonly ProvidedLanguage[], fileTypeId: (path: string) => string) {
   const classifiers = declared.map(language => ({ id: language.id, matches: claimMatcher(parserClaims(plugin, language)) }));
   function classify(path: string): string | undefined {
     const [first, second] = classifiers.filter(({ matches }) => matches(path));
@@ -15,7 +14,7 @@ export function languageFileSelection(plugin: Plugin, declared: readonly Provide
   const included = pluginScope(plugin)?.include;
   const fallback = included !== undefined && declared.length === 1 ? declared[0]!.id : undefined;
   const identify = (path: string) => classify(path) ?? fallback;
-  const defaultMatches = declared.length ? (path: string) => classify(path) !== undefined : claimMatcher(plugin.claims);
+  const defaultMatches = declared.length ? (path: string) => classify(path) !== undefined : claimMatcher(plugin.claims, fileTypeId);
   const eligible = scopedMatcher(plugin, defaultMatches);
   const matches = declared.length ? (path: string) => eligible(path) && identify(path) !== undefined : eligible;
   const originalClaims: readonly FileClaims[] = declared.length ? declared : [plugin.claims!];
@@ -30,11 +29,11 @@ function parserClaims(plugin: Plugin, { extensions = [], globs }: ProvidedLangua
   return { extensions: [...extensions, ...nativeExtensions], globs };
 }
 
-export function claimMatcher(claims: FileClaims | undefined, identify = fileTypeId): (path: string) => boolean {
+export function claimMatcher(claims: FileClaims | undefined, identify?: (path: string) => string): (path: string) => boolean {
   const { extensions = [], globs = [], languages = [] } = claims ?? {};
   if (extensions.length === 0 && globs.length === 0 && languages.length === 0) return () => true;
   const glob = exclusionMatcher(globs);
   const suffixes = new Set(extensions);
   const languageSet = new Set(languages);
-  return path => suffixes.has(extname(path)) || glob(path) || (languageSet.size > 0 && languageSet.has(identify(path)));
+  return path => suffixes.has(extname(path)) || glob(path) || (languageSet.size > 0 && languageSet.has(identify?.(path) ?? ''));
 }

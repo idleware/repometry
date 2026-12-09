@@ -8,10 +8,10 @@ import { traverseFast } from '@babel/types';
 import type { Node } from '@babel/types';
 import { analysisPhases, diffCoveragePhases } from '@repometry/core/internal/usecases/analysis/phases.js';
 import { structureMeasures } from '@repometry/core/internal/model/code-structure.js';
-import { fileTypes } from '@repometry/core/internal/model/file-types.js';
+import { fileTypes } from '@repometry/report/internal/json/projections/file-types.js';
 import { findingCategories } from '@repometry/core/internal/model/finding.js';
 import { builtInPlugins } from '../../main/ts/compose/built-ins.js';
-import { babelProvider, jsSecurity } from '@repometry/language-javascript';
+import { babelProvider, jsSecurity } from '@repometry/language-javascript/internal/bundled.js';
 import actionsSecurity from '@repometry/actions-security';
 import dockerfile from '@repometry/dockerfile';
 import summarySchema from '@repometry/report/internal/schemas/repository-summary-v1.schema.json' with { type: 'json' };
@@ -147,6 +147,9 @@ function imports(files: readonly string[]): Edge[] {
     function add(specifier: string | undefined, kind: Edge['kind']): void {
       if (specifier === undefined) return;
       assertEngineOwner(owner, specifier, from);
+      if (owner.name.startsWith('@repometry/language-') && owner.name !== '@repometry/language-javascript') {
+        assert.ok(!specifier.startsWith('@repometry/core/internal/'), `Language provider imports core internals: ${from} to ${specifier}`);
+      }
       if (moduleOf(from) === 'report/html/app') assert.ok(!isBuiltin(specifier), `Node import into the browser: ${from} to ${specifier}`);
       if (from.startsWith('core/')) {
         assert.ok(!/^(?:node:)?(?:fs|child_process|http|https|net|tls|dgram|dns|worker_threads)(?:\/|$)/.test(specifier),
@@ -270,7 +273,6 @@ const vocabulary = new Map<string, string>([
 // A section of the stored repository summary, named by its schema, may name a field: an object key or a type member.
 const fieldNames = new Set(propertyNames(summarySchema).filter(word => pluginIds.has(word)));
 // The syntax data of the file types lists language keywords, such as Lua's local, that share a plugin's name.
-const syntaxKeywords = new Set(fileTypes.flatMap(({ syntax }) => syntax?.keywords ?? []));
 
 function propertyNames(schema: unknown): string[] {
   if (typeof schema !== 'object' || schema === null) return [];
@@ -318,8 +320,7 @@ function pluginBoundaryViolations(file: string, text: string): Violation[] {
     path(node, value);
     if (!namesChecked) return;
     const allowed = (name: string) => vocabulary.has(name) || (keys.has(node) && fieldNames.has(name))
-      || (name === 'maintainability' && file === 'core/model/inspection-category.ts')
-      || (file === 'core/model/file-type-syntax.ts' && syntaxKeywords.has(name));
+      || (name === 'maintainability' && file === 'core/model/inspection-category.ts');
     const id = [...pluginIds].find(name => value.startsWith(`${name}/`) || (value === name && !allowed(name)));
     if (id) report(node, `names the built-in plugin ${id} in '${value}'`);
     else if (inCompose && /^repometry\.[a-z0-9-]+\/v\d+$/.test(value)) report(node, `writes the contract id '${value}'`);
@@ -366,7 +367,7 @@ const mustPass: readonly (readonly [file: string, snippet: string])[] = [
   ['core/model/report.ts', "// the maintainability plugin and lcov/import are named in comments only\n/* 'structure/size' */ const a = 1;"],
   ['core/model/quality-summary.ts', "const smell = (category: string) => category === 'duplication' || category === 'structure';"],
   ['compose/phases.ts', 'const offers = { sources: cloneSources, lcov: lcovInput };'],
-  ['core/model/file-types.ts', "const type = { id: 'dockerfile', label: 'Dockerfile' };"],
+  ['compose/languages.ts', "const type = { id: 'dockerfile', label: 'Dockerfile' };"],
   ['core/model/code-structure.ts', "const measures = { duplication: 'duplication' };"],
   ['core/model/quality-summary.ts', "type Section = QualitySummary['maintainability']; const summary = { maintainability: grade };"],
   ['compose/sources.ts', "const words = ['localhost', 'structured', 'github-actions', 'my-maintainability'];"],

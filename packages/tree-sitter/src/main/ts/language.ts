@@ -60,7 +60,7 @@ export interface NodeRule {
 }
 
 export interface Grammar {
-  readonly language: ProvidedLanguage;
+  readonly language: ProvidedLanguage & { readonly exactNames?: readonly string[] };
   /** The grammar package the WASM file was built from, recorded in the plugin's tools. */
   readonly tool: { readonly package: string; readonly version: string };
   readonly asset: URL;
@@ -99,21 +99,26 @@ export interface Grammar {
 }
 
 type RequiredGrammarFields = 'language' | 'tool' | 'asset';
-export type LanguageConfig = Pick<Grammar, RequiredGrammarFields> & Partial<Omit<Grammar, RequiredGrammarFields>>;
+export type LanguageConfig = Pick<Grammar, RequiredGrammarFields> & Partial<Omit<Grammar, RequiredGrammarFields>> & {
+  readonly variants?: Readonly<Record<string, LanguageConfig>>;
+  /** Enable class counts when class rules are chosen dynamically. */
+  readonly classes?: true;
+};
 
 /** Fills in the shared Tree-sitter rules while retaining the grammar's explicit choices. */
 export function languageUnit({
-  prepareSource = text => text, columns = 'codepoints', name = node => node.childForFieldName('name')?.text,
+  language, variants: _variants, classes, prepareSource = text => text, columns = 'codepoints', name = node => node.childForFieldName('name')?.text,
   rules = {}, parens = new Set(['parenthesized_expression']), comments = new Set(['comment']), extras = new Set(),
   logicalTypes = new Set(), logicalOperators = new Set(), logicalCognitive = 'sequence',
   moduleDepthLabel = 'Module · Control-flow depth', tokens = { candidates: new Set(), kinds: new Map() },
   ...configuration
 }: LanguageConfig): Grammar {
-  return { ...configuration, prepareSource, columns, name, rules, parens, comments, extras, logicalTypes,
-    logicalOperators, logicalCognitive, moduleDepthLabel, tokens };
+  const hasClasses = classes || Object.values(rules).some(rule => rule.flow === 'class');
+  return { ...configuration, language: { ...language, measures: language.measures ?? (hasClasses ? [...defaultMeasures, 'classes'] : defaultMeasures) },
+    prepareSource, columns, name, rules, parens, comments, extras, logicalTypes, logicalOperators, logicalCognitive, moduleDepthLabel, tokens };
 }
 
-export const measures = ['functions', 'cyclomaticComplexity', 'cognitiveComplexity', 'commentLines', 'codeLines',
+const defaultMeasures = ['functions', 'cyclomaticComplexity', 'cognitiveComplexity', 'commentLines', 'codeLines',
   'structuralRules', 'duplication'] as const;
 
 export function ruleFor(grammar: Grammar, node: Node): NodeRule | undefined {

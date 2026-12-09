@@ -1,5 +1,4 @@
 import { structureMeasures } from '../../model/code-structure.js';
-import { fileTypeId } from '../../model/file-types.js';
 import { comparePaths, textLineCount } from '../../model/snapshot.js';
 import type { SourceSnapshot } from '../../model/source.js';
 import type { AnalysisResults } from './analysis-results.js';
@@ -13,7 +12,7 @@ export function reportInventory(snapshot: SourceSnapshot, sources: AnalysisSourc
   return [...inventory].sort(([left], [right]) => comparePaths(left, right)).map(([path, { lines, bytes }]) => {
     const provider = sources.providersByPath.get(path);
     const unmeasured = sources.unavailableFiles.has(path) ? structureMeasures : results.unmeasured.get(path);
-    return { path, lines, ...(bytes === undefined ? {} : { bytes }), language: provider?.language(path) ?? fileTypeId(path),
+    return { path, lines, ...(bytes === undefined ? {} : { bytes }), language: provider?.language(path) ?? sources.languages.fileTypeId(path),
       analysed: results.parsed.has(path) || results.inspected.has(path), ...(provider === undefined ? {} : { provider: provider.key }),
       ...(unmeasured === undefined ? {} : { unmeasured }) };
   });

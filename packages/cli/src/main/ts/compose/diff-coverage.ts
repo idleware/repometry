@@ -43,7 +43,7 @@ const { plugin: importer } = changedLines.find(({ plugin, operation }) => plugin
 const steps = diffPlan(changedLines);
 
 function diffPlan(operations: typeof changedLines) {
-  const scope = new Map(operations.map(({ plugin }) => [plugin.id, scopedMatcher(plugin, claimMatcher(plugin.claims))]));
+  const scope = new Map(operations.map(({ plugin }) => [plugin.id, scopedMatcher(plugin, claimMatcher(plugin.claims, defaultLanguages.fileTypeId))]));
   return plan({ plugins: candidatesOf(operations, scope), select: [operation], inputs: phaseInputs(diffCoveragePhases.changedLines) });
 }
 

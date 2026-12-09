@@ -1,9 +1,26 @@
-import { languageUnit, measures } from '@repometry/tree-sitter';
-import { cSyntax } from '@repometry/core/internal/model/file-type-syntax.js';
-import type { LanguageUnit as Grammar } from '@repometry/tree-sitter';
+import type { LanguageConfig as Grammar } from '@repometry/tree-sitter';
 import manifest from '../resources/grammar.json' with { type: 'json' };
 
-type Node = Parameters<Grammar['name']>[0];
+const cFamily = {
+  lineComments: ['//'],
+  strings: [{ quote: '"' }, { quote: "'" }],
+  stringPrefixes: ['L', 'u', 'U', 'u8'],
+} satisfies NonNullable<Grammar['language']['syntax']>;
+
+// WG14 N3096 §6.4.1, including the alternative spellings. Line splices can hide block markers.
+const cSyntax: NonNullable<Grammar['language']['syntax']> = {
+  ...cFamily,
+  keywords: [
+    'alignas', 'alignof', 'auto', 'bool', 'break', 'case', 'char', 'const', 'constexpr', 'continue', 'default',
+    'do', 'double', 'else', 'enum', 'extern', 'false', 'float', 'for', 'goto', 'if', 'inline', 'int', 'long',
+    'nullptr', 'register', 'restrict', 'return', 'short', 'signed', 'sizeof', 'static', 'static_assert', 'struct',
+    'switch', 'thread_local', 'true', 'typedef', 'typeof', 'typeof_unqual', 'union', 'unsigned', 'void',
+    'volatile', 'while', '_Alignas', '_Alignof', '_Atomic', '_BitInt', '_Bool', '_Complex', '_Decimal128',
+    '_Decimal32', '_Decimal64', '_Generic', '_Imaginary', '_Noreturn', '_Static_assert', '_Thread_local',
+  ],
+};
+
+type Node = Parameters<NonNullable<Grammar['name']>>[0];
 
 const comments = new Set(['comment']);
 const typeDefinition = { flow: 'class', requiresBody: true } as const;
@@ -51,8 +68,8 @@ const tokens: Grammar['tokens'] = {
   ]),
 };
 
-export const c: Grammar = languageUnit({
-  language: { id: 'c', label: 'C', color: '#555555', extensions: ['.c', '.h'], measures: [...measures, 'classes'], syntax: cSyntax },
+export const c: Grammar = {
+  language: { id: 'c', label: 'C', color: '#555555', extensions: ['.c', '.h'], syntax: cSyntax },
   tool: { package: manifest.package, version: manifest.version },
   asset: new URL('../resources/tree-sitter.wasm', import.meta.url),
   lineBreaks: /\r\n|[\r\n]/g,
@@ -79,4 +96,4 @@ export const c: Grammar = languageUnit({
   comments,
   logicalTypes: new Set(['binary_expression']), logicalOperators: new Set(['&&', '||']),
   tokens,
-});
+};

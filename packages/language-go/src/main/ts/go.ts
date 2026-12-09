@@ -1,9 +1,14 @@
-import { languageUnit, measures } from '@repometry/tree-sitter';
-import type { LanguageUnit as Grammar } from '@repometry/tree-sitter';
+import type { LanguageConfig as Grammar } from '@repometry/tree-sitter';
 import manifest from '../resources/grammar.json' with { type: 'json' };
-import { goSyntax } from '@repometry/core/internal/model/file-type-syntax.js';
 
-type Node = Parameters<Grammar['name']>[0];
+const goSyntax: NonNullable<Grammar['language']['syntax']> = { lineComments: ['//'], blockComments: [['/*', '*/']],
+  strings: [{ quote: '"' }, { quote: "'" }, { quote: '`', multiline: true, raw: true }],
+  keywords: ['break', 'case', 'chan', 'const', 'continue', 'default', 'defer', 'else', 'fallthrough', 'for', 'func', 'go',
+    'goto', 'if', 'import', 'interface', 'map', 'package', 'range', 'return', 'select', 'struct', 'switch', 'type', 'var',
+    'true', 'false', 'nil', 'iota'],
+};
+
+type Node = Parameters<NonNullable<Grammar['name']>>[0];
 
 function receiver(type: Node | null | undefined): string | undefined {
   let pointers = 0;
@@ -46,8 +51,8 @@ const tokens: Grammar['tokens'] = {
   normalize: (type, text, kind) => [type === 'raw_string_literal' ? text.replaceAll('\r', '') : text, text === '_' ? undefined : kind],
 };
 
-export const go: Grammar = languageUnit({
-  language: { id: 'go', label: 'Go', color: '#00add8', extensions: ['.go'], measures, syntax: goSyntax },
+export const go: Grammar = {
+  language: { id: 'go', label: 'Go', color: '#00add8', extensions: ['.go'], syntax: goSyntax },
   tool: { package: manifest.package, version: manifest.version },
   asset: new URL('../resources/tree-sitter.wasm', import.meta.url),
   prepareSource: text => text.endsWith('\n') ? text : text + '\n',
@@ -64,4 +69,4 @@ export const go: Grammar = languageUnit({
   logicalTypes: new Set(['binary_expression']), logicalOperators: new Set(['&&', '||']), logicalCognitive: 'parent',
   parameterNames: 'name', requireFirst: 'package_clause', reportFileRange: true,
   moduleDepthLabel: 'Module control-flow depth', tokens,
-});
+};

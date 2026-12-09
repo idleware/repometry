@@ -96,6 +96,11 @@
           "syntax": {
             "$ref": "#/$defs/syntax"
           },
+          "exactNames": {
+            "type": "array",
+            "uniqueItems": true,
+            "items": { "type": "string", "minLength": 1, "pattern": "^[^/\\\\]+$" }
+          },
           "measures": {
             "type": "array",
             "uniqueItems": true,

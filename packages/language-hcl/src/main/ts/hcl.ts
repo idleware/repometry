@@ -1,7 +1,8 @@
-import { languageUnit } from '@repometry/tree-sitter';
-import type { LanguageUnit as Grammar } from '@repometry/tree-sitter';
+import type { LanguageConfig as Grammar } from '@repometry/tree-sitter';
 import manifest from '../resources/grammar.json' with { type: 'json' };
-import { hclSyntax } from '@repometry/core/internal/model/file-type-syntax.js';
+
+// Forms stay within the line so comment-like text in a heredoc cannot recolor later code.
+const hclSyntax: NonNullable<Grammar['language']['syntax']> = { lineComments: ['#', '//'], strings: [{ quote: '"' }], keywords: ['true', 'false', 'null'] };
 
 const tokens: Grammar['tokens'] = {
   candidates: new Set(['block', 'body', 'attribute']),
@@ -12,7 +13,7 @@ const tokens: Grammar['tokens'] = {
   ]),
 };
 
-export const hcl: Grammar = languageUnit({
+export const hcl: Grammar = {
   language: {
     id: 'hcl', label: 'HCL', color: '#844fba', extensions: ['.tf', '.tfvars', '.hcl'],
     measures: ['codeLines', 'commentLines', 'duplication'], syntax: hclSyntax,
@@ -24,4 +25,4 @@ export const hcl: Grammar = languageUnit({
   parens: new Set(),
   logicalCognitive: 'parent',
   tokens,
-});
+};

@@ -1,3 +1,4 @@
+import { savedLanguageSyntax } from '@repometry/core/internal/model/saved-language-syntax.js';
 import { types } from 'node:util';
 import type { MeasurementRun } from './saved-measurements.js';
 import { dependencyAdvisoryRecords } from '@repometry/core/internal/model/dependency-advisory.js';
@@ -166,9 +167,9 @@ export function storedObjects(load: (ids: readonly string[]) => Promise<readonly
   };
 }
 
-// Dependency data repeats from commit to commit, so each is one object that unchanged commits share.
+// Repeated repository products use content-addressed objects shared across commits.
 const sharedProducts = new Set([licenseDependencyInventory, dependencyAdvisoryRecords.id, dependencyRegistryRecords.id,
-  savedCoverageEvidence, savedLicenseEvidence, savedScannerEvidence].map(id => `products/${id}`));
+  savedCoverageEvidence, savedLicenseEvidence, savedScannerEvidence, savedLanguageSyntax].map(id => `products/${id}`));
 
 export type ObjectsByPath = ReadonlyMap<string, { readonly id: string; readonly text: string }>;
 

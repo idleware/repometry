@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { definitions } from '@repometry/core/internal/model/measurement.js';
-import plugin, { perl } from '@repometry/language-perl';
+import plugin from '@repometry/language-perl';
 import { cases, compareClones, expectManifest, fixtureDirectory, inspectTree, lines, parser, providerOf } from './helpers/language.js';
 
 const parse = parser(plugin, 'fixture.pl');
@@ -14,7 +14,7 @@ const damaged = lines(
 
 test('Perl selects only .pl and .pm and opts into declaration recovery', async () => {
   await expectManifest(plugin, { id: 'language-perl', tools: { 'tree-sitter-perl': '2.1.2' }, languages: [['perl', ['**/*.pl', '**/*.pm']]] });
-  assert.equal(perl.recoverDeclarations, true);
+  assert.match(plugin.create().operations[0]!.implementation!, /tree-sitter-root-recovery/);
 });
 
 const prefix = 'my $label = "🎛"; my $f = ';

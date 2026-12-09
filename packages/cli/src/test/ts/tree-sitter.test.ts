@@ -6,9 +6,9 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { codeStructure } from '@repometry/core/internal/model/code-structure.js';
 import { codeStructure as authorStructure } from '@repometry/core';
-import { java } from '@repometry/language-java';
-import { go as goGrammar } from '@repometry/language-go';
+import goManifest from '@repometry/language-go';
 import { treeSitter } from '@repometry/tree-sitter';
+import type { LanguageConfig } from '@repometry/tree-sitter';
 import type { CodeStructure } from '@repometry/core/internal/model/code-structure.js';
 import { qualitySummary } from '@repometry/core/internal/model/quality-summary.js';
 import { workingSnapshot } from '@repometry/core/internal/model/snapshot.js';
@@ -19,6 +19,12 @@ import { effectivePlugins } from '../../main/ts/compose/plugin-list.js';
 import { inspect } from 'repometry';
 import { bundledLanguages, languagePlugins, wasmParser } from './helpers/wasm-plugin.js';
 import { analyzeSnapshot } from './helpers/analysis.js';
+import { grammarAsset } from './helpers/language.js';
+
+const { java } = await import(new URL('./java.js', import.meta.resolve('@repometry/language-java')).href) as {
+  java: LanguageConfig;
+};
+const [goTool] = Object.entries(goManifest.tools ?? {});
 
 const go = [
   'package sample', '// Package note.', 'type Widget struct{}', 'func (Widget) score(flag bool) int {',
@@ -110,7 +116,7 @@ async function parse(path: string, source: string | Buffer): Promise<CodeStructu
 test('a minimal Tree-sitter manifest reads its grammar and applies the default node rules', async () => {
   const language = { id: 'fixture', label: 'Fixture', color: '#005577', extensions: ['.fixture'],
     measures: ['functions', 'codeLines', 'commentLines'] as const, syntax: { lineComments: ['//'] } };
-  const manifest = treeSitter({ language, tool: goGrammar.tool, asset: goGrammar.asset,
+  const manifest = treeSitter({ language, tool: { package: goTool![0], version: goTool![1] }, asset: grammarAsset('go'),
     rules: { function_declaration: { flow: 'function' } } });
   assert.deepEqual(manifest.languages, [{
     id: 'fixture', label: 'Fixture', color: '#005577', include: ['**/*.fixture'],

@@ -1,20 +1,20 @@
 import { findPackageJSON } from 'node:module';
 import { bundleLanguage } from '@repometry/cli/internal/distribution';
 import type { Distribution } from '@repometry/cli/internal/distribution';
-import { babelProvider, jsSecurity } from '@repometry/language-javascript';
-import goManifest, { go } from '@repometry/language-go';
-import pythonManifest, { python } from '@repometry/language-python';
-import javaManifest, { java } from '@repometry/language-java';
-import phpManifest, { php } from '@repometry/language-php';
+import { babelProvider, jsSecurity } from '@repometry/language-javascript/internal/bundled.js';
+import goManifest from '@repometry/language-go';
+import pythonManifest from '@repometry/language-python';
+import javaManifest from '@repometry/language-java';
+import phpManifest from '@repometry/language-php';
 
 const distribution: Distribution = {
   bundled: [
     babelProvider,
     jsSecurity,
-    bundleLanguage(goManifest, go.language),
-    bundleLanguage(pythonManifest, python.language),
-    bundleLanguage(javaManifest, java.language, true),
-    bundleLanguage(phpManifest, php.language, true),
+    bundleLanguage(goManifest),
+    bundleLanguage(pythonManifest),
+    bundleLanguage(javaManifest, true),
+    bundleLanguage(phpManifest, true),
   ],
   moduleUrl: import.meta.url,
   packageUrl: new URL('../../../package.json', import.meta.url).href,

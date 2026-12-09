@@ -12,8 +12,8 @@ import reportJsonSchema from '@repometry/report/internal/schemas/report-v2.schem
 import { analyzeSnapshot } from './helpers/analysis.js';
 import { languageRegistry } from '../../main/ts/compose/languages.js';
 import { bundledLanguages, defaultCli, languagePlugins } from './helpers/wasm-plugin.js';
-import { go } from '@repometry/language-go';
-import { python } from '@repometry/language-python';
+import go from '@repometry/language-go';
+import python from '@repometry/language-python';
 import { pluginApi } from '@repometry/core/internal/engine/plugin.js';
 import type { Plugin } from '@repometry/core/internal/engine/plugin.js';
 import { codeStructure } from '@repometry/core/internal/model/code-structure.js';
@@ -21,13 +21,15 @@ import { sourceFile } from '@repometry/core/internal/model/snapshot.js';
 import type { LanguageSyntax } from '@repometry/core';
 import { isLanguageSyntax } from '@repometry/core/internal/model/language.js';
 import { reportSchema } from '@repometry/core/internal/model/report.js';
+import { savedLanguageSyntax } from '@repometry/core/internal/model/saved-language-syntax.js';
+import { readReport } from '@repometry/report/internal/json/validation/report.js';
 import type { Report } from '@repometry/core/internal/model/report.js';
-import { babelProvider } from '@repometry/language-javascript';
+import { babelProvider } from '@repometry/language-javascript/internal/bundled.js';
 import { inspectionAsset } from '@repometry/report/internal/json/projections/inspection-details.js';
 import { LocalReportStore } from '@repometry/report/internal/json/store/local-store.js';
 
 const jsSyntax = babelProvider.providesLanguages[0]!.syntax;
-const [goSyntax, pythonSyntax] = [go.language.syntax!, python.language.syntax!];
+const [goSyntax, pythonSyntax] = [go.languages?.[0]?.syntax!, python.languages?.[0]?.syntax!];
 
 const fixtureSyntax = { lineComments: [';'], blockComments: [['/*', '*/']], nestedBlockComments: true,
   strings: [{ quote: '~', end: '!', doubleEnd: true }], keywords: ['zap'] } satisfies LanguageSyntax;
@@ -96,21 +98,27 @@ test('display syntax reaches view assets without recording a parser or syntax in
   assert.ok(report.pluginData?.languages?.every(language => !Object.hasOwn(language, 'syntax')));
 });
 
-test('a language provider controls the display syntax for its language, and core fills in where it declares none', () => {
+test('the display falls back to the catalogue for languages without declared syntax', () => {
   assert.ok(bundledLanguages.syntax('c'));
   assert.equal(languageRegistry([provider('c', '.c', fixtureSyntax)]).syntax('c'), fixtureSyntax);
   assert.equal(languageRegistry([provider('c', '.c')]).syntax('c'), bundledLanguages.syntax('c'));
   assert.equal(languageRegistry([provider('fixture', '.fixture')]).syntax('fixture'), undefined);
 });
 
-test('registered syntax goes to the inspection asset, validates on the wire, and stays out of saved data and show', async t => {
+test('a saved report preserves custom syntax for its viewer without the plugin installed', async t => {
   const root = await mkdtemp(join(tmpdir(), 'repometry-language-syntax-'));
   t.after(() => rm(root, { recursive: true, force: true }));
   const fixture = provider('fixture', '.fixture', fixtureSyntax);
+  const unused = provider('unused', '.unused', fixtureSyntax);
   const report = await analyzeSnapshot({
-    snapshot: { subject: { kind: 'commit', id: 'b'.repeat(40) }, files: [{ path: 'code.fixture', bytes: Buffer.from('zap ~a~ ; note\n') }] },
+    snapshot: { subject: { kind: 'commit', id: 'b'.repeat(40) }, files: ['first.fixture', 'second.fixture'].map(path => ({ path, bytes: Buffer.from('zap ~a~ ; note\n') })) },
     excludedOutput: null,
-  }, [fixture]);
+  }, [fixture, unused]);
+  const rows = report.pluginData?.products[savedLanguageSyntax];
+  assert.deepEqual(rows?.map(({ value }) => value), [{ fixture: fixtureSyntax }]);
+  assert.throws(() => readReport({ ...report, pluginData: { ...report.pluginData,
+    products: { ...report.pluginData?.products, [savedLanguageSyntax]: [{ ...rows?.[0], value: { fixture: { keywords: ['bad word'] } } }] },
+  } }), /invalid language syntax/);
   const plugins = report.appliedConfig.plugins;
   assert.ok(Array.isArray(plugins));
   const declared = plugins.find(plugin => plugin.id === 'test-fixture')?.providesLanguages;
@@ -120,9 +128,10 @@ test('registered syntax goes to the inspection asset, validates on the wire, and
   const store = new LocalReportStore(root);
   await store.save(report);
   const original = await store.read(report.subject);
-  const plain = inspectionAsset(original, { languages: bundledLanguages });
-  assert.equal(plain.inspection.metrics.languages?.[0]?.syntax, undefined);
-  const asset = inspectionAsset(original, { languages: languageRegistry([fixture]) });
+  const asset = inspectionAsset(original);
+  assert.equal(asset.inspection.metrics.languages?.length, 1);
+  const newer = languageRegistry([provider('fixture', '.fixture', { keywords: ['another'] })]);
+  assert.deepEqual(inspectionAsset(original, { languages: newer }).inspection.metrics.languages, asset.inspection.metrics.languages);
   assert.deepEqual(asset.inspection.metrics.languages?.find(entry => entry.id === 'fixture')?.syntax, fixtureSyntax);
   const validator = new Ajv2020({ schemas: [catalogSchema, reportJsonSchema, metricsSchema] });
   const metrics = validator.getSchema(metricsSchema.$id)!;

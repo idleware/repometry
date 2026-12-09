@@ -1,9 +1,19 @@
-import { languageUnit, measures } from '@repometry/tree-sitter';
-import type { LanguageUnit as Grammar } from '@repometry/tree-sitter';
+import type { LanguageConfig as Grammar } from '@repometry/tree-sitter';
 import manifest from '../resources/grammar.json' with { type: 'json' };
-import { rubySyntax } from '@repometry/core/internal/model/file-type-syntax.js';
 
-type Node = Parameters<Grammar['name']>[0];
+// Ruby documentation, syntax/keywords.rdoc; `defined?` is listed without its question mark. An embedded =begin
+// document is left out: its marker counts only at a line's start, and `x=begin` would open it anywhere.
+const rubySyntax: NonNullable<Grammar['language']['syntax']> = {
+  lineComments: ['#'],
+  strings: [{ quote: '"' }, { quote: "'" }, { quote: '`' }],
+  keywords: ['BEGIN', 'END', '__ENCODING__', '__FILE__', '__LINE__', 'alias', 'and', 'begin', 'break', 'case', 'class',
+    'def', 'defined', 'do', 'else', 'elsif', 'end', 'ensure', 'false', 'for', 'if', 'in', 'module', 'next', 'nil', 'not',
+    'or', 'redo', 'rescue', 'retry', 'return', 'self', 'super', 'then', 'true', 'undef', 'unless', 'until', 'when',
+    'while', 'yield'],
+  regexAfter: ['and', 'case', 'elsif', 'if', 'in', 'not', 'or', 'return', 'then', 'unless', 'until', 'when', 'while'],
+};
+
+type Node = Parameters<NonNullable<Grammar['name']>>[0];
 
 function name(node: Node): string | undefined {
   const simple = node.childForFieldName('name')?.text;
@@ -37,8 +47,8 @@ const tokens: Grammar['tokens'] = {
   ]),
 };
 
-export const ruby: Grammar = languageUnit({
-  language: { id: 'ruby', label: 'Ruby', color: '#701516', extensions: ['.rb'], measures: [...measures, 'classes'], syntax: rubySyntax },
+export const ruby: Grammar = {
+  language: { id: 'ruby', label: 'Ruby', color: '#701516', extensions: ['.rb'], syntax: rubySyntax },
   tool: { package: manifest.package, version: manifest.version },
   asset: new URL('../resources/tree-sitter.wasm', import.meta.url),
   recoverDeclarations: true,
@@ -67,4 +77,4 @@ export const ruby: Grammar = languageUnit({
   extras: new Set(['empty_statement']),
   logicalTypes: new Set(['binary']), logicalOperators: new Set(['&&', '||', 'and', 'or']), logicalCognitive: 'parent',
   tokens,
-});
+};

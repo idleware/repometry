@@ -1,10 +1,21 @@
-import { measures } from '@repometry/tree-sitter';
-import type { LanguageUnit } from '@repometry/tree-sitter';
+import type { LanguageSyntax } from '@repometry/core';
+import type { LanguageConfig } from '@repometry/tree-sitter';
 import provenance from '../resources/grammar.json' with { type: 'json' };
-import { ocamlSyntax } from '@repometry/core/internal/model/file-type-syntax.js';
 
-type SyntaxNode = Parameters<LanguageUnit['name']>[0];
-type Rule = LanguageUnit['rules'][string];
+// OCaml manual, Lexical conventions: keywords, nested comments and quoted strings. A quote also marks type variables.
+const ocamlSyntax: LanguageSyntax = {
+  blockComments: [['(*', '*)']],
+  nestedBlockComments: true,
+  strings: [{ quote: '{|', end: '|}', multiline: true, raw: true }, { quote: '"' }],
+  keywords: ['and', 'as', 'assert', 'asr', 'begin', 'class', 'constraint', 'do', 'done', 'downto', 'else', 'end',
+    'exception', 'external', 'false', 'for', 'fun', 'function', 'functor', 'if', 'in', 'include', 'inherit',
+    'initializer', 'land', 'lazy', 'let', 'lor', 'lsl', 'lsr', 'lxor', 'match', 'method', 'mod', 'module', 'mutable',
+    'new', 'nonrec', 'object', 'of', 'open', 'or', 'private', 'rec', 'sig', 'struct', 'then', 'to', 'true', 'try',
+    'type', 'val', 'virtual', 'when', 'while', 'with'],
+};
+
+type SyntaxNode = Parameters<NonNullable<LanguageConfig['name']>>[0];
+type Rule = NonNullable<LanguageConfig['rules']>[string];
 
 const isType = (node: SyntaxNode | null, ...types: string[]) => node !== null && types.includes(node.type);
 const bodyOf = (node: SyntaxNode) => node.childForFieldName('body');
@@ -70,7 +81,7 @@ function refutableArm(node: SyntaxNode): number {
   return pattern && pattern.text !== '_' && !isType(pattern, 'value_pattern') ? 1 : 0;
 }
 
-const rules: LanguageUnit['rules'] = {
+const rules: LanguageConfig['rules'] = {
   let_binding: { select: node => explicitParameters(node) || boundLambda(node) ? namedFunction : undefined },
   method_definition: namedFunction,
   fun_expression: { select: node => belongsToBinding(node) ? undefined : namedFunction },
@@ -92,7 +103,8 @@ const rules: LanguageUnit['rules'] = {
   while_expression: { flow: 'nest', decision: true },
 };
 
-const grammar: Omit<LanguageUnit, 'language' | 'asset'> = {
+const grammar: Omit<LanguageConfig, 'language' | 'asset'> = {
+  classes: true,
   tool: { package: provenance.package, version: provenance.version },
   prepareSource: text => text,
   columns: 'codepoints',
@@ -117,17 +129,17 @@ const grammar: Omit<LanguageUnit, 'language' | 'asset'> = {
   },
 };
 
-export const ocamlLanguage = {
+const ocamlLanguage = {
   id: 'ocaml', label: 'OCaml', color: '#ef7a08', extensions: ['.ml', '.mli'],
-  measures: [...measures, 'classes' as const], syntax: ocamlSyntax,
+  syntax: ocamlSyntax,
 };
 
-export const ocaml: LanguageUnit = {
+export const ocaml: LanguageConfig = {
   ...grammar, language: { ...ocamlLanguage, extensions: ['.ml'] },
   asset: new URL('../resources/ocaml.wasm', import.meta.url),
 };
 
-export const ocamlInterface: LanguageUnit = {
+export const ocamlInterface: LanguageConfig = {
   ...grammar, language: { ...ocamlLanguage, extensions: ['.mli'] },
   asset: new URL('../resources/ocaml_interface.wasm', import.meta.url),
 };

@@ -1,9 +1,21 @@
-import { languageUnit, measures } from '@repometry/tree-sitter';
-import type { LanguageUnit as Grammar } from '@repometry/tree-sitter';
-import { groovyType } from '@repometry/core/internal/model/file-types.js';
+import type { LanguageConfig as Grammar } from '@repometry/tree-sitter';
 import manifest from '../resources/grammar.json' with { type: 'json' };
 
-type Node = Parameters<Grammar['name']>[0];
+const groovySyntax: NonNullable<Grammar['language']['syntax']> = {
+  lineComments: ['//'],
+  blockComments: [['/*', '*/']],
+  strings: [
+    { quote: '"""', multiline: true }, { quote: "'''", multiline: true },
+    { quote: '$/', end: '/$', multiline: true, raw: true }, { quote: '"' }, { quote: "'" },
+  ],
+  keywords: ['abstract', 'as', 'assert', 'break', 'case', 'catch', 'class', 'continue', 'def', 'default', 'do',
+    'else', 'enum', 'extends', 'false', 'final', 'finally', 'for', 'if', 'implements', 'import', 'in',
+    'instanceof', 'interface', 'new', 'null', 'package', 'private', 'protected', 'public', 'record',
+    'return', 'sealed', 'static', 'super', 'switch', 'synchronized', 'this', 'throw', 'throws', 'trait',
+    'true', 'try', 'var', 'void', 'while', 'yield'],
+};
+
+type Node = Parameters<NonNullable<Grammar['name']>>[0];
 
 function name(node: Node): string | undefined {
   const declared = node.childForFieldName('name')?.text;
@@ -19,8 +31,8 @@ const callable = { flow: 'function', requiresBody: true } as const;
 const classRule = { flow: 'class' } as const;
 const decision = { flow: 'nest', decision: true } as const;
 
-export const groovy: Grammar = languageUnit({
-  language: { ...groovyType, measures: [...measures, 'classes'] },
+export const groovy: Grammar = {
+  language: { id: 'groovy', label: 'Groovy', color: '#4298b8', extensions: ['.groovy', '.gradle', '.gvy'], exactNames: ['Jenkinsfile'], syntax: groovySyntax },
   tool: { package: manifest.package, version: manifest.version },
   asset: new URL('../resources/tree-sitter.wasm', import.meta.url),
   lineBreaks: /\r\n|[\r\n]/g,
@@ -65,4 +77,4 @@ export const groovy: Grammar = languageUnit({
     kinds: new Map([['identifier', 'identifier'], ['type_identifier', 'identifier'], ['quoted_identifier', 'identifier'],
       ['string_literal', 'string'], ['number_literal', 'number']]),
   },
-});
+};

@@ -1,9 +1,21 @@
-import { languageUnit, measures } from '@repometry/tree-sitter';
-import type { LanguageUnit as Grammar } from '@repometry/tree-sitter';
-import { fsharpType } from '@repometry/core/internal/model/file-types.js';
+import type { LanguageConfig as Grammar } from '@repometry/tree-sitter';
 import manifest from '../resources/grammar.json' with { type: 'json' };
 
-type Node = Parameters<Grammar['name']>[0];
+const fsharpSyntax: NonNullable<Grammar['language']['syntax']> = {
+  lineComments: ['//'],
+  blockComments: [['(*', '*)']],
+  nestedBlockComments: true,
+  strings: [{ quote: '"""', raw: true, multiline: true }, { quote: '@"', end: '"', raw: true, doubleEnd: true },
+    { quote: '"' }],
+  keywords: ['abstract', 'and', 'as', 'assert', 'base', 'begin', 'class', 'default', 'delegate', 'do', 'done',
+    'downcast', 'downto', 'elif', 'else', 'end', 'exception', 'extern', 'false', 'finally', 'fixed', 'for',
+    'fun', 'function', 'if', 'in', 'inherit', 'inline', 'interface', 'internal', 'lazy', 'let', 'match', 'member',
+    'module', 'mutable', 'namespace', 'new', 'null', 'of', 'open', 'or', 'override', 'private', 'public',
+    'rec', 'return', 'static', 'struct', 'then', 'to', 'true', 'try', 'type', 'upcast', 'use', 'val', 'when',
+    'while', 'with', 'yield'],
+};
+
+type Node = Parameters<NonNullable<Grammar['name']>>[0];
 
 function child(node: Node | undefined, type: string): Node | undefined {
   return node?.namedChildren.find(member => member.type === type);
@@ -67,8 +79,8 @@ const typeScope = { flow: 'class', body: (node: Node) => node.namedChildren,
 } as const;
 const decision = { flow: 'nest', decision: true } as const;
 
-export const fsharp: Grammar = languageUnit({
-  language: { ...fsharpType, measures: [...measures, 'classes'] },
+export const fsharp: Grammar = {
+  language: { id: 'fsharp', label: 'F#', color: '#b845fc', extensions: ['.fs', '.fsi', '.fsx'], syntax: fsharpSyntax },
   tool: { package: manifest.package, version: manifest.version },
   asset: new URL('../resources/tree-sitter.wasm', import.meta.url),
   prepareSource: text => text.replace(/^\uFEFF/, ' '),
@@ -106,4 +118,4 @@ export const fsharp: Grammar = languageUnit({
     kinds: new Map([['identifier', 'identifier'], ['string', 'string'], ['char', 'character'],
       ['int', 'number'], ['float', 'number']]),
   },
-});
+};

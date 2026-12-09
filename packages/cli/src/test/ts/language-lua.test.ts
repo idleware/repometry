@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { definitions } from '@repometry/core/internal/model/measurement.js';
-import plugin, { lua } from '@repometry/language-lua';
+import plugin from '@repometry/language-lua';
 import {
   cases, compareClones, expectManifest, fixtureDirectory, flowCases, inspectTree, lines, metricsOf, parser, providerOf,
 } from './helpers/language.js';
@@ -11,7 +11,7 @@ const parse = parser(plugin, 'example.lua');
 test('Lua declares the .lua suffix and its grammar version', async () => {
   await expectManifest(plugin, { id: 'language-lua', tools: { '@tree-sitter-grammars/tree-sitter-lua': '0.5.0' },
     languages: [['lua', ['**/*.lua']]] });
-  assert.ok(lua.language.syntax?.lineComments?.includes('--'));
+  assert.ok(plugin.languages?.[0]?.syntax?.lineComments?.includes('--'));
 });
 
 const flows = [

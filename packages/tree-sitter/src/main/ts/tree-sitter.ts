@@ -26,14 +26,8 @@ const structureMeasures = new Set<StructureMeasure>([
 
 type NativeManifest = PluginManifest & { readonly version: string; create(): Awaited<ReturnType<PluginManifest['create']>> };
 
-interface GrammarVariants {
-  readonly extensions?: Readonly<Record<string, LanguageConfig>>;
-  /** Basenames claimed only through explicit profile includes. */
-  readonly names?: Readonly<Record<string, LanguageConfig>>;
-}
-
 /** The public manifest backed by one language and its grammar variants. */
-export function treeSitter(configuration: LanguageConfig, variants: GrammarVariants = {}): NativeManifest {
+export function treeSitter(configuration: LanguageConfig): NativeManifest {
   const grammars = new Map<LanguageConfig, Grammar>();
   function resolve(options: LanguageConfig): Grammar {
     let grammar = grammars.get(options);
@@ -45,8 +39,8 @@ export function treeSitter(configuration: LanguageConfig, variants: GrammarVaria
   }
   const grammar = resolve(configuration);
   const byExtension = new Map((grammar.language.extensions ?? []).map(extension => [extension, grammar] as const));
-  for (const [extension, variant] of Object.entries(variants.extensions ?? {})) byExtension.set(extension, resolve(variant));
-  const byName = new Map(Object.entries(variants.names ?? {}).map(([name, variant]) => [name, resolve(variant)]));
+  for (const [extension, variant] of Object.entries(configuration.variants ?? {})) byExtension.set(extension, resolve(variant));
+  const byName = new Map(grammar.language.exactNames?.map(name => [name, grammar]));
   const parseFor = (limits?: CloneLimits) => {
     const operation = parseOperation(byExtension, limits);
     return byName.size === 0 ? operation : withNamedFiles(operation, byName, limits);

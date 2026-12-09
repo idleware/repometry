@@ -1,5 +1,5 @@
 import { posix } from 'node:path';
-import { fileTypeId } from '@repometry/core/internal/model/file-types.js';
+import { fileTypeId } from '@repometry/report/internal/json/projections/file-types.js';
 import { vendorDirectory } from '@repometry/core/internal/model/foreign-code.js';
 import type { ForeignCodeInventory } from '@repometry/core/internal/model/foreign-code.js';
 import { isLicenseEvidenceDocument } from '@repometry/core/internal/model/project-license.js';

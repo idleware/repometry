@@ -4,8 +4,6 @@ import type { InspectionInputs, Operation } from '@repometry/core';
 import { treeSitter } from '@repometry/tree-sitter';
 import { ocaml, ocamlInterface } from './ocaml.js';
 
-export { ocaml, ocamlInterface, ocamlLanguage } from './ocaml.js';
-
 const implementation = treeSitter(ocaml);
 const declaration = treeSitter(ocamlInterface);
 

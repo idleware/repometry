@@ -1,5 +1,5 @@
 import type { Operation, Plugin } from '../../engine/plugin.js';
-import type { LanguageDisplay } from '../../model/language.js';
+import type { LanguageDisplay, LanguageSyntax } from '../../model/language.js';
 import type { ParserPlugin } from './parser-order.js';
 
 export interface LanguageProvider {
@@ -15,8 +15,10 @@ export interface AnalysisLanguages {
   readonly plugins: readonly ParserPlugin[];
   readonly providers: readonly LanguageProvider[];
   readonly diffCoveragePlugins: ReadonlySet<string>;
+  readonly syntaxOverrides: ReadonlyMap<string, LanguageSyntax>;
   select(path: string): LanguageProvider | undefined;
   id(path: string): string;
+  fileTypeId(path: string): string;
   skipped(path: string): boolean;
   describe(plugin: ParserPlugin): ParserPlugin;
   reportSelection(present: ReadonlySet<string>): {

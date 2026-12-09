@@ -1,7 +1,6 @@
 import { isClass, isFunction } from '@babel/types';
 import type { Node } from '@babel/types';
-import type { StructuralObservation } from '@repometry/core/internal/engine/author-contracts.js';
-import type { FunctionComplexity, StructuralCheck } from '@repometry/core/internal/model/code-structure.js';
+import type { FunctionComplexity, StructuralCheck, StructuralObservation } from '@repometry/core';
 import type { SourceLines } from '@repometry/core/internal/model/source-lines.js';
 import { children } from './function-facts.js';
 import type { FunctionNaming } from './qualified-names.js';

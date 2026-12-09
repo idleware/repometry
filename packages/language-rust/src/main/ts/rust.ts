@@ -1,9 +1,26 @@
-import { languageUnit, measures } from '@repometry/tree-sitter';
-import type { LanguageUnit as Grammar } from '@repometry/tree-sitter';
+import type { LanguageConfig as Grammar } from '@repometry/tree-sitter';
 import manifest from '../resources/grammar.json' with { type: 'json' };
-import { rustSyntax } from '@repometry/core/internal/model/file-type-syntax.js';
 
-type Node = Parameters<Grammar['name']>[0];
+const rustSyntax: NonNullable<Grammar['language']['syntax']> = {
+  lineComments: ['//'],
+  blockComments: [['/*', '*/']],
+  nestedBlockComments: true,
+  strings: [
+    ...['r', 'br', 'cr'].flatMap(prefix => Array.from({ length: 8 - prefix.length }, (_, count) => {
+      const hashes = '#'.repeat(count);
+      return { quote: prefix + hashes + '"', end: '"' + hashes, raw: true, multiline: true };
+    })),
+    { quote: '"' },
+  ],
+  stringPrefixes: ['b', 'c'],
+  keywords: ['as', 'async', 'await', 'break', 'const', 'continue', 'crate', 'dyn', 'else', 'enum', 'extern', 'false',
+    'fn', 'for', 'if', 'impl', 'in', 'let', 'loop', 'match', 'mod', 'move', 'mut', 'pub', 'ref', 'return', 'self',
+    'Self', 'static', 'struct', 'super', 'trait', 'true', 'type', 'unsafe', 'use', 'where', 'while', 'abstract',
+    'become', 'box', 'do', 'final', 'gen', 'macro', 'override', 'priv', 'try', 'typeof', 'unsized', 'virtual',
+    'yield'],
+};
+
+type Node = Parameters<NonNullable<Grammar['name']>>[0];
 
 const classTypes = ['struct_item', 'enum_item', 'union_item', 'trait_item'];
 const functionTypes = ['function_item', 'closure_expression'];
@@ -58,8 +75,8 @@ const tokens: Grammar['tokens'] = {
   ]),
 };
 
-export const rust: Grammar = languageUnit({
-  language: { id: 'rust', label: 'Rust', color: '#dea584', extensions: ['.rs'], measures: [...measures, 'classes'], syntax: rustSyntax },
+export const rust: Grammar = {
+  language: { id: 'rust', label: 'Rust', color: '#dea584', extensions: ['.rs'], syntax: rustSyntax },
   tool: { package: manifest.package, version: manifest.version },
   asset: new URL('../resources/tree-sitter.wasm', import.meta.url),
   name,
@@ -84,4 +101,4 @@ export const rust: Grammar = languageUnit({
   logicalOperators: new Set(['&&', '||']),
   moduleDepthLabel: 'Module control-flow depth',
   tokens,
-});
+};

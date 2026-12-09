@@ -14,6 +14,7 @@ export const pluginManifestSchema = 'urn:repometry:schema:plugin:1';
 export type { PluginCategory } from '../model/inspection-category.js';
 type Language = LanguageDisplay & {
   readonly include: readonly string[];
+  readonly exactNames?: readonly string[];
   readonly syntax?: LanguageSyntax;
   readonly measures?: readonly (Exclude<StructureMeasure, 'structuralRules'> | 'checks')[];
 };
@@ -84,6 +85,6 @@ export function manifestPlugin({ id, category, languages, optionsSchema, tools, 
   Omit<Plugin, 'operations' | 'produces' | 'settings'> {
   return { id, version, api: pluginApi, kinds: [kindsByCategory[category]], config: optionsSchema, tools,
     ...(checks === undefined ? {} : { rules: checks.map(check => ({ ...check, category: findingCategory(category, check.defaults?.cost !== undefined) })) }),
-    ...(languages === undefined ? {} : { providesLanguages: languages.map(({ include, measures, ...language }) => ({ ...language, globs: include,
+    ...(languages === undefined ? {} : { providesLanguages: languages.map(({ include, exactNames, measures, ...language }) => ({ ...language, globs: include,
       ...(measures === undefined ? {} : { measures: measures.map(measure => measure === 'checks' ? 'structuralRules' : measure) }) })) }) };
 }

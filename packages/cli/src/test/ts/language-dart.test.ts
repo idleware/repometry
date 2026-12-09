@@ -1,13 +1,13 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import plugin, { dart } from '@repometry/language-dart';
-import { cases, expectManifest, parser, recovery } from './helpers/language.js';
+import plugin from '@repometry/language-dart';
+import { cases, expectManifest, parser, recovery, grammarAsset } from './helpers/language.js';
 
 const parse = parser(plugin, 'fixture.dart');
 
 test('Dart registers only .dart with its pinned grammar and bundled WASM', async () => {
   await expectManifest(plugin, { id: 'language-dart', tools: { 'tree-sitter-dart-orchard': '0.7.1' }, languages: [['dart', ['**/*.dart']]],
-    asset: dart.asset, sha256: '421063f30fa26619b4e15b1a0515ab3d88a88a1c2de48562f2d4440812d15bb8' });
+    asset: grammarAsset('dart'), sha256: '421063f30fa26619b4e15b1a0515ab3d88a88a1c2de48562f2d4440812d15bb8' });
 });
 
 cases('Dart', parse, [{

@@ -1,17 +1,25 @@
-import { codeStructure } from '@repometry/core/internal/engine/author-contracts.js';
-import type { CodeStructure } from '@repometry/core/internal/engine/author-contracts.js';
-import { bundledPlugin, pluginManifestSchema } from '@repometry/core/internal/engine/plugin-manifest.js';
+import { codeStructure, pluginManifestSchema, sourceFile } from '@repometry/core';
+import { bundledPlugin } from '@repometry/core/internal/engine/plugin-manifest.js';
+import { utf8 } from '@repometry/core/internal/model/snapshot.js';
+import type { CodeStructure, LanguageDisplay, LanguageSyntax } from '@repometry/core';
 import type { BundledManifest } from '@repometry/core/internal/engine/plugin-manifest.js';
-import { javascriptType, svelteType, typescriptType, vueType } from '@repometry/core/internal/model/file-types.js';
-import { sourceFile, utf8 } from '@repometry/core/internal/model/snapshot.js';
 import { babelTools, parseSource, parserDefaults } from './babel-parse.js';
 import { cloneCandidates } from './clone-candidates.js';
 import { functionFacts } from './function-facts.js';
 import { qualifiedNames } from './qualified-names.js';
 import { structuralObservations } from './structural-observations.js';
-import { componentExtensions, jsTsExtensions } from './extensions.js';
-import { jsSyntax } from '@repometry/core/internal/model/file-type-syntax.js';
-import type { LanguageDisplay, LanguageSyntax } from '@repometry/core/internal/model/language.js';
+import { componentExtensions, javascriptType, jsTsExtensions, svelteType, typescriptType, vueType } from './extensions.js';
+
+const jsSyntax: LanguageSyntax = {
+  lineComments: ['//'],
+  blockComments: [['/*', '*/']],
+  strings: [{ quote: "'" }, { quote: '"' }, { quote: '`', multiline: true }],
+  keywords: ('abstract as async await break case catch class const continue debugger declare default delete do else enum '
+    + 'export extends false finally for from function get if implements import in instanceof interface let new null of '
+    + 'package private protected public readonly return satisfies set static super switch this throw true try type typeof '
+    + 'undefined var void while with yield').split(' '),
+  regexAfter: 'return typeof instanceof in of new delete void throw case do else yield await'.split(' '),
+};
 
 // Vue and Svelte components measure their top-level scripts. The viewer colours their markup by itself.
 const languages: readonly (LanguageDisplay & { readonly extensions: readonly string[]; readonly syntax?: LanguageSyntax })[] =

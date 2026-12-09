@@ -1,5 +1,5 @@
 import { ignoreView } from './ignore-view.js';
-import { javascriptType, typescriptType } from '@repometry/core/internal/model/file-types.js';
+import { fileTypesById } from './file-types.js';
 import { isRecord } from '@repometry/core/internal/model/plugin-data.js';
 import { legacySyntaxPlugin } from './inspection-context.js';
 import { canonicalMetricId, definitions } from '@repometry/core/internal/model/measurement.js';
@@ -8,6 +8,7 @@ import { licenseInputSummaries } from '@repometry/core/internal/model/license-ev
 import { lcovLines } from '@repometry/core/internal/model/line-coverage.js';
 import type { Report } from '../validation/report.js';
 import { fileMetrics } from './file-metrics.js';
+import { readLanguageSyntax } from '@repometry/core/internal/model/saved-language-syntax.js';
 import type { metricProjection } from './metric-values.js';
 import { inspectionContext } from './inspection-context.js';
 import { isLanguageDisplay } from '@repometry/core/internal/model/language.js';
@@ -16,6 +17,9 @@ import { orderInspectionFunctions } from '../wire/inspection-records.js';
 import type { ComplexFunction } from '../wire/public-history-model.js';
 import { componentFiles } from './components.js';
 import type { Component } from './components.js';
+
+const javascriptType = fileTypesById.get('javascript')!;
+const typescriptType = fileTypesById.get('typescript')!;
 
 import type { InspectionAsset, InspectionDetails, ProfileLanguage, ProfileSettings } from '../wire/inspection-details-model.js';
 
@@ -34,8 +38,9 @@ export function inspectionAsset(report: Report, options?: InspectionOptions, dep
 export function inspectionDetails(report: Report, { components = [], languages }: InspectionOptions = {},
   projection?: ReturnType<typeof metricProjection>): InspectionDetails {
   const files = fileMetrics(report, languages, projection);
+  const savedSyntax = readLanguageSyntax(report.pluginData?.products);
   const display = files.languages?.map(item => {
-    const syntax = languages?.syntax?.(item.id);
+    const syntax = savedSyntax?.get(item.id) ?? languages?.syntax?.(item.id);
     return syntax === undefined ? item : { ...item, syntax };
   });
   const metrics = display === undefined ? files : { ...files, languages: display };
@@ -98,7 +103,7 @@ function profileLanguages(plugins: readonly Record<string, unknown>[], recordedE
   });
   if (recorded.length) return recorded;
   return [javascriptType, typescriptType].flatMap(({ id, label, extensions }) => {
-    const selected = extensions.filter(ext => recordedExtensions.has(ext));
+    const selected = (extensions ?? []).filter(ext => recordedExtensions.has(ext));
     return selected.length ? [{ plugin: legacySyntaxPlugin, id, label, extensions: selected, globs: [] }] : [];
   });
 }

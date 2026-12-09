@@ -27,6 +27,10 @@
     ".": {
       "types": "./target/main/ts/index.d.ts",
       "default": "./target/main/ts/index.js"
+    },
+    "./internal/bundled.js": {
+      "types": "./target/main/ts/bundled.d.ts",
+      "default": "./target/main/ts/bundled.js"
     }
   },
   "files": [

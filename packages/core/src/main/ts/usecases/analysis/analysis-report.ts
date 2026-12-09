@@ -12,13 +12,13 @@ import { reportSchema } from '../../model/report.js';
 import type { Report } from '../../model/report.js';
 import { digest, sourceDirectoriesExcluded } from '../../model/snapshot.js';
 import { reportInventory } from './analysis-inventory.js';
+import { keepLanguageSyntax } from '../../model/saved-language-syntax.js';
 import { defaultSourceExclusions, generatedSourcePolicy } from '../../profile/exclusions.js';
 import { appliedMaintainability } from '../../profile/maintainability.js';
 import type { AnalysisInput } from '../inspect.js';
 import type { AnalysisResults } from './analysis-results.js';
 import type { AnalysisSources } from './phases.js';
 import type { LicenseReportProjection } from './license-projection.js';
-import { fileTypeId } from '../../model/file-types.js';
 import { dependencyAdvisories, reportAdvisories } from '../../model/dependency-advisory.js';
 
 // v5: testdata folders are excluded, and grades and totals cover the files that parse.
@@ -63,8 +63,8 @@ export function assembleAnalysisReport(input: AnalysisInput, sources: AnalysisSo
     findings: results.findings,
     ...(results.ignoredFindings.length ? { ignoredFindings: results.ignoredFindings } : {}),
     ...(results.ruleSkips.length === 0 ? {} : { ruleSkips: results.ruleSkips }),
-    ...(pluginData === undefined ? {} : { pluginData: { ...pluginData, languages: selectors.catalog,
-      inventory: reportInventory(snapshot, sources, results) } }),
+    ...(pluginData === undefined ? {} : { pluginData: keepLanguageSyntax({ ...pluginData, languages: selectors.catalog,
+      inventory: reportInventory(snapshot, sources, results) }, sources.languages.syntaxOverrides) }),
   };
 }
 
@@ -76,7 +76,7 @@ function appliedConfiguration({ snapshot, excludedOutput, excludedPaths = [], co
     .map(({ id }) => id));
   const securityScanners = results.securityScanners(plugins).filter(({ name }) => checkedAdvisories || !advisoryProducers.has(name));
   const active = new Set(plugins.map(plugin => plugin.id));
-  const parsed = languagesForPaths(results.parsed, providersByPath);
+  const parsed = languagesForPaths(results.parsed, sources);
   const provenance = languages.plugins.flatMap(plugin => {
     if (plugin.unavailableReason !== undefined && pluginRegistration(plugin)) return [pluginProvenance(plugin, lockReportClaims)];
     if (!plugin.kinds.includes('language')) return active.has(plugin.id) ? [pluginProvenance(plugin, lockReportClaims, legacyLocks)] : [];
@@ -104,8 +104,9 @@ function appliedConfiguration({ snapshot, excludedOutput, excludedPaths = [], co
   };
 }
 
-function inspectionOperations({ languages, providersByPath }: AnalysisSources, operations: ReturnType<AnalysisResults['operationRecords']>) {
-  const present = languagesForPaths(providersByPath.keys(), providersByPath);
+function inspectionOperations(sources: AnalysisSources, operations: ReturnType<AnalysisResults['operationRecords']>) {
+  const { languages, providersByPath } = sources;
+  const present = languagesForPaths(providersByPath.keys(), sources);
   const parsers = new Map(languages.providers.map(provider => [provider.key, provider]));
   return operations.map(row => {
     const parser = parsers.get(row.key);
@@ -116,14 +117,14 @@ function inspectionOperations({ languages, providersByPath }: AnalysisSources, o
   });
 }
 
-function languagesForPaths(paths: Iterable<string>, providersByPath: AnalysisSources['providersByPath']) {
+function languagesForPaths(paths: Iterable<string>, { languages, providersByPath }: AnalysisSources) {
   const parsed = new Map<string, Set<string>>();
   for (const path of paths) {
     const provider = providersByPath.get(path);
     if (!provider) continue;
     const { id } = provider.plugin;
     const used = parsed.get(id) ?? new Set<string>();
-    used.add(provider.language(path) ?? fileTypeId(path));
+    used.add(provider.language(path) ?? languages.fileTypeId(path));
     parsed.set(id, used);
   }
   return parsed;

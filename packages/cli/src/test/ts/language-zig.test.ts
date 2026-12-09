@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import plugin, { zig } from '@repometry/language-zig';
-import { cases, compareClones, expectManifest, lines, parser, recovery, spans, tokenHash } from './helpers/language.js';
+import plugin from '@repometry/language-zig';
+import { cases, compareClones, expectManifest, lines, parser, recovery, spans, tokenHash, grammarAsset } from './helpers/language.js';
 
 const parse = parser(plugin, 'fixture.zig');
 
@@ -27,7 +27,7 @@ const clones = lines(
 
 test('Zig advertises .zig and vendors the exact upstream WASM', async () => {
   await expectManifest(plugin, { id: 'language-zig', tools: { '@tree-sitter-grammars/tree-sitter-zig': '1.1.2' },
-    languages: [['zig', ['**/*.zig']]], asset: zig.asset, sha256: '54b3b83dd9c62da5815f06132bc3fc914d9dcc780370b32416446a0b7969e8c6' });
+    languages: [['zig', ['**/*.zig']]], asset: grammarAsset('zig'), sha256: '54b3b83dd9c62da5815f06132bc3fc914d9dcc780370b32416446a0b7969e8c6' });
 });
 
 cases('Zig', parse, [{

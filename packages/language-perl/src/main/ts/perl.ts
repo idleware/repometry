@@ -1,9 +1,20 @@
-import { languageUnit, measures } from '@repometry/tree-sitter';
-import type { LanguageUnit as Grammar } from '@repometry/tree-sitter';
+import type { LanguageConfig as Grammar } from '@repometry/tree-sitter';
 import manifest from '../resources/grammar.json' with { type: 'json' };
-import { perlSyntax } from '@repometry/core/internal/model/file-type-syntax.js';
 
-type Node = Parameters<Grammar['name']>[0];
+// perlsyn, perlop and perlpod: compound statements, declarations, named operators and POD blocks that open with =pod
+// or a heading; markers such as =for are left out, since they also start ordinary code like `$x=format`.
+const perlSyntax: NonNullable<Grammar['language']['syntax']> = {
+  lineComments: ['#'],
+  blockComments: ['=pod', '=head1', '=head2', '=head3', '=head4'].map(start => [start, '=cut'] as const),
+  strings: [{ quote: '"' }, { quote: "'" }, { quote: '`' }],
+  keywords: ['BEGIN', 'END', '__DATA__', '__END__', 'and', 'cmp', 'continue', 'default', 'defined', 'do', 'else', 'elsif',
+    'eq', 'for', 'foreach', 'ge', 'given', 'gt', 'if', 'last', 'le', 'local', 'lt', 'my', 'ne', 'next', 'no', 'not',
+    'or', 'our', 'package', 'redo', 'require', 'return', 'state', 'sub', 'undef', 'unless', 'until', 'use', 'when',
+    'while', 'xor'],
+  regexAfter: ['and', 'grep', 'if', 'join', 'not', 'or', 'return', 'split', 'unless', 'until', 'when', 'while', 'xor'],
+};
+
+type Node = Parameters<NonNullable<Grammar['name']>>[0];
 
 const signatures = new Set(['mandatory_parameter', 'optional_parameter', 'named_parameter', 'slurpy_parameter']);
 const regexTypes = ['match_regexp', 'quoted_regexp', 'substitution_regexp', 'transliteration_expression'];
@@ -44,8 +55,8 @@ const tokens: Grammar['tokens'] = {
   normalize: (_type, text, kind) => [text, kind === 'regexp' ? undefined : kind],
 };
 
-export const perl: Grammar = languageUnit({
-  language: { id: 'perl', label: 'Perl', color: '#0298c3', extensions: ['.pl', '.pm'], measures: [...measures, 'classes'], syntax: perlSyntax },
+export const perl: Grammar = {
+  language: { id: 'perl', label: 'Perl', color: '#0298c3', extensions: ['.pl', '.pm'], syntax: perlSyntax },
   tool: { package: manifest.package, version: manifest.version },
   asset: new URL('../resources/tree-sitter.wasm', import.meta.url),
   lineBreaks: /\r\n|[\r\n]/g,
@@ -80,4 +91,4 @@ export const perl: Grammar = languageUnit({
   comments: new Set(['comment', 'pod']), extras: new Set(['data_section', 'eof_marker']),
   logicalTypes: new Set(['binary_expression', 'lowprec_logical_expression']), logicalOperators: new Set(['&&', '||', 'and', 'or']),
   tokens,
-});
+};

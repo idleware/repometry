@@ -6,24 +6,24 @@ import cpp from '@repometry/language-cpp';
 import csharp from '@repometry/language-csharp';
 import dart from '@repometry/language-dart';
 import elixir from '@repometry/language-elixir';
-import { go } from '@repometry/language-go';
+import go from '@repometry/language-go';
 import r from '@repometry/language-r';
 import kotlin from '@repometry/language-kotlin';
 import rust from '@repometry/language-rust';
 import scala from '@repometry/language-scala';
 import swift from '@repometry/language-swift';
 import zig from '@repometry/language-zig';
-import { python } from '@repometry/language-python';
+import python from '@repometry/language-python';
 import { bundledLanguages } from './helpers/wasm-plugin.js';
 import { languageRegistry } from '../../main/ts/compose/languages.js';
-import { babelProvider } from '@repometry/language-javascript';
+import { babelProvider } from '@repometry/language-javascript/internal/bundled.js';
 import { languageIdOf, syntaxOf, useLanguages } from '@repometry/report/internal/html/app/viewer-languages.js';
 import { sourceTokenizer } from '@repometry/report/internal/html/app/viewer-highlight.js';
 import { tokenizer } from '@repometry/report/internal/html/app/viewer-tokenizer.js';
 import type { LanguageSyntax } from '@repometry/report/internal/json/wire/file-metrics-model.js';
 
 const jsSyntax = babelProvider.providesLanguages[0]!.syntax;
-const [goSyntax, pythonSyntax] = [go.language.syntax!, python.language.syntax!];
+const [goSyntax, pythonSyntax] = [go.languages?.[0]?.syntax!, python.languages?.[0]?.syntax!];
 
 const kinds = (runs: readonly (readonly [string, string])[], kind: string) => runs.filter(([run]) => run === kind).map(([, value]) => value);
 

@@ -1,27 +1,27 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { cases, expectManifest, fixtureDirectory, inspectTree, lines, parser } from './helpers/language.js';
-import fortranManifest, { fortran } from '@repometry/language-fortran';
-import pascalManifest, { pascal } from '@repometry/language-pascal';
-import matlabManifest, { matlab } from '@repometry/language-matlab';
-import solidityManifest, { solidity } from '@repometry/language-solidity';
+import { cases, expectManifest, fixtureDirectory, inspectTree, lines, parser, grammarAsset } from './helpers/language.js';
+import fortranManifest from '@repometry/language-fortran';
+import pascalManifest from '@repometry/language-pascal';
+import matlabManifest from '@repometry/language-matlab';
+import solidityManifest from '@repometry/language-solidity';
 
 const grammars = [
-  [fortranManifest, fortran, ['**/*.f90', '**/*.F90', '**/*.f95', '**/*.F95', '**/*.f03', '**/*.F03', '**/*.f08', '**/*.F08'],
+  [fortranManifest, 'fortran', ['**/*.f90', '**/*.F90', '**/*.f95', '**/*.F95', '**/*.f03', '**/*.F03', '**/*.f08', '**/*.F08'],
     'fe629e24654c7883bb2df66afdfdcf79bee041fd8f3a810a92d88b943b3a317e'],
-  [pascalManifest, pascal, ['**/*.pas', '**/*.dpr', '**/*.lpr'],
+  [pascalManifest, 'pascal', ['**/*.pas', '**/*.dpr', '**/*.lpr'],
     'c9cd5552b993f74f45c291e87fd7d6e8cebad3cbffc813a4e8067e2ce1a8c5c6'],
-  [matlabManifest, matlab, ['**/*.m'],
+  [matlabManifest, 'matlab', ['**/*.m'],
     '242db81943789678e3980e5c6847098b454c22c9e65ab3ad43e48af97715c724'],
-  [solidityManifest, solidity, ['**/*.sol'],
+  [solidityManifest, 'solidity', ['**/*.sol'],
     'ac4d44dc54b7a475c2284ae27ab0af932043e2cfd4e200a416b2ac5d40f433d7'],
 ] as const;
 
-for (const [manifest, grammar, include, sha256] of grammars) {
-  const { id, label } = grammar.language;
+for (const [manifest, id, include, sha256] of grammars) {
+  const { label } = manifest.languages![0]!;
   test(label + ' ships its pinned grammar and extension selectors', () =>
-    expectManifest(manifest, { id: 'language-' + id, tools: { [grammar.tool.package]: grammar.tool.version },
-      languages: [[id, include]], asset: grammar.asset, sha256 }));
+    expectManifest(manifest, { id: 'language-' + id, tools: manifest.tools!,
+      languages: [[id, include]], asset: grammarAsset(id), sha256 }));
 }
 
 cases('Fortran', parser(fortranManifest, 'Demo.F90'), [{

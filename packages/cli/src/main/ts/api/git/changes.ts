@@ -1,13 +1,13 @@
 import { posix } from 'node:path';
 import { gitText, gitUtf8 } from './git.js';
-import { javascriptType, typescriptType } from '@repometry/core/internal/model/file-types.js';
+import { fileTypesById } from '@repometry/report/internal/json/projections/file-types.js';
 import { physicalLines, utf8 } from '@repometry/core/internal/model/snapshot.js';
 import type { SourceSnapshot } from '@repometry/core/internal/model/snapshot.js';
 
 import type { GitChanges, LineHunk, LineRange } from '@repometry/core/internal/model/changes.js';
 export type { GitChanges, LineRange } from '@repometry/core/internal/model/changes.js';
 
-const babelExtensions = new Set<string>([...javascriptType.extensions, ...typescriptType.extensions]);
+const babelExtensions = new Set<string>(['javascript', 'typescript'].flatMap(id => fileTypesById.get(id)?.extensions ?? []));
 
 export const oid = /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/;
 export const regularFile = /^100(?:644|755)$/;

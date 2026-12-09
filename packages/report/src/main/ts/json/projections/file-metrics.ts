@@ -1,4 +1,4 @@
-import { canonicalFileTypeId, fileTypeId, fileTypes } from '@repometry/core/internal/model/file-types.js';
+import { canonicalFileTypeId, fileTypeId, fileTypes } from './file-types.js';
 import type { LanguageLookup } from '@repometry/core/internal/model/language.js';
 import { isRecord } from '@repometry/core/internal/engine/plugin.js';
 import type { Measurement } from '@repometry/core/internal/model/measurement.js';

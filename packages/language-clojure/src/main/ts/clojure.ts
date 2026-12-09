@@ -1,10 +1,16 @@
-import { languageUnit, measures } from '@repometry/tree-sitter';
-import type { LanguageUnit as Grammar } from '@repometry/tree-sitter';
-import { clojureType } from '@repometry/core/internal/model/file-types.js';
+import type { LanguageConfig as Grammar } from '@repometry/tree-sitter';
 import manifest from '../resources/grammar.json' with { type: 'json' };
 
-type Node = Parameters<Grammar['name']>[0];
-type NodeRule = Grammar['rules'][string];
+const clojureSyntax: NonNullable<Grammar['language']['syntax']> = {
+  lineComments: [';'],
+  strings: [{ quote: '#"', end: '"', multiline: true }, { quote: '"', multiline: true }],
+  keywords: ['and', 'case', 'catch', 'cond', 'def', 'defmacro', 'defmethod', 'defmulti', 'defn', 'defprotocol',
+    'defrecord', 'deftype', 'do', 'doseq', 'dotimes', 'false', 'finally', 'fn', 'for', 'if', 'let', 'loop',
+    'new', 'nil', 'ns', 'or', 'quote', 'recur', 'set', 'throw', 'true', 'try', 'var', 'when'],
+};
+
+type Node = Parameters<NonNullable<Grammar['name']>>[0];
+type NodeRule = NonNullable<Grammar['rules']>[string];
 
 const definitions = new Set(['defn', 'defn-', 'defmacro', 'defmethod', 'fn', 'fn*']);
 const types = new Set(['defrecord', 'deftype']);
@@ -104,8 +110,9 @@ function anonymousParameters(node: Node): number {
   return Number.isSafeInteger(fixed + Number(variadic)) ? fixed + Number(variadic) : 0;
 }
 
-export const clojure: Grammar = languageUnit({
-  language: { ...clojureType, measures: [...measures, 'classes'] },
+export const clojure: Grammar = {
+  classes: true,
+  language: { id: 'clojure', label: 'Clojure', color: '#db5855', extensions: ['.clj', '.cljs', '.cljc'], syntax: clojureSyntax },
   tool: { package: manifest.package, version: manifest.version },
   asset: new URL('../resources/tree-sitter.wasm', import.meta.url),
   lineBreaks: /\r\n|[\r\n]/g,
@@ -122,4 +129,4 @@ export const clojure: Grammar = languageUnit({
     kinds: new Map([['sym_lit', 'identifier'], ['kwd_lit', 'identifier'], ['str_lit', 'string'],
       ['regex_lit', 'string'], ['char_lit', 'character'], ['num_lit', 'number']]),
   },
-});
+};

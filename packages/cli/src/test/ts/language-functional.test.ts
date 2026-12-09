@@ -2,24 +2,24 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { hash } from 'node:crypto';
 import { test } from 'node:test';
-import groovyManifest, { groovy } from '@repometry/language-groovy';
-import fsharpManifest, { fsharp } from '@repometry/language-fsharp';
-import juliaManifest, { julia } from '@repometry/language-julia';
-import clojureManifest, { clojure } from '@repometry/language-clojure';
-import { cases, expectManifest, fixtureDirectory, inspectTree, lines, parser } from './helpers/language.js';
+import groovyManifest from '@repometry/language-groovy';
+import fsharpManifest from '@repometry/language-fsharp';
+import juliaManifest from '@repometry/language-julia';
+import clojureManifest from '@repometry/language-clojure';
+import { cases, expectManifest, fixtureDirectory, inspectTree, lines, parser, grammarAsset } from './helpers/language.js';
 
 const grammars = [
-  [groovyManifest, groovy, ['**/*.groovy', '**/*.gradle', '**/*.gvy'], '0609b58b9f3cb174bb322db25b358e5e0427f1d7a7fec555ab44580ad3702db2'],
-  [fsharpManifest, fsharp, ['**/*.fs', '**/*.fsi', '**/*.fsx'], '9173d0e382fab231d59bf2c8ea8d3201657476ad94e9735c4901d505120b5383'],
-  [juliaManifest, julia, ['**/*.jl'], '3f54d44ad0e7eda2e0dd38538035d6f321f6dba083a57db8bbb15e76f3aa4b71'],
-  [clojureManifest, clojure, ['**/*.clj', '**/*.cljs', '**/*.cljc'], 'f63ecd31939b06c315c49794a628059b6f16de191a17b148a290e5f8faffbc0a'],
+  [groovyManifest, 'groovy', ['**/*.groovy', '**/*.gradle', '**/*.gvy'], '0609b58b9f3cb174bb322db25b358e5e0427f1d7a7fec555ab44580ad3702db2'],
+  [fsharpManifest, 'fsharp', ['**/*.fs', '**/*.fsi', '**/*.fsx'], '9173d0e382fab231d59bf2c8ea8d3201657476ad94e9735c4901d505120b5383'],
+  [juliaManifest, 'julia', ['**/*.jl'], '3f54d44ad0e7eda2e0dd38538035d6f321f6dba083a57db8bbb15e76f3aa4b71'],
+  [clojureManifest, 'clojure', ['**/*.clj', '**/*.cljs', '**/*.cljc'], 'f63ecd31939b06c315c49794a628059b6f16de191a17b148a290e5f8faffbc0a'],
 ] as const;
 
-for (const [manifest, grammar, include, sha256] of grammars) {
-  const { id, label } = grammar.language;
+for (const [manifest, id, include, sha256] of grammars) {
+  const { label } = manifest.languages![0]!;
   test(label + ' advertises its extensions and ships its pinned grammar', () =>
-    expectManifest(manifest, { id: 'language-' + id, tools: { [grammar.tool.package]: grammar.tool.version },
-      languages: [[id, include]], asset: grammar.asset, sha256 }));
+    expectManifest(manifest, { id: 'language-' + id, tools: manifest.tools!,
+      languages: [[id, include]], asset: grammarAsset(id), sha256 }));
 }
 
 cases('Groovy', parser(groovyManifest, 'sample.groovy'), [{
@@ -94,7 +94,7 @@ cases('F#', parser(fsharpManifest, 'Demo.fs'), [{
 
 test('F# ships a separately pinned signature grammar', async () => {
   assert.equal(fsharpManifest.version, '1.0.1');
-  const asset = new URL('./tree-sitter-signature.wasm', fsharp.asset);
+  const asset = grammarAsset('fsharp', 'tree-sitter-signature.wasm');
   assert.equal(hash('sha256', await readFile(asset)), '977f5f2728ec2c933b114f66fd5abc3f681ce866b71ed64445d982d76e8d28b6');
 });
 

@@ -4,7 +4,7 @@ import { Ajv2020 } from 'ajv/dist/2020.js';
 import metricCatalog from '../../main/resources/report/json/metric-catalog-v1.schema.json' with { type: 'json' };
 import fileSchema from '../../main/resources/report/json/file-metrics-v1.schema.json' with { type: 'json' };
 import reportSchema from '../../main/resources/report/json/report-v2.schema.json' with { type: 'json' };
-import { fileTypeId } from '@repometry/core/internal/model/file-types.js';
+import { fileTypeId } from '@repometry/report/internal/json/projections/file-types.js';
 import { definitions } from '@repometry/core/internal/model/measurement.js';
 import { fileMetrics } from '../../main/ts/json/projections/file-metrics.js';
 import { fileMetricsSchema } from '../../main/ts/json/wire/file-metrics-model.js';

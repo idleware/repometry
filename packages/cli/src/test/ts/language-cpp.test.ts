@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { definitions } from '@repometry/core/internal/model/measurement.js';
-import plugin, { cpp } from '@repometry/language-cpp';
+import plugin from '@repometry/language-cpp';
 import { cases, compareClones, expectManifest, fixtureDirectory, inspectTree, lines, parser, recovery } from './helpers/language.js';
 
 const defaultGlobs = ['**/*.cc', '**/*.cpp', '**/*.cxx', '**/*.hpp', '**/*.hh'];
@@ -36,8 +36,8 @@ const validNeighbor = lines(
 
 test('C++ exposes definite suffixes', async () => {
   await expectManifest(plugin, { id: 'language-cpp', tools: { 'tree-sitter-cpp': '0.23.4' }, languages: [['cpp', defaultGlobs]] });
-  assert.deepEqual(cpp.language.extensions, ['.cc', '.cpp', '.cxx', '.hpp', '.hh']);
-  assert.equal(cpp.recoverDeclarations, true);
+  assert.deepEqual(plugin.languages?.[0]?.include.map(pattern => pattern.slice(4)), ['.cc', '.cpp', '.cxx', '.hpp', '.hh']);
+  assert.match(plugin.create().operations[0]!.implementation!, /tree-sitter-root-recovery/);
 });
 
 const prefix = 'const char *label = "🎛"; ';

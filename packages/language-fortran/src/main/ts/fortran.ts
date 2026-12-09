@@ -1,9 +1,16 @@
-import { languageUnit, measures } from '@repometry/tree-sitter';
-import type { LanguageUnit as Grammar } from '@repometry/tree-sitter';
-import { fortranType } from '@repometry/core/internal/model/file-types.js';
+import type { LanguageConfig as Grammar } from '@repometry/tree-sitter';
 import manifest from '../resources/grammar.json' with { type: 'json' };
 
-type Node = Parameters<Grammar['name']>[0];
+const fortranSyntax: NonNullable<Grammar['language']['syntax']> = {
+  lineComments: ['!'],
+  strings: [{ quote: "'", raw: true, doubleEnd: true }, { quote: '"', raw: true, doubleEnd: true }],
+  keywords: ['allocate', 'associate', 'block', 'call', 'case', 'class', 'contains', 'continue', 'cycle',
+    'deallocate', 'do', 'else', 'elseif', 'elsewhere', 'end', 'enddo', 'endif', 'exit', 'function', 'if', 'implicit',
+    'interface', 'module', 'none', 'procedure', 'program', 'pure', 'recursive', 'return', 'select', 'stop',
+    'submodule', 'subroutine', 'then', 'type', 'use', 'where', 'while'].flatMap(keyword => [keyword, keyword.toUpperCase()]),
+};
+
+type Node = Parameters<NonNullable<Grammar['name']>>[0];
 const routines = ['function', 'subroutine', 'module_procedure'];
 const modules = ['module', 'submodule'];
 const decision = { flow: 'nest', decision: true } as const;
@@ -35,8 +42,8 @@ const moduleScope = { flow: 'class', countsAsClass: () => false, body: (node: No
 const alternative = (node: Node) => node.type === 'elseif_clause' || node.type === 'else_clause' ? [node] : undefined;
 const caseBranch = { decision: (node: Node) => Number(!node.namedChildren.some(child => child.type === 'default')) } as const;
 
-export const fortran: Grammar = languageUnit({
-  language: { ...fortranType, measures: [...measures, 'classes'] },
+export const fortran: Grammar = {
+  language: { id: 'fortran', label: 'Fortran', color: '#4d41b1', extensions: ['.f90', '.F90', '.f95', '.F95', '.f03', '.F03', '.f08', '.F08'], syntax: fortranSyntax },
   tool: { package: manifest.package, version: manifest.version },
   asset: new URL('../resources/tree-sitter.wasm', import.meta.url),
   name, recoverDeclarations: true,
@@ -67,4 +74,4 @@ export const fortran: Grammar = languageUnit({
     kinds: new Map([['identifier', 'identifier'], ['name', 'identifier'], ['type_name', 'identifier'],
       ['number_literal', 'number'], ['string_literal', 'string'], ['boolean_literal', 'boolean']]),
   },
-});
+};

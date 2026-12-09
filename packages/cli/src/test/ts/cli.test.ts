@@ -17,11 +17,11 @@ import summaryV1 from '@repometry/report/internal/schemas/repository-summary-v1.
 import compactV1 from '@repometry/report/internal/schemas/compact-json-v1.schema.json' with { type: 'json' };
 import fileMetricsV1 from '@repometry/report/internal/schemas/file-metrics-v1.schema.json' with { type: 'json' };
 import reportV2 from '@repometry/report/internal/schemas/report-v2.schema.json' with { type: 'json' };
-import { dockerfileSyntax } from '@repometry/core/internal/model/file-type-syntax.js';
+import { fileTypesById } from '@repometry/report/internal/json/projections/file-types.js';
 import { definitions } from '@repometry/core/internal/model/measurement.js';
 import { qualitySummary } from '@repometry/core/internal/model/quality-summary.js';
 import { defaultSourceExclusions, generatedSourcePolicy } from '@repometry/core/internal/profile/exclusions.js';
-import { babelProvider } from '@repometry/language-javascript';
+import { babelProvider } from '@repometry/language-javascript/internal/bundled.js';
 import { reportSchema } from '@repometry/report/internal/json/validation/report.js';
 import type { Report } from '@repometry/report/internal/json/validation/report.js';
 import { LocalReportStore } from '@repometry/report/internal/json/store/local-store.js';
@@ -29,6 +29,8 @@ import { unpackJson } from '@repometry/report/internal/json/wire/compact-json.js
 import type { RepositorySummary } from '@repometry/report/internal/json/wire/summary-model.js';
 import { inspectionDecoder } from '@repometry/report/internal/json/wire/inspection-delta.js';
 import { defaultCli as cli } from './helpers/wasm-plugin.js';
+
+const dockerfileSyntax = fileTypesById.get('dockerfile')!.syntax!;
 
 const jsSyntax = babelProvider.providesLanguages[0]!.syntax;
 

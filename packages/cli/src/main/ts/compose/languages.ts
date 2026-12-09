@@ -1,6 +1,7 @@
+import { isDeepStrictEqual } from 'node:util';
 import { plan } from '@repometry/core/internal/engine/plan.js';
 import type { Operation, Plugin } from '@repometry/core/internal/engine/plugin.js';
-import { fileTypeId, fileTypes } from '@repometry/core/internal/model/file-types.js';
+import { fileTypeId, fileTypesById } from '@repometry/report/internal/json/projections/file-types.js';
 import { codeStructure, codeStructures } from '@repometry/core/internal/model/code-structure.js';
 import type { LanguageProvider } from '@repometry/core/internal/usecases/analysis/languages.js';
 import type { ProvidedLanguage } from '@repometry/core/internal/model/language.js';
@@ -15,8 +16,6 @@ import { pluginScope } from '@repometry/core/internal/usecases/analysis/plugin-s
 import { pathMemo } from '@repometry/core/internal/usecases/analysis/path-memo.js';
 
 export { claimMatcher } from '@repometry/core/internal/usecases/analysis/file-selection.js';
-
-const fileTypeSyntax = new Map(fileTypes.flatMap(({ id, syntax }) => syntax === undefined ? [] : [[id, syntax] as const]));
 
 export const defaultLanguages = languageRegistry([]);
 export type LanguageRegistry = ReturnType<typeof languageRegistry>;
@@ -34,17 +33,18 @@ export function languageRegistry(plugins: readonly Plugin[], parsers?: ParserOrd
   const active = entries.flatMap(({ provider }) => provider ?? []);
   const { extensions, globs, catalog } = languageSelection(entries);
   const syntaxById = selectedSyntax(selection);
+  const syntaxOverrides = new Map([...syntaxById].filter(([id, syntax]) => !isDeepStrictEqual(syntax, fileTypesById.get(id)?.syntax)));
   const bound: readonly ParserPlugin[] = registered.map(plugin => bindings.get(plugin) ?? plugin);
   // Every commit of a range asks again about the same paths, several times each.
   const match = pathMemo(matchOnce);
   return { select: (path: string) => match(path)?.provider, isSource: (path: string) => match(path) !== undefined,
-    id: (path: string) => match(path)?.identify(path) ?? fileTypeId(path), extensions, globs, catalog,
+    id: (path: string) => match(path)?.identify(path) ?? fileTypeId(path), extensions, globs, catalog, fileTypeId, syntaxOverrides,
     providers: active, plugins: bound, diffCoveragePlugins: builtInPluginIds,
     reportSelection: (present: ReadonlySet<string>) => languageSelection(
       entries.filter(entry => !entry.requiresSource || present.has(entry.id))),
     describe: (plugin: ParserPlugin) => describeProvider(plugin, byProvider, competing),
-    // A selected plugin's syntax wins; where it declares none, the core file type's syntax for the same id stands in.
-    syntax: (id: string) => syntaxById.get(id) ?? fileTypeSyntax.get(id), skipped };
+    // A selected plugin's syntax wins; where it declares none, the fallback file type's syntax for the same id stands in.
+    syntax: (id: string) => syntaxById.get(id) ?? fileTypesById.get(id)?.syntax, skipped };
 
   function skipped(path: string): boolean {
     const entry = match(path);
@@ -81,7 +81,7 @@ function languageEntry(plugin: ParserPlugin, chosen: readonly ProvidedLanguage[]
     bindings.set(plugin, { ...plugin, operations: plugin.operations.filter(item => item !== operation) });
   }
   if (!selected) return [];
-  const { claims, matches, identify } = languageFileSelection(plugin, declared);
+  const { claims, matches, identify } = languageFileSelection(plugin, declared, fileTypeId);
   const provider = available && operation ? bindParser(plugin, operation, declared, identify) : undefined;
   if (provider) bindings.set(plugin, provider.plugin);
 

@@ -1,9 +1,21 @@
-import { languageUnit, measures } from '@repometry/tree-sitter';
-import type { LanguageUnit as Grammar } from '@repometry/tree-sitter';
-import { powershellType } from '@repometry/core/internal/model/file-types.js';
+import type { LanguageConfig as Grammar } from '@repometry/tree-sitter';
 import manifest from '../resources/grammar.json' with { type: 'json' };
 
-type Node = Parameters<Grammar['name']>[0];
+const powershellSyntax: NonNullable<Grammar['language']['syntax']> = {
+  lineComments: ['#'],
+  blockComments: [['<#', '#>']],
+  strings: [
+    { quote: '"', doubleEnd: true },
+    { quote: "'", raw: true, doubleEnd: true },
+    { quote: '@"', end: '"@', multiline: true },
+    { quote: "@'", end: "'@", multiline: true, raw: true },
+  ],
+  keywords: ['begin', 'break', 'catch', 'class', 'continue', 'data', 'do', 'else', 'elseif', 'end', 'enum', 'exit',
+    'filter', 'finally', 'for', 'foreach', 'function', 'if', 'in', 'param', 'process', 'return', 'switch',
+    'throw', 'trap', 'try', 'until', 'using', 'while', 'workflow'],
+};
+
+type Node = Parameters<NonNullable<Grammar['name']>>[0];
 
 function child(node: Node, type: string): Node | undefined {
   return node.namedChildren.find(item => item.type === type);
@@ -26,8 +38,8 @@ function functionParameters(node: Node): number {
 
 const decision = { flow: 'nest', decision: true } as const;
 
-export const powershell: Grammar = languageUnit({
-  language: { ...powershellType, measures: [...measures, 'classes'] },
+export const powershell: Grammar = {
+  language: { id: 'powershell', label: 'PowerShell', color: '#012456', extensions: ['.ps1', '.psm1', '.psd1'], syntax: powershellSyntax },
   tool: { package: manifest.package, version: manifest.version },
   asset: new URL('../resources/tree-sitter.wasm', import.meta.url),
   decode(bytes) {
@@ -66,4 +78,4 @@ export const powershell: Grammar = languageUnit({
     kinds: new Map([['variable', 'identifier'], ['simple_name', 'identifier'], ['function_name', 'identifier'],
       ['string_literal', 'string'], ['integer_literal', 'number'], ['real_literal', 'number']]),
   },
-});
+};

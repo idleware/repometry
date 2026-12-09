@@ -3,8 +3,6 @@ import type { Measurement, MetricDescriptor, Operation } from '@repometry/core';
 import { treeSitter } from '@repometry/tree-sitter';
 import { hcl } from './hcl.js';
 
-export { hcl };
-
 const metric: MetricDescriptor = {
   id: 'repometry.hcl-blocks/v1', label: 'HCL blocks', unit: 'count',
   scope: 'file', aggregate: 'sum', better: 'none', group: 'Size',

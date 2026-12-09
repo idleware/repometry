@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import { analyzeSnapshot } from './helpers/analysis.js';
 import type { CodeStructure } from '@repometry/core/internal/model/code-structure.js';
 import { workingSnapshot } from '@repometry/core/internal/model/snapshot.js';
-import { babelProvider } from '@repometry/language-javascript';
+import { babelProvider } from '@repometry/language-javascript/internal/bundled.js';
 import { inspectionDetails } from '@repometry/report/internal/json/projections/inspection-details.js';
 
 const operation = babelProvider.operations[0]!;

@@ -106,6 +106,10 @@ export const flowCases = (name: string, wrap: (body: string[]) => string, flows:
     },
   }));
 
+export function grammarAsset(language: string, name = 'tree-sitter.wasm'): URL {
+  return new URL('../resources/' + name, import.meta.resolve('@repometry/language-' + language));
+}
+
 /** Checks the plugin identity, its tools, its language selectors and the digest of the bundled grammar. */
 export async function expectManifest(plugin: PluginManifest, expected: {
   readonly id: string; readonly tools: Readonly<Record<string, string>>;
