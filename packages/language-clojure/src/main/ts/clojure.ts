@@ -115,7 +115,6 @@ export const clojure: Grammar = {
   language: { id: 'clojure', label: 'Clojure', color: '#db5855', extensions: ['.clj', '.cljs', '.cljc'], syntax: clojureSyntax },
   tool: { package: manifest.package, version: manifest.version },
   asset: new URL('../resources/tree-sitter.wasm', import.meta.url),
-  lineBreaks: /\r\n|[\r\n]/g,
   name,
   recoverDeclarations: true,
   rules: {

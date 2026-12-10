@@ -66,7 +66,6 @@ export interface Grammar {
   readonly asset: URL;
   readonly decode?: (bytes: Uint8Array) => string;
   readonly prepareSource: (text: string) => string;
-  readonly lineBreaks?: RegExp;
   readonly columns: 'bytes' | 'codepoints';
   readonly name: (node: Node) => string | undefined;
   readonly countDeclarations?: (root: Node) => number;

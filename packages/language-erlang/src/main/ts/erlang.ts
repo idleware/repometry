@@ -24,7 +24,6 @@ export const erlang: Grammar = {
   language: { id: 'erlang', label: 'Erlang', color: '#b83998', extensions: ['.erl', '.hrl'], syntax: erlangSyntax },
   tool: { package: manifest.package, version: manifest.version },
   asset: new URL('../resources/tree-sitter.wasm', import.meta.url),
-  lineBreaks: /\r\n|[\r\n]/g,
   name: node => clause(node).childForFieldName('name')?.text,
   recoverDeclarations: true,
   rules: {

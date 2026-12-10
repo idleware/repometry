@@ -54,7 +54,6 @@ export const julia: Grammar = {
   language: { id: 'julia', label: 'Julia', color: '#a270ba', extensions: ['.jl'], syntax: juliaSyntax },
   tool: { package: manifest.package, version: manifest.version },
   asset: new URL('../resources/tree-sitter.wasm', import.meta.url),
-  lineBreaks: /\r\n|[\r\n]/g,
   name,
   recoverDeclarations: true,
   rules: {

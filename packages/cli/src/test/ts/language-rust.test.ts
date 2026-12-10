@@ -28,9 +28,9 @@ const clonesSource = lines(
   "}",
 );
 
-test('Rust public manifest claims only Rust files and pins the official parser', async () => {
+test('Rust public manifest claims only Rust files and pins its grammar', async () => {
   assert.equal(plugin.id, 'language-rust');
-  assert.deepEqual(plugin.tools, { 'tree-sitter-rust': '0.24.2' });
+  assert.deepEqual(plugin.tools, { 'tree-sitter-rust': '0.24.2+repometry.1' });
   const { syntax, ...language } = plugin.languages?.[0] ?? {};
   assert.equal(syntax?.nestedBlockComments, true);
   assert.deepEqual(language, {
@@ -38,10 +38,23 @@ test('Rust public manifest claims only Rust files and pins the official parser',
     measures: ['functions', 'cyclomaticComplexity', 'cognitiveComplexity', 'commentLines', 'codeLines',
       'checks', 'duplication', 'classes'],
   });
-  assert.equal(hash('sha256', await readFile(grammarAsset('rust'))), '24c89bd9252255e4aebbcbd7d2d308bd92c86dd95a130fdc80efa49577b8d738');
+  assert.equal(hash('sha256', await readFile(grammarAsset('rust'))), '034b627e936b0e5ebe431e50ec8ea15241b92b99e3b7dc8fa97c5a4329b2981f');
 });
 
 cases('Rust', parse, [{
+  name: 'accepts macro names that also name primitive types',
+  source: lines(
+    'macro_rules! str { () => { "" } }',
+    '#[macro_export] macro_rules! u8 { () => { 0u8 } }',
+    'fn primitive() { let _ = str!(); let _ = crate::u8!(); }',
+    'fn ordinary() { let _: u8 = 0; println!("ok"); }',
+  ),
+  expect: {
+    functions: 2,
+    'cyclomaticFunctions:name,line,value': [['primitive', 3, 1], ['ordinary', 4, 1]],
+    recovery: undefined,
+  },
+}, {
   name: 'counts declarations and qualifies methods without counting module and impl wrappers',
   source: lines(
     "mod sample {",
@@ -141,19 +154,19 @@ cases('Rust', parse, [{
   },
 }, {
   name: 'measures intact siblings while reporting an omitted scope',
-  source: lines("macro_rules! str { () => {} }", "", "struct Unit;", "impl Unit {",
-    "    fn affected(&self) { str!(); }", "", "    fn neighbor(&self) -> bool { true }", "}"),
+  source: lines("macro_rules! example { () => {} }", "", "struct Unit;", "impl Unit {",
+    "    fn affected(&self) { let value = ; }", "", "    fn neighbor(&self) -> bool { true }", "}"),
   expect: {
     classes: 1, functions: 1, cyclomaticFunctions: [{ name: 'Unit.neighbor', line: 7, column: 5, value: 1 }],
-    recovery: { reason: 'Unexpected syntax', location: 'line 5, column 29', omitted: 1 },
+    recovery: { reason: 'Unexpected syntax', location: 'line 5, column 37', omitted: 1 },
   },
 }, {
   name: 'accepts line-only recovery without fabricated structure or clones',
-  source: '// head\nmacro_rules! str { () => {} }\nfn affected() { str!(); }\n',
+  source: '// head\nmacro_rules! example { () => {} }\nfn affected() { let value = ; }\n',
   expect: {
     lines: 3, codeLines: [2, 3], commentLines: 1,
     functions: undefined, classes: undefined, cyclomaticFunctions: undefined, cognitiveComplexity: undefined, clones: undefined,
-    recovery: { reason: 'Unexpected syntax', location: 'line 3, column 20', omitted: 1 },
+    recovery: { reason: 'Unexpected syntax', location: 'line 3, column 28', omitted: 1 },
   },
 },
 { name: 'rejects invalid UTF-8', source: Buffer.from([0xff]), rejects: { code: 'ERR_ENCODING_INVALID_ENCODED_DATA' } },
@@ -181,7 +194,7 @@ test('Rust fingerprints authored tokens, preserves operators and normalizes lite
 
 test('Rust keeps exact and normalized clone fingerprints for a clean method in a recovered file', async () => {
   const original = await parse(clonesSource);
-  const prefix = 'fn affected() { str!(); }\n';
+  const prefix = 'fn affected() { let value = ; }\n';
   const partial = await parse(prefix + clonesSource);
   assert.equal(partial.functions, 1);
   assert.equal(recovery(partial)?.omitted, 1);

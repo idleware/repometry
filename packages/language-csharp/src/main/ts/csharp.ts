@@ -135,7 +135,6 @@ export const csharp: Grammar = {
   language: { id: 'csharp', label: 'C#', color: '#178600', extensions: ['.cs'], syntax: csharpSyntax },
   tool: { package: manifest.package, version: manifest.version },
   asset: new URL('../resources/tree-sitter.wasm', import.meta.url),
-  lineBreaks: /\r\n|[\n\r]/g,
   name,
   recoverDeclarations: true,
   ignoredFields: { preproc_if: 'condition', preproc_elif: 'condition' },

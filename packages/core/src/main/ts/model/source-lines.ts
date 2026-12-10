@@ -1,5 +1,7 @@
 type SourceColumns = 'bytes' | 'codepoints' | 'utf16';
 
+export const sourceLineBreaks = /\r\n|[\n\r]/g;
+
 export interface Span {
   readonly start: number;
   readonly end: number;
@@ -20,8 +22,8 @@ export class SourceLines {
   readonly starts: number[] = [0];
   readonly count: number;
 
-  constructor(readonly text: string, lineBreaks = /\r\n|[\n\r]/g) {
-    for (const match of text.matchAll(lineBreaks)) this.starts.push(match.index + match[0].length);
+  constructor(readonly text: string) {
+    for (const match of text.matchAll(sourceLineBreaks)) this.starts.push(match.index + match[0].length);
     this.count = this.starts.length - Number(this.starts.at(-1) === text.length);
   }
 

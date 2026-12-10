@@ -46,8 +46,8 @@ export function treeSitter(configuration: LanguageConfig): NativeManifest {
     return byName.size === 0 ? operation : withNamedFiles(operation, byName, limits);
   };
   const parse = parseFor();
-  const implementation = grammar.recoverDeclarations
-    ? JSON.stringify([parse.execute.toString(), 'tree-sitter-root-recovery/v1']) : parse.execute.toString();
+  const implementation = JSON.stringify([parse.execute.toString(), 'physical-source-lines/v1',
+    ...(grammar.recoverDeclarations ? ['tree-sitter-root-recovery/v1'] : [])]);
   const { extensions, globs, measures, ...language } = grammar.language;
   return {
     schema: pluginManifestSchema, id: 'language-' + language.id.replaceAll('-', ''), category: 'language', version: '1.0.0',
@@ -87,7 +87,7 @@ function withNamedFiles(operation: Operation, byName: ReadonlyMap<string, Gramma
 
 async function parseFile({ path, bytes }: SourceFile, grammar: Grammar, limits: CloneLimits) {
   const text = grammar.decode?.(bytes) ?? new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes);
-  const source = new SourceLines(text, grammar.lineBreaks);
+  const source = new SourceLines(text);
   const input = grammar.prepareSource(text);
   const parser = await parserFor(grammar);
   const tree = parser.parse(input);

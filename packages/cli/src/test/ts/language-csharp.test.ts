@@ -35,6 +35,27 @@ const errorAncestor = [
 const body = Array.from({ length: 14 }, (_, index) => '    value = value + ' + index + ';');
 
 cases('C#', parse, [{
+  name: 'measures async identifiers and controls against async declarations',
+  source: [
+    'class Example {',
+    '  int Measure(bool async) { var copy = async; return copy ? 1 : 0; }',
+    '  int Local() { bool async = true; return async ? 1 : 0; }',
+    '  async Task<int> AwaitValue(Task<int> value) => await value;',
+    '  void Controls() {',
+    '    var lambda = async (Task<int> value) => await value;',
+    '    Func<Task<int>, Task<int>> method = async delegate (Task<int> value) { return await value; };',
+    '  }',
+    '}',
+  ].join('\n'),
+  expect: {
+    functions: 6,
+    'cyclomaticFunctions:name,line,value': [
+      ['Example.Measure', 2, 2], ['Example.Local', 3, 2], ['Example.AwaitValue', 4, 1],
+      ['Example.Controls', 5, 1], [undefined, 6, 1], [undefined, 7, 1],
+    ],
+    recovery: undefined,
+  },
+}, {
   name: 'recovers lines without measuring declarations enclosed by an error ancestor', source: errorAncestor,
   expect: {
     lines: 8, commentLines: 1, codeLines: [1, 2, 3, 4, 5, 7, 8], functions: undefined, classes: undefined, clones: undefined,

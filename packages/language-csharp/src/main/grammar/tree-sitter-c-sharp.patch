@@ -1,0 +1,7 @@
+--- a/grammar.js
++++ b/grammar.js
+@@ -46,0 +47,2 @@
++    [$.modifier, $._lambda_expression_init, $._reserved_identifier],
++    [$.modifier, $._lambda_expression_init, $.anonymous_method_expression, $._reserved_identifier],
+@@ -2221,0 +2224 @@
++      'async',

@@ -74,7 +74,6 @@ export const objc: Grammar = {
   language: { id: 'objc', label: 'Objective-C', color: '#438eff', extensions: ['.m'], syntax: objcSyntax },
   tool: { package: manifest.package, version: manifest.version },
   asset: new URL('../resources/tree-sitter.wasm', import.meta.url),
-  lineBreaks: /\r\n|[\r\n]/g,
   name,
   recoverDeclarations: true,
   rules: {

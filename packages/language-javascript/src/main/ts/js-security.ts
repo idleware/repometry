@@ -64,7 +64,7 @@ function fileFindings(path: string, bytes: Uint8Array): Finding[] {
   let source: SourceLines;
   let ast: Node;
   try {
-    source = new SourceLines(utf8(bytes), /\n/g);
+    source = new SourceLines(utf8(bytes));
     ast = parseBabel(path, source);
   } catch {
     return [];

@@ -1,7 +1,8 @@
 {
   "package": "tree-sitter-c-sharp",
-  "version": "0.24.0",
+  "version": "0.24.0+repometry.1",
   "license": "MIT",
-  "source": "https://github.com/tree-sitter/tree-sitter-c-sharp/releases/download/v0.24.0/tree-sitter-c_sharp.wasm",
-  "sha256": "e137386fcdfc2562a058f8048c76ab77b0663a318cb62d8026cd4d2e94944231"
+  "source": "https://codeload.github.com/tree-sitter/tree-sitter-c-sharp/tar.gz/refs/tags/v0.24.0",
+  "sha256": "feb08a7af9b3fae70185c5341d90942b9b9d8e1f6f2edab5557747c7fbc31bc0",
+  "sourceSha256": "207d4fa4132dcb4503ba9efce808d3c42d60126910ef092a68eb41291fc1c9b2"
 }

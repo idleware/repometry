@@ -10,6 +10,7 @@ import inspectionSchema from '@repometry/report/internal/schemas/viewer-inspecti
 import catalogSchema from '@repometry/report/internal/schemas/metric-catalog-v1.schema.json' with { type: 'json' };
 import reportJsonSchema from '@repometry/report/internal/schemas/report-v2.schema.json' with { type: 'json' };
 import { analyzeSnapshot } from './helpers/analysis.js';
+import { parser } from './helpers/language.js';
 import { languageRegistry } from '../../main/ts/compose/languages.js';
 import { bundledLanguages, defaultCli, languagePlugins } from './helpers/wasm-plugin.js';
 import go from '@repometry/language-go';
@@ -42,6 +43,14 @@ function provider(id: string, extension: string, syntax?: LanguageSyntax): Plugi
       execute: inputs => ({ path: inputs.read('file', sourceFile).path, lines: 1, functions: 0, cyclomaticFunctions: [] }) }],
   };
 }
+
+test('Go source coordinates treat CR, CRLF and LF as line breaks and keep Unicode separators on the same line', async () => {
+  const parse = parser(go, 'unicode.go');
+  const facts = await parse('package sample;\rfunc Outer() {\r\n  _ = `one\u2028two\u2029three`; _ = func() {};\n}\n');
+  assert.equal(facts.lines, 4);
+  assert.deepEqual(facts.cyclomaticFunctions?.map(({ name, line }) => [name, line]), [['Outer', 2], [undefined, 3]]);
+  assert.ok(facts.observations?.some(row => row.check === 'function-parameters' && row.line === 2 && row.endLine === 4));
+});
 
 test('syntax accepts the built-ins and checks markers, word lists and the object shape', async () => {
   for (const id of ['javascript', 'typescript', 'go', 'python']) assert.ok(isLanguageSyntax(bundledLanguages.syntax(id)), id);

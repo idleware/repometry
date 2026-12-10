@@ -59,7 +59,6 @@ export const perl: Grammar = {
   language: { id: 'perl', label: 'Perl', color: '#0298c3', extensions: ['.pl', '.pm'], syntax: perlSyntax },
   tool: { package: manifest.package, version: manifest.version },
   asset: new URL('../resources/tree-sitter.wasm', import.meta.url),
-  lineBreaks: /\r\n|[\r\n]/g,
   recoverDeclarations: true,
   rules: {
     subroutine_declaration_statement: callable,

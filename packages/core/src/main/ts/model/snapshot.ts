@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 import { isRecord } from './plugin-data.js';
+import { sourceLineBreaks } from './source-lines.js';
 import type { DataContract } from '../engine/plugin.js';
 
 import type { SourceFile, SourceSnapshot } from './source.js';
@@ -32,7 +33,7 @@ export function utf8(bytes: Uint8Array): string {
 
 export function physicalLines(text: string): number {
   if (text === '') return 0;
-  return text.split('\n').length - Number(text.endsWith('\n'));
+  return text.split(sourceLineBreaks).length - Number(text.endsWith('\n') || text.endsWith('\r'));
 }
 
 export function sourceLineCounts(files: readonly SourceFile[]): ReadonlyMap<string, number> {

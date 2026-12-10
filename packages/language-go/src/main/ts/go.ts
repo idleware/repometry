@@ -56,7 +56,6 @@ export const go: Grammar = {
   tool: { package: manifest.package, version: manifest.version },
   asset: new URL('../resources/tree-sitter.wasm', import.meta.url),
   prepareSource: text => text.endsWith('\n') ? text : text + '\n',
-  lineBreaks: /\r\n|[\n\r\u2028\u2029]/g,
   columns: 'bytes', name,
   rules: {
     function_declaration: { flow: 'function' }, method_declaration: { flow: 'function' }, func_literal: { flow: 'function' },

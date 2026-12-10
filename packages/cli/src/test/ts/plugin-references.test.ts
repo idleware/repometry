@@ -286,7 +286,7 @@ test('a default language package reference configures its existing parser', asyn
   for (const use of ['@repometry/language-javascript', 'npm:@repometry/language-javascript']) {
     await setup.config([{ use, exclude: ['fixtures/**'] }]);
     const entry = listed(setup.run('plugins'), 'babel-syntax') as { use?: string; version?: string; exclude?: readonly string[] };
-    assert.deepEqual([entry.use, entry.version, entry.exclude], [use, '1.3.0', ['fixtures/**']]);
+    assert.deepEqual([entry.use, entry.version, entry.exclude], [use, '1.3.2', ['fixtures/**']]);
   }
 });
 
@@ -301,7 +301,7 @@ test('plugins lists each enabled language grammar and its version', async t => {
   const expected = {
     'language-go': { 'tree-sitter-go': '0.25.0+repometry.1' },
     'language-python': { 'tree-sitter-python': '0.25.0' },
-    'language-java': { 'tree-sitter-java': '0.23.5' },
+    'language-java': { 'tree-sitter-java': '0.23.5+repometry.1' },
     'language-ruby': { 'tree-sitter-ruby': '0.23.1' },
     'language-php': { 'tree-sitter-php': '0.24.2' },
     'language-kotlin': { '@tree-sitter-grammars/tree-sitter-kotlin': '1.1.0' },

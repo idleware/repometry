@@ -133,7 +133,6 @@ export const cpp: Grammar = {
   language: { id: 'cpp', label: 'C++', color: '#f34b7d', extensions: cppExtensions, syntax: cppSyntax },
   tool: { package: manifest.package, version: manifest.version },
   asset: new URL('../resources/tree-sitter.wasm', import.meta.url),
-  lineBreaks: /\r\n|[\r\n]/g,
   name,
   recoverDeclarations: true,
   ignoredFields: { preproc_if: 'condition', preproc_elif: 'condition' },

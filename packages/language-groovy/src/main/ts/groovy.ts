@@ -35,7 +35,6 @@ export const groovy: Grammar = {
   language: { id: 'groovy', label: 'Groovy', color: '#4298b8', extensions: ['.groovy', '.gradle', '.gvy'], exactNames: ['Jenkinsfile'], syntax: groovySyntax },
   tool: { package: manifest.package, version: manifest.version },
   asset: new URL('../resources/tree-sitter.wasm', import.meta.url),
-  lineBreaks: /\r\n|[\r\n]/g,
   name,
   recoverDeclarations: true,
   rules: {

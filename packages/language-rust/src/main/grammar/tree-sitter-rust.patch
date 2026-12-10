@@ -1,0 +1,9 @@
+--- a/grammar.js
++++ b/grammar.js
+@@ -172,0 +173 @@
++          alias(choice(...primitiveTypes), $.identifier),
+@@ -981,0 +983 @@
++        alias(choice(...primitiveTypes), $.identifier),
+@@ -1012 +1014 @@
+-      field('name', choice($.identifier, $.super)),
++      field('name', choice($.identifier, alias(choice(...primitiveTypes), $.identifier), $.super)),

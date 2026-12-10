@@ -9,7 +9,7 @@ const parse = parser(manifest, 'Sample.java');
 
 test('Java ships its pinned grammar and lexical data in a language manifest', async () => {
   const provenance = JSON.parse(await readFile(new URL('grammar.json', grammarAsset('java')), 'utf8'));
-  await expectManifest(manifest, { id: 'language-java', tools: { 'tree-sitter-java': '0.23.5' }, languages: [['java', ['**/*.java']]],
+  await expectManifest(manifest, { id: 'language-java', tools: { 'tree-sitter-java': '0.23.5+repometry.1' }, languages: [['java', ['**/*.java']]],
     asset: grammarAsset('java'), sha256: provenance.sha256 });
   assert.equal(manifest.category, 'language');
   const [language] = manifest.languages!;
@@ -26,7 +26,7 @@ test('Java ships its pinned grammar and lexical data in a language manifest', as
   for (const word of ['module', 'record', 'sealed', 'var', 'when', 'yield']) assert.ok(!syntax.keywords?.includes(word));
 
   assert.equal(provenance.package, 'tree-sitter-java');
-  assert.equal(provenance.version, '0.23.5');
+  assert.equal(provenance.version, '0.23.5+repometry.1');
   assert.equal(provenance.license, 'MIT');
   assert.match(provenance.integrity, /^sha512-/);
   assert.match(await readFile(new URL('tree-sitter.LICENSE', grammarAsset('java')), 'utf8'), /Permission is hereby granted/);
@@ -69,6 +69,20 @@ const evaluate = 'Score.evaluate';
 const location = { name: evaluate, line: 7, column: 3 };
 
 cases('Java', parse, [{
+  name: 'counts annotated varargs and ordinary varargs as one parameter',
+  source: [
+    'class Sample {',
+    '  void before(String @Marker ... words) {}',
+    '  void after(String ... @Marker words) {}',
+    '  void plain(String ... words) {}',
+    '}',
+  ].join('\n'),
+  expect: {
+    functions: 3,
+    'function-parameters': [['Sample.before', 2, 2, 1], ['Sample.after', 3, 3, 1], ['Sample.plain', 4, 4, 1]],
+    recovery: undefined,
+  },
+}, {
   name: 'measures declared types, methods, constructors and each form of lambda',
   source: [
     '// Unit declarations.',

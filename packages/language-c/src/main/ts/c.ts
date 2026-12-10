@@ -72,7 +72,6 @@ export const c: Grammar = {
   language: { id: 'c', label: 'C', color: '#555555', extensions: ['.c', '.h'], syntax: cSyntax },
   tool: { package: manifest.package, version: manifest.version },
   asset: new URL('../resources/tree-sitter.wasm', import.meta.url),
-  lineBreaks: /\r\n|[\r\n]/g,
   name,
   recoverDeclarations: true,
   ignoredFields: { preproc_if: 'condition', preproc_elif: 'condition' },

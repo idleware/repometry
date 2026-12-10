@@ -241,12 +241,12 @@ test('Python WASM facts retain class counts and qualified function names', async
   assert.deepEqual(result.observations?.at(-1), { rule: 'file-complexity', value: 2, label: 'File cognitive complexity' });
 });
 
-test('physical line offsets handle Unicode separators and lone carriage returns', async () => {
+test('physical lines end only at LF, CRLF and CR, not at Unicode separators', async () => {
   const source = 'package main\r\nvar text = `one\u2028two\u2029three\rfour`\nfunc f() {}';
   const result = await parse('unit.go', source);
-  assert.equal(result.lines, 6);
-  assert.equal(result.cyclomaticFunctions?.[0]?.line, 6);
-  assert.deepEqual(result.codeLines, [1, 2, 3, 4, 5, 6]);
+  assert.equal(result.lines, 4);
+  assert.equal(result.cyclomaticFunctions?.[0]?.line, 4);
+  assert.deepEqual(result.codeLines, [1, 2, 3, 4]);
 });
 
 test('Python decodes an encoding declaration before reading identifiers and comments', async () => {

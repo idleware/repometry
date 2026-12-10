@@ -27,7 +27,7 @@ const languages: readonly (LanguageDisplay & { readonly extensions: readonly str
 
 /** The manifest Repometry loads when the package is referenced from a config. */
 export const babelManifest: BundledManifest = {
-  schema: pluginManifestSchema, id: 'babel-syntax', version: '1.3.0', category: 'language',
+  schema: pluginManifestSchema, id: 'babel-syntax', version: '1.3.2', category: 'language',
   languages: languages.map(({ extensions, ...language }) =>
     ({ ...language, include: extensions.map(extension => '**/*' + extension) })),
   tools: babelTools,

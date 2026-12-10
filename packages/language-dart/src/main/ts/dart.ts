@@ -66,7 +66,6 @@ export const dart: Grammar = {
   language: { id: 'dart', label: 'Dart', color: '#00b4ab', extensions: ['.dart'], syntax: dartSyntax },
   tool: { package: manifest.package, version: manifest.version },
   asset: new URL('../resources/tree-sitter.wasm', import.meta.url),
-  lineBreaks: /\r\n|[\r\n]/g,
   name, recoverDeclarations: true,
   rules: {
     function_declaration: executable,

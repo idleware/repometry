@@ -15,17 +15,34 @@ export const babelTools = {
   '@babel/types': require('@babel/types/package.json').version as string,
 };
 
+function parseScript(text: string, options: ParserOptions, typescript: boolean): ParseResult<File> {
+  if (!typescript) return parse(text, options);
+
+  const plugins: NonNullable<ParserOptions['plugins']> = [...options.plugins ?? [], 'decoratorAutoAccessors'];
+  try {
+    return parse(text, { ...options, plugins: [...plugins, 'decorators-legacy'] });
+  } catch (error) {
+    if (!(error instanceof SyntaxError)) throw error;
+    try {
+      return parse(text, { ...options, plugins: [...plugins, 'decorators'] });
+    } catch {
+      throw error;
+    }
+  }
+}
+
 export function parseBabel(path: string, source: SourceLines) {
   const ext = extname(path);
   const plugins: NonNullable<ParserOptions['plugins']> = [];
-  if ((typescriptType.extensions as readonly string[]).includes(ext)) {
+  const typescript = (typescriptType.extensions as readonly string[]).includes(ext);
+  if (typescript) {
     plugins.push(['typescript', { dts: /\.d\.[cm]?ts$/.test(path), disallowAmbiguousJSXLike: ext === '.mts' || ext === '.cts' }]);
   }
   if (ext === '.jsx' || ext === '.tsx') plugins.push('jsx');
   // TypeScript compiles import and export in .cts files to CommonJS, so only plain .cjs parses as CommonJS.
   const sourceType = ext === '.mjs' || ext === '.mts' || ext === '.cts' ? 'module'
     : ext === '.cjs' ? 'commonjs' : parserDefaults.sourceType;
-  return located(source, () => parse(source.text, { ...parserDefaults, sourceType, plugins }));
+  return located(source, () => parseScript(source.text, { ...parserDefaults, sourceType, plugins }, typescript));
 }
 
 const components: ReadonlyMap<string, ComponentKind> = new Map([
@@ -42,18 +59,19 @@ const components: ReadonlyMap<string, ComponentKind> = new Map([
 export function parseSource(path: string, text: string): { ast: ParseResult<File>; source: SourceLines } {
   const kind = components.get(extname(path));
   if (kind === undefined) {
-    const source = new SourceLines(text, /\n/g);
+    const source = new SourceLines(text);
     return { ast: parseBabel(path, source), source };
   }
-  const original = new SourceLines(text, /\n/g);
+  const original = new SourceLines(text);
   const blocks = located(original, () => componentScripts(text, kind));
-  const source = new SourceLines(maskOutside(text, blocks), /\n/g);
+  const source = new SourceLines(maskOutside(text, blocks));
   const programs = (blocks.length ? blocks : [{ start: 0, end: 0, attributes: new Map<string, string>() }]).map(block => {
     const lang = block.attributes.get('lang');
     const plugins: NonNullable<ParserOptions['plugins']> = [];
-    if (lang === 'ts' || lang === 'tsx') plugins.push(['typescript', { dts: false, disallowAmbiguousJSXLike: false }]);
+    const typescript = lang === 'ts' || lang === 'tsx';
+    if (typescript) plugins.push(['typescript', { dts: false, disallowAmbiguousJSXLike: false }]);
     if (lang === 'jsx' || lang === 'tsx') plugins.push('jsx');
-    return located(source, () => parse(maskOutside(text, [block]), { ...parserDefaults, sourceType: 'module', plugins }));
+    return located(source, () => parseScript(maskOutside(text, [block]), { ...parserDefaults, sourceType: 'module', plugins }, typescript));
   });
   const [first] = programs as [ParseResult<File>, ...ParseResult<File>[]];
   const ast: ParseResult<File> = { ...first, comments: programs.flatMap(({ comments }) => comments ?? []),

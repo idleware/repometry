@@ -11,6 +11,43 @@ const parse = async (path: string, text: string) =>
   await operation.execute({ read: () => ({ path, bytes: Buffer.from(text) }) } as never) as CodeStructure;
 const located = (facts: CodeStructure) => facts.cyclomaticFunctions?.map(({ line, name, value }) => [line, name, value]);
 
+test('TypeScript supports legacy parameter decorators and auto-accessors', async () => {
+  const script = [
+    '@Controller()',
+    'class Example {',
+    '  @Field() accessor value = 0;',
+    '  getValue(@Param() value: number) { return value; }',
+    '}',
+  ];
+  const facts = await parse('controller.ts', script.join('\n'));
+  assert.equal(facts.classes, 1);
+  assert.deepEqual(located(facts), [[4, 'Example.getValue', 1]]);
+
+  const vue = await parse('Controller.vue', ['<script setup lang="ts">', ...script, '</script>'].join('\n'));
+  assert.deepEqual(located(vue), [[5, 'Example.getValue', 1]]);
+});
+
+test('TypeScript retries modern decorators after export', async () => {
+  const script = ['export @sealed class Example {', '  accessor value = 0;', '  getValue() { return this.value; }', '}'];
+  const facts = await parse('module.ts', script.join('\n'));
+  assert.equal(facts.classes, 1);
+  assert.deepEqual(located(facts), [[3, 'Example.getValue', 1]]);
+
+  const svelte = await parse('Module.svelte', ['<script module lang="ts">', ...script, '</script>'].join('\n'));
+  assert.deepEqual(located(svelte), [[4, 'Example.getValue', 1]]);
+});
+
+test('invalid TypeScript reports the first parser error and leaves the inspection partial', async () => {
+  const path = 'broken.ts';
+  const text = 'class Example {\n  getValue(@Param() value: ) {}\n}\n';
+  await assert.rejects(parse(path, text),
+    error => error instanceof SyntaxError && /Unexpected token \(2:27\)$/.test(error.message));
+  const report = await analyzeSnapshot({ snapshot: workingSnapshot([{ path, bytes: Buffer.from(text) }]), excludedOutput: null });
+  assert.equal(report.status, 'partial');
+  assert.ok(report.diagnostics.some(row => row.path === path && row.operation === 'babel-syntax/parse'
+    && /Unexpected token \(2:27\)$/.test(row.message)));
+});
+
 const setupComponent = [
   '<template>',
   '  <!-- greeting -->',

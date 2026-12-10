@@ -1,0 +1,4 @@
+--- a/grammar.js
++++ b/grammar.js
+@@ -1242,0 +1243 @@
++      repeat($._annotation),

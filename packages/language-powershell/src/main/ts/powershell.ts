@@ -47,7 +47,6 @@ export const powershell: Grammar = {
       : bytes[0] === 254 && bytes[1] === 255 ? 'utf-16be' : 'utf-8';
     return new TextDecoder(encoding, { fatal: true }).decode(bytes);
   },
-  lineBreaks: /\r\n|[\r\n]/g,
   name,
   recoverDeclarations: true,
   rules: {

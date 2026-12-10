@@ -84,7 +84,6 @@ export const fsharp: Grammar = {
   tool: { package: manifest.package, version: manifest.version },
   asset: new URL('../resources/tree-sitter.wasm', import.meta.url),
   prepareSource: text => text.replace(/^\uFEFF/, ' '),
-  lineBreaks: /\r\n|[\r\n]/g,
   name: declarationName,
   recoverDeclarations: true,
   trimObservationComments: true,
