@@ -1,7 +1,7 @@
 import { isDeepStrictEqual } from 'node:util';
 import { plan } from '@repometry/core/internal/engine/plan.js';
 import type { Operation, Plugin } from '@repometry/core/internal/engine/plugin.js';
-import { fileTypeId, fileTypesById } from '@repometry/report/internal/json/projections/file-types.js';
+import { compoundFileTypeId, fileTypeId, fileTypesById } from '@repometry/report/internal/json/projections/file-types.js';
 import { codeStructure, codeStructures } from '@repometry/core/internal/model/code-structure.js';
 import type { LanguageProvider } from '@repometry/core/internal/usecases/analysis/languages.js';
 import type { ProvidedLanguage } from '@repometry/core/internal/model/language.js';
@@ -52,10 +52,11 @@ export function languageRegistry(plugins: readonly Plugin[], parsers?: ParserOrd
   }
 
   function matchOnce(path: string) {
+    const compound = compoundFileTypeId(path);
     for (const group of precedence) {
       let matched: (typeof entries)[number] | undefined;
       for (const entry of group) {
-        if (!entry.matches(path)) continue;
+        if (!entry.matches(path) || (compound !== undefined && entry.identify(path) !== compound)) continue;
         if (matched) throw new Error(`Parsers ${matched.id} and ${entry.id} both include ${path}`);
         if (path.split('/').slice(0, -1).some(isExcludedDirectory)) return undefined;
         matched = entry;

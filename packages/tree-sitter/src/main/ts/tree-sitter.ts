@@ -47,7 +47,7 @@ export function treeSitter(configuration: LanguageConfig): NativeManifest {
   };
   const parse = parseFor();
   const implementation = JSON.stringify([parse.execute.toString(), 'physical-source-lines/v1',
-    ...(grammar.recoverDeclarations ? ['tree-sitter-root-recovery/v1'] : [])]);
+    ...(grammar.recoverDeclarations ? ['tree-sitter-root-recovery/v2'] : [])]);
   const { extensions, globs, measures, ...language } = grammar.language;
   return {
     schema: pluginManifestSchema, id: 'language-' + language.id.replaceAll('-', ''), category: 'language', version: '1.0.0',

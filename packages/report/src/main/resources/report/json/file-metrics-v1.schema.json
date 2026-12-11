@@ -63,7 +63,7 @@
           "type": "object", "required": ["quote"], "additionalProperties": false,
           "properties": { "quote": { "$ref": "#/$defs/syntax/$defs/marker" },
             "end": { "$ref": "#/$defs/syntax/$defs/marker" }, "doubleEnd": { "type": "boolean" },
-            "multiline": { "type": "boolean" }, "raw": { "type": "boolean" } }
+            "multiline": { "type": "boolean" }, "raw": { "type": "boolean" }, "dollarInterpolation": { "type": "boolean" } }
         } },
         "stringPrefixes": { "type": "array", "items": { "$ref": "#/$defs/syntax/$defs/word" } },
         "keywords": { "type": "array", "maxItems": 512, "items": { "$ref": "#/$defs/syntax/$defs/word" } },

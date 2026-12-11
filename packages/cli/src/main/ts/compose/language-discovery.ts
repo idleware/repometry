@@ -1,6 +1,6 @@
 import { posix } from 'node:path';
 import type { Plugin } from '@repometry/core/internal/engine/plugin.js';
-import { fallbackIds, fileTypeId, fileTypesByExtension, languageCatalog } from '@repometry/report/internal/json/projections/file-types.js';
+import { compoundFileTypeId, fallbackIds, fileTypeId, fileTypesByExtension, languageCatalog } from '@repometry/report/internal/json/projections/file-types.js';
 import { registeredPlugins } from './built-ins.js';
 import { languageFileSelection } from '@repometry/core/internal/usecases/analysis/file-selection.js';
 
@@ -31,6 +31,7 @@ export function detectMissingLanguages(plugins: readonly Plugin[]) {
   const counts = new Map<string, number>();
 
   function candidateLanguage(path: string) {
+    if (compoundFileTypeId(path) !== undefined) return undefined;
     const language = officialByExtension.get(posix.extname(path));
     return language === undefined || configured.has(language) ? undefined : language;
   }

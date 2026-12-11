@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import plugin from '@repometry/language-kotlin';
-import { cases, compareClones, flowCases, lines, parser } from './helpers/language.js';
+import { cases, compareClones, flowCases, lines, parser, recovery } from './helpers/language.js';
 
 const parse = parser(plugin, 'Example.kt');
 
@@ -211,6 +211,33 @@ cases('Kotlin', parse, [{
     classes: 0, functions: 1, cyclomaticFunctions: [{ name: 'Worker.good', line: 3, column: 5, value: 2 }],
   },
 }]);
+
+test('Kotlin recovers comment rows without counting delimiters inside literals or losing interpolation comments', async () => {
+  const facts = await parse(lines(
+    '#!/usr/bin/env kotlin',
+    'fun retained() = 1',
+    'context(project: Project)',
+    'fun damaged() {',
+    '  val raw = """',
+    '  // raw string text',
+    '  ${',
+    '    /* comment inside interpolation',
+    '',
+    '       /* nested */ */',
+    '    1',
+    '  }',
+    '  """',
+    '  val escaped = "escaped \\" quote and // text"',
+    '  val `a//b` = 1 // trailing comment',
+    '  // entire comment line',
+    '}',
+  ), 'Example.kts');
+  assert.ok(recovery(facts));
+  assert.equal(facts.lines, 17);
+  assert.equal(facts.commentLines, 5);
+  assert.deepEqual(facts.codeLines, [2, 3, 4, 5, 6, 7, 11, 12, 13, 14, 15, 17]);
+  assert.ok(facts.cyclomaticFunctions?.some(({ name, value }) => name === 'retained' && value === 1));
+});
 
 test('Kotlin clone hashes retain operators and normalize changed names and literals', async () => {
   const source = (name: string, variable: string, first: number, symbol = '+', comment = '') => [

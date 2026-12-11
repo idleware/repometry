@@ -32,6 +32,8 @@ export interface LanguageSyntax {
     readonly end?: string;
     /** Treat two consecutive closing markers as an escaped closing marker. */
     readonly doubleEnd?: boolean;
+    /** A dollar-brace expression opens a code region. Multiple opening dollars can set the interpolation width. */
+    readonly dollarInterpolation?: boolean;
     readonly multiline?: boolean;
     readonly raw?: boolean;
   }[];
@@ -87,5 +89,5 @@ function word(value: unknown): boolean {
 function stringForm(value: unknown): boolean {
   return isRecord(value) && marker(value.quote) && Object.entries(value).every(([key, item]) =>
     key === 'quote' || (key === 'end' ? marker(item)
-      : (key === 'multiline' || key === 'raw' || key === 'doubleEnd') && typeof item === 'boolean'));
+      : (key === 'multiline' || key === 'raw' || key === 'doubleEnd' || key === 'dollarInterpolation') && typeof item === 'boolean'));
 }

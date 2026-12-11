@@ -7,6 +7,7 @@
   {"id":"scss","label":"SCSS","color":"#c6538c","extensions":[".scss"],"syntax":{"lineComments":["//"],"strings":[{"quote":"\""},{"quote":"'"}]}},
   {"id":"less","label":"Less","color":"#1d365d","extensions":[".less"],"syntax":{"lineComments":["//"],"strings":[{"quote":"\""},{"quote":"'"}]}},
   {"id":"html","label":"HTML","color":"#e34c26","extensions":[".html",".htm"]},
+  {"id":"blade","label":"Blade","color":"#f7523f","extensions":[".blade.php"]},
   {"id":"shell","label":"Shell","fallbackFor":"bash","color":"#89e051","extensions":[".sh",".bash",".zsh",".fish"],"names":[".bashrc",".bash_profile"]},
   {"id":"batch","label":"Batch","color":"#788f32","extensions":[".bat"],"syntax":{"lineComments":["::"],"strings":[{"quote":"\"","raw":true}],"keywords":["call","cd","defined","do","echo","else","endlocal","equ","errorlevel","exist","exit","for","geq","goto","gtr","if","in","leq","lss","neq","not","popd","pushd","rem","set","setlocal","shift","CALL","CD","DEFINED","DO","ECHO","ELSE","ENDLOCAL","EQU","ERRORLEVEL","EXIST","EXIT","FOR","GEQ","GOTO","GTR","IF","IN","LEQ","LSS","NEQ","NOT","POPD","PUSHD","REM","SET","SETLOCAL","SHIFT"]}},
   {"id":"dockerfile","label":"Dockerfile","color":"#4f9a94","names":["dockerfile","containerfile"],"extensions":[".dockerfile"],"syntax":{"strings":[{"quote":"\""},{"quote":"'"}],"keywords":["ADD","ARG","CMD","COPY","ENTRYPOINT","ENV","EXPOSE","FROM","HEALTHCHECK","LABEL","MAINTAINER","ONBUILD","RUN","SHELL","STOPSIGNAL","USER","VOLUME","WORKDIR","AS"]}},

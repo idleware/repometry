@@ -5,6 +5,7 @@ import type { InspectionInputs } from '@repometry/core';
 import type { Grammar } from './language.js';
 import { lowerBound } from '@repometry/core/internal/model/source-lines.js';
 import type { SourceLines, Span } from '@repometry/core/internal/model/source-lines.js';
+import { lexicalComments, mergeComments } from './lexical-comments.js';
 
 export type CloneLimits = NonNullable<InspectionInputs['duplication']>;
 
@@ -61,7 +62,11 @@ class TokenScanner {
       if (this.read(this.cursor.nodeType)) continue;
       if (!this.advance()) break;
     } while (true);
-    const lines = this.source.classify(this.comments);
+    const syntax = this.grammar.language.syntax;
+    const comments = this.damaged !== undefined && syntax
+      ? mergeComments(this.comments, lexicalComments(this.source.text, syntax, this.grammar.comments.has('shebang')))
+      : this.comments;
+    const lines = this.source.classify(comments);
     return { ...lines, clones: this.cloneSource(path, lines.codeLines) };
   }
 

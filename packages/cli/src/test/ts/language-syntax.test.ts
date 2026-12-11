@@ -60,7 +60,8 @@ test('syntax accepts the built-ins and checks markers, word lists and the object
     { blockComments: [['/*']] }, { strings: [{ quote: '"', escapes: true }] },
     { strings: [{ quote: 'a\n' }] }, { strings: [{ quote: '~', raw: 1 }] },
     { strings: [{ quote: '~', end: '' }] }, { strings: [{ quote: '~', end: '123456789' }] },
-    { strings: [{ quote: '~', doubleEnd: 'yes' }] }, { nestedBlockComments: 1 },
+    { strings: [{ quote: '~', doubleEnd: 'yes' }] }, { strings: [{ quote: '~', dollarInterpolation: 1 }] },
+    { nestedBlockComments: 1 },
     { keywords: ['@word'] }, { keywords: Array.from({ length: 513 }, () => 'word') },
     { regexAfter: ['not a word'] }, { stringPrefixes: ['1bad'] }, { unknown: [] },
   ]) assert.equal(isLanguageSyntax(syntax), false, JSON.stringify(syntax));

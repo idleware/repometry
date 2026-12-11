@@ -259,6 +259,10 @@
                 "type": "boolean",
                 "description": "Treat two consecutive closing markers as an escaped closing marker."
               },
+              "dollarInterpolation": {
+                "type": "boolean",
+                "description": "A dollar-brace expression opens a code region."
+              },
               "multiline": {
                 "type": "boolean"
               },

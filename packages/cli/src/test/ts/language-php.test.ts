@@ -1,9 +1,36 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import manifest from '@repometry/language-php';
+import { fileMetrics } from '@repometry/report/internal/json/projections/file-metrics.js';
 import { fileTypesById } from '@repometry/report/internal/json/projections/file-types.js';
 import type { Case } from './helpers/language.js';
 import { cases, parser } from './helpers/language.js';
+import { analyzeSnapshot } from './helpers/analysis.js';
+import { bundledLanguages } from './helpers/wasm-plugin.js';
+import { detectMissingLanguages } from '../../main/ts/compose/language-discovery.js';
+
+test('Blade templates stay in the inventory as unmeasured files without taking PHP metrics', async () => {
+  const template = 'resources/views/Report.blade.php';
+  const php = 'src/Report.php';
+  const source = Buffer.from('<?php function report() { return 1; }\n');
+  const snapshot = { subject: { kind: 'commit', id: 'a'.repeat(40) } as const,
+    files: [template, php].map(path => ({ path, bytes: source })) };
+  const report = await analyzeSnapshot({ snapshot, excludedOutput: null }, [], undefined, bundledLanguages);
+  assert.deepEqual(report.scope, { files: 1, parsed: 1 });
+  assert.ok(report.measurements.some(measurement => measurement.path === php));
+  assert.ok(report.measurements.every(measurement => measurement.path !== template));
+  const metrics = fileMetrics(report);
+  const blade = metrics.files.find(file => file.path === template);
+  assert.ok(blade);
+  assert.equal(blade.analysed, false);
+  assert.equal(blade.lines, 1);
+  assert.equal(blade.provider, undefined);
+  assert.deepEqual(metrics.languages?.[blade.language!], { id: 'blade', label: 'Blade', color: '#f7523f', analysed: false });
+  assert.equal(bundledLanguages.id('index.BLADE.PHP'), 'blade');
+  assert.equal(bundledLanguages.id('Dockerfile.blade.php'), 'blade');
+  assert.equal(detectMissingLanguages([]).candidate(template), false);
+  assert.equal(detectMissingLanguages([]).candidate(php), true);
+});
 
 const phpSyntax = fileTypesById.get('php')!.syntax!;
 
