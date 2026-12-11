@@ -45,6 +45,23 @@ export function parseBabel(path: string, source: SourceLines) {
   return located(source, () => parseScript(source.text, { ...parserDefaults, sourceType, plugins }, typescript));
 }
 
+type BabelConsumer = 'metrics' | 'security';
+type ParsedBabel = { ast: ParseResult<File>; source: SourceLines };
+
+const sharedSourceLimit = 128 * 1024;
+let last: { path: string; consumer: BabelConsumer; parsed: ParsedBabel } | undefined;
+
+/** The two built-in consumers read the same AST for a file. The next request clears this single entry. */
+export function readSharedBabel(path: string, text: string, consumer: BabelConsumer): ParsedBabel {
+  const prior = last?.path === path && last.consumer !== consumer ? last.parsed : undefined;
+  last = undefined;
+  if (prior?.source.text === text) return prior;
+  const source = new SourceLines(text);
+  const parsed = { ast: parseBabel(path, source), source };
+  if (text.length <= sharedSourceLimit) last = { path, consumer, parsed };
+  return parsed;
+}
+
 const components: ReadonlyMap<string, ComponentKind> = new Map([
   ...vueType.extensions.map(extension => [extension, 'vue'] as const),
   ...svelteType.extensions.map(extension => [extension, 'svelte'] as const),
@@ -58,10 +75,7 @@ const components: ReadonlyMap<string, ComponentKind> = new Map([
  */
 export function parseSource(path: string, text: string): { ast: ParseResult<File>; source: SourceLines } {
   const kind = components.get(extname(path));
-  if (kind === undefined) {
-    const source = new SourceLines(text);
-    return { ast: parseBabel(path, source), source };
-  }
+  if (kind === undefined) return readSharedBabel(path, text, 'metrics');
   const original = new SourceLines(text);
   const blocks = located(original, () => componentScripts(text, kind));
   const source = new SourceLines(maskOutside(text, blocks));

@@ -54,13 +54,16 @@ export class Structure {
   }
 
   private visit(task: Visit): void {
-    const rule = ruleFor(this.grammar, task.node);
+    const type = task.type ?? task.node.type;
+    const rule = ruleFor(this.grammar, task.node, type);
     const regions = rule?.functionRegions?.(task.node);
     if (regions?.length) this.regionScopes(task, regions);
     else if (rule?.flow === 'function') this.scope(task, false);
     else if (rule?.flow === 'class') this.scope(task, true);
     else if (rule?.flow === 'decorated') this.decorated(task);
-    else this.control.visit(task, rule);
+    else if (rule || this.grammar.logicalTypes.has(type) || type === this.grammar.requireNonemptyBlock || task.node.namedChildCount > 0) {
+      this.control.visit(task, rule, type);
+    }
   }
 
   private decorated(task: Visit): void {

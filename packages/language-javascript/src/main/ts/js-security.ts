@@ -1,11 +1,11 @@
 import type { Node } from '@babel/types';
 import { findingResult, pluginManifestSchema, sourceFile } from '@repometry/core';
-import { SourceLines } from '@repometry/core/internal/model/source-lines.js';
+import type { SourceLines } from '@repometry/core/internal/model/source-lines.js';
 import { bundledPlugin } from '@repometry/core/internal/engine/plugin-manifest.js';
 import { utf8 } from '@repometry/core/internal/model/snapshot.js';
 import type { Finding, FindingResult } from '@repometry/core';
 import { jsTsExtensions } from './extensions.js';
-import { babelTools, parseBabel } from './babel-parse.js';
+import { babelTools, readSharedBabel } from './babel-parse.js';
 import { collectBindings, memberName, propertyKey, resolveImport, unwrap, walk } from './js-security-bindings.js';
 import type { Bindings, Imported } from './js-security-bindings.js';
 import { isPublicHost, isSecretName, sinkName } from './js-security-values.js';
@@ -61,15 +61,13 @@ export const jsSecurity = {
 
 /** Syntax failures are reported by the language provider. */
 function fileFindings(path: string, bytes: Uint8Array): Finding[] {
-  let source: SourceLines;
-  let ast: Node;
+  let parsed: ReturnType<typeof readSharedBabel>;
   try {
-    source = new SourceLines(utf8(bytes));
-    ast = parseBabel(path, source);
+    parsed = readSharedBabel(path, utf8(bytes), 'security');
   } catch {
     return [];
   }
-  return scan(path, ast, source);
+  return scan(path, parsed.ast, parsed.source);
 }
 
 type Report = (rule: RuleId, node: Node, message: string) => void;

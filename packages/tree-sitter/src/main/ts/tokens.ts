@@ -9,11 +9,45 @@ import { lexicalComments, mergeComments } from './lexical-comments.js';
 
 export type CloneLimits = NonNullable<InspectionInputs['duplication']>;
 
+interface TokenRule {
+  readonly type: string;
+  readonly comment: boolean;
+  readonly extra: boolean;
+  readonly candidate: boolean;
+  readonly kind: string | undefined;
+  readonly literalComments: boolean;
+}
+
+interface TokenGrammar {
+  readonly names: readonly string[];
+  readonly types: readonly TokenRule[];
+  readonly error: TokenRule;
+}
+
+const tokenGrammars = new WeakMap<Grammar, TokenGrammar>();
+
+function tokenGrammar(grammar: Grammar, names: readonly string[]): TokenGrammar {
+  const cached = tokenGrammars.get(grammar);
+  if (cached?.names === names) return cached;
+  const rule = (type: string): TokenRule => ({
+    type,
+    comment: grammar.comments.has(type),
+    extra: grammar.extras.has(type),
+    candidate: grammar.tokens.candidates.has(type),
+    kind: grammar.tokens.kinds.get(type),
+    literalComments: grammar.tokens.literalsWithComments?.has(type) === true,
+  });
+  const result = { names, types: names.map(name => rule(name || 'ERROR')), error: rule('ERROR') };
+  tokenGrammars.set(grammar, result);
+  return result;
+}
+
+
 export function scanClones(path: string, tree: Tree, source: SourceLines, grammar: Grammar, limits: CloneLimits,
   damaged?: false | ((span: Span) => boolean)) {
   const cursor = tree.walk();
   try {
-    return new TokenScanner(cursor, source, grammar, limits, damaged).scan(path);
+    return new TokenScanner(cursor, source, grammar, tokenGrammar(grammar, tree.language.types), limits, damaged).scan(path);
   } finally {
     cursor.delete();
   }
@@ -53,13 +87,13 @@ class TokenScanner {
   private candidateEnd = 0;
 
   constructor(private readonly cursor: TreeCursor, private readonly source: SourceLines, private readonly grammar: Grammar,
-    private readonly limits: CloneLimits, private readonly damaged?: false | ((span: Span) => boolean)) {
+    private readonly tokens: TokenGrammar, private readonly limits: CloneLimits, private readonly damaged?: false | ((span: Span) => boolean)) {
     this.collect = damaged !== false && source.count >= this.limits.minCodeLines;
   }
 
   scan(path: string) {
     do {
-      if (this.read(this.cursor.nodeType)) continue;
+      if (this.read(this.tokens.types[this.cursor.nodeTypeId] ?? this.tokens.error)) continue;
       if (!this.advance()) break;
     } while (true);
     const syntax = this.grammar.language.syntax;
@@ -77,19 +111,19 @@ class TokenScanner {
     return true;
   }
 
-  private read(type: string): boolean {
-    if (this.grammar.comments.has(type)) {
+  private read(rule: TokenRule): boolean {
+    if (rule.comment) {
       this.comments.push(span(this.cursor));
       return false;
     }
-    if (this.grammar.extras.has(type)) return false;
-    if (this.collect && this.grammar.tokens.candidates.has(type)) this.candidate();
-    const kind = this.collect ? this.grammar.tokens.kinds.get(type) : undefined;
+    if (rule.extra) return false;
+    if (this.collect && rule.candidate) this.candidate();
+    const kind = this.collect ? rule.kind : undefined;
     if (!kind && this.cursor.gotoFirstChild()) return true;
-    if (kind && this.grammar.tokens.literalsWithComments?.has(type)) this.literalComments();
+    if (kind && rule.literalComments) this.literalComments();
     if (this.candidateEnd) {
       const start = this.cursor.startIndex;
-      if (start < this.candidateEnd) this.record(start, type, kind);
+      if (start < this.candidateEnd) this.record(start, rule.type, kind);
     }
     return false;
   }
@@ -99,9 +133,9 @@ class TokenScanner {
     try {
       if (!cursor.gotoFirstChild()) return;
       do {
-        const type = cursor.nodeType;
-        if (this.grammar.comments.has(type)) this.comments.push(span(cursor));
-        else if (!this.grammar.extras.has(type) && cursor.gotoFirstChild()) continue;
+        const rule = this.tokens.types[cursor.nodeTypeId] ?? this.tokens.error;
+        if (rule.comment) this.comments.push(span(cursor));
+        else if (!rule.extra && cursor.gotoFirstChild()) continue;
         if (!this.advance(cursor)) break;
       } while (true);
     } finally {
@@ -122,8 +156,11 @@ class TokenScanner {
   private record(start: number, type: string, literal: string | undefined): void {
     const end = this.cursor.endIndex;
     const value = this.source.text.slice(start, end);
-    if (!value.trim()) return;
-    const [spelling, kind] = this.grammar.tokens.normalize?.(type, value, literal) ?? [value, literal];
+    const first = value.charCodeAt(0);
+    if (!(first > 32 && first < 127) && !value.trim()) return;
+    const normalized = this.grammar.tokens.normalize?.(type, value, literal);
+    const spelling = normalized === undefined ? value : normalized[0];
+    const kind = normalized === undefined ? literal : normalized[1];
     // Each spelling is its UTF-16 length, a colon, then the text. A kind is !kind:.
     const exact = spelling.length + ':' + spelling;
     this.starts.push(start);

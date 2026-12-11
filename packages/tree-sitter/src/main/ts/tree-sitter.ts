@@ -20,6 +20,7 @@ import type { CloneLimits } from './tokens.js';
 
 const parsers = new Map<Grammar, Promise<Parser>>();
 let initialized: Promise<void> | undefined;
+const decoder = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true });
 const structureMeasures = new Set<StructureMeasure>([
   'functions', 'cyclomaticComplexity', 'cognitiveComplexity', 'classes', 'structuralRules',
 ]);
@@ -86,7 +87,7 @@ function withNamedFiles(operation: Operation, byName: ReadonlyMap<string, Gramma
 }
 
 async function parseFile({ path, bytes }: SourceFile, grammar: Grammar, limits: CloneLimits) {
-  const text = grammar.decode?.(bytes) ?? new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes);
+  const text = grammar.decode?.(bytes) ?? decoder.decode(bytes);
   const source = new SourceLines(text);
   const input = grammar.prepareSource(text);
   const parser = await parserFor(grammar);

@@ -31,7 +31,7 @@ export function saveMeasurementRuns(rows: readonly Measurement[], previous?: Pre
     if (path !== undefined && typeof path !== 'string') return undefined;
     const current = previous === undefined || path === undefined ? undefined : byPath.get(path);
     const prior = path === undefined ? undefined : previous?.get(path)?.[current?.length ?? 0];
-    const run = reuseRun(rows, start, prior) ?? serializeRun(rows, start, path);
+    const run = reuseRun(rows, start, prior) ?? serializeRun(rows, start, path, previous !== undefined && path !== undefined);
     if (run === undefined) return undefined;
     if (previous !== undefined && path !== undefined) {
       if (current === undefined) byPath.set(path, [run]);
@@ -52,8 +52,8 @@ function reuseRun(rows: readonly Measurement[], start: number, previous: Measure
   return { ...previous, start, end, reused: true };
 }
 
-function serializeRun(rows: readonly Measurement[], start: number, path: string | undefined): MeasurementRun | undefined {
-  let immutable = true;
+function serializeRun(rows: readonly Measurement[], start: number, path: string | undefined, remember: boolean): MeasurementRun | undefined {
+  let immutable = remember;
   let end = start;
   do {
     const row = rows[end]!;
@@ -72,12 +72,9 @@ function serializeRun(rows: readonly Measurement[], start: number, path: string 
   let packed: string | undefined;
   if (path !== undefined) {
     const token = '"path":' + JSON.stringify(path);
-    let replacements = 0;
-    packed = original.replaceAll(token, () => {
-      replacements++;
-      return '"path":0';
-    });
-    if (replacements !== end - start) return undefined;
+    const placeholder = '"path":0';
+    packed = original.replaceAll(token, placeholder);
+    if (original.length - packed.length !== (end - start) * (token.length - placeholder.length)) return undefined;
   }
   return { path, start, end, packed, rows: group, summary: summaryRows(group), immutable };
 }

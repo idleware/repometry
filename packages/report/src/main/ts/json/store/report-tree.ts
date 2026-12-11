@@ -176,7 +176,25 @@ export function storedObjects(load: (ids: readonly string[]) => Promise<readonly
 const sharedProducts = new Set([licenseDependencyInventory, dependencyAdvisoryRecords.id, dependencyRegistryRecords.id,
   savedCoverageEvidence, savedLicenseEvidence, savedScannerEvidence, savedLanguageSyntax].map(id => `products/${id}`));
 
-export type ObjectsByPath = ReadonlyMap<string, { readonly id: string; readonly text: string }>;
+const measurementOnly = [null] as const;
+
+interface PackedFile {
+  readonly measurements: readonly string[];
+  /** A null marks the position of the measurements among the other encoded fields. */
+  readonly fields: readonly (string | null)[];
+}
+
+interface StoredObject {
+  readonly id: string;
+  readonly text: string;
+  readonly file?: PackedFile;
+}
+
+export type ObjectsByPath = ReadonlyMap<string, StoredObject>;
+
+function sameFields<T>(previous: readonly T[], current: readonly T[]): boolean {
+  return previous.length === current.length && previous.every((field, index) => field === current[index]);
+}
 
 /** Splits a report into the commit record and the objects it references. */
 export function splitReport(report: Row, measurementRuns?: readonly MeasurementRun[], previous?: ObjectsByPath,
@@ -184,13 +202,18 @@ export function splitReport(report: Row, measurementRuns?: readonly MeasurementR
   const objects = new Map<string, string>();
   const verificationObjects = new Map<string, string>();
   const savedMeasurements = new Map<FileNode, string[]>();
-  const byPath = previous === undefined ? undefined : new Map<string, { readonly id: string; readonly text: string }>();
-  function putText(text: string, path: string): string {
+  const byPath = previous === undefined ? undefined : new Map<string, StoredObject>();
+  function keep(path: string, value: StoredObject): string {
+    byPath?.set(path, value);
+    objects.set(value.id, value.text);
+    return value.id;
+  }
+  function putText(text: string, path: string, file?: PackedFile): string {
     const known = previous?.get(path);
-    const saved = known?.text === text ? known : { id: objectName(text, path), text };
-    byPath?.set(path, saved);
-    objects.set(saved.id, saved.text);
-    return saved.id;
+    if (known?.text === text) return keep(path, file === undefined || known.file !== undefined ? known : { ...known, file });
+    // The part after the content hash is the immutable hint for this path.
+    const id = known === undefined ? objectName(text, path) : objectId(text) + known.id.slice(32);
+    return keep(path, { id, text, file });
   }
   const put = (value: unknown, path: string) => putText(JSON.stringify(value), path);
   const lists: [string, readonly Row[]][] = [];
@@ -231,17 +254,26 @@ export function splitReport(report: Row, measurementRuns?: readonly MeasurementR
   const tree = writeDirectory(directoryOf(paths, nodes), put, (node, rows, path) => {
     const measurements = savedMeasurements.get(node);
     if (measurements === undefined) return put(rows, path);
-    const measurementJson = '[' + measurements.join(',') + ']';
-    if (Object.keys(rows).length === 1) {
-      const id = putText('{"measurements":' + measurementJson + '}', path);
-      if (verifyObjects) verificationObjects.set(id, '{}');
-      return id;
+    const names = Object.keys(rows);
+    const fields = names.length === 1 ? measurementOnly
+      : names.map(name => name === 'measurements' ? null : JSON.stringify(name) + ':' + JSON.stringify(rows[name]));
+    const known = previous?.get(path);
+    const file = known?.file;
+    let id: string;
+    if (file !== undefined && sameFields(file.measurements, measurements) && sameFields(file.fields, fields)) {
+      id = keep(path, known!);
+    } else {
+      const measurementJson = '"measurements":[' + measurements.join(',') + ']';
+      const text = '{' + (fields === measurementOnly ? measurementJson : fields.map(field => field ?? measurementJson).join(',')) + '}';
+      id = putText(text, path, byPath === undefined ? undefined : { measurements, fields });
     }
-    const { measurements: _placeholder, ...other } = rows;
-    const fields = Object.entries(rows).map(([name, value]) => JSON.stringify(name) + ':'
-      + (name === 'measurements' ? measurementJson : JSON.stringify(value)));
-    const id = putText('{' + fields.join(',') + '}', path);
-    if (verifyObjects) verificationObjects.set(id, JSON.stringify(other));
+    if (verifyObjects) {
+      if (fields === measurementOnly) verificationObjects.set(id, '{}');
+      else {
+        const { measurements: _placeholder, ...other } = rows;
+        verificationObjects.set(id, JSON.stringify(other));
+      }
+    }
     return id;
   }, '/');
   return { stored: { profile, tree, ...(Object.keys(products).length ? { products } : {}), report: stored }, objects, verificationObjects, byPath };

@@ -10,12 +10,13 @@ const decisionNodes = new Set(['IfStatement', 'ConditionalExpression', 'ForState
 export function functionFacts(ast: Node, names: ReadonlyMap<Node, FunctionNaming>, source: SourceLines) {
   let functions = 0;
   const bodyRanges: [number, number][] = [];
-  walk(ast, node => {
-    if (!isFunction(node) || !node.body) return;
+  // Naming already visits all functions, including those outside the decision scopes below.
+  for (const node of names.keys()) {
+    if (!isFunction(node) || !node.body) continue;
     functions++;
     const range = bodyRange(node.body, source);
     if (range) bodyRanges.push(range);
-  });
+  }
   const cyclomaticFunctions: FunctionComplexity[] = [];
   visit(ast, undefined);
   return { functions, cyclomaticFunctions, functionBodies: mergeBodyRanges(bodyRanges) };
@@ -52,19 +53,20 @@ function mergeBodyRanges(ranges: [number, number][]): [number, number][] {
   return merged;
 }
 
-export function* children(node: Node): Iterable<Node> {
+const noChildren: readonly Node[] = [];
+
+export function children(node: Node): readonly Node[] {
+  const keys = VISITOR_KEYS[node.type];
+  if (!keys?.length) return noChildren;
   const properties = node as unknown as Record<string, Node | readonly Node[] | null | undefined>;
-  for (const key of VISITOR_KEYS[node.type] ?? []) {
+  const result: Node[] = [];
+  for (const key of keys) {
     const value = properties[key];
     if (Array.isArray(value)) {
-      for (const child of value) if (child) yield child;
+      for (const child of value) if (child) result.push(child);
     } else if (value && 'type' in value) {
-      yield value;
+      result.push(value);
     }
   }
-}
-
-function walk(node: Node, visit: (node: Node) => void): void {
-  visit(node);
-  for (const child of children(node)) walk(child, visit);
+  return result;
 }

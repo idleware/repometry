@@ -1,4 +1,4 @@
-import { createHash } from 'node:crypto';
+import { hash } from 'node:crypto';
 import { isRecord } from './plugin-data.js';
 import { sourceLineBreaks } from './source-lines.js';
 import type { DataContract } from '../engine/plugin.js';
@@ -24,7 +24,7 @@ export function isExcludedDirectory(name: string): boolean {
 }
 
 export function digest(bytes: Uint8Array | string): string {
-  return createHash('sha256').update(bytes).digest('hex');
+  return hash('sha256', bytes, 'hex');
 }
 
 export function utf8(bytes: Uint8Array): string {

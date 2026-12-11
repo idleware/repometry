@@ -20,6 +20,7 @@ import summarySchema from '@repometry/report/internal/schemas/repository-summary
  * Every package's sources under the module path they had in one tree, so the layer rules below read the same. The rank is
  * the package direction: a package imports only packages of a lower rank, by name, and declares each in its dependencies.
  */
+const { workspaces } = JSON.parse(readFileSync('../../package.json', 'utf8')) as { workspaces: string[] };
 const languageProviders = languagePackages();
 const treeSitterEngine = '@repometry/tree-sitter';
 const languageProviderNames = languageProviders.map(({ name }) => name);
@@ -258,6 +259,93 @@ test('module imports match their declared boundaries and runtime imports are acy
   assertAcyclic(files, edges);
 });
 
+function resolveCall(node: Node): boolean {
+  if (node.type !== 'MemberExpression' || node.computed || node.property.type !== 'Identifier'
+    || node.property.name !== 'resolve') return false;
+  const receiver = node.object;
+  return (receiver.type === 'Identifier' && receiver.name === 'require')
+    || (receiver.type === 'MetaProperty' && receiver.meta.name === 'import' && receiver.property.name === 'meta');
+}
+
+function moduleSpecifier(node: Node): string | undefined {
+  switch (node.type) {
+    case 'ImportDeclaration':
+    case 'ExportNamedDeclaration':
+    case 'ExportAllDeclaration':
+      return node.source?.value;
+    case 'ImportExpression':
+      return node.source.type === 'StringLiteral' ? node.source.value : undefined;
+    case 'TSImportType':
+      return node.argument.type === 'StringLiteral' ? node.argument.value : undefined;
+    case 'TSExternalModuleReference':
+      return node.expression.value;
+    case 'CallExpression': {
+      const [argument] = node.arguments;
+      const requireCall = node.callee.type === 'Identifier' && node.callee.name === 'require';
+      return argument?.type === 'StringLiteral' && (requireCall || resolveCall(node.callee)) ? argument.value : undefined;
+    }
+  }
+  return undefined;
+}
+
+function internalImportTargets(source: string): string[] {
+  const targets: string[] = [];
+  const tree = parse(source, { sourceType: 'module', plugins: ['typescript', 'importAttributes'], createImportExpressions: true });
+  traverseFast(tree, node => {
+    const specifier = moduleSpecifier(node);
+    const match = specifier?.match(/^(.+?)\/internal(?:\/|$)/);
+    if (match) targets.push(match[1]!);
+  });
+  return targets;
+}
+
+test('the internal import counter reads module references and excludes ordinary strings', () => {
+  const targets = internalImportTargets(`
+    import type { Run } from '@repometry/core/internal/engine/run.js';
+    export * from '@repometry/report/internal/json/summary.js';
+    type Issue = import('@repometry/core/internal/model/finding.js').Issue;
+    const load = () => import('@repometry/inspections/internal/coverage/coverage.js');
+    import adapter = require('@repometry/tool-process/internal/adapter.js');
+    const direct = require('@repometry/core/internal/model/finding.js');
+    const resolved = require.resolve('@repometry/report/internal/json/summary.js');
+    const path = import.meta.resolve('@repometry/cli/internal/api');
+    import { example } from '@repometry/core';
+    const note = '@repometry/registry/internal/config.js';
+    // import '@repometry/registry/internal/config.js';
+  `);
+  assert.deepEqual(targets.sort(), [
+    '@repometry/cli', '@repometry/core', '@repometry/core', '@repometry/core', '@repometry/inspections',
+    '@repometry/report', '@repometry/report', '@repometry/tool-process',
+  ]);
+});
+
+test('internal imports between workspace packages stay within their baseline', () => {
+  const workspacePackages = workspaces.map(workspace => {
+    const dir = resolve('../..', workspace);
+    const { name } = JSON.parse(readFileSync(join(dir, 'package.json'), 'utf8')) as { name: string };
+    return { name, source: join(dir, 'src/main/ts') };
+  });
+  const names = new Set(workspacePackages.map(({ name }) => name));
+  const counts = new Map<string, number>();
+  for (const { name, source } of workspacePackages) {
+    if (!existsSync(source)) continue;
+    const sources = readdirSync(source, { recursive: true, encoding: 'utf8' }).filter(file => /\.[cm]?tsx?$/.test(file));
+    for (const file of sources) {
+      for (const target of internalImportTargets(readFileSync(join(source, file), 'utf8'))) {
+        if (target === name || !names.has(target)) continue;
+        const pair = `${name} → ${target}`;
+        counts.set(pair, (counts.get(pair) ?? 0) + 1);
+      }
+    }
+  }
+  const baseline = JSON.parse(readFileSync(resolve('src/test/resources/architecture/internal-imports.json'), 'utf8')) as Record<string, number>;
+  const growth = [...counts].sort(([left], [right]) => left.localeCompare(right)).flatMap(([pair, actual]) => {
+    const maximum = baseline[pair] ?? 0;
+    return actual > maximum ? [`${pair}: ${actual} (baseline ${maximum})`] : [];
+  });
+  assert.deepEqual(growth, [], 'New internal imports must go through a named package entry');
+});
+
 // Core and compose name no plugin: ids come from the composition root, never from a list kept here. The JavaScript,
 // GitHub Actions and Dockerfile plugins left the built-ins for packages and stay off limits too.
 const pluginIds = new Set([...builtInPlugins, babelProvider, jsSecurity, actionsSecurity, dockerfile].map(({ id }) => id));
@@ -398,7 +486,6 @@ test('core and compose name no built-in plugin and import no plugin module but t
 });
 
 function languagePackages() {
-  const { workspaces } = JSON.parse(readFileSync('../../package.json', 'utf8')) as { workspaces: string[] };
   const languagePaths = workspaces.filter(workspace => workspace.startsWith('packages/language-'));
   return languagePaths.map(workspace => {
     const name = workspace.slice('packages/'.length);

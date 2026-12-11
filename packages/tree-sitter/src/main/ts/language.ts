@@ -120,7 +120,7 @@ export function languageUnit({
 const defaultMeasures = ['functions', 'cyclomaticComplexity', 'cognitiveComplexity', 'commentLines', 'codeLines',
   'structuralRules', 'duplication'] as const;
 
-export function ruleFor(grammar: Grammar, node: Node): NodeRule | undefined {
-  const rule = grammar.rules[node.type];
+export function ruleFor(grammar: Grammar, node: Node, type = node.type): NodeRule | undefined {
+  const rule = grammar.rules[type];
   return rule?.select ? rule.select(node) : rule;
 }

@@ -10,10 +10,10 @@ type Observe = (rule: StructuralCheck, value: number, label: string, node: Node)
 export class Control {
   constructor(private readonly walk: Traversal, private readonly observe: Observe) {}
 
-  visit(task: Visit, rule?: NodeRule): void {
+  visit(task: Visit, rule: NodeRule | undefined, type: string): void {
     const { node, flow, depth, parent, logical } = task;
     const kind = rule?.flow;
-    const operation = logicalOperator(node, this.walk.grammar);
+    const operation = logicalOperator(node, this.walk.grammar, type);
     this.decisions(node, flow, rule);
     if (operation !== undefined) this.logical(node, flow, operation, logical);
     switch (kind) {
@@ -21,12 +21,12 @@ export class Control {
       case 'elif': flow.cognitive++; break;
       case 'else':
         if (rule?.elseCognitive?.(node) !== false) flow.cognitive++;
-        return this.walk.children(node, flow, depth + Number(parent !== 'nest'));
+        return this.walk.children(node, flow, depth + Number(parent !== 'nest'), undefined, undefined, type);
       case 'sequence': return this.sequence(node, flow, depth);
       case 'nest': flow.block(node, depth); break;
     }
-    const carried = this.walk.grammar.parens.has(node.type) ? logical : operation;
-    this.walk.children(node, flow, depth + Number(kind === 'nest'), kind, carried);
+    const carried = this.walk.grammar.parens.has(type) ? logical : operation;
+    this.walk.children(node, flow, depth + Number(kind === 'nest'), kind, carried, type);
   }
 
   private decisions(node: Node, flow: Flow, rule: NodeRule | undefined): void {
@@ -55,8 +55,9 @@ export class Control {
       return this.walk.next(children.filter(child => !this.walk.ignored(child.type)).map(child =>
         child.id === alternate?.id ? this.alternative(child, flow, depth) : { node: child, flow, depth: depth + 1 }));
     }
-    for (let index = 0; index < node.childCount; index++) {
-      const child = node.child(index)!;
+    const direct = node.children;
+    for (let index = 0; index < direct.length; index++) {
+      const child = direct[index]!;
       const explicitAlternative = child.id === alternate?.id;
       if ((!child.isNamed && !explicitAlternative) || this.walk.ignored(child.type)) continue;
       const branches = rule?.alternativeBranches?.(child);

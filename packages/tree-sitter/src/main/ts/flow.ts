@@ -20,6 +20,7 @@ export class Flow {
 
 export interface Visit {
   readonly node: Node;
+  readonly type?: string;
   readonly flow: Flow;
   readonly depth: number;
   readonly parent?: NodeRule['flow'];
@@ -67,8 +68,7 @@ export class Traversal {
   }
 
   named(node: Node): Node[] {
-    const field = this.grammar.ignoredFields?.[node.type];
-    const excluded = field === undefined ? undefined : node.childForFieldName(field)?.id;
+    const excluded = this.excludedChild(node, node.type);
     return node.namedChildren.filter(child => child.id !== excluded && !this.ignored(child.type));
   }
 
@@ -76,23 +76,40 @@ export class Traversal {
     return this.grammar.comments.has(type) || this.grammar.extras.has(type);
   }
 
-  children(node: Node, flow: Flow, depth: number, parent?: NodeRule['flow'], logical?: string): void {
-    const ordered = ruleFor(this.grammar, node)?.order;
-    const prepare = (child: Node): Work => {
-      if (ruleFor(this.grammar, child)?.flow !== 'filter') return { node: child, flow, depth, parent, logical };
+  private excludedChild(node: Node, type: string): number | undefined {
+    const field = this.grammar.ignoredFields?.[type];
+    return field === undefined ? undefined : node.childForFieldName(field)?.id;
+  }
+
+  children(node: Node, flow: Flow, depth: number, parent?: NodeRule['flow'], logical?: string, type = node.type): void {
+    const ordered = ruleFor(this.grammar, node, type)?.order;
+    const prepare = (child: Node, childType: string): Work => {
+      if (ruleFor(this.grammar, child, childType)?.flow !== 'filter') return { node: child, type: childType, flow, depth, parent, logical };
       const at = depth++;
       return () => {
         flow.block(this.condition(child), at);
         this.children(child, flow, at + 1);
       };
     };
-    if (this.batchChildren && !ordered && !this.grammar.ignoredFields?.[node.type] && node.namedChildCount > childBatchSize) {
+    if (this.batchChildren && !ordered && !this.grammar.ignoredFields?.[type] && node.namedChildCount > childBatchSize) {
       return this.batches(node, prepare);
     }
-    const names = this.named(node);
-    const children = ordered ? ordered.flatMap(index => names[index] ?? []) : names;
-    if (!children.length) this.checkEmptyBlock(node);
-    this.next(children.map(prepare));
+    const work: Work[] = [];
+    if (ordered) {
+      const names = this.named(node);
+      for (const index of ordered) {
+        const child = names[index];
+        if (child) work.push(prepare(child, child.type));
+      }
+    } else {
+      const excluded = this.excludedChild(node, type);
+      for (const child of node.namedChildren) {
+        const childType = child.type;
+        if (child.id !== excluded && !this.ignored(childType)) work.push(prepare(child, childType));
+      }
+    }
+    if (!work.length) this.checkEmptyBlock(node);
+    this.next(work);
   }
 
   private checkEmptyBlock(node: Node): void {
@@ -102,7 +119,7 @@ export class Traversal {
   }
 
   /** Wide subtrees are visited in source order without caching an array of all child wrappers on their parent. */
-  private batches(node: Node, prepare: (child: Node) => Work): void {
+  private batches(node: Node, prepare: (child: Node, type: string) => Work): void {
     const cursor = node.walk();
     this.cursors.add(cursor);
     cursor.gotoFirstChild();
@@ -110,7 +127,10 @@ export class Traversal {
     const resume = () => {
       const work: Work[] = [];
       do {
-        if (cursor.nodeIsNamed && !this.ignored(cursor.nodeType)) work.push(prepare(cursor.currentNode));
+        if (cursor.nodeIsNamed) {
+          const type = cursor.nodeType;
+          if (!this.ignored(type)) work.push(prepare(cursor.currentNode, type));
+        }
         if (cursor.gotoNextSibling()) continue;
         this.cursors.delete(cursor);
         cursor.delete();

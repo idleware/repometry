@@ -19,9 +19,12 @@ export function qualifiedNames(ast: Node): ReadonlyMap<Node, FunctionNaming> {
   return names;
 
   function visit(node: Node, parent: Node | undefined): void {
-    const own = segment(node, parent);
-    const opens = own !== undefined || isFunction(node);
-    if (isFunction(node)) {
+    const callable = isFunction(node);
+    const own = callable
+      ? ('id' in node && node.id ? node.id.name : 'key' in node ? keyName(node.key) : undefined) ?? binding(node, parent)
+      : segment(node, parent);
+    const opens = own !== undefined || callable;
+    if (callable) {
       const anchor = [...scope, own ?? '(anonymous)'].join('.');
       names.set(node, own === undefined ? { anchor } : { name: anchor, anchor });
     }
@@ -32,8 +35,6 @@ export function qualifiedNames(ast: Node): ReadonlyMap<Node, FunctionNaming> {
 }
 
 function segment(node: Node, parent: Node | undefined): string | undefined {
-  if (isFunction(node)) return ('id' in node && node.id ? node.id.name : 'key' in node ? keyName(node.key) : undefined)
-    ?? binding(node, parent);
   if (isClass(node)) return node.id?.name ?? binding(node, parent);
   return isObjectExpression(node) ? binding(node, parent) : undefined;
 }

@@ -101,4 +101,7 @@ test('an analysis on file threads saves the report one thread saves', async () =
   assert.ok(single.diagnostics.some(({ message }) => message.startsWith('Unexpected token in src/1.fx')));
   assert.ok(single.diagnostics.some(({ path, state }) => path === 'src/3.fx' && state === 'partial'));
   assert.deepEqual({ ...threaded, generatedAt: '' }, { ...single, generatedAt: '' });
+  const frozen = single.measurements.map(Object.isFrozen);
+  assert.ok(frozen.includes(true));
+  assert.deepEqual(threaded.measurements.map(Object.isFrozen), frozen);
 });

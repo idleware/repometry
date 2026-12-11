@@ -5,6 +5,8 @@ import type { PlannedOperation } from '@repometry/core/internal/engine/plan.js';
 import { isRecord } from '@repometry/core/internal/engine/plugin.js';
 import { codeStructure, recoveredSyntax } from '@repometry/core/internal/model/code-structure.js';
 import type { CodeStructure } from '@repometry/core/internal/model/code-structure.js';
+import { findingResult } from '@repometry/core/internal/model/finding.js';
+import { measurements } from '@repometry/core/internal/model/measurement.js';
 import { sourceFile } from '@repometry/core/internal/model/snapshot.js';
 import { executeFile } from '@repometry/core/internal/usecases/analysis/file-execution.js';
 import type { FileJob, FileRun } from '@repometry/core/internal/usecases/analysis/file-execution.js';
@@ -66,7 +68,7 @@ export function startFileThreads(threads: FileThreads, jobs: readonly FileJob[],
   const take = () => {
     const share = bytesLeft / (size * 4);
     const batch: ThreadJob[] = [];
-    for (let bytes = 0; next < order.length && batch.length < 64; next++) {
+    for (let bytes = 0; next < order.length && batch.length < 16; next++) {
       const job = jobs[order[next]!]!;
       bytes += job.file.bytes.byteLength;
       if (batch.length && bytes > share) break;
@@ -164,8 +166,12 @@ function encodeJob({ file, plan, tasks, facts }: FileJob, index: number): Thread
 
 // A message drops symbol keys, so the recovery details a parser attaches to a structure travel beside it.
 interface EncodedValue { readonly value: unknown; readonly recovered?: unknown }
+interface EncodedProduct extends EncodedValue {
+  /** Structured cloning drops frozen property attributes. Preserve them on measured rows. */
+  readonly frozenMeasurements?: true | readonly number[];
+}
 type EncodedOutcome = Exclude<Outcome, { state: 'completed' }>
-  | { readonly state: 'completed'; readonly contract: string; readonly value: EncodedValue; readonly diagnostics?: readonly { message: string; path?: string }[] };
+  | { readonly state: 'completed'; readonly contract: string; readonly value: EncodedProduct; readonly diagnostics?: readonly { message: string; path?: string }[] };
 
 function encodeValue(value: unknown): EncodedValue {
   return isRecord(value) && Object.hasOwn(value, recoveredSyntax)
@@ -176,16 +182,43 @@ function decodeValue({ value, recovered }: EncodedValue): unknown {
   return recovered === undefined ? value : { ...value as object, [recoveredSyntax]: recovered };
 }
 
+function measurementRows(contract: string, value: unknown): readonly unknown[] | undefined {
+  if (contract === measurements.id && Array.isArray(value)) return value;
+  if (contract === findingResult.id && isRecord(value) && Array.isArray(value.measurements)) return value.measurements;
+  return undefined;
+}
+
+function encodeProduct(contract: string, value: unknown): EncodedProduct {
+  const encoded = encodeValue(value);
+  const rows = measurementRows(contract, value);
+  if (!rows?.length) return encoded;
+  if (rows.every(Object.isFrozen)) return { ...encoded, frozenMeasurements: true };
+  const frozen = rows.flatMap((row, index) => Object.isFrozen(row) ? [index] : []);
+  return frozen.length ? { ...encoded, frozenMeasurements: frozen } : encoded;
+}
+
+function decodeProduct(contract: string, encoded: EncodedProduct): unknown {
+  const value = decodeValue(encoded);
+  const frozen = encoded.frozenMeasurements;
+  if (frozen === undefined) return value;
+  const rows = measurementRows(contract, value);
+  if (rows) {
+    if (frozen === true) for (const row of rows) Object.freeze(row);
+    else for (const index of frozen) Object.freeze(rows[index]);
+  }
+  return value;
+}
+
 function encodeOutcomes(outcomes: ReadonlyMap<string, Outcome>): readonly (readonly [string, EncodedOutcome])[] {
   return [...outcomes].map(([key, outcome]) => [key, outcome.state !== 'completed' ? outcome : {
-    state: 'completed', contract: outcome.product.contract, value: encodeValue(outcome.product.value),
+    state: 'completed', contract: outcome.product.contract, value: encodeProduct(outcome.product.contract, outcome.product.value),
     ...(outcome.diagnostics === undefined ? {} : { diagnostics: outcome.diagnostics }),
   }]);
 }
 
 function decodeOutcomes(entries: readonly (readonly [string, EncodedOutcome])[]): ReadonlyMap<string, Outcome> {
   return new Map(entries.map(([key, outcome]) => [key, outcome.state !== 'completed' ? outcome : {
-    state: 'completed', product: { contract: outcome.contract, value: decodeValue(outcome.value) },
+    state: 'completed', product: { contract: outcome.contract, value: decodeProduct(outcome.contract, outcome.value) },
     ...(outcome.diagnostics === undefined ? {} : { diagnostics: outcome.diagnostics }),
   }]));
 }
