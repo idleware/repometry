@@ -1,6 +1,7 @@
 import { textLineCount } from '@repometry/core/internal/model/snapshot.js';
 import { binaryProbeBytes } from '@repometry/core/internal/model/source.js';
 import { isGeneratedSource } from '@repometry/core/internal/profile/exclusions.js';
+import { GeneratedAttributes } from './generated-attributes.js';
 
 export interface BlobRequest {
   readonly id: string;
@@ -21,6 +22,7 @@ export const gitBlobBatchBytes = 64 * 1024 * 1024;
 
 /** Keeps only inventory facts and requested bytes from the preceding snapshot. */
 export class GitBlobHistory {
+  readonly generatedAttributes = new GeneratedAttributes();
   private previous = new Map<string, BlobFacts>();
   // Facts that depend only on a blob's bytes, which its object ID names, as answered for the last two snapshots.
   private factsBefore = new Map<string, boolean>();

@@ -7,10 +7,10 @@ import type { SourceSnapshot } from '@repometry/core/internal/model/snapshot.js'
 import { binaryProbeBytes, isClaimedText, maxClaimedFileBytes, maxSourceBytes } from '@repometry/core/internal/model/source.js';
 import type { SupplementalFileSelection } from '@repometry/core/internal/model/source.js';
 import { rootManifestPriority } from '@repometry/core/internal/model/project-metadata.js';
-import { isGeneratedSource } from '@repometry/core/internal/profile/exclusions.js';
 import { gitExecutable } from './git-executable.js';
 import { remoteGitReadEnvironment } from './remote-environment.js';
 import { GitBlobHistory, gitBlobBatchBytes } from './blob-history.js';
+import { isAttributesFile, maxAttributesFileBytes } from './generated-attributes.js';
 import { foreignCodeInventory, hasVendorLicenseBanner, vendorBannerCandidate, withLicensedHeaders } from './foreign-code.js';
 import type { BlobRequest } from './blob-history.js';
 
@@ -98,9 +98,13 @@ export async function readGitLog(directory: string, args: readonly string[], rev
   });
 }
 
-export async function gitUtf8(directory: string, args: readonly string[], timeout?: number): Promise<string> {
+export async function gitBytes(directory: string, args: readonly string[], timeout?: number): Promise<Buffer> {
   const result = await git(gitExecutable(), ['--no-replace-objects', ...args], { cwd: directory, env: gitEnvironment(), encoding: 'buffer', maxBuffer, timeout });
-  return utf8(result.stdout);
+  return result.stdout;
+}
+
+export async function gitUtf8(directory: string, args: readonly string[], timeout?: number): Promise<string> {
+  return utf8(await gitBytes(directory, args, timeout));
 }
 
 export async function gitWorkingTreePaths(directory: string, trackedRegular = false): Promise<readonly string[] | undefined> {
@@ -355,13 +359,22 @@ export async function readGitCommitId(directory: string, id: string,
     !skipped.has(path) && (size ?? 0) <= maxClaimedFileBytes && rootManifestPriority(path) !== undefined);
   // Vendor files excluded from source metrics can still supply headers for the notices inspection.
   const retained = [...tracked.filter(({ path }) => !skipped.has(path)), ...vendorBannerEntries];
-  const blobs = await (history ?? new GitBlobHistory()).read(
-    blobRequests(retained, entries, [...requested, ...supplementalEntries, ...manifestEntries], vendorBanners), ids => readBlobs(directory, ids));
-  const generated = new Set<string>();
+  const attributes = tree.filter(({ path, size }) => isAttributesFile(path) && (size ?? 0) <= maxAttributesFileBytes);
+  const blobHistory = history ?? new GitBlobHistory();
+  const blobs = await blobHistory.read(
+    blobRequests([...retained, ...attributes], entries, [...requested, ...supplementalEntries, ...manifestEntries, ...attributes], vendorBanners),
+    ids => readBlobs(directory, ids));
+  const declared = attributes.length === 0 ? undefined : await blobHistory.generatedAttributes.resolve(
+    JSON.stringify(attributes.map(({ path, oid }) => [path, oid])), () => [...entries.map(({ path }) => path), ...oversizedSources],
+    () => attributes.flatMap(({ path, oid }) => {
+      const bytes = blobs.get(oid)?.bytes;
+      return bytes === undefined ? [] : [{ path, bytes }];
+    }));
+  const generated = new Set(oversizedSources.filter(path => declared?.get(path) === true));
   const files = entries.flatMap(({ path, oid }) => {
     const bytes = blobs.get(oid)?.bytes;
     if (!bytes) throw new Error(`Git blob unavailable: ${oid}`);
-    if (!(history ? history.isGenerated(oid, bytes) : isGeneratedSource(bytes))) return [{ path, bytes: snapshotBytes(path, bytes, history) }];
+    if (!(declared?.get(path) ?? blobHistory.isGenerated(oid, bytes))) return [{ path, bytes: snapshotBytes(path, bytes, history) }];
     generated.add(path);
     return [];
   });
@@ -400,12 +413,13 @@ export async function readGitCommitId(directory: string, id: string,
     const details = blobs.get(oid);
     return hasVendorLicenseBanner(details?.head ?? details?.bytes) ? [path] : [];
   });
+  const oversizedMeasured = oversizedSources.filter(path => !generated.has(path));
   return { subject: { kind: 'commit', id }, files, blobIds, inventory,
     ...(notices ? { foreignCode: withLicensedHeaders(notices, licensedHeaders) } : {}), generatedExcluded: [...generated].sort(comparePaths),
     ...(supplementalFiles.length ? { supplementalFiles } : {}),
     ...(unavailableSupplementalFiles.length ? { unavailableSupplementalFiles } : {}),
     ...(projectManifests.length ? { projectManifests } : {}),
-    ...(oversizedSources.length ? { oversizedSources: oversizedSources.sort(comparePaths) } : {}),
+    ...(oversizedMeasured.length ? { oversizedSources: oversizedMeasured.sort(comparePaths) } : {}),
     ...(oversized.size ? { oversizedClaims: [...oversized].sort(comparePaths) } : {}) };
 }
 

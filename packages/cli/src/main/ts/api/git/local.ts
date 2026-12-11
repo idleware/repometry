@@ -8,6 +8,8 @@ import type { SupplementalFileSelection } from '@repometry/core/internal/model/s
 import { isClaimedText, maxClaimedFileBytes, maxSourceBytes } from '@repometry/core/internal/model/source.js';
 import { rootManifestPriority } from '@repometry/core/internal/model/project-metadata.js';
 import { isGeneratedSource } from '@repometry/core/internal/profile/exclusions.js';
+import { attributesFile, checkGeneratedAttributes, maxAttributesFileBytes } from './generated-attributes.js';
+import { gitBytes, gitText, physicalGitRoot } from './git.js';
 
 export function containsPath(parent: string, path: string): boolean {
   const rest = relative(parent, path);
@@ -25,6 +27,7 @@ export async function readWorkingTree(directory: string, output: string, exclude
   supplemental?: SupplementalFileSelection): Promise<SourceSnapshot> {
   const root = await realpath(directory);
   const files: SourceFile[] = [];
+  const sources: SourceFile[] = [];
   const supplementalFiles: SourceFile[] = [];
   const unavailableSupplemental = new Set<string>();
   const projectManifests: SourceFile[] = [];
@@ -70,13 +73,7 @@ export async function readWorkingTree(directory: string, output: string, exclude
         oversizedSources.push(path);
         return;
       }
-      if (isGeneratedSource(bytes)) generatedExcluded.push(path);
-      else {
-        const file = { path, bytes };
-        files.push(file);
-        if (extra) recordSupplemental(file);
-        if (project && isClaimedText(bytes)) projectManifests.push(file);
-      }
+      sources.push({ path, bytes });
       return;
     }
     const claimed = claims?.(path);
@@ -131,6 +128,24 @@ export async function readWorkingTree(directory: string, output: string, exclude
     }
   }
   await flush();
+  const attributeRoot = gitPaths === undefined || (!sources.length && !oversizedSources.length) ? root : await physicalGitRoot(root);
+  const prefix = relative(attributeRoot, root).split(sep).join('/');
+  const attributePath = (path: string) => posix.join(prefix, path);
+  const sourcePaths = [...sources.map(({ path }) => attributePath(path)), ...oversizedSources.map(attributePath)];
+  const indexedAttributes = prefix
+    ? (await gitText(attributeRoot, ['ls-files', '--cached', '-z', '--', attributesFile, ':(glob)**/' + attributesFile])).split('\0')
+    : gitPaths;
+  const declared = await checkGeneratedAttributes(await workingAttributes(attributeRoot, sourcePaths, indexedAttributes), sourcePaths);
+  for (const path of oversizedSources) if (declared.get(attributePath(path)) === true) generatedExcluded.push(path);
+  for (const file of sources) {
+    const { path, bytes } = file;
+    if (declared.get(attributePath(path)) ?? isGeneratedSource(bytes)) generatedExcluded.push(path);
+    else {
+      files.push(file);
+      if (supplemental?.matches(path)) recordSupplemental(file);
+      if (rootManifestPriority(path) !== undefined && isClaimedText(bytes)) projectManifests.push(file);
+    }
+  }
   projectManifests.sort((left, right) => comparePaths(left.path, right.path));
   const references = supplemental?.references?.(supplementalFiles);
   if (references?.size) {
@@ -150,8 +165,9 @@ export async function readWorkingTree(directory: string, output: string, exclude
       }
     }
   }
-  return { ...workingSnapshot(files, supplementalFiles, projectManifests), generatedExcluded: generatedExcluded.sort(comparePaths),
-    ...(oversizedSources.length ? { oversizedSources: oversizedSources.sort(comparePaths) } : {}),
+  const oversizedMeasured = oversizedSources.filter(path => declared.get(attributePath(path)) !== true);
+  return { ...workingSnapshot(files, supplementalFiles, projectManifests, generatedExcluded),
+    ...(oversizedMeasured.length ? { oversizedSources: oversizedMeasured.sort(comparePaths) } : {}),
     ...(oversizedClaims.length ? { oversizedClaims: oversizedClaims.sort(comparePaths) } : {}),
     ...(unavailableSupplemental.size ? { unavailableSupplementalFiles: [...unavailableSupplemental].sort(comparePaths) } : {}) };
 }
@@ -163,4 +179,34 @@ async function statIfPresent(path: string) {
     if (error instanceof Error && 'code' in error && (error.code === 'ENOENT' || error.code === 'ENOTDIR')) return undefined;
     throw error;
   }
+}
+
+
+async function workingAttributes(root: string, paths: readonly string[], gitPaths: readonly string[] | undefined):
+  Promise<{ path: string; bytes: Buffer }[]> {
+  const directories = new Set<string>();
+  for (const path of paths) {
+    for (let folder = posix.dirname(path); !directories.has(folder); folder = posix.dirname(folder)) directories.add(folder);
+  }
+  const indexed = gitPaths && new Set(gitPaths.filter(path => posix.basename(path) === attributesFile));
+  const result: { path: string; bytes: Buffer }[] = [];
+  for (const directory of directories) {
+    const path = posix.join(directory, attributesFile);
+    const absolute = join(root, path);
+    const stat = await statIfPresent(absolute);
+    let bytes: Buffer | undefined;
+    if (stat?.isFile() && stat.size <= maxAttributesFileBytes) {
+      bytes = await readBoundedFile(absolute, maxAttributesFileBytes, root);
+    } else if ((stat === undefined || stat.isSymbolicLink()) && indexed?.has(path)) {
+      // As in the working-tree lookup in Git, an absent or symlinked attributes file falls back to the index.
+      const listing = await gitText(root, ['--literal-pathspecs', 'ls-files', '--stage', '-z', '--', path]);
+      const oid = /^100(?:644|755) ([0-9a-f]{40}|[0-9a-f]{64}) 0\t/.exec(listing)?.[1];
+      if (oid) {
+        const size = Number(await gitText(root, ['cat-file', '-s', oid]));
+        if (size <= maxAttributesFileBytes) bytes = await gitBytes(root, ['cat-file', 'blob', oid]);
+      }
+    }
+    if (bytes) result.push({ path, bytes });
+  }
+  return result;
 }
