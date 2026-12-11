@@ -1,6 +1,5 @@
 import type { Finding } from '@repometry/core';
-import { isRecord } from '@repometry/core/internal/model/plugin-data.js';
-import { scannerText as text } from '@repometry/core/internal/model/scanner-import.js';
+import { isRecord, scannerText as text } from '@repometry/core/internal/inputs.js';
 
 export interface LintFailure { readonly path: string; readonly error: string }
 

@@ -1,13 +1,13 @@
 import { ruleFor } from './language.js';
 import type { Node } from 'web-tree-sitter';
-import type { FunctionComplexity, StructuralCheck, StructuralObservation } from '@repometry/core/internal/model/code-structure.js';
+import type { FunctionComplexity, StructuralCheck } from '@repometry/core';
+import type { ParsedStructuralObservation as StructuralObservation, SourceLines, Span } from '@repometry/core/internal/language.js';
 import { Control } from './control.js';
 import { Flow, Traversal } from './flow.js';
 import type { Visit } from './flow.js';
 import type { FunctionRegion, Grammar } from './language.js';
 import type { RecoveredScope } from './recovery.js';
-import { lowerBound } from '@repometry/core/internal/model/source-lines.js';
-import type { SourceLines, Span } from '@repometry/core/internal/model/source-lines.js';
+import { lowerBound } from '@repometry/core/internal/language.js';
 
 export class Structure {
   private readonly cyclomaticFunctions: FunctionComplexity[] = [];

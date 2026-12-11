@@ -1,8 +1,8 @@
 import { ruleFor } from './language.js';
 import type { Node } from 'web-tree-sitter';
 import type { Grammar } from './language.js';
-import { lowerBound } from '@repometry/core/internal/model/source-lines.js';
-import type { Span } from '@repometry/core/internal/model/source-lines.js';
+import { lowerBound } from '@repometry/core/internal/language.js';
+import type { Span } from '@repometry/core/internal/language.js';
 
 export interface RecoveredScope {
   readonly node: Node;

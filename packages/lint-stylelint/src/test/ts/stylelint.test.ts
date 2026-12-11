@@ -13,7 +13,7 @@ import { findExecutable } from '@repometry/tool-process';
 import type { ProcessRequest, ProcessResult, RunProcess } from '@repometry/tool-process';
 import manifest from '../../main/ts/index.js';
 import { stylelintPlugin } from '../../main/ts/plugin.js';
-import { lintOptions } from '@repometry/tool-process/internal/lint-costs.js';
+import { lintOptions } from '@repometry/tool-process';
 
 const encoder = new TextEncoder();
 const file = (path: string, text: string): SourceFile => ({ path, bytes: encoder.encode(text) });

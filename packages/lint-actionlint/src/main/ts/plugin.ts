@@ -1,11 +1,8 @@
-import { comparePaths } from '@repometry/core/internal/model/snapshot.js';
+import { comparePaths } from '@repometry/core/internal/inputs.js';
 import { findingResult, pluginManifestSchema, sourceFiles } from '@repometry/core';
 import type { FindingResult, PluginManifest, SourceFile } from '@repometry/core';
-import { findExecutable, runProcess } from '@repometry/tool-process';
-import type { RunProcess } from '@repometry/tool-process';
-import { lintOptions, withCosts } from '@repometry/tool-process/internal/lint-costs.js';
-import { lintOutput, lintSnapshot, lintTool } from '@repometry/tool-process/internal/lint-snapshot.js';
-import type { Tool } from '@repometry/tool-process/internal/lint-snapshot.js';
+import { findExecutable, runProcess, lintOptions, withCosts, lintOutput, lintSnapshot, lintTool } from '@repometry/tool-process';
+import type { RunProcess, Tool } from '@repometry/tool-process';
 import { actionlintFindings } from './report.js';
 
 /** actionlint's configuration files, in the order it prefers them. */

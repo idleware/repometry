@@ -1,8 +1,6 @@
-import { advisoryLabel, advisoryLevel, dependencyPackageUrl, osvSource } from '@repometry/core/internal/model/dependency-advisory.js';
-import type { AdvisoryLevel, AdvisoryLink, AdvisoryRecord, AdvisoryReference, AdvisoryResult } from '@repometry/core/internal/model/dependency-advisory.js';
-import type { Dependency, DependencySource } from '@repometry/core/internal/model/dependency-inventory.js';
-import { packageUrl, versionedPackageUrl } from '@repometry/core/internal/model/package-url.js';
-import { comparePaths } from '@repometry/core/internal/model/snapshot.js';
+import { advisoryLabel, advisoryLevel, dependencyPackageUrl, osvSource, packageUrl, versionedPackageUrl } from '@repometry/core/internal/dependencies.js';
+import type { AdvisoryLevel, AdvisoryLink, AdvisoryRecord, AdvisoryReference, AdvisoryResult, Dependency, DependencySource } from '@repometry/core/internal/dependencies.js';
+import { comparePaths } from '@repometry/core/internal/inputs.js';
 import { osvBatchSize, osvRequestTimeout } from './osv.js';
 import { GoDatabase, goDatabaseTimeout } from './go-database.js';
 import { AdvisorySession } from './lookup.js';

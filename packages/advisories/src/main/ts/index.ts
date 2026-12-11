@@ -1,10 +1,8 @@
 import { resolve } from 'node:path';
-import { dependencySources } from '@repometry/core/internal/model/dependency-inventory.js';
-import { licenseFiles } from '@repometry/core/internal/model/license-evidence.js';
+import { dependencySources, licenseFiles, dependencyAdvisories, dependencyAdvisoryRecords } from '@repometry/core/internal/dependencies.js';
 import { findingResult, pluginManifestSchema } from '@repometry/core';
 import type { DataContract, PluginManifest } from '@repometry/core';
-import { isRecord } from '@repometry/core/internal/model/plugin-data.js';
-import { dependencyAdvisories, dependencyAdvisoryRecords } from '@repometry/core/internal/model/dependency-advisory.js';
+import { isRecord } from '@repometry/core/internal/inputs.js';
 import { advisoryRule, scanAdvisories } from './scan.js';
 import type { AdvisoryScan } from './scan.js';
 import { OsvClient } from './osv.js';

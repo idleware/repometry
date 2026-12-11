@@ -1,7 +1,6 @@
-import { maxRegistryAuthors, maxRegistryText } from '@repometry/core/internal/model/dependency-registry.js';
-import type { RegistryEcosystem, RegistryMetadata } from '@repometry/core/internal/model/dependency-registry.js';
-import { spdxFromKnownName, spdxLicenses } from '@repometry/core/internal/model/license-names.js';
-import { isRecord } from '@repometry/core/internal/model/plugin-data.js';
+import { maxRegistryAuthors, maxRegistryText, spdxFromKnownName, spdxLicenses } from '@repometry/core/internal/dependencies.js';
+import type { RegistryEcosystem, RegistryMetadata } from '@repometry/core/internal/dependencies.js';
+import { isRecord } from '@repometry/core/internal/inputs.js';
 
 /** A package version as its lockfile names it. */
 export interface Coordinate {

@@ -1,5 +1,5 @@
-import { isRegistryEcosystem } from '@repometry/core/internal/model/dependency-registry.js';
-import type { LicenseEvidenceFile } from '@repometry/core/internal/model/license-evidence.js';
+import { isRegistryEcosystem } from '@repometry/core/internal/dependencies.js';
+import type { LicenseEvidenceFile } from '@repometry/core/internal/dependencies.js';
 import type { Lookup } from './lookup.js';
 import { hasNuGetOrigin } from './nuget-origin.js';
 import { resolverFor } from './resolvers.js';

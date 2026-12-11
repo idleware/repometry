@@ -1,7 +1,6 @@
-import { advisoryDate, advisoryId } from '@repometry/core/internal/model/dependency-advisory.js';
-import type { AdvisoryReference } from '@repometry/core/internal/model/dependency-advisory.js';
-import { networkBase, repometryUserAgent } from '@repometry/core/internal/model/network-client.js';
-import { isRecord } from '@repometry/core/internal/model/plugin-data.js';
+import { advisoryDate, advisoryId, networkBase, repometryUserAgent } from '@repometry/core/internal/dependencies.js';
+import type { AdvisoryReference } from '@repometry/core/internal/dependencies.js';
+import { isRecord } from '@repometry/core/internal/inputs.js';
 
 export const osvBatchSize = 1000;
 export const osvRequestTimeout = 10_000;

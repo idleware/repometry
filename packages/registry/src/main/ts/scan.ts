@@ -1,6 +1,5 @@
-import type { RegistryLicense, RegistryRecord, RegistrySummary } from '@repometry/core/internal/model/dependency-registry.js';
-import type { LicenseEvidenceFile } from '@repometry/core/internal/model/license-evidence.js';
-import { comparePaths } from '@repometry/core/internal/model/snapshot.js';
+import type { RegistryLicense, RegistryRecord, RegistrySummary, LicenseEvidenceFile } from '@repometry/core/internal/dependencies.js';
+import { comparePaths } from '@repometry/core/internal/inputs.js';
 import type { Answer } from './cache.js';
 import { registryGet } from './http.js';
 import { RegistrySession } from './lookup.js';

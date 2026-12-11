@@ -1,5 +1,5 @@
 import type { LanguageSyntax } from '@repometry/core';
-import type { Span } from '@repometry/core/internal/model/source-lines.js';
+import type { Span } from '@repometry/core/internal/language.js';
 
 type Literal = NonNullable<LanguageSyntax['strings']>[number] & { readonly kind: 'string' };
 type Comment = { readonly kind: 'comment'; readonly quote: string; readonly end?: string };

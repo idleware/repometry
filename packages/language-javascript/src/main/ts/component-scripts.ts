@@ -1,4 +1,4 @@
-import type { Span } from '@repometry/core/internal/model/source-lines.js';
+import type { Span } from '@repometry/core/internal/language.js';
 
 export type ComponentKind = 'vue' | 'svelte';
 

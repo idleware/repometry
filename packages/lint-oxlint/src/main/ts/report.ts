@@ -1,8 +1,6 @@
-import { comparePaths } from '@repometry/core/internal/model/snapshot.js';
-import { lintPath } from '@repometry/tool-process/internal/lint-snapshot.js';
+import { comparePaths, isRecord, scannerText as text } from '@repometry/core/internal/inputs.js';
+import { lintPath } from '@repometry/tool-process';
 import type { Finding } from '@repometry/core';
-import { isRecord } from '@repometry/core/internal/model/plugin-data.js';
-import { scannerText as text } from '@repometry/core/internal/model/scanner-import.js';
 
 type Span = { readonly line: number; readonly offset: number; readonly length: number };
 type Entry = { readonly path: string; readonly check: string; readonly level: Finding['level']; readonly message: string; readonly span?: Span };

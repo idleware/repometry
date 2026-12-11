@@ -202,7 +202,6 @@ function packageTarget(from: string, owner: Package, name: string, subpath: stri
   assert.ok(target && target.rank < owner.rank, `${from} imports ${name} against the package direction`);
   assert.ok(owner.dependencies.includes(target.name), `${from} imports ${target.name}, which ${owner.name} does not declare`);
   if (subpath === '') return target.prefix + 'index.ts';
-  if (/^\/internal\/.+\.js$/.test(subpath)) return target.prefix + subpath.slice('/internal/'.length, -3) + '.ts';
   const schema = /^\/internal\/schemas\/([a-z0-9-]+[.]schema)[.]json$/.exec(subpath);
   const schemaPattern = target.exports['./internal/schemas/*.json'];
   const resource = target.exports['.' + subpath] ??
@@ -210,6 +209,9 @@ function packageTarget(from: string, owner: Package, name: string, subpath: stri
   if (resource && typeof resource === 'object' && 'default' in resource && typeof resource.default === 'string') {
     const moduleName = /^\.\/target\/main\/ts\/(.+)\.js$/.exec(resource.default)?.[1];
     if (moduleName !== undefined) return target.prefix + moduleName + '.ts';
+  }
+  if (resource === undefined && target.exports['./internal/*.js'] && /^\/internal\/.+\.js$/.test(subpath)) {
+    return target.prefix + subpath.slice('/internal/'.length, -3) + '.ts';
   }
   assert.ok(subpath.endsWith('.json') && typeof resource === 'string' && resource.startsWith('./target/main/resources/'),
     `Unresolved package import from ${from} to ${name}${subpath}`);
@@ -288,19 +290,22 @@ function moduleSpecifier(node: Node): string | undefined {
   return undefined;
 }
 
-function internalImportTargets(source: string): string[] {
-  const targets: string[] = [];
+function moduleReferences(source: string): string[] {
+  const references: string[] = [];
   const tree = parse(source, { sourceType: 'module', plugins: ['typescript', 'importAttributes'], createImportExpressions: true });
   traverseFast(tree, node => {
     const specifier = moduleSpecifier(node);
-    const match = specifier?.match(/^(.+?)\/internal(?:\/|$)/);
-    if (match) targets.push(match[1]!);
+    if (specifier !== undefined) references.push(specifier);
   });
-  return targets;
+  return references;
+}
+
+function internalImportTarget(specifier: string): string | undefined {
+  return /^(.+?)\/internal(?:\/|$)/.exec(specifier)?.[1];
 }
 
 test('the internal import counter reads module references and excludes ordinary strings', () => {
-  const targets = internalImportTargets(`
+  const references = moduleReferences(`
     import type { Run } from '@repometry/core/internal/engine/run.js';
     export * from '@repometry/report/internal/json/summary.js';
     type Issue = import('@repometry/core/internal/model/finding.js').Issue;
@@ -313,37 +318,58 @@ test('the internal import counter reads module references and excludes ordinary 
     const note = '@repometry/registry/internal/config.js';
     // import '@repometry/registry/internal/config.js';
   `);
+  const targets = references.flatMap(reference => internalImportTarget(reference) ?? []);
   assert.deepEqual(targets.sort(), [
     '@repometry/cli', '@repometry/core', '@repometry/core', '@repometry/core', '@repometry/inspections',
     '@repometry/report', '@repometry/report', '@repometry/tool-process',
   ]);
 });
 
-test('internal imports between workspace packages stay within their baseline', () => {
-  const workspacePackages = workspaces.map(workspace => {
-    const dir = resolve('../..', workspace);
-    const { name } = JSON.parse(readFileSync(join(dir, 'package.json'), 'utf8')) as { name: string };
-    return { name, source: join(dir, 'src/main/ts') };
-  });
-  const names = new Set(workspacePackages.map(({ name }) => name));
+const workspacePackages = new Map(workspaces.map(workspace => {
+  const dir = resolve('../..', workspace);
+  const manifest = JSON.parse(readFileSync(join(dir, 'package.json'), 'utf8')) as
+    { name: string; exports?: Record<string, unknown> } & Partial<Record<DependencyField, Record<string, string>>>;
+  return [manifest.name, { manifest, source: join(dir, 'src/main/ts') }];
+}));
+
+const workspaceReferences = [...workspacePackages].flatMap(([owner, { source }]) => {
+  if (!existsSync(source)) return [];
+  return readdirSync(source, { recursive: true, encoding: 'utf8' }).filter(file => /\.[cm]?tsx?$/.test(file))
+    .flatMap(file => moduleReferences(readFileSync(join(source, file), 'utf8')).map(specifier => ({ owner, file, specifier })));
+});
+
+test('internal imports between workspace packages match the baseline exactly', () => {
   const counts = new Map<string, number>();
-  for (const { name, source } of workspacePackages) {
-    if (!existsSync(source)) continue;
-    const sources = readdirSync(source, { recursive: true, encoding: 'utf8' }).filter(file => /\.[cm]?tsx?$/.test(file));
-    for (const file of sources) {
-      for (const target of internalImportTargets(readFileSync(join(source, file), 'utf8'))) {
-        if (target === name || !names.has(target)) continue;
-        const pair = `${name} → ${target}`;
-        counts.set(pair, (counts.get(pair) ?? 0) + 1);
-      }
-    }
+  for (const { owner, specifier } of workspaceReferences) {
+    const target = internalImportTarget(specifier);
+    if (target === undefined || target === owner || !workspacePackages.has(target)) continue;
+    const pair = owner + ' → ' + target;
+    counts.set(pair, (counts.get(pair) ?? 0) + 1);
   }
   const baseline = JSON.parse(readFileSync(resolve('src/test/resources/architecture/internal-imports.json'), 'utf8')) as Record<string, number>;
-  const growth = [...counts].sort(([left], [right]) => left.localeCompare(right)).flatMap(([pair, actual]) => {
-    const maximum = baseline[pair] ?? 0;
-    return actual > maximum ? [`${pair}: ${actual} (baseline ${maximum})`] : [];
+  assert.deepEqual(Object.fromEntries(counts), baseline, 'Update the baseline when removing an internal package import');
+});
+
+const pluginFacades = new Set([
+  '@repometry/core/internal/dependencies.js', '@repometry/core/internal/inputs.js', '@repometry/core/internal/language.js',
+]);
+
+test('plugin packages use declared public entries and explicit first-party facades', () => {
+  const plugin = /^@repometry\/(?:lint-.+|language-.+|advisories|registry|actions-security|dockerfile|tree-sitter)$/;
+  const violations = workspaceReferences.flatMap(({ owner, file, specifier }) => {
+    if (!plugin.test(owner)) return [];
+    const named = /^(@[^/]+\/[^/]+|[^/]+)(\/.*)?$/.exec(specifier);
+    const target = named?.[1];
+    if (target === undefined || target === owner || !workspacePackages.has(target)) return [];
+    const { manifest } = workspacePackages.get(owner)!;
+    const declared = [manifest.dependencies, manifest.optionalDependencies, manifest.peerDependencies]
+      .some(dependencies => Object.hasOwn(dependencies ?? {}, target));
+    const entry = '.' + (named?.[2] ?? '');
+    const exported = Object.hasOwn(workspacePackages.get(target)!.manifest.exports ?? {}, entry);
+    const allowed = internalImportTarget(specifier) === undefined || pluginFacades.has(specifier);
+    return declared && exported && allowed ? [] : [owner + '/' + file + ' imports ' + specifier];
   });
-  assert.deepEqual(growth, [], 'New internal imports must go through a named package entry');
+  assert.deepEqual(violations, []);
 });
 
 // Core and compose name no plugin: ids come from the composition root, never from a list kept here. The JavaScript,

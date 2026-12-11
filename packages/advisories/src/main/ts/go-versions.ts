@@ -1,4 +1,4 @@
-import { isRecord } from '@repometry/core/internal/model/plugin-data.js';
+import { isRecord } from '@repometry/core/internal/inputs.js';
 
 interface Version {
   readonly core: readonly string[];

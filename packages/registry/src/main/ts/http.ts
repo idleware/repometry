@@ -1,4 +1,4 @@
-import { repometryUserAgent } from '@repometry/core/internal/model/network-client.js';
+import { repometryUserAgent } from '@repometry/core/internal/dependencies.js';
 
 const responseLimit = 16 * 1024 * 1024;
 const redirects = 3;

@@ -1,7 +1,7 @@
 import { ruleFor } from './language.js';
 import type { Node, TreeCursor } from 'web-tree-sitter';
 import type { Grammar, NodeRule } from './language.js';
-import type { SourceLines } from '@repometry/core/internal/model/source-lines.js';
+import type { SourceLines } from '@repometry/core/internal/language.js';
 
 export class Flow {
   cyclomatic = 1;

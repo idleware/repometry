@@ -25,6 +25,18 @@
       "types": "./target/main/ts/index.d.ts",
       "default": "./target/main/ts/index.js"
     },
+    "./internal/dependencies.js": {
+      "types": "./target/main/ts/internal-dependencies.d.ts",
+      "default": "./target/main/ts/internal-dependencies.js"
+    },
+    "./internal/inputs.js": {
+      "types": "./target/main/ts/internal-inputs.d.ts",
+      "default": "./target/main/ts/internal-inputs.js"
+    },
+    "./internal/language.js": {
+      "types": "./target/main/ts/internal-language.d.ts",
+      "default": "./target/main/ts/internal-language.js"
+    },
     "./internal/*.js": {
       "types": "./target/main/ts/*.d.ts",
       "default": "./target/main/ts/*.js"

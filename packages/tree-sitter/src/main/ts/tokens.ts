@@ -1,10 +1,9 @@
 import { hash } from 'node:crypto';
 import type { Tree, TreeCursor } from 'web-tree-sitter';
-import type { Candidate, CloneSource } from '@repometry/core/internal/model/clone-source.js';
-import type { InspectionInputs } from '@repometry/core';
+import type { Candidate, CloneSource, InspectionInputs } from '@repometry/core';
 import type { Grammar } from './language.js';
-import { lowerBound } from '@repometry/core/internal/model/source-lines.js';
-import type { SourceLines, Span } from '@repometry/core/internal/model/source-lines.js';
+import { lowerBound } from '@repometry/core/internal/language.js';
+import type { SourceLines, Span } from '@repometry/core/internal/language.js';
 import { lexicalComments, mergeComments } from './lexical-comments.js';
 
 export type CloneLimits = NonNullable<InspectionInputs['duplication']>;

@@ -1,7 +1,6 @@
 import { mkdir, mkdtemp, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
-import { firstLine } from './index.js';
 import type { ProcessResult, RunProcess } from './index.js';
 
 export type Tool = { readonly executable: string; readonly version: string } | { readonly failure: string };
@@ -56,6 +55,33 @@ export async function lintOutput<T>(name: string, executable: string, args: read
   }
 }
 
+/** Runs a Node-based linter on the snapshot under the repository's existing configuration. */
+export async function lintNodeBatch<T>({ name, entry, toolDirectory, root, files, run, read }: {
+  readonly name: string;
+  readonly entry: string;
+  readonly toolDirectory: string;
+  readonly root: string;
+  readonly files: readonly { readonly path: string; readonly bytes: Uint8Array }[];
+  readonly run: RunProcess;
+  readonly read: (output: string, paths: ReadonlySet<string>) => T;
+}): Promise<{ report: T; local: (text: string) => string }> {
+  const decoder = new TextDecoder();
+  const input = JSON.stringify(files.map(({ path, bytes }) => ({ path, text: decoder.decode(bytes) })));
+  let result: ProcessResult;
+  try {
+    result = await run(process.execPath, [entry, toolDirectory], { cwd: root, input, timeoutMs: 300_000, maxOutputBytes: 64 * 1024 * 1024 });
+  } catch (error) {
+    throw new Error(name + ' ' + message(error));
+  }
+  const local = (text: string) => text.replaceAll(root + sep, '').replaceAll(root, '.');
+  if (result.exitCode !== 0) throw new Error(local(exited(name, result)));
+  try {
+    return { report: read(result.stdout, new Set(files.map(({ path }) => path))), local };
+  } catch (error) {
+    throw new Error(local(message(error)));
+  }
+}
+
 export function lintPath(value: string | undefined, directory: string): string | undefined {
   if (value === undefined) return undefined;
   const path = relative(directory, resolve(directory, value));
@@ -70,4 +96,13 @@ function exited(command: string, { exitCode, stdout, stderr }: ProcessResult): s
 
 function message(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
+}
+
+/** The first line of a tool's own explanation, for a diagnostic. */
+export function firstLine(...texts: readonly string[]): string | undefined {
+  for (const text of texts) {
+    const line = text.split(/\r?\n/).map(entry => entry.trim()).find(Boolean);
+    if (line !== undefined) return line;
+  }
+  return undefined;
 }

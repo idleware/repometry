@@ -1,9 +1,9 @@
 import { randomUUID } from 'node:crypto';
 import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
-import { isRegistryDate, isRegistryRecord, registryRecordPath } from '@repometry/core/internal/model/dependency-registry.js';
-import type { RegistryEcosystem, RegistryRecord } from '@repometry/core/internal/model/dependency-registry.js';
-import { isRecord } from '@repometry/core/internal/model/plugin-data.js';
+import { isRegistryDate, isRegistryRecord, registryRecordPath } from '@repometry/core/internal/dependencies.js';
+import type { RegistryEcosystem, RegistryRecord } from '@repometry/core/internal/dependencies.js';
+import { isRecord } from '@repometry/core/internal/inputs.js';
 
 /** How long a registry's "not found" answer is trusted: a version may be published after its lockfile names it. */
 export const notFoundLifetime = 24 * 60 * 60 * 1000;

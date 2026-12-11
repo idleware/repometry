@@ -1,4 +1,4 @@
-import type { LicenseEvidenceFile } from '@repometry/core/internal/model/license-evidence.js';
+import type { LicenseEvidenceFile } from '@repometry/core/internal/dependencies.js';
 
 const recognised = new Set(['uv.lock', 'Gemfile.lock', 'pubspec.lock', 'yarn.lock', 'pnpm-lock.yaml', 'bun.lock']);
 const utf8 = new TextDecoder('utf-8', { fatal: true });

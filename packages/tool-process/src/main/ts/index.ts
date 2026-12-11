@@ -1,4 +1,4 @@
-// The bounded process runner and executable lookups the linter plugins share. Not part of the plugin API.
+// Executable lookup and bounded process execution shared by linter plugins.
 import { spawn } from 'node:child_process';
 import { constants } from 'node:fs';
 import { access, readFile, realpath, stat } from 'node:fs/promises';
@@ -84,15 +84,6 @@ export async function findExecutable(name: string, path = process.env.PATH ?? ''
   return undefined;
 }
 
-/** The first line of a tool's own explanation, for a diagnostic. */
-export function firstLine(...texts: readonly string[]): string | undefined {
-  for (const text of texts) {
-    const line = text.split(/\r?\n/).map(entry => entry.trim()).find(Boolean);
-    if (line !== undefined) return line;
-  }
-  return undefined;
-}
-
 /**
  * The folder of the npm package `name` that an executable belongs to, or undefined. An npm executable links to the
  * package's script; a Windows command shim sits in node_modules/.bin beside the package.
@@ -129,3 +120,7 @@ export async function packageManifest(directory: string): Promise<Record<string,
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
+
+export { lintOptions, withCosts } from './lint-costs.js';
+export { firstLine, lintNodeBatch, lintOutput, lintPath, lintSnapshot, lintTool } from './lint-snapshot.js';
+export type { Tool } from './lint-snapshot.js';

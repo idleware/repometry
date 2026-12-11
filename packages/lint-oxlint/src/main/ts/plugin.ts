@@ -1,10 +1,7 @@
 import { findingResult, pluginManifestSchema, sourceFiles } from '@repometry/core';
 import type { FindingResult, PluginManifest, SourceFile } from '@repometry/core';
-import { findExecutable, firstLine, runProcess } from '@repometry/tool-process';
-import type { RunProcess } from '@repometry/tool-process';
-import { lintOptions, withCosts } from '@repometry/tool-process/internal/lint-costs.js';
-import { lintOutput, lintSnapshot, lintTool } from '@repometry/tool-process/internal/lint-snapshot.js';
-import type { Tool } from '@repometry/tool-process/internal/lint-snapshot.js';
+import { findExecutable, firstLine, runProcess, lintOptions, withCosts, lintOutput, lintSnapshot, lintTool } from '@repometry/tool-process';
+import type { RunProcess, Tool } from '@repometry/tool-process';
 import { oxlintFindings } from './report.js';
 
 /** The files oxlint lints, and its JSON config and ignore files, which the plugin copies with them. */

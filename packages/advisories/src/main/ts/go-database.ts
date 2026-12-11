@@ -1,12 +1,9 @@
 import { randomUUID } from 'node:crypto';
 import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { cacheRoot } from '@repometry/core/internal/model/cache-root.js';
-import { advisoryDate, advisoryId } from '@repometry/core/internal/model/dependency-advisory.js';
-import type { AdvisoryRecord } from '@repometry/core/internal/model/dependency-advisory.js';
-import { repometryUserAgent } from '@repometry/core/internal/model/network-client.js';
-import { isRecord } from '@repometry/core/internal/model/plugin-data.js';
-import { digest } from '@repometry/core/internal/model/snapshot.js';
+import { cacheRoot, advisoryDate, advisoryId, repometryUserAgent } from '@repometry/core/internal/dependencies.js';
+import type { AdvisoryRecord } from '@repometry/core/internal/dependencies.js';
+import { isRecord, digest } from '@repometry/core/internal/inputs.js';
 import { affects } from './go-versions.js';
 import { boundedBytes, ResponseTooLarge } from './osv.js';
 import { trimAdvisory } from './record.js';

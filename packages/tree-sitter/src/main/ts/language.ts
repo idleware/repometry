@@ -1,6 +1,5 @@
 import type { Node } from 'web-tree-sitter';
-import type { Span } from '@repometry/core/internal/model/source-lines.js';
-import type { ProvidedLanguage } from '@repometry/core/internal/model/language.js';
+import type { Span, ProvidedLanguage } from '@repometry/core/internal/language.js';
 
 // The published web-tree-sitter 0.27.2 declarations reference browser globals from their optional Emscripten and WASM
 // APIs. The engine calls Parser.init without an options object and loads grammars from bytes. Declared here, in a module,

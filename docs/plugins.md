@@ -55,6 +55,8 @@ To share it, publish it as an npm package and list the package name.
 
 An issue's `level` is `low`, `medium`, `high`, `critical` or `unknown`. Advisories use `critical` for a CVSS score of 9 or more. One critical security issue gives Security an F; a critical legal issue counts as high. Give an issue `effortMinutes` to count toward technical debt. The types in `repometry/plugin` describe every field.
 
+Process-backed plugins can use `@repometry/tool-process` for bounded execution, temporary source snapshots and per-rule costs.
+
 ## Languages
 
 A language plugin returns the structure of each file. This is the smallest one:

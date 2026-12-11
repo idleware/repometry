@@ -1,9 +1,7 @@
 import { findingResult, pluginManifestSchema, sourceFiles } from '@repometry/core';
 import type { FindingResult, PluginManifest, SourceFile } from '@repometry/core';
-import { findExecutable, runProcess } from '@repometry/tool-process';
-import type { RunProcess } from '@repometry/tool-process';
-import { lintOutput, lintSnapshot, lintTool } from '@repometry/tool-process/internal/lint-snapshot.js';
-import type { Tool } from '@repometry/tool-process/internal/lint-snapshot.js';
+import { findExecutable, runProcess, lintOutput, lintSnapshot, lintTool } from '@repometry/tool-process';
+import type { RunProcess, Tool } from '@repometry/tool-process';
 import { zizmorFindings } from './report.js';
 
 /** zizmor's configuration files, which it looks for in the audited folder and its `.github` folder. */

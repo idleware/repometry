@@ -1,8 +1,7 @@
 import cvss from '@brightsec/cvss';
-import { advisoryDate, advisoryId, advisoryLevel, safeUrl } from '@repometry/core/internal/model/dependency-advisory.js';
-import type { AdvisoryRecord, AffectedPackage, Score } from '@repometry/core/internal/model/dependency-advisory.js';
-import { isRecord } from '@repometry/core/internal/model/plugin-data.js';
-import { osvPackageUrl } from '@repometry/core/internal/model/package-url.js';
+import { advisoryDate, advisoryId, advisoryLevel, safeUrl, osvPackageUrl } from '@repometry/core/internal/dependencies.js';
+import type { AdvisoryRecord, AffectedPackage, Score } from '@repometry/core/internal/dependencies.js';
+import { isRecord } from '@repometry/core/internal/inputs.js';
 
 function cvssScore(vector: string, type: unknown): number | undefined {
   try {

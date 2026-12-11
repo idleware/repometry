@@ -1,14 +1,10 @@
-import { sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { findingResult, pluginManifestSchema, sourceFiles } from '@repometry/core';
 import type { FindingResult, InspectionInputs, PluginManifest, SourceFile } from '@repometry/core';
-import { executablePackage, findExecutable, firstLine, packageManifest, runProcess } from '@repometry/tool-process';
-import type { ProcessResult, RunProcess } from '@repometry/tool-process';
-import { lintOptions, withCosts } from '@repometry/tool-process/internal/lint-costs.js';
+import { executablePackage, findExecutable, lintNodeBatch, packageManifest, runProcess, lintOptions, withCosts } from '@repometry/tool-process';
+import type { RunProcess } from '@repometry/tool-process';
 import { stylelintFindings } from './report.js';
 
-/** Limits of one Stylelint run over the snapshot. */
-const limits = { timeoutMs: 300_000, maxOutputBytes: 64 * 1024 * 1024 } as const;
 const include = ['**/*.{css,scss,sass,less}'];
 const batch = fileURLToPath(new URL('./batch.js', import.meta.url));
 
@@ -53,25 +49,7 @@ async function lint(files: readonly SourceFile[], tool: Tool, run: RunProcess, r
   context: Pick<InspectionInputs, 'emitDiagnostic'>): Promise<FindingResult> {
   if ('failure' in tool) throw new Error(tool.failure);
   if (files.length === 0) return { measurements: [], findings: [] };
-  const decoder = new TextDecoder();
-  const input = JSON.stringify(files.map(({ path, bytes }) => ({ path, text: decoder.decode(bytes) })));
-  let result: ProcessResult;
-  try {
-    result = await run(process.execPath, [batch, tool.directory], { cwd: root, input, ...limits });
-  } catch (error) {
-    throw new Error('stylelint ' + (error instanceof Error ? error.message : String(error)));
-  }
-  const local = (text: string) => text.replaceAll(root + sep, '').replaceAll(root, '.');
-  if (result.exitCode !== 0) {
-    const line = firstLine(result.stderr, result.stdout);
-    throw new Error(local(`stylelint exited with code ${result.exitCode}` + (line === undefined ? ' without output' : ': ' + line)));
-  }
-  let linted: ReturnType<typeof stylelintFindings>;
-  try {
-    linted = stylelintFindings(result.stdout, new Set(files.map(({ path }) => path)));
-  } catch (error) {
-    throw new Error(local(error instanceof Error ? error.message : String(error)));
-  }
+  const { report: linted, local } = await lintNodeBatch({ name: 'stylelint', entry: batch, toolDirectory: tool.directory, root, files, run, read: stylelintFindings });
   const { findings, failures, invalidOptions } = linted;
   for (const option of invalidOptions) context.emitDiagnostic?.('stylelint reported an invalid option: ' + local(option));
   for (const { path, error } of failures) context.emitDiagnostic?.('stylelint could not lint the file: ' + local(error), path);

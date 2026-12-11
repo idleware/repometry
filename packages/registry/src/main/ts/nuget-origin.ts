@@ -1,5 +1,4 @@
-import { isNuGetConfig } from '@repometry/core/internal/model/dependency-registry.js';
-import { readXml } from '@repometry/core/internal/model/xml.js';
+import { isNuGetConfig, readXml } from '@repometry/core/internal/dependencies.js';
 
 const publicSource = 'https://api.nuget.org/v3/index.json';
 

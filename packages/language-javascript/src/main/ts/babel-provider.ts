@@ -1,8 +1,8 @@
 import { codeStructure, pluginManifestSchema, sourceFile } from '@repometry/core';
-import { bundledPlugin } from '@repometry/core/internal/engine/plugin-manifest.js';
-import { utf8 } from '@repometry/core/internal/model/snapshot.js';
+import { bundledPlugin } from '@repometry/core/internal/language.js';
+import { utf8 } from '@repometry/core/internal/inputs.js';
 import type { CodeStructure, LanguageDisplay, LanguageSyntax } from '@repometry/core';
-import type { BundledManifest } from '@repometry/core/internal/engine/plugin-manifest.js';
+import type { BundledManifest } from '@repometry/core/internal/language.js';
 import { babelTools, parseSource, parserDefaults } from './babel-parse.js';
 import { cloneCandidates } from './clone-candidates.js';
 import { functionFacts } from './function-facts.js';

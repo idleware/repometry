@@ -1,7 +1,7 @@
 import { VISITOR_KEYS, isBlockStatement, isFunction } from '@babel/types';
 import type { Function as BabelFunction, Node } from '@babel/types';
 import type { FunctionComplexity } from '@repometry/core';
-import type { SourceLines } from '@repometry/core/internal/model/source-lines.js';
+import type { SourceLines } from '@repometry/core/internal/language.js';
 import type { FunctionNaming } from './qualified-names.js';
 
 const decisionNodes = new Set(['IfStatement', 'ConditionalExpression', 'ForStatement', 'ForInStatement', 'ForOfStatement',

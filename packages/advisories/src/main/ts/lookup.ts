@@ -1,4 +1,4 @@
-import type { AdvisoryRecord, AdvisoryReference } from '@repometry/core/internal/model/dependency-advisory.js';
+import type { AdvisoryRecord, AdvisoryReference } from '@repometry/core/internal/dependencies.js';
 import { OsvClient } from './osv.js';
 import { trimAdvisory } from './record.js';
 

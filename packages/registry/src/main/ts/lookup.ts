@@ -1,12 +1,10 @@
 import { join } from 'node:path';
-import { cacheRoot } from '@repometry/core/internal/model/cache-root.js';
-import { isRegistryMetadata } from '@repometry/core/internal/model/dependency-registry.js';
-import type { RegistryMetadata, RegistryRecord } from '@repometry/core/internal/model/dependency-registry.js';
-import { isRecord } from '@repometry/core/internal/model/plugin-data.js';
+import { cacheRoot, isRegistryMetadata } from '@repometry/core/internal/dependencies.js';
+import type { RegistryMetadata, RegistryRecord } from '@repometry/core/internal/dependencies.js';
+import { isRecord, digest } from '@repometry/core/internal/inputs.js';
 import { MetadataCache } from './cache.js';
 import type { Answer, Key } from './cache.js';
 import type { Get } from './http.js';
-import { digest } from '@repometry/core/internal/model/snapshot.js';
 import type { RegistryMirrors } from './mirrors.js';
 import { resolverFor } from './resolvers.js';
 import type { Coordinate, Resolver } from './resolvers.js';

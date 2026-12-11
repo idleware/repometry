@@ -1,8 +1,8 @@
 import type { Node } from '@babel/types';
 import { findingResult, pluginManifestSchema, sourceFile } from '@repometry/core';
-import type { SourceLines } from '@repometry/core/internal/model/source-lines.js';
-import { bundledPlugin } from '@repometry/core/internal/engine/plugin-manifest.js';
-import { utf8 } from '@repometry/core/internal/model/snapshot.js';
+import type { SourceLines } from '@repometry/core/internal/language.js';
+import { bundledPlugin } from '@repometry/core/internal/language.js';
+import { utf8 } from '@repometry/core/internal/inputs.js';
 import type { Finding, FindingResult } from '@repometry/core';
 import { jsTsExtensions } from './extensions.js';
 import { babelTools, readSharedBabel } from './babel-parse.js';

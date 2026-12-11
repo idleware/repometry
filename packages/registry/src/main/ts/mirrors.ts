@@ -1,6 +1,6 @@
-import type { RegistryEcosystem } from '@repometry/core/internal/model/dependency-registry.js';
-import { networkBase } from '@repometry/core/internal/model/network-client.js';
-import { isRecord } from '@repometry/core/internal/model/plugin-data.js';
+import type { RegistryEcosystem } from '@repometry/core/internal/dependencies.js';
+import { networkBase } from '@repometry/core/internal/dependencies.js';
+import { isRecord } from '@repometry/core/internal/inputs.js';
 import { resolvers } from './resolvers.js';
 import type { RegistryKind } from './resolvers.js';
 

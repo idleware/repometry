@@ -1,12 +1,9 @@
 import { posix } from 'node:path';
-import { comparePaths } from '@repometry/core/internal/model/snapshot.js';
+import { comparePaths } from '@repometry/core/internal/inputs.js';
 import { findingResult, pluginManifestSchema, sourceFiles } from '@repometry/core';
 import type { Finding, FindingResult, PluginManifest, SourceFile } from '@repometry/core';
-import { findExecutable, runProcess } from '@repometry/tool-process';
-import type { RunProcess } from '@repometry/tool-process';
-import { lintOptions, withCosts } from '@repometry/tool-process/internal/lint-costs.js';
-import { lintOutput, lintSnapshot, lintTool } from '@repometry/tool-process/internal/lint-snapshot.js';
-import type { Tool } from '@repometry/tool-process/internal/lint-snapshot.js';
+import { findExecutable, runProcess, lintOptions, withCosts, lintOutput, lintSnapshot, lintTool } from '@repometry/tool-process';
+import type { RunProcess, Tool } from '@repometry/tool-process';
 import { shellcheckFindings } from './report.js';
 
 /** File names per shellcheck run stay within this many characters, below the 32 767 of a Windows command line. */

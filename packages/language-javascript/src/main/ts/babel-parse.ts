@@ -4,7 +4,7 @@ import { parse } from '@babel/parser';
 import type { ParseResult, ParserOptions } from '@babel/parser';
 import type { File } from '@babel/types';
 import { svelteType, typescriptType, vueType } from './extensions.js';
-import { SourceLines } from '@repometry/core/internal/model/source-lines.js';
+import { SourceLines } from '@repometry/core/internal/language.js';
 import { componentScripts, maskOutside } from './component-scripts.js';
 import type { ComponentKind } from './component-scripts.js';
 

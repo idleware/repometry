@@ -1,8 +1,7 @@
 import { pluginManifestSchema } from '@repometry/core';
 import type { DataContract, PluginManifest } from '@repometry/core';
-import { dependencyRegistry, dependencyRegistryRecords, registryLicenses } from '@repometry/core/internal/model/dependency-registry.js';
-import { licenseFiles } from '@repometry/core/internal/model/license-evidence.js';
-import { isRecord } from '@repometry/core/internal/model/plugin-data.js';
+import { dependencyRegistry, dependencyRegistryRecords, registryLicenses, licenseFiles } from '@repometry/core/internal/dependencies.js';
+import { isRecord } from '@repometry/core/internal/inputs.js';
 import type { RegistryKind } from './resolvers.js';
 import { mirrorSchema, registryMirrors } from './mirrors.js';
 import { RegistrySession } from './lookup.js';
