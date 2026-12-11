@@ -122,6 +122,78 @@ cases('Kotlin', parse, [{
   ].join('\n'),
   expect: { lines: 11, commentLines: 6, codeLines: [7, 8, 9, 10], functions: 0 },
 }, {
+  name: 'keeps suspend callable and usable as an argument name beside suspend declarations',
+  source: lines(
+    'suspend fun stepped(): Int {',
+    '  val block = suspend { 1 }',
+    '  handler(suspend = { value -> value })',
+    '  return block()',
+    '}',
+  ),
+  expect: {
+    functions: 3, recovery: undefined,
+    'cyclomaticFunctions:name,line,value': [['stepped', 1, 1], [undefined, 2, 1], [undefined, 3, 1]],
+  },
+}, {
+  name: 'accepts dynamic as a variable name and as a type',
+  source: lines('fun result(value: dynamic) {', '  var dynamic = 0', '  dynamic++', '}'),
+  expect: { recovery: undefined, 'cyclomaticFunctions:name,line,value': [['result', 1, 1]] },
+}, {
+  name: 'keeps modified primary constructors attached across lines',
+  source: lines(
+    '@JvmInline',
+    'public value class ChannelResult<out T>',
+    '@PublishedApi internal constructor(@PublishedApi internal val holder: Any?) {',
+    '  fun getOrNull(): T? = holder as? T',
+    '}',
+    'class Ordinary(private val value: Int) {',
+    '  fun read() = value',
+    '}',
+    'class Embedded',
+    'actual constructor(private val value: Int) {',
+    '  fun read() = value',
+    '}',
+  ),
+  expect: {
+    recovery: undefined, classes: 3,
+    'cyclomaticFunctions:name,line,value': [
+      ['ChannelResult.getOrNull', 4, 1], ['Ordinary.read', 7, 1], ['Embedded.read', 11, 1],
+    ],
+  },
+}, {
+  name: 'starts a DSL get call after a local property and retains real accessors',
+  source: lines(
+    'fun flow() = testApplication {',
+    '  val config = environment.config',
+    '  get("a") { use(config) }',
+    '}',
+    'class Access {',
+    '  val current = 1',
+    '    get() = field',
+    '}',
+  ),
+  expect: {
+    recovery: undefined, functions: 4,
+    'cyclomaticFunctions:name,line,value': [
+      ['flow', 1, 1], [undefined, 1, 1], [undefined, 3, 1], ['Access.current.get', 7, 1],
+    ],
+  },
+}, {
+  name: 'counts annotated loops in the enclosing function',
+  source: lines(
+    'fun iterate(items: List<Int>): Int {',
+    '  var result = 0',
+    '  @Suppress("ControlFlowWithEmptyBody")',
+    '  for (unit in items) {',
+    '    if (unit > 0) result += unit',
+    '  }',
+    '  @Suppress("ControlFlowWithEmptyBody")',
+    '  while (result < 0) {}',
+    '  return result',
+    '}',
+  ),
+  expect: { recovery: undefined, functions: 1, 'cyclomaticFunctions:name,line,value': [['iterate', 1, 4]] },
+}, {
   name: 'finds no clones in a short function', source: 'fun short() = 1\n', expect: { 'clones:candidates': [] },
 }, {
   name: 'keeps line facts and the error location without intact declarations', source: 'fun missing(\n',

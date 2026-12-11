@@ -1,0 +1,106 @@
+--- a/grammar.js
++++ b/grammar.js
+@@ -24,0 +25,10 @@
++    [$.variable_declaration, $.annotated_loop, $.annotated_expression],
++    [$.variable_declaration, $.annotated_loop, $.type_modifiers, $.annotated_expression],
++    [$.variable_declaration, $.annotated_loop, $.modifiers, $.type_modifiers, $.annotated_expression],
++    [$.annotated_loop, $.annotated_expression],
++    [$.annotated_loop, $.modifiers, $.type_modifiers, $.annotated_expression],
++    [$.type, $._receiver_type, $._reserved_identifier],
++    [$.type, $._reserved_identifier],
++    [$._receiver_type, $._reserved_identifier],
++    [$.type_modifiers, $._reserved_identifier],
++    [$.function_modifier, $.type_modifiers, $._reserved_identifier],
+@@ -446,0 +457 @@
++      $.annotated_loop,
+@@ -448,0 +460,5 @@
++
++    annotated_loop: $ => prec.dynamic(1, seq(
++      repeat1($.annotation),
++      choice($.for_statement, $.while_statement, $.do_while_statement),
++    )),
+@@ -1054,0 +1071 @@
++        'dynamic',
+@@ -1060,0 +1078 @@
++        'suspend',
+--- a/src/scanner.c
++++ b/src/scanner.c
+@@ -21 +21 @@
+-#define MAX_WORDS 16
++#define MAX_WORDS 18
+@@ -63,0 +64,14 @@
++static void skip_modifiers(TSLexer *lexer, char scanned_word[MAX_WORD_SIZE]) {
++    while (scan_words(lexer,
++                      (const char[MAX_WORDS][MAX_WORD_SIZE]){"public", "private", "protected", "internal", "abstract",
++                                           "final", "open", "override", "lateinit", "vararg", "noinline",
++                                           "crossinline", "external", "suspend", "inline",
++                                           "actual", "expect"},
++                      scanned_word, NULL)) {
++        memset(scanned_word, 0, MAX_WORD_SIZE);
++        while (iswspace(lexer->lookahead)) {
++            skip(lexer);
++        }
++    }
++}
++
+@@ -241,10 +255 @@
+-                while (scan_words(lexer,
+-                                  (const char[16][16]){"public", "private", "protected", "internal", "abstract",
+-                                                       "final", "open", "override", "lateinit", "vararg", "noinline",
+-                                                       "crossinline", "external", "suspend", "inline"},
+-                                  scanned_word, NULL)) {
+-                    memset(scanned_word, 0, MAX_WORD_SIZE);
+-                    while (iswspace(lexer->lookahead)) {
+-                        skip(lexer);
+-                    }
+-                }
++                skip_modifiers(lexer, scanned_word);
+@@ -255 +260 @@
+-                    (const char[16][16]){"else", "in", "instanceof", "get", "set", "constructor", "by", "as", "where"},
++                    (const char[MAX_WORDS][MAX_WORD_SIZE]){"else", "in", "instanceof", "get", "set", "constructor", "by", "as", "where"},
+@@ -281,3 +286,18 @@
+-                // If `get` was found and the keyword is not valid, return a semi since it's being used as an identifier
+-                else if (index == 3 && (!valid_symbols[GET] || lexer->lookahead == '[')) {
+-                    return true;
++                else if (index == 3) {
++                    if (!valid_symbols[GET]) {
++                        return true;
++                    }
++                    while (iswspace(lexer->lookahead)) {
++                        skip(lexer);
++                    }
++                    if (lexer->lookahead == '[' || lexer->lookahead == '.') {
++                        return true;
++                    }
++                    // Accessor get() takes no arguments; get(value) begins a new statement.
++                    if (lexer->lookahead == '(') {
++                        skip(lexer);
++                        while (iswspace(lexer->lookahead)) {
++                            skip(lexer);
++                        }
++                        return lexer->lookahead != ')';
++                    }
+@@ -317,10 +337,3 @@
+-                    while (!iswspace(lexer->lookahead)) {
+-                        skip(lexer);
+-                    }
+-                    while (iswspace(lexer->lookahead)) {
+-                        skip(lexer);
+-                    }
+-                    char ctor[12] = "constructor";
+-                    for (uint8_t i = 0; i < 11; i++) {
+-                        if (lexer->lookahead != ctor[i]) {
+-                            return true;
++                    do {
++                        while (!lexer->eof(lexer) && !iswspace(lexer->lookahead)) {
++                            skip(lexer);
+@@ -328,3 +341,6 @@
+-                        skip(lexer);
+-                    }
+-                    return false;
++                        while (iswspace(lexer->lookahead)) {
++                            skip(lexer);
++                        }
++                    } while (lexer->lookahead == '@');
++                    skip_modifiers(lexer, scanned_word);
++                    return strcmp(scanned_word, "constructor") != 0;

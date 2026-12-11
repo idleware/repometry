@@ -304,7 +304,7 @@ test('plugins lists each enabled language grammar and its version', async t => {
     'language-java': { 'tree-sitter-java': '0.23.5+repometry.1' },
     'language-ruby': { 'tree-sitter-ruby': '0.23.1' },
     'language-php': { 'tree-sitter-php': '0.24.2' },
-    'language-kotlin': { '@tree-sitter-grammars/tree-sitter-kotlin': '1.1.0' },
+    'language-kotlin': { '@tree-sitter-grammars/tree-sitter-kotlin': '1.1.0+repometry.1' },
   };
   for (const [id, tools] of Object.entries(expected)) {
     const entry = listed(output, id) as { tools?: Readonly<Record<string, string>> };

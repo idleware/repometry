@@ -1,7 +1,8 @@
 {
   "package": "@tree-sitter-grammars/tree-sitter-kotlin",
-  "version": "1.1.0",
+  "version": "1.1.0+repometry.1",
   "license": "MIT",
-  "integrity": "sha512-vlVXaxEE8t2kpJgfZpa8XVvxcnKw9AYtRTgy7KWjsDmAsadk06RxAT80IXOgGQnmM9i/orQn1nD84gPNUHu6DQ==",
-  "sha256": "7009d69453bc8735e438b2818a633efb21c88f99782769abba60dffedfab73f7"
+  "sha256": "cc4e5c0addac3da4a06ddb9d0d14e3589353cef55c0d6ffcd826e0710e1c81c1",
+  "source": "https://codeload.github.com/tree-sitter-grammars/tree-sitter-kotlin/tar.gz/refs/tags/v1.1.0",
+  "sourceSha256": "3c36bd5627fff38e4323ebead1f7e86e6d1727f0353618d1c976fea88260ba90"
 }
