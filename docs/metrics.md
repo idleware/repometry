@@ -51,3 +51,5 @@ Saved inspections keep their limits until you analyze those commits again.
 ## What counts
 
 Repometry measures the source files Git tracks, tests included. It leaves out generated and minified files, `vendor`, `third_party`, `node_modules`, `target`, `testdata` and `fixtures` folders, and the files in [`exclude`](cli.md#configuration).
+
+A line ends at LF, CRLF or CR, and a final line break doesn't add a line. A line with any code on it counts as code, even if it also has a comment. A line with only a comment counts as a comment, and so does an empty line inside a block comment or a `#!` line at the top of a script. Other lines are blank. A docstring is a string, so its lines count as code, except empty ones. Where a parser can't read part of a file, the report says so.

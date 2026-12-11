@@ -20,11 +20,13 @@ Add coverage, scanner results or an SBOM with `--import FORMAT=PATH`. Repeat it 
 
 | Format | File |
 | --- | --- |
-| `lcov`, `cobertura`, `go-cover`, `jacoco` | Coverage |
+| `lcov`, `cobertura`, `go-cover`, `jacoco`, `simplecov` | Coverage |
 | `sarif`, `sarif-security`, `sarif-secrets`, `eslint`, `osv` | Scanner results |
 | `cyclonedx`, `spdx` | SBOM, in JSON |
 
 JaCoCo reports name files by package, so Repometry matches each one to the single repository path that ends with it. Two matching paths are an error, and a file with no match is reported as unresolved. JaCoCo counts instructions, not runs, so a JaCoCo line hit means only that the line ran.
+
+Use `--import simplecov=coverage/.resultset.json` to import Ruby line coverage, with the highest hit count per line across commands.
 
 ## View and export
 

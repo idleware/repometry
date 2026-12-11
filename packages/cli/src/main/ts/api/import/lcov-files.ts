@@ -2,6 +2,7 @@ import { importString, readTextImport } from '../files/bounded.js';
 import { comparePaths, digest, utf8 } from '@repometry/core/internal/model/snapshot.js';
 import { coberturaToLcov } from './cobertura.js';
 import { jacocoToLcov } from './jacoco.js';
+import { simpleCovToLcov } from './simplecov.js';
 import { goCoverSource, goCoverToLcov } from './go-cover.js';
 import type { CoverageSource } from './go-cover.js';
 
@@ -12,8 +13,10 @@ export interface CoverageInputs {
   readonly goCover?: LcovFiles;
   readonly cobertura?: LcovFiles;
   readonly jacoco?: LcovFiles;
+  readonly simplecov?: LcovFiles;
 }
 
+type ConvertCoverage = (text: string, file: string, source: CoverageSource) => string;
 type ReadBytes = (path: string) => Promise<Buffer>;
 type ReadCoverage = (files: readonly string[], source: CoverageSource, readBytes: ReadBytes) =>
   Promise<readonly { text: string; digest: string }[]>;
@@ -22,8 +25,9 @@ const coverageFormats = {
   lcov: { id: 'lcov', label: 'LCOV file', read: (files, _source, readBytes) =>
     Promise.all(files.map(file => readInput(file, readBytes))) },
   goCover: { id: 'go-cover', label: 'Go coverprofile', read: readGoCoverFiles },
-  cobertura: { id: 'cobertura', label: 'Cobertura file', read: readXmlFiles('Cobertura', coberturaToLcov) },
-  jacoco: { id: 'jacoco', label: 'JaCoCo file', read: readXmlFiles('JaCoCo', jacocoToLcov) },
+  cobertura: { id: 'cobertura', label: 'Cobertura file', read: readConvertedFiles('Cobertura', coberturaToLcov) },
+  jacoco: { id: 'jacoco', label: 'JaCoCo file', read: readConvertedFiles('JaCoCo', jacocoToLcov) },
+  simplecov: { id: 'simplecov', label: 'SimpleCov file', read: readConvertedFiles('SimpleCov', simpleCovToLcov) },
 } satisfies Record<keyof CoverageInputs, { id: string; label: string; read: ReadCoverage }>;
 
 const coverageFields = Object.keys(coverageFormats) as (keyof CoverageInputs)[];
@@ -56,7 +60,7 @@ export function coveragePaths(input: LcovFiles | undefined): readonly string[] {
   return typeof input === 'string' ? [input] : input ?? [];
 }
 
-function readXmlFiles(format: string, convert: typeof coberturaToLcov): ReadCoverage {
+function readConvertedFiles(format: string, convert: ConvertCoverage): ReadCoverage {
   return (files, source, readBytes) => Promise.all(files.map(file => readInput(file, readBytes, { source, format, convert })));
 }
 
@@ -67,14 +71,14 @@ async function readGoCoverFiles(files: readonly string[], source: CoverageSource
 }
 
 async function readInput(path: string, readBytes: ReadBytes,
-  xml?: { source: CoverageSource; format: string; convert: typeof coberturaToLcov }) {
+  conversion?: { source: CoverageSource; format: string; convert: ConvertCoverage }) {
   const bytes = await readBytes(path);
   let text: string;
   try {
     text = importString(path, () => utf8(bytes));
   } catch (error) {
-    if (xml === undefined || !(error instanceof TypeError)) throw error;
-    throw new Error('Invalid ' + xml.format + ' report ' + path + ' at line 1: invalid UTF-8', { cause: error });
+    if (conversion === undefined || !(error instanceof TypeError)) throw error;
+    throw new Error('Invalid ' + conversion.format + ' report ' + path + ' at line 1: invalid UTF-8', { cause: error });
   }
-  return { text: xml === undefined ? text : importString(path, () => xml.convert(text, path, xml.source)), digest: digest(text) };
+  return { text: conversion === undefined ? text : importString(path, () => conversion.convert(text, path, conversion.source)), digest: digest(text) };
 }
