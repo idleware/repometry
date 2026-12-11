@@ -1,7 +1,7 @@
 import { mkdtemp, realpath, stat } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, isAbsolute, join, relative, sep } from 'node:path';
-import { hasCode } from '@repometry/report/internal/json/store/directory.js';
+import { hasCode } from '@repometry/report/internal/store.js';
 
 /** Keep a killed writer's private spool outside the published report, on the device used by rename. */
 export async function exportStaging(destination: string, device: number): Promise<string> {

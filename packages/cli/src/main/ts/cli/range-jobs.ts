@@ -3,7 +3,7 @@ import { fork } from 'node:child_process';
 import type { ChildProcess } from 'node:child_process';
 import { realpath } from 'node:fs/promises';
 import { availableParallelism } from 'node:os';
-import { LocalReportStore } from '@repometry/report/internal/json/store/local-store.js';
+import { LocalReportStore } from '@repometry/report/internal/store.js';
 import type { CommandProgress } from '@repometry/core/internal/model/progress.js';
 import type { Distribution } from '../compose/distribution.js';
 import { prefetchCommits } from '../api/git/remote-repository.js';

@@ -4,7 +4,7 @@
   "@repometry/all → @repometry/language-javascript": 1,
   "@repometry/cli → @repometry/core": 310,
   "@repometry/cli → @repometry/inspections": 14,
-  "@repometry/cli → @repometry/report": 138,
+  "@repometry/cli → @repometry/report": 64,
   "@repometry/inspections → @repometry/core": 142,
   "@repometry/inspections → @repometry/lockparse": 3,
   "@repometry/language-javascript → @repometry/core": 12,

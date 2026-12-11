@@ -1,33 +1,28 @@
-import type { ViewerChange } from '@repometry/report/internal/json/wire/change-model.js';
+import {
+  type ViewerChange, type CommitSummary, type SourceLocator, type InspectionAsset, type InspectionRecords,
+  type ViewerSummary, InspectionPathCollector, InspectionPaths, encodeViewerSummary, summaryBlockSize
+} from '@repometry/report/internal/wire.js';
 import { lstat, mkdir, readFile, readdir, rename, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { exportStaging } from './export-workspace.js';
 import { deserialize, serialize } from 'node:v8';
 import { gunzipSync } from 'node:zlib';
-import { inspectionAsset, inspectionDetails } from '@repometry/report/internal/json/projections/inspection-details.js';
-import { commitSummary, orderSummaries, projectCommitSummary, repositorySummary, withCommitMetadata } from '@repometry/report/internal/json/projections/commit-summary.js';
-import type { ReadCommitMetadata } from '@repometry/report/internal/json/projections/commit-summary.js';
-import type { CommitSummary, SourceLocator } from '@repometry/report/internal/json/wire/summary-model.js';
-import type { InspectionAsset } from '@repometry/report/internal/json/wire/inspection-details-model.js';
-import { metricProjection } from '@repometry/report/internal/json/projections/metric-values.js';
+import {
+  inspectionAsset, inspectionDetails, commitSummary, orderSummaries, projectCommitSummary, repositorySummary,
+  withCommitMetadata, metricProjection, type ReadCommitMetadata, type InspectionOptions
+} from '@repometry/report/internal/projections.js';
 import { comparePaths, digest } from '@repometry/core/internal/model/snapshot.js';
-import type { ExportReportReader, Report, ReportReader } from '@repometry/report/internal/json/validation/report.js';
-import { reportRevision } from '@repometry/report/internal/json/validation/report.js';
-import { hasCode } from '@repometry/report/internal/json/store/directory.js';
-import type { InspectionOptions } from '@repometry/report/internal/json/projections/inspection-details.js';
+import { type ExportReportReader, type Report, type ReportReader, reportRevision } from '@repometry/report/internal/inspection.js';
+import { hasCode } from '@repometry/report/internal/store.js';
 import { badges } from './badges.js';
 import { loadDependencyAsset } from './dependency-assets.js';
-import { InspectionPathCollector, InspectionPaths } from '@repometry/report/internal/json/wire/inspection-path-index.js';
 import { collectProjectedPaths, reindexInspectionRecords } from './projection-paths.js';
 import type { ProjectedPaths } from './projection-paths.js';
-import type { InspectionRecords } from '@repometry/report/internal/json/wire/inspection-records.js';
 import { shareSections } from './inspection-assets.js';
 import { ExportReceipt, prepareProjection, projectionCache, ProjectionBlocks } from './projection-cache.js';
 import type { LoadProjection } from './projection-cache.js';
 import { writePages } from './inspection-pages.js';
 import type { InspectionDraft, WriteViewerAsset } from './inspection-assets.js';
-import type { ViewerSummary } from '@repometry/report/internal/json/wire/viewer-summary.js';
-import { encodeViewerSummary, summaryBlockSize } from '@repometry/report/internal/json/wire/viewer-summary.js';
 import { versionAssets } from './asset-versions.js';
 import { appDirectory, readBrowserScript, resourceDirectory } from './viewer-assets.js';
 import { exportManifest, exportManifestName, readExportDestination } from './export-destination.js';

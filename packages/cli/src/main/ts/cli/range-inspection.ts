@@ -1,6 +1,6 @@
 import { phaseTimer } from '@repometry/core/internal/model/progress.js';
 import type { PhaseTimes } from '@repometry/core/internal/model/progress.js';
-import { LocalReportStore, rangeSaveSession } from '@repometry/report/internal/json/store/local-store.js';
+import { LocalReportStore, rangeSaveSession } from '@repometry/report/internal/store.js';
 import type { Distribution } from '../compose/distribution.js';
 import type { FileThreads } from '../compose/file-threads.js';
 import { HistoryCache } from '../compose/history-cache.js';

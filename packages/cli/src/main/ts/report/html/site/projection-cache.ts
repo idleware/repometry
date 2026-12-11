@@ -8,17 +8,16 @@ import { gzip as zip, gunzip as unzip } from 'node:zlib';
 import { comparePaths, digest } from '@repometry/core/internal/model/snapshot.js';
 import type { LanguageLookup } from '@repometry/core/internal/model/language.js';
 import type { Subject } from '@repometry/core/internal/model/snapshot.js';
-import { projectCommitSummary } from '@repometry/report/internal/json/projections/commit-summary.js';
-import { inspectionAsset } from '@repometry/report/internal/json/projections/inspection-details.js';
-import type { InspectionOptions } from '@repometry/report/internal/json/projections/inspection-details.js';
-import { metricProjection } from '@repometry/report/internal/json/projections/metric-values.js';
-import type { ExportReportReader, ReportReader } from '@repometry/report/internal/json/validation/report.js';
-import { inspectionRecords, isInspectionPathKey, isInspectionRecord } from '@repometry/report/internal/json/wire/inspection-records.js';
-import type { InspectionRecords } from '@repometry/report/internal/json/wire/inspection-records.js';
-import type { CommitSummary } from '@repometry/report/internal/json/wire/summary-model.js';
+import {
+  projectCommitSummary, inspectionAsset, metricProjection, type InspectionOptions
+} from '@repometry/report/internal/projections.js';
+import type { ExportReportReader, ReportReader } from '@repometry/report/internal/inspection.js';
+import {
+  inspectionRecords, isInspectionPathKey, isInspectionRecord, type InspectionRecords, type CommitSummary,
+  type InspectionAsset
+} from '@repometry/report/internal/wire.js';
 import { projectionCacheDirectory } from '@repometry/core/internal/model/cache-root.js';
 import { dependencyAssetRoute, loadDependencyAsset } from './dependency-assets.js';
-import type { InspectionAsset } from '@repometry/report/internal/json/wire/inspection-details-model.js';
 import { mapInspectionRow, pathLookup, projectPaths } from './projection-paths.js';
 import type { ProjectedPaths } from './projection-paths.js';
 

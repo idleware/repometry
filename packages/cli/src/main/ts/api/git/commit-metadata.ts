@@ -1,5 +1,5 @@
 import { gitText, readGitLog } from './git.js';
-import type { CommitMetadata, ReadCommitMetadata } from '@repometry/report/internal/json/projections/commit-summary.js';
+import type { CommitMetadata, ReadCommitMetadata } from '@repometry/report/internal/projections.js';
 
 /**
  * Reads the Git metadata of inspected commits. A commit's metadata does not change, so the reader keeps what it has read,

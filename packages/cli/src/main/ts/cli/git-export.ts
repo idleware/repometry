@@ -1,6 +1,6 @@
 import { basename } from 'node:path';
-import { decodeViewerSummary } from '@repometry/report/internal/json/wire/viewer-summary.js';
-import { validateExportedSummary } from '@repometry/report/internal/json/validation/summary-validation.js';
+import { decodeViewerSummary } from '@repometry/report/internal/wire.js';
+import { validateExportedSummary } from '@repometry/report/internal/inspection.js';
 import { GitBlobReader } from '../api/git/git.js';
 import { repositoryName } from '../compose/sources.js';
 import { versionAssets } from '../report/html/site/asset-versions.js';

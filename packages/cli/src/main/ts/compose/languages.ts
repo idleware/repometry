@@ -1,7 +1,7 @@
 import { isDeepStrictEqual } from 'node:util';
 import { plan } from '@repometry/core/internal/engine/plan.js';
 import type { Operation, Plugin } from '@repometry/core/internal/engine/plugin.js';
-import { compoundFileTypeId, fileTypeId, fileTypesById } from '@repometry/report/internal/json/projections/file-types.js';
+import { compoundFileTypeId, fileTypeId, fileTypesById } from '@repometry/report/internal/projections.js';
 import { codeStructure, codeStructures } from '@repometry/core/internal/model/code-structure.js';
 import type { LanguageProvider } from '@repometry/core/internal/usecases/analysis/languages.js';
 import type { ProvidedLanguage } from '@repometry/core/internal/model/language.js';

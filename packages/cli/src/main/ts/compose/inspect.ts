@@ -23,8 +23,8 @@ import { exclusionMatcher, normalizeExclusions, sourceExclusionMatcher } from '@
 import { executeInspection } from '@repometry/core/internal/usecases/inspect.js';
 import { analysisProfile } from '@repometry/core/internal/usecases/analysis/analysis-report.js';
 import type { InspectionPorts } from '@repometry/core/internal/usecases/inspect.js';
-import { readReport } from '@repometry/report/internal/json/validation/report.js';
-import { LocalReportStore } from '@repometry/report/internal/json/store/local-store.js';
+import { readReport } from '@repometry/report/internal/inspection.js';
+import { LocalReportStore } from '@repometry/report/internal/store.js';
 import { analyzeSnapshot, inspectionFileLimit, inspectionFileMatcher } from './analyze-snapshot.js';
 import { attachChurn } from './attach-churn.js';
 import type { HistoryCache } from './history-cache.js';

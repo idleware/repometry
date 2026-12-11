@@ -1,12 +1,9 @@
 import { gzipSync } from 'node:zlib';
 import { digest } from '@repometry/core/internal/model/snapshot.js';
-import { recordChanges } from '@repometry/report/internal/json/wire/inspection-changes.js';
-import { inspectionColumns } from '@repometry/report/internal/json/wire/inspection-columns.js';
-import { compactPagesSchema, inspectionPagesSchema } from '@repometry/report/internal/json/wire/inspection-pages.js';
-import { InspectionPaths, inspectionPathIndex } from '@repometry/report/internal/json/wire/inspection-path-index.js';
-import { inspectionRecords, isInspectionPathKey } from '@repometry/report/internal/json/wire/inspection-records.js';
-import type { InspectionAsset } from '@repometry/report/internal/json/wire/inspection-details-model.js';
-import type { InspectionRecords } from '@repometry/report/internal/json/wire/inspection-records.js';
+import {
+  recordChanges, inspectionColumns, compactPagesSchema, inspectionPagesSchema, InspectionPaths,
+  inspectionPathIndex, inspectionRecords, isInspectionPathKey, type InspectionAsset, type InspectionRecords
+} from '@repometry/report/internal/wire.js';
 import { shareSections } from './inspection-assets.js';
 import type { InspectionDraft, WriteViewerAsset } from './inspection-assets.js';
 

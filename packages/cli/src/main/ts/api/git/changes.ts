@@ -1,6 +1,6 @@
 import { posix } from 'node:path';
 import { gitText, gitUtf8 } from './git.js';
-import { fileTypesById } from '@repometry/report/internal/json/projections/file-types.js';
+import { fileTypesById } from '@repometry/report/internal/projections.js';
 import { physicalLines, utf8 } from '@repometry/core/internal/model/snapshot.js';
 import type { SourceSnapshot } from '@repometry/core/internal/model/snapshot.js';
 

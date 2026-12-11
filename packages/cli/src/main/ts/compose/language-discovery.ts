@@ -1,6 +1,8 @@
 import { posix } from 'node:path';
 import type { Plugin } from '@repometry/core/internal/engine/plugin.js';
-import { compoundFileTypeId, fallbackIds, fileTypeId, fileTypesByExtension, languageCatalog } from '@repometry/report/internal/json/projections/file-types.js';
+import {
+  compoundFileTypeId, fallbackIds, fileTypeId, fileTypesByExtension, languageCatalog
+} from '@repometry/report/internal/projections.js';
 import { registeredPlugins } from './built-ins.js';
 import { languageFileSelection } from '@repometry/core/internal/usecases/analysis/file-selection.js';
 

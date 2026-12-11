@@ -1,7 +1,6 @@
 import { definitions } from '@repometry/core/internal/model/measurement.js';
 import type { Measurement } from '@repometry/core/internal/model/measurement.js';
-import type { Report } from '@repometry/report/internal/json/validation/report.js';
-import { reportSchema } from '@repometry/report/internal/json/validation/report.js';
+import { type Report, reportSchema } from '@repometry/report/internal/inspection.js';
 import { gitText } from '../api/git/git.js';
 import { churnSettings, gitChurn } from '../api/git/git-churn.js';
 

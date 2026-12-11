@@ -21,6 +21,22 @@
     "node": ">=24"
   },
   "exports": {
+    "./internal/inspection.js": {
+      "types": "./target/main/ts/json/inspection-entry.d.ts",
+      "default": "./target/main/ts/json/inspection-entry.js"
+    },
+    "./internal/projections.js": {
+      "types": "./target/main/ts/json/projections-entry.d.ts",
+      "default": "./target/main/ts/json/projections-entry.js"
+    },
+    "./internal/store.js": {
+      "types": "./target/main/ts/json/store-entry.d.ts",
+      "default": "./target/main/ts/json/store-entry.js"
+    },
+    "./internal/wire.js": {
+      "types": "./target/main/ts/json/wire-entry.d.ts",
+      "default": "./target/main/ts/json/wire-entry.js"
+    },
     "./internal/*.js": {
       "types": "./target/main/ts/*.d.ts",
       "default": "./target/main/ts/*.js"

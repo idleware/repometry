@@ -1,7 +1,7 @@
 import { digest } from '@repometry/core/internal/model/snapshot.js';
-import { dependencyDetails } from '@repometry/report/internal/json/projections/dependencies.js';
-import type { Report, ReportReader } from '@repometry/report/internal/json/validation/report.js';
-import { encodeDependencyAsset } from '@repometry/report/internal/json/wire/dependency-table.js';
+import { dependencyDetails } from '@repometry/report/internal/projections.js';
+import type { Report, ReportReader } from '@repometry/report/internal/inspection.js';
+import { encodeDependencyAsset } from '@repometry/report/internal/wire.js';
 import { reportAdvisories, reportAdvisoryRecords } from '@repometry/core/internal/model/dependency-advisory.js';
 import type { AdvisoryRecord } from '@repometry/core/internal/model/dependency-advisory.js';
 

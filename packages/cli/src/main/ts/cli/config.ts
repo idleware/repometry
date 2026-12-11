@@ -3,7 +3,7 @@ import { basename, isAbsolute, resolve } from 'node:path';
 import { isRecord } from '@repometry/core/internal/engine/plugin.js';
 import { normalizeExclusions } from '@repometry/core/internal/profile/exclusions.js';
 import { readIgnoreRules } from '@repometry/core/internal/profile/ignore.js';
-import type { Component } from '@repometry/report/internal/json/wire/component-model.js';
+import type { Component } from '@repometry/report/internal/wire.js';
 import type { Invocation } from './arguments.js';
 import { readPluginReferences } from '../compose/plugin-reference.js';
 import { distributionParsers } from '../compose/distribution.js';

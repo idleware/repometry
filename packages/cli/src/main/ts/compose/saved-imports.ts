@@ -12,7 +12,7 @@ import type { JsonValue, PluginData } from '@repometry/core/internal/model/plugi
 import type { Diagnostic, Report } from '@repometry/core/internal/model/report.js';
 import { savedCoverageEvidence, savedLicenseEvidence, savedScannerEvidence } from '@repometry/core/internal/model/saved-imports.js';
 import { digest, isExcludedDirectory } from '@repometry/core/internal/model/snapshot.js';
-import type { LocalReportStore } from '@repometry/report/internal/json/store/local-store.js';
+import type { LocalReportStore } from '@repometry/report/internal/store.js';
 
 const coverageIds = new Set<string>(coverageMetricKinds.flatMap(({ ids }) => ids));
 const coverageRatios = new Set<string>(coverageMetricKinds.map(({ ids }) => ids[0]));

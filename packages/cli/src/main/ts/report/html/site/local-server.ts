@@ -1,11 +1,9 @@
-import { reportRevision, validSubjectId } from '@repometry/report/internal/json/validation/report.js';
-import type { Report, ReportReader } from '@repometry/report/internal/json/validation/report.js';
+import { reportRevision, validSubjectId, type Report, type ReportReader } from '@repometry/report/internal/inspection.js';
 import { siteSummary, viewerAssets } from './export-site.js';
 import type { SiteOptions } from './export-site.js';
-import { inspectionAsset } from '@repometry/report/internal/json/projections/inspection-details.js';
+import { inspectionAsset, commitSummary, orderSummaries, withCommitMetadata } from '@repometry/report/internal/projections.js';
 import { liveInspectionPage } from './inspection-pages.js';
-import { commitSummary, orderSummaries, withCommitMetadata } from '@repometry/report/internal/json/projections/commit-summary.js';
-import type { CommitSummary } from '@repometry/report/internal/json/wire/summary-model.js';
+import type { CommitSummary } from '@repometry/report/internal/wire.js';
 
 import { dependencyAssetRoute, loadDependencyAsset } from './dependency-assets.js';
 import type { DependencyAssetFiles } from './dependency-assets.js';

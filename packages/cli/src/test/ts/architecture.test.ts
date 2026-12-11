@@ -350,6 +350,25 @@ test('internal imports between workspace packages match the baseline exactly', (
   assert.deepEqual(Object.fromEntries(counts), baseline, 'Update the baseline when removing an internal package import');
 });
 
+test('CLI report imports use first-party entries or an existing asset or format path', () => {
+  const internal = '@repometry/report/internal/';
+  const entry = /^(?:inspection|projections|store|wire)\.js$/;
+  const direct = workspaceReferences.filter(({ owner }) => owner === '@repometry/cli')
+    .filter(({ specifier }) => specifier.startsWith(internal))
+    .map(({ file, specifier }) => [file, specifier.slice(internal.length)] as const)
+    .filter(([, path]) => !entry.test(path))
+    .map(([file, path]) => file + ' → ' + path).sort();
+  assert.deepEqual(direct, [
+    'cli/run.ts → markdown/pull-review.js',
+    'compose/built-ins.ts → schemas/report-v2.schema.json',
+    'report/html/site/export-site.ts → json/wire/summary-model.js',
+    'report/html/site/projection-cache.ts → json/validation/report.js',
+    'report/html/site/projection-cache.ts → schemas/report-v2.schema.json',
+    'report/html/site/viewer-assets.ts → assets/index.html',
+    'report/html/site/viewer-assets.ts → html/app/viewer.js',
+  ]);
+});
+
 const pluginFacades = new Set([
   '@repometry/core/internal/dependencies.js', '@repometry/core/internal/inputs.js', '@repometry/core/internal/language.js',
 ]);
