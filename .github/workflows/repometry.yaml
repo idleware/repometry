@@ -92,10 +92,19 @@ jobs:
           if git -C "$store" fetch -q --depth 1 "https://x-access-token:$GH_TOKEN@github.com/$GITHUB_REPOSITORY.git" repometry; then
             git -C "$store" checkout -q FETCH_HEAD
           fi
+      # Report pages prepared by earlier runs, so the export redoes only new commits. Without it the export is slower,
+      # not different.
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/repometry-cache
+          key: repometry-${{ github.sha }}
+          restore-keys: repometry-
       # The 20 commits before this one get an inspection without coverage if they have none, then this commit gets one
       # with it, and the report is built from the whole store. The catch-up is a range, which never includes the root
       # commit. Exit code 2 is a partial result, which the log explains.
-      - run: |
+      - env:
+          REPOMETRY_CACHE_DIR: ${{ runner.temp }}/repometry-cache
+        run: |
           repometry() { node packages/repometry/target/main/ts/cli/main.js "$@" || [ $? = 2 ]; }
           if git rev-parse -q --verify HEAD~2 > /dev/null; then
             repometry analyze "$(git rev-list --first-parent -n 22 HEAD | tail -n 1)..HEAD~1" --store "$RUNNER_TEMP/store" --skip-saved

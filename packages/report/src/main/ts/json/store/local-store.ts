@@ -178,15 +178,46 @@ export class LocalReportStore implements ReportStore {
   }
 
   exportReader(): ExportReportReader {
-    const objects = this.objects.source(new ObjectCache(16 * 1024 * 1024, true));
+    const cache = new ObjectCache(16 * 1024 * 1024, true);
+    const objects = this.objects.source(cache);
+    const verified = new Set<string>();
+    const verifiedMeasurements = new WeakMap<readonly unknown[], string>();
+    const open: ExportReportReader['open'] = async subject => {
+      const text = await this.text(subject);
+      return {
+        contents: digest(text),
+        read: async () => {
+          let revision = '';
+          let contentAddressed = true;
+          const ids = new Set<string>();
+          const report = await readStoredReport(text, subject, {
+            rowsWithPath: objects.rowsWithPath,
+            async read(wanted, verify) {
+              const values = await objects.read(wanted, verify);
+              if (!verify) contentAddressed = false;
+              for (const id of wanted) ids.add(id);
+              return values;
+            },
+          }, value => { revision = value; }, verifiedMeasurements);
+          if (contentAddressed) for (const id of ids) verified.add(id);
+          return { report, revision, ...(contentAddressed ? { objects: [...ids] } : {}) };
+        },
+      };
+    };
     return {
       directory: this.directory,
+      releaseDecodedObjects: () => cache.clear(),
       ordered: subjects => this.exportOrder(subjects),
+      open,
       read: async subject => {
-        const text = await this.text(subject);
-        let revision = '';
-        const report = await readStoredReport(text, subject, objects, value => { revision = value; });
-        return { report, revision, contents: digest(text) };
+        const input = await open(subject);
+        return { ...await input.read(), contents: input.contents };
+      },
+      verifyObjects: async ids => {
+        // Several inspections share the same immutable objects. Verify their bytes once in this export.
+        const pending = ids.filter(id => !verified.has(id));
+        await this.objects.verify(pending);
+        for (const id of pending) verified.add(id);
       },
       matches: async (subject, contents) => digest(await this.text(subject)) === contents,
     };

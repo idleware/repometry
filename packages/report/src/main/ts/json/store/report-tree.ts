@@ -101,6 +101,11 @@ export class ObjectCache {
 
   constructor(private readonly limit = 64 * 1024 * 1024, readonly shareParsed = false) {}
 
+  clear(): void {
+    this.entries.clear();
+    this.size = 0;
+  }
+
   get(id: string) {
     return this.entries.get(id);
   }
@@ -283,7 +288,8 @@ function stableJson(value: unknown, depth: number): boolean {
 }
 
 /** Rebuilds the exact report a commit record was split from. */
-export async function rebuildReport(stored: unknown, source: ObjectSource, verify = false): Promise<Readonly<Record<string, unknown>>> {
+export async function rebuildReport(stored: unknown, source: ObjectSource, verify = false,
+  measurementGroups?: (readonly Row[])[]): Promise<Readonly<Record<string, unknown>>> {
   if (!isRecord(stored) || typeof stored.profile !== 'string' || typeof stored.tree !== 'string' || !isRecord(stored.report)) {
     throw new Error('Invalid stored report');
   }
@@ -298,7 +304,7 @@ export async function rebuildReport(stored: unknown, source: ObjectSource, verif
   const config = isRecord(profile) ? profile.appliedConfig : undefined;
   if (!isRecord(profile) || !isRecord(config)) throw new Error('Invalid stored report profile');
   const catalog = isRecord(profile.catalog) ? profile.catalog : {};
-  const expand = rowExpander(files, source.rowsWithPath);
+  const expand = rowExpander(files, source.rowsWithPath, measurementGroups);
   return mapParts(stored.report, {
     list: (slot, entries) => shared.has(slot) ? shared.get(slot) : expand(slot, entries),
     config: value => ({ ...config, ...(isRecord(value) ? value : {}) }),
@@ -375,15 +381,19 @@ function liftMeasurements(rows: readonly Row[], runs: readonly MeasurementRun[],
   return entries;
 }
 
-function rowExpander(files: ReadonlyMap<string, FileNode>, shared: ObjectSource['rowsWithPath']): (slot: string, entries: unknown) => unknown {
+function rowExpander(files: ReadonlyMap<string, FileNode>, shared: ObjectSource['rowsWithPath'],
+  measurements?: (readonly Row[])[]): (slot: string, entries: unknown) => unknown {
   const ordered = [...files].sort(([left], [right]) => comparePaths(left, right));
   return (slot, entries) => {
     if (!Array.isArray(entries)) return entries;
     const cursors = new Map<number, number>();
     const expanded: unknown[] = [];
+    const groups = slot === 'measurements' ? measurements : undefined;
+    const inline: Row[] = [];
     for (const entry of entries) {
       if (!Array.isArray(entry)) {
         expanded.push(entry);
+        groups && inline.push(entry as Row);
         continue;
       }
       const [first, count] = entry as unknown[];
@@ -396,7 +406,9 @@ function rowExpander(files: ReadonlyMap<string, FileNode>, shared: ObjectSource[
         const rows = node[slot]?.[position];
         if (!Array.isArray(rows) || !rows.every(isRecord)) throw new Error('Invalid stored report rows');
         if (shared) {
-          for (const row of shared(rows, path)) expanded.push(row);
+          const restored = shared(rows, path);
+          groups?.push(restored);
+          for (const row of restored) expanded.push(row);
         } else {
           // Rows from an ordinary read are freshly parsed for this report.
           for (const row of rows as Record<string, unknown>[]) {
@@ -406,6 +418,7 @@ function rowExpander(files: ReadonlyMap<string, FileNode>, shared: ObjectSource[
         }
       }
     }
+    if (inline.length) groups?.push(inline);
     return expanded;
   };
 }

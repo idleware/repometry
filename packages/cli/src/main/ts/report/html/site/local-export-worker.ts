@@ -17,6 +17,8 @@ import { InspectionPathCollector } from '@repometry/report/internal/json/wire/in
 import type { PathCollection } from '@repometry/report/internal/json/wire/inspection-path-index.js';
 import type { CommitSummary } from '@repometry/report/internal/json/wire/summary-model.js';
 import { loadDependencyAsset } from './dependency-assets.js';
+import { prepareProjection, ProjectionBlocks } from './projection-cache.js';
+import { collectProjectedPaths } from './projection-paths.js';
 
 export interface ExportWorkerInput {
   readonly directory: string;
@@ -25,6 +27,7 @@ export interface ExportWorkerInput {
   readonly subjects: readonly Subject[];
   readonly components?: readonly Component[];
   readonly catalog?: LanguageLookup['catalog'];
+  readonly cache?: string;
   readonly syntax: boolean;
   readonly lookup: MessagePort;
   readonly signal: Int32Array;
@@ -33,7 +36,7 @@ export interface ExportWorkerInput {
 }
 
 export interface ExportWorkerResult {
-  readonly prepared: readonly { readonly row: CommitSummary; readonly contents: string }[];
+  readonly prepared: readonly { readonly row: CommitSummary; readonly contents: string; readonly signature?: string }[];
   readonly paths: PathCollection;
   readonly dependencies: readonly string[];
 }
@@ -63,7 +66,7 @@ async function prepare(input: ExportWorkerInput): Promise<ExportWorkerResult> {
   const store = new LocalReportStore(input.directory);
   const session = store.exportReader();
   const options = { components: input.components, languages: remoteLanguages(input) };
-  const prepared: { row: CommitSummary; contents: string }[] = [];
+  const prepared: { row: CommitSummary; contents: string; signature?: string }[] = [];
   const paths = new InspectionPathCollector();
   const dependencies = new Set<string>();
   // Stored inventory objects are immutable and often shared by neighboring commits.
@@ -78,7 +81,25 @@ async function prepare(input: ExportWorkerInput): Promise<ExportWorkerResult> {
     }
     dependencies.add(path);
   }
+  const blocks = input.cache === undefined ? undefined : new ProjectionBlocks(input.cache);
+  const readAdvisory = store.readAdvisory.bind(store);
   for (const subject of input.subjects) {
+    if (input.cache !== undefined && blocks !== undefined) {
+      const current = await prepareProjection(session, subject, options, input.cache, blocks, readAdvisory).catch(error => {
+        if (!hasCode(error, 'ENOENT')) throw error;
+        return undefined;
+      });
+      if (current === undefined) continue;
+      const { row, paths: local, contents, signature, bytes, load } = current;
+      for (const [name, bytes] of current.dependencies ?? []) await writeDependency(name, bytes);
+      collectProjectedPaths(paths, local);
+      await writeFile(join(input.spool, subject.id), serialize({
+        sha: row.sha, paths: local, records: serialize(await load(local, bytes)),
+      }));
+      prepared.push({ row, contents, signature });
+      Atomics.add(input.done, 0, 1);
+      continue;
+    }
     const snapshot = await session.read(subject).catch(error => {
       if (!hasCode(error, 'ENOENT')) throw error;
       return undefined;
@@ -91,7 +112,7 @@ async function prepare(input: ExportWorkerInput): Promise<ExportWorkerResult> {
     const inventory = products?.[dependencyAdvisories.id] === undefined ? products?.[licenseDependencyInventory] : undefined;
     let dependency = inventory && unchangedInventories.get(inventory);
     if (dependency === undefined) {
-      const file = await loadDependencyAsset(report, store.readAdvisory.bind(store));
+      const file = await loadDependencyAsset(report, readAdvisory);
       if (file !== undefined) {
         dependency = file.path;
         for (const [name, bytes] of file.files) await writeDependency(name, bytes);

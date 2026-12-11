@@ -7,6 +7,9 @@ import { recordChanges } from '@repometry/report/internal/json/wire/inspection-c
 import type { InspectionAsset } from '@repometry/report/internal/json/wire/inspection-details-model.js';
 import { InspectionPaths } from '@repometry/report/internal/json/wire/inspection-path-index.js';
 import { inspectionRecords } from '@repometry/report/internal/json/wire/inspection-records.js';
+import type { InspectionRecords } from '@repometry/report/internal/json/wire/inspection-records.js';
+import { reindexInspectionRecords } from './projection-paths.js';
+import type { ProjectedPaths } from './projection-paths.js';
 import { shareSections } from './inspection-assets.js';
 import type { InspectionDraft } from './inspection-assets.js';
 
@@ -16,11 +19,12 @@ export interface RecordWorkerInput {
   readonly staging: string;
   readonly raw: string;
   readonly spool: string;
+  readonly projected: boolean;
   /** Commits written so far, shared by every worker. */
   readonly done: Int32Array;
 }
 
-async function prepare({ shas, pathIndex, staging, raw, spool, done }: RecordWorkerInput) {
+async function prepare({ shas, pathIndex, staging, raw, spool, projected, done }: RecordWorkerInput) {
   const paths = new InspectionPaths(pathIndex);
   const sections = new Set<string>();
   const assets = new Set<string>();
@@ -44,9 +48,14 @@ async function prepare({ shas, pathIndex, staging, raw, spool, done }: RecordWor
     assets.add(name);
   }
   for (const sha of shas) {
-    const asset = deserialize(await readFile(join(raw, sha))) as InspectionAsset;
-    if (asset.sha !== sha) throw new Error(`Inspection spool revision mismatch: ${sha}`);
-    const records = await shareSections(inspectionRecords(asset, paths), sections, writeSection);
+    const value = deserialize(await readFile(join(raw, sha))) as InspectionAsset | {
+      sha: string; records: Buffer; paths: ProjectedPaths;
+    };
+    if (value.sha !== sha) throw new Error(`Inspection spool revision mismatch: ${sha}`);
+    const local = projected && 'records' in value
+      ? reindexInspectionRecords(deserialize(value.records) as InspectionRecords, value.paths.map(([path, directory]) => paths.id(path, directory)))
+      : inspectionRecords(value as InspectionAsset, paths);
+    const records = await shareSections(local, sections, writeSection);
     const changes = previous && { base: previous.sha, ...recordChanges(previous.records, records, stringify) };
     const draft: InspectionDraft = { sha, records, changes };
     await writeFile(join(spool, sha), serialize(draft));

@@ -59,7 +59,7 @@ export function orderInspectionFunctions(left: ComplexFunction, right: ComplexFu
  * holds the rows without a path. Their order across paths is a chain of runs: each path lists its runs in order, each
  * run names the path of the next one, and `diagnostics` and `findings` name the path of the first run.
  */
-export function inspectionRecords({ context, inspection }: InspectionAsset, paths: InspectionPaths): InspectionRecords {
+export function inspectionRecords({ context, inspection }: InspectionAsset, paths: Pick<InspectionPaths, 'id'>): InspectionRecords {
   const { metrics, functions, findings, diagnostics, licenseInputs, components, lineCoverage, ...rest } = inspection;
   const { files, directories, hotspots: _, ...metricSections } = metrics;
   const records: Record<string, unknown> = {};

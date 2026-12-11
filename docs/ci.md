@@ -63,6 +63,8 @@ Repometry keeps its history in a `repometry` branch of your repository. CI adds 
 
 The reusable workflow uses GitHub’s `ubuntu-26.04` runners and `concurrency.queue: max` so history updates can wait their turn. Actionlint 1.7.12 flags both settings in the reusable workflow. [Hosted runners](https://docs.github.com/en/actions/reference/runners/github-hosted-runners), [workflow concurrency](https://docs.github.com/en/actions/how-tos/write-workflows/choose-when-workflows-run/control-workflow-concurrency), [Actionlint compatibility](https://github.com/rhysd/actionlint/issues/657).
 
+The workflow keeps Repometry’s cache between runs with `actions/cache`, so each report prepares only the new commits.
+
 The report appears at `https://OWNER.github.io/REPO/` after the next push. Add its badges to your README: `maintainability.svg`, `coverage.svg`, `security.svg`, `legal.svg`, or `repometry.svg` for the lowest grade.
 
 ```md

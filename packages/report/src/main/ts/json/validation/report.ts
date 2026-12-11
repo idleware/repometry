@@ -38,7 +38,15 @@ export interface ExportReportReader {
   readonly directory: string;
   ordered(subjects: readonly Subject[]): Promise<readonly Subject[]>;
   read(subject: Subject): Promise<{ readonly report: Report; readonly revision: string; readonly contents: string }>;
+  open(subject: Subject): Promise<ExportInspection>;
+  verifyObjects(ids: readonly string[]): Promise<void>;
+  releaseDecodedObjects(): void;
   matches(subject: Subject, contents: string): Promise<boolean>;
+}
+
+export interface ExportInspection {
+  readonly contents: string;
+  read(): Promise<{ readonly report: Report; readonly revision: string; readonly objects?: readonly string[] }>;
 }
 
 // Readonly report snapshots keep the revision of the envelope they were read from. In-memory reports have no envelope.
@@ -49,7 +57,7 @@ const storedRevisions = new WeakMap<Report, string>();
  * objects existed, which is read as it is. Both give the same report.
  */
 export async function readStoredReport(text: string, subject: Subject, objects: ObjectSource,
-  onRevision?: (revision: string) => void): Promise<Report> {
+  onRevision?: (revision: string) => void, verifiedMeasurements?: WeakMap<readonly unknown[], string>): Promise<Report> {
   const envelope: unknown = JSON.parse(text);
   if (isRecord(envelope) && (envelope.schema === storedReportSchema || envelope.schema === treeStoreSchema)) {
     const { schema: _schema, summary, ...body } = envelope;
@@ -57,7 +65,10 @@ export async function readStoredReport(text: string, subject: Subject, objects: 
     if (subject.kind === 'commit' && (!isRecord(summary) || summary.revision !== revision)) {
       throw new Error(`Report revision mismatch: ${subject.id}`);
     }
-    const report = checkedSubject(await rebuildReport(body, objects, true), subject);
+    const groups: (readonly Readonly<Record<string, unknown>>[])[] | undefined = verifiedMeasurements && objects.rowsWithPath ? [] : undefined;
+    const restored = await rebuildReport(body, objects, true, groups);
+    const report = checkedSubject(restored, subject, groups && Array.isArray(restored.measurements) && isRecord(restored.definitions)
+      ? { groups, verified: verifiedMeasurements! } : undefined);
     storedRevisions.set(report, revision);
     onRevision?.(revision);
     return report;
@@ -73,8 +84,21 @@ export async function readStoredReport(text: string, subject: Subject, objects: 
   return report;
 }
 
-function checkedSubject(value: unknown, subject: Subject): Report {
-  const report = readReport(value);
+function checkedSubject(value: unknown, subject: Subject, measurements?: {
+  readonly groups: readonly (readonly unknown[])[];
+  readonly verified: WeakMap<readonly unknown[], string>;
+}): Report {
+  let report: Report;
+  if (measurements && isRecord(value) && isRecord(value.definitions)) {
+    const { groups, verified } = measurements;
+    // The row schema is independent of the report. Required definition IDs are checked against these exact keys.
+    const definitions = JSON.stringify(Object.keys(value.definitions).sort());
+    const unchecked = groups.filter(group => verified.get(group) !== definitions);
+    report = readReportWithCachedMeasurements(value as unknown as Report, unchecked as readonly (readonly Measurement[])[]);
+    for (const group of unchecked) verified.set(group, definitions);
+  } else {
+    report = readReport(value);
+  }
   if (report.subject.kind !== subject.kind || report.subject.id !== subject.id) throw new Error(`Report subject mismatch: ${subject.id}`);
   return report;
 }

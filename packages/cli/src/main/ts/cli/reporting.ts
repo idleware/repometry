@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { cacheRoot } from '@repometry/core/internal/model/cache-root.js';
 import { mkdir, rename, rm, writeFile } from 'node:fs/promises';
 import { basename, dirname, resolve } from 'node:path';
 import { repositoryPath } from '../api/import/repository-path.js';
@@ -68,7 +69,7 @@ async function renderReports(root: string, store: Store, input: Invocation, conf
   const sources = resolveSourceLocator(sourceOption, { remotes: await sourceRemotes(root), env: input.remote ? {} : process.env });
   const options = { languages: displayLanguages(distribution), sources,
     components: config.components, readCommitMetadata, branch: input.text('branch') ?? config.branch,
-    title: input.text('title'), repository: repositoryName(sources) ?? basename(root), parallel: true, progress };
+    title: input.text('title'), repository: repositoryName(sources) ?? basename(root), parallel: true, cache: cacheRoot(), progress };
   for (const request of requests) {
     if (request.format === 'html') {
       progress.phase(`Exporting the HTML report to ${request.path}.`);

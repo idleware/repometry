@@ -10,7 +10,7 @@ import type { ExportWorkerInput, ExportWorkerResult, LookupRequest } from './loc
 import type { RecordWorkerInput } from './local-export-record-worker.js';
 
 export async function prepareInWorkers(subjects: readonly Subject[], directory: string, staging: string, spool: string,
-  { languages, components, progress }: SiteOptions): Promise<readonly ExportWorkerResult[] | undefined> {
+  { languages, components, progress }: SiteOptions, cache?: string): Promise<readonly ExportWorkerResult[] | undefined> {
   const count = Math.min(6, availableParallelism() - 1, Math.ceil(subjects.length / 80));
   if (count < 2) return undefined;
   await Promise.all([mkdir(spool), mkdir(join(staging, 'dependencies'))]);
@@ -24,7 +24,7 @@ export async function prepareInWorkers(subjects: readonly Subject[], directory: 
       const { port1, port2 } = new MessageChannel();
       const signal = new Int32Array(new SharedArrayBuffer(Int32Array.BYTES_PER_ELEMENT));
       const input: ExportWorkerInput = { directory, staging, spool, subjects: subjects.slice(start, start + batchSize), components,
-        catalog: languages?.catalog, syntax: languages?.syntax !== undefined, lookup: port2, signal, done };
+        catalog: languages?.catalog, cache, syntax: languages?.syntax !== undefined, lookup: port2, signal, done };
       const worker = new Worker(new URL('./local-export-worker.js', import.meta.url), {
         workerData: input, transferList: [port2], execArgv: [],
         resourceLimits: { maxOldGenerationSizeMb: 144, maxYoungGenerationSizeMb: 24 },
@@ -59,7 +59,7 @@ function languageValue(languages: LanguageLookup | undefined, { kind, key }: Loo
 }
 
 export async function prepareRecordsInWorkers(shas: readonly string[], pathIndex: string, staging: string, raw: string, count: number,
-  progress?: Progress) {
+  progress?: Progress, projected = false) {
   const spool = join(staging, 'records');
   await Promise.all([mkdir(spool), mkdir(join(staging, 'details'))]);
   const batchSize = Math.ceil(shas.length / count);
@@ -69,7 +69,7 @@ export async function prepareRecordsInWorkers(shas: readonly string[], pathIndex
   try {
     const jobs: Promise<Set<string>>[] = [];
     for (let start = 0; start < shas.length; start += batchSize) {
-      const input: RecordWorkerInput = { shas: shas.slice(start, start + batchSize), pathIndex, staging, raw, spool, done };
+      const input: RecordWorkerInput = { shas: shas.slice(start, start + batchSize), pathIndex, staging, raw, spool, projected, done };
       const worker = new Worker(new URL('./local-export-record-worker.js', import.meta.url), { workerData: input, execArgv: [] });
       fleet.push(worker);
       jobs.push(workerResult(worker));

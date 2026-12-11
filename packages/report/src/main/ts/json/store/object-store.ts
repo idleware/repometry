@@ -2,7 +2,7 @@ import { readFile, readdir, rm } from 'node:fs/promises';
 import { basename, dirname, join } from 'node:path';
 import { checkDirectory, ensureDirectory, hasCode } from './directory.js';
 import { replaceFile } from './replace-file.js';
-import { ObjectError, objectPath, objectText, storedObjects } from './report-tree.js';
+import { matchesObjectId, ObjectError, objectPath, objectText, storedObjects } from './report-tree.js';
 import type { ObjectCache } from './report-tree.js';
 import type { ObjectSource } from './report-tree.js';
 
@@ -12,6 +12,16 @@ export class LocalObjectStore {
 
   source(cache?: ObjectCache): ObjectSource {
     return storedObjects(ids => Promise.all(ids.map(id => this.bytes(id))), cache);
+  }
+
+  async verify(ids: readonly string[]): Promise<void> {
+    for (let start = 0; start < ids.length; start += 128) {
+      await Promise.all(ids.slice(start, start + 128).map(async id => {
+        const bytes = await this.bytes(id);
+        if (bytes === undefined) throw new ObjectError(id, 'missing');
+        if (!matchesObjectId(id, bytes)) throw new ObjectError(id, 'corrupt');
+      }));
+    }
   }
 
   /** Writes each object that is missing or fails its check. */

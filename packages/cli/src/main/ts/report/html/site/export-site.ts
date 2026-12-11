@@ -17,7 +17,13 @@ import { hasCode } from '@repometry/report/internal/json/store/directory.js';
 import type { InspectionOptions } from '@repometry/report/internal/json/projections/inspection-details.js';
 import { badges } from './badges.js';
 import { loadDependencyAsset } from './dependency-assets.js';
-import { InspectionPathCollector } from '@repometry/report/internal/json/wire/inspection-path-index.js';
+import { InspectionPathCollector, InspectionPaths } from '@repometry/report/internal/json/wire/inspection-path-index.js';
+import { collectProjectedPaths, reindexInspectionRecords } from './projection-paths.js';
+import type { ProjectedPaths } from './projection-paths.js';
+import type { InspectionRecords } from '@repometry/report/internal/json/wire/inspection-records.js';
+import { shareSections } from './inspection-assets.js';
+import { ExportReceipt, prepareProjection, projectionCache, ProjectionBlocks } from './projection-cache.js';
+import type { LoadProjection } from './projection-cache.js';
 import { writePages } from './inspection-pages.js';
 import type { InspectionDraft, WriteViewerAsset } from './inspection-assets.js';
 import type { ViewerSummary } from '@repometry/report/internal/json/wire/viewer-summary.js';
@@ -59,6 +65,7 @@ export interface SiteOptions extends InspectionOptions {
   readonly branch?: string;
   readonly readCommitMetadata?: ReadCommitMetadata;
   readonly parallel?: boolean;
+  readonly cache?: string;
   /** Where a long export says what it is doing. */
   readonly progress?: Progress;
 }
@@ -181,39 +188,63 @@ async function prepareLocalSite(reader: ReportReader, session: ExportReportReade
   write: WriteViewerAsset, registerPrepared: (paths: Iterable<string>) => void) {
   const paths = new InspectionPathCollector();
   const summaries: CommitSummary[] = [];
-  const prepared = new Map<string, { readonly contents: string; readonly bytes?: Buffer }>();
+  const signatures = new Map<string, string>();
+  const prepared = new Map<string, { readonly contents: string; readonly bytes?: Buffer; readonly paths?: ProjectedPaths; readonly load?: LoadProjection; readonly spooled?: boolean }>();
   const spool = join(staging, 'prepared');
   const subjects = (await reader.subjects!()).filter(subject => subject.kind === 'commit');
   const progress = options.progress ?? silentProgress;
   progress.phase(`Reading ${count(subjects.length)} inspections.`, 'reading the inspections');
-  const parallel = options.parallel && subjects.length >= 100 ? await prepareInWorkers(await session.ordered(subjects), session.directory, staging, spool, options) : undefined;
+  const cache = options.cache === undefined ? undefined : await projectionCache(options.cache, options);
+  const parallel = options.parallel && subjects.length >= 100
+    ? await prepareInWorkers(await session.ordered(subjects), session.directory, staging, spool, options, cache) : undefined;
   if (parallel) {
     for (const group of parallel) {
       paths.merge(group.paths);
       registerPrepared(group.dependencies);
-      for (const { row, contents } of group.prepared) {
+      for (const { row, contents, signature } of group.prepared) {
+        if (signature !== undefined) signatures.set(row.sha, contents + signature);
         summaries.push(row);
         prepared.set(row.sha, { contents });
       }
     }
   }
+  const blocks = cache === undefined ? undefined : new ProjectionBlocks(cache);
+  const readAdvisory = reader.readAdvisory?.bind(reader);
+  const knownPaths = new Map<string, ProjectedPaths[number]>();
+  const knownDirectories = new Map<string, ProjectedPaths[number]>();
   let inMemory = 0;
   let spilled = false;
   for (const [index, subject] of (parallel ? [] : subjects).entries()) {
     progress.step(index, subjects.length, 'inspections read');
-    const snapshot = await session.read(subject).catch(error => {
+    const current = await (cache === undefined ? session.read(subject).then(async ({ report, revision, contents }) => {
+      const projection = metricProjection(report);
+      const asset = await projectInspection(report, options, write, readAdvisory, projection);
+      paths.add(asset.inspection);
+      return { row: projectCommitSummary(report, revision, projection), contents, bytes: serialize(asset), paths: undefined, signature: undefined, load: undefined };
+    }) : prepareProjection(session, subject, options, cache, blocks!, readAdvisory).then(async projection => {
+      for (const [name, bytes] of projection.dependencies ?? []) await write(name, bytes);
+      collectProjectedPaths(paths, projection.paths);
+      const local = projection.paths.map(entry => {
+        const [path, directory] = entry;
+        const known = directory ? knownDirectories : knownPaths;
+        const knownPath = known.get(path);
+        if (knownPath !== undefined) return knownPath;
+        known.set(path, entry);
+        return entry;
+      });
+      return { ...projection, paths: local };
+    })).catch(error => {
       if (!hasCode(error, 'ENOENT')) throw error;
       return undefined;
     });
-    if (snapshot === undefined) continue;
-    const { report, revision, contents } = snapshot;
-    const projection = metricProjection(report);
-    summaries.push(projectCommitSummary(report, revision, projection));
-    const asset = await projectInspection(report, options, write, reader.readAdvisory?.bind(reader), projection);
-    paths.add(asset.inspection);
-    const bytes = serialize(asset);
-    if (inMemory + bytes.length <= 48 * 1024 * 1024) {
-      prepared.set(subject.id, { contents, bytes });
+    if (current === undefined) continue;
+    const { row, contents, bytes, paths: local, signature, load } = current;
+    if (signature !== undefined) signatures.set(row.sha, contents + signature);
+    summaries.push(row);
+    if (bytes === undefined) {
+      prepared.set(subject.id, { contents, paths: local, load });
+    } else if (inMemory + bytes.length <= (cache === undefined ? 48 : 16) * 1024 * 1024) {
+      prepared.set(subject.id, { contents, bytes, paths: local, load });
       inMemory += bytes.length;
     } else {
       if (!spilled) {
@@ -221,17 +252,27 @@ async function prepareLocalSite(reader: ReportReader, session: ExportReportReade
         spilled = true;
       }
       await writeFile(join(spool, subject.id), bytes);
-      prepared.set(subject.id, { contents });
+      prepared.set(subject.id, { contents, paths: local, load, spooled: true });
     }
   }
+  session.releaseDecodedObjects();
   progress.phase('Reading the commit history.', 'reading the history');
   const rows = orderSummaries(await withCommitMetadata(summaries, options.readCommitMetadata));
   const pathIndex = paths.text();
+  const receipt = cache !== undefined && signatures.size === rows.length ? {
+    cache, inputs: digest(JSON.stringify([rows, rows.map(row => signatures.get(row.sha)),
+      options.sources, options.branch, options.change, options.title, options.repository])),
+    async verify() {
+      for (const [sha, { contents }] of prepared) {
+        if (!await session.matches({ kind: 'commit', id: sha }, contents)) throw exportChanged(sha);
+      }
+    },
+  } : undefined;
   progress.phase(`Writing details of ${count(rows.length)} commits.`, 'writing the commits');
   if (parallel) {
-    const sections = await prepareRecordsInWorkers(rows.map(row => row.sha), pathIndex, staging, spool, parallel.length, progress);
-    registerPrepared(sections.paths);
     async function* drafts(): AsyncIterable<InspectionDraft> {
+      const sections = await prepareRecordsInWorkers(rows.map(row => row.sha), pathIndex, staging, spool, parallel!.length, progress, cache !== undefined);
+      registerPrepared(sections.paths);
       for (let start = 0; start < rows.length; start += 24) {
         const bytes = await Promise.all(rows.slice(start, start + 24).map(async ({ sha }) => {
           const { contents } = prepared.get(sha)!;
@@ -249,17 +290,30 @@ async function prepareLocalSite(reader: ReportReader, session: ExportReportReade
         }
       }
     }
-    return { rows, pathIndex, drafts: drafts(), inspections: undefined };
+    return { rows, pathIndex, drafts: drafts(), inspections: undefined, receipt };
   }
-  async function* inspections(): AsyncIterable<InspectionAsset> {
+  async function* frames() {
     for (const { sha } of rows) {
-      const { contents, bytes } = prepared.get(sha)!;
+      const { contents, bytes, paths, load, spooled } = prepared.get(sha)!;
       if (!await session.matches({ kind: 'commit', id: sha }, contents)) throw exportChanged(sha);
       prepared.delete(sha);
-      yield deserialize(bytes ?? await readFile(join(spool, sha))) as InspectionAsset;
+      yield { sha, paths, load, bytes: spooled ? await readFile(join(spool, sha)) : bytes };
     }
   }
-  return { rows, pathIndex, inspections: inspections(), drafts: undefined };
+  async function* inspections(): AsyncIterable<InspectionAsset> {
+    for await (const { bytes } of frames()) yield deserialize(bytes!) as InspectionAsset;
+  }
+  async function* drafts(): AsyncIterable<InspectionDraft> {
+    const index = new InspectionPaths(pathIndex);
+    const shared = new Set<string>();
+    for await (const { sha, paths, bytes, load } of frames()) {
+      const local = await load!(paths!, bytes);
+      const records = reindexInspectionRecords(local, paths!.map(([path, directory]) => index.id(path, directory)));
+      yield { sha, records: await shareSections(records, shared, write) };
+    }
+  }
+  return cache === undefined ? { rows, pathIndex, inspections: inspections(), drafts: undefined, receipt }
+    : { rows, pathIndex, drafts: drafts(), inspections: undefined, receipt };
 }
 
 export async function exportSite(reader: ReportReader, destination: string, options: SiteOptions = {}): Promise<void> {
@@ -288,14 +342,20 @@ export async function exportSite(reader: ReportReader, destination: string, opti
       staged.add(name);
     };
     const indexed = session === undefined ? { ...collected!, inspections: readInspections(collected!.rows, options,
-      id => reader.read({ kind: 'commit', id }), stage, reader.readAdvisory?.bind(reader)), drafts: undefined }
+      id => reader.read({ kind: 'commit', id }), stage, reader.readAdvisory?.bind(reader)), drafts: undefined, receipt: undefined }
       : await prepareLocalSite(reader, session, options, staging, stage, names => {
         for (const name of names) {
           staged.add(name);
           requiredDirectories.add(name.slice(0, name.indexOf('/')));
         }
       });
-    const { rows, pathIndex, inspections, drafts } = indexed;
+    const { rows, pathIndex, inspections, drafts, receipt } = indexed;
+    const savedExport = receipt && new ExportReceipt(receipt.cache, destination,
+      digest(JSON.stringify([receipt.inputs, [...files].map(([name, bytes]) => [name, digest(bytes)])])));
+    if (savedExport && await savedExport.current(previous.files)) {
+      await receipt.verify();
+      return;
+    }
     if (session !== undefined) writeBadges(files, rows[0]);
     const details = await writePages(pathIndex, inspections, drafts, stage, (name, content) =>
       staged.has(name) || previous.files.has(name) && existingPageMatches(join(destination, name), content));
@@ -330,6 +390,7 @@ export async function exportSite(reader: ReportReader, destination: string, opti
     for (const name of afterDependencies) await install(name);
     for (const name of retired) await rm(join(destination, name), { force: true });
     await install(exportManifestName);
+    await savedExport?.record(new Set([...current, exportManifestName]));
   } finally {
     await rm(staging, { recursive: true, force: true });
   }
