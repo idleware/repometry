@@ -65,7 +65,8 @@ function closeAt(line: string, from: number, open: Form): [number, boolean] {
       const next = at + open.end.length;
       if (!open.doubleEnd || !line.startsWith(open.end, next)) return [next, true];
       at = next + open.end.length;
-    } else at += !open.raw && line[at] === '\\' ? 2 : 1;
+    } else if (!open.raw && line[at] === '\\') at += 2;
+    else at += 1;
   }
   return [line.length, false];
 }
@@ -111,28 +112,16 @@ function begin(cursor: Cursor, opened: Form, prefix: number): void {
   else close(cursor.state, opened);
 }
 
+// A regular expression literal: escapes, and character classes, in which a slash does not end it; then its flags.
+const regexLiteral = /\/(?:[^\\/[]|\\[^]|\[(?:[^\\\]]|\\[^])*\])*\/[a-z]*/iy;
+
 /**
- * The end of a regular expression literal that starts at `at`, its flags included, honouring escapes and character
- * classes; -1 where the line has no closing slash, so the slash divides after all.
+ * The end of a regular expression literal that starts at `at`, its flags included; -1 where the line has no closing
+ * slash, so the slash divides after all.
  */
 function regexEnd(line: string, at: number): number {
-  let end = at + 1;
-  let inClass = false;
-  while (end < line.length) {
-    const current = line[end]!;
-    if (current === '\\') {
-      end += 2;
-      continue;
-    }
-    if (current === '/' && !inClass) break;
-    if (current === '[') inClass = true;
-    else if (current === ']') inClass = false;
-    end += 1;
-  }
-  if (end >= line.length) return -1;
-  end += 1;
-  while (end < line.length && /[a-z]/i.test(line[end]!)) end += 1;
-  return end;
+  regexLiteral.lastIndex = at;
+  return regexLiteral.test(line) ? regexLiteral.lastIndex : -1;
 }
 
 export const char = (cursor: Cursor, offset = 0) => cursor.line[cursor.at + offset];

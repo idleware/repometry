@@ -197,8 +197,13 @@ interface RowFilter {
 export function filterRows(rows: readonly DependencyRow[], { show, query, groups }: RowFilter): DependencyRow[] {
   const text = query.trim().toLowerCase();
   const grouped = inGroups(groups);
-  return rows.filter(row => (show !== 'direct' || directness(row).kind === 'direct') && (show !== 'findings' || hasFindings(row))
-    && grouped(row) && contains(text, [row.item.name, row.item.version, row.item.license]));
+  return rows.filter(row => inView(row, show) && grouped(row) && contains(text, [row.item.name, row.item.version, row.item.license]));
+}
+
+/** Whether the view switch lets a row through: every row, the direct ones, or those with findings. */
+function inView(row: DependencyRow, show: Show | undefined): boolean {
+  if (show === 'direct') return directness(row).kind === 'direct';
+  return show !== 'findings' || hasFindings(row);
 }
 
 /** A package as a link names it: name@version where the lockfile records a version, else the name. */
@@ -303,13 +308,16 @@ const checkDay = new Intl.DateTimeFormat(undefined, { day: 'numeric', month: 'sh
  * run and why, where the inspection says. Nothing where the inspection records no check; never a count it did not make.
  */
 export function advisoryNote(counts: DependencyCounts | undefined): string | undefined {
-  if (counts?.advisoryStatus === 'checked') {
-    const time = counts.advisoryCheckedAt === undefined ? Number.NaN : Date.parse(counts.advisoryCheckedAt);
-    const unchecked = counts.advisoryUnchecked ?? 0;
-    return `Advisories checked${Number.isNaN(time) ? '' : ` on ${checkDay.format(time)}`}${unchecked > 0
-      ? `, ${quantity(unchecked, 'package')} not checked` : ''}.`;
-  }
+  if (counts?.advisoryStatus === 'checked') return checkedNote(counts);
   if (counts?.advisoryStatus !== 'not-checked') return undefined;
   const reason = counts.advisoryReason?.trim().replace(/\.$/, '');
   return reason ? `Advisories not checked: ${reason}.` : 'Advisories not checked.';
+}
+
+function checkedNote({ advisoryCheckedAt, advisoryUnchecked }: DependencyCounts): string {
+  // A check without a time, or with one that does not parse, says no day.
+  const time = Date.parse(advisoryCheckedAt ?? '');
+  const unchecked = advisoryUnchecked ?? 0;
+  const day = Number.isNaN(time) ? '' : ` on ${checkDay.format(time)}`;
+  return `Advisories checked${day}${unchecked > 0 ? `, ${quantity(unchecked, 'package')} not checked` : ''}.`;
 }

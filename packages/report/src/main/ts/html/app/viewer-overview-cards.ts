@@ -112,13 +112,18 @@ function renderLegal(sha: string, legal: QualitySummary['legal']): void {
   }
   const findings = legalFindings(legal);
   const { unknownLicenses = 0, deniedLicenses = 0 } = legal;
-  const other = findings - unknownLicenses - deniedLicenses;
-  const detail = unknownLicenses || deniedLicenses ? [
-    ...(unknownLicenses ? [`${count(unknownLicenses)} without a known license`] : []),
-    ...(deniedLicenses ? [`${count(deniedLicenses)} denied`] : []),
+  detailText('legal-detail', legalDetail(findings, unknownLicenses, deniedLicenses), findings ? legalLink(sha) : undefined);
+}
+
+/** The Legal card's line: the packages without a known license and those denied by name, else the findings. */
+function legalDetail(findings: number, unknown: number, denied: number): string {
+  if (!unknown && !denied) return findings ? quantity(findings, 'finding') : 'No findings';
+  const other = findings - unknown - denied;
+  return [
+    ...(unknown ? [`${count(unknown)} without a known license`] : []),
+    ...(denied ? [`${count(denied)} denied`] : []),
     ...(other > 0 ? [quantity(other, 'other finding')] : []),
-  ].join(', ') : findings ? quantity(findings, 'finding') : 'No findings';
-  detailText('legal-detail', detail, findings ? legalLink(sha) : undefined);
+  ].join(', ');
 }
 
 type Security = NonNullable<InspectionContext['security']>;

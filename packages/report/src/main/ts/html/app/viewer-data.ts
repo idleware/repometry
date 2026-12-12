@@ -84,15 +84,7 @@ export async function loadViewerData(mode: string | undefined): Promise<ViewerDa
         });
         const remap = slots?.some((position, index) => position !== index) ? slots : undefined;
         for (const commit of block.commits) {
-          let row = commit;
-          if (remap && commit.values) {
-            const values: Record<number, number | null> = {};
-            for (const [index, value] of Object.entries(commit.values)) {
-              const position = remap[Number(index)];
-              if (position !== undefined) values[position] = value;
-            }
-            row = { ...row, values };
-          }
+          const row = remap ? remapped(commit, remap) : commit;
           record(row);
           reports.push(row);
         }
@@ -118,6 +110,17 @@ export async function loadViewerData(mode: string | undefined): Promise<ViewerDa
       return readInspection(path, sha, decoder('reload'));
     },
   };
+}
+
+/** A commit's values at the positions the history's metric list gives them, where its block lists the metrics otherwise. */
+function remapped(commit: ViewerSummary['commits'][number], remap: readonly number[]): ViewerSummary['commits'][number] {
+  if (!commit.values) return commit;
+  const values: Record<number, number | null> = {};
+  for (const [index, value] of Object.entries(commit.values)) {
+    const position = remap[Number(index)];
+    if (position !== undefined) values[position] = value;
+  }
+  return { ...commit, values };
 }
 
 async function readSummaryJson(path: string, cache?: RequestCache): Promise<unknown> {

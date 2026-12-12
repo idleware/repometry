@@ -54,14 +54,16 @@ export function kindChart(svg: SVGSVGElement, layout: Layout, points: readonly C
       && (sparse || point.current || index === last || kind.values.filter(value => value !== null).length < 2));
     if (!present.length) continue;
     const link = pointLink(point, index);
-    for (const kind of present) {
-      const dot = svgNode('circle', `tc-dot tc-kind-dot${point.current ? ' tc-dot-current' : ''}`);
-      dot.setAttribute('data-band', kind.band);
-      dot.setAttribute('cx', x(index).toFixed(1));
-      dot.setAttribute('cy', y(kind.values[index]!).toFixed(1));
-      dot.setAttribute('r', point.current ? '5' : '3.5');
-      link.append(dot);
-    }
+    for (const kind of present) link.append(kindDot(kind.band, point.current, x(index), y(kind.values[index]!)));
     svg.append(link);
   }
+}
+
+function kindDot(band: string, current: boolean | undefined, cx: number, cy: number): SVGElement {
+  const dot = svgNode('circle', `tc-dot tc-kind-dot${current ? ' tc-dot-current' : ''}`);
+  dot.setAttribute('data-band', band);
+  dot.setAttribute('cx', cx.toFixed(1));
+  dot.setAttribute('cy', cy.toFixed(1));
+  dot.setAttribute('r', current ? '5' : '3.5');
+  return dot;
 }

@@ -54,8 +54,15 @@ function packageLabel(name: string): HTMLElement {
   return label;
 }
 
-function tableRow(row: DependencyRow, columns: readonly DependencyColumn[], shown: readonly DependencyColumn[], target: string,
-  selected: boolean, several: boolean): HTMLTableRowElement {
+/** What every row of one drawing of the table shares: its columns, those shown, and where a package's lockfile goes. */
+interface RowLayout {
+  readonly columns: readonly DependencyColumn[];
+  readonly shown: readonly DependencyColumn[];
+  /** With several lockfiles, the package's own one sits under its name, as the Overview lists it, unless its column is on. */
+  readonly lockfileUnderName: boolean;
+}
+
+function tableRow(row: DependencyRow, { columns, shown, lockfileUnderName }: RowLayout, target: string, selected: boolean): HTMLTableRowElement {
   const result = element('tr');
   const name = element('th', 'fx-path-column');
   name.scope = 'row';
@@ -71,8 +78,7 @@ function tableRow(row: DependencyRow, columns: readonly DependencyColumn[], show
     const tag = !shown.includes(column) && column.tag?.(row);
     if (tag) name.append(element('span', 'fx-entry-tag', tag));
   }
-  // With several lockfiles, the package's own one sits under its name, as the Overview lists it, unless its column is on.
-  if (several && !shown.some(column => column.id === 'lockfile')) name.append(element('span', 'deps-name-lockfile', row.input.path));
+  if (lockfileUnderName) name.append(element('span', 'deps-name-lockfile', row.input.path));
   result.append(name, ...shown.map(column => {
     const cell = element('td', column.numeric ? 'numeric' : '');
     cell.append(column.cell(row));
@@ -124,6 +130,13 @@ function unlistedNote(inventory: DependencyInventory): string {
     unread.length ? `Repometry does not read ${spokenList(unread)} yet, so ${unread.length > 1 ? 'their' : 'its'} packages are not listed.` : '',
     none.length ? `${spokenList(none)} ${none.length > 1 ? 'list' : 'lists'} no packages.` : '',
   ].filter(Boolean).join(' ');
+}
+
+/** How many packages the filters leave, and which of them this page of the list shows. */
+function resultText(listed: number, total: number, first: number, visible: number): string {
+  if (!listed) return 'No packages match these filters.';
+  if (listed > pageSize) return `${count(first + 1)}–${count(first + visible)} of ${quantity(listed, 'package')}`;
+  return listed === total ? quantity(listed, 'package') : `${quantity(listed, 'package')} of ${count(total)}`;
 }
 
 /**
@@ -217,11 +230,9 @@ export function dependenciesView(details: InspectionDetails, inventory: Dependen
     markSort(table.headers, index => index === 0 || isShown(columns[index - 1]!), settings);
     const visible = pages.slice(list, pageSize);
     const first = pages.page * pageSize;
-    table.body.replaceChildren(...visible.map(row => tableRow(row, columns, shown, rowLink(row), row === selected, inventory.inputs.length > 1)));
-    const filtering = list.length !== rows.length;
-    pages.result.textContent = !list.length ? 'No packages match these filters.'
-      : list.length > pageSize ? `${count(first + 1)}–${count(first + visible.length)} of ${quantity(list.length, 'package')}`
-        : filtering ? `${quantity(list.length, 'package')} of ${count(rows.length)}` : quantity(list.length, 'package');
+    const layout = { columns, shown, lockfileUnderName: inventory.inputs.length > 1 && !shown.some(column => column.id === 'lockfile') };
+    table.body.replaceChildren(...visible.map(row => tableRow(row, layout, rowLink(row), row === selected)));
+    pages.result.textContent = resultText(list.length, rows.length, first, visible.length);
     tableWrap.hidden = list.length === 0;
     showAside(selected ? packagePanel(selected, links, pageLink()) : totalsPanel(list, inventory.inputs, links, counts));
   }

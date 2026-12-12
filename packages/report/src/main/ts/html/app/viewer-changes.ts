@@ -1,16 +1,14 @@
 import { validViewerChange } from '../../json/wire/change-model.js';
-import type { ChangedFile, ChangeFindingCount, ChangeFindingSummary, IssueEffect, PullReview, ReviewedIssue, ViewerChange }
-  from '../../json/wire/change-model.js';
+import type { ChangedFile, ReviewedIssue, ViewerChange } from '../../json/wire/change-model.js';
 import { decodeViewerSummary } from '../../json/wire/viewer-summary.js';
 import type { ViewerSummary } from '../../json/wire/viewer-summary.js';
-import { withAdvisoryLinks } from './viewer-advisory-links.js';
-import { byId, count, element, fact, facts, link, notice, quantity } from './viewer-dom.js';
+import { changeFacts, changeHref, fileSection, issueSection } from './viewer-change-sections.js';
+import type { Side } from './viewer-change-sections.js';
+import { byId, element, link, notice, quantity } from './viewer-dom.js';
 import { loadSource, useSources } from './viewer-source.js';
 import { renderSource } from './viewer-source-view.js';
 
 const verdicts = { passed: 'Passed', failed: 'Failed', unmeasured: 'Not measured' } as const;
-const effects = { new: 'New', worsened: 'Worsened', improved: 'Improved', touched: 'Touched' } as const;
-type Side = 'base' | 'head';
 
 export async function showChange(): Promise<void> {
   const main = byId('main');
@@ -77,11 +75,12 @@ export function changeView({ review, reason, files, findings }: ViewerChange): H
     if (file && !fromSource) overviewTop = window.scrollY;
     overview.hidden = Boolean(file);
     source.hidden = !file;
-    if (!file || !path) {
-      if (fromSource) window.scrollTo({ top: overviewTop });
-      return;
-    }
-    const line = Number(query.get('line')) || undefined;
+    if (file && path) await openFile(file, path, side, Number(query.get('line')) || undefined);
+    else if (fromSource) window.scrollTo({ top: overviewTop });
+  }
+  /** Shows a file's source on one side of the change, unless the reader has moved on while it loads. */
+  async function openFile(file: ChangedFile, path: string, side: Side, line: number | undefined): Promise<void> {
+    const shown = requested;
     const title = element('h2', 'change-path', path);
     const body = element('div');
     source.replaceChildren(link('#changes', 'Changes', 'change-back'), title, body);
@@ -89,7 +88,7 @@ export function changeView({ review, reason, files, findings }: ViewerChange): H
     if (file.whole) { notice(body, 'Source lines are unavailable for this file.'); return; }
     notice(body, 'Loading source…');
     const text = await loadSource(side === 'base' ? review.mergeBase : review.head, path);
-    if (requested !== hash) return;
+    if (requested !== shown) return;
     if (text === null) { notice(body, 'Source is unavailable in this checkout.'); return; }
     const notes = (fileIssues.get(file) ?? []).flatMap(({ finding, fixed }) => ((side === 'base') !== fixed || !finding.line) ? [] :
       [{ line: finding.line, level: finding.level, title: finding.rule, message: finding.message }]);
@@ -99,100 +98,4 @@ export function changeView({ review, reason, files, findings }: ViewerChange): H
   window.addEventListener('hashchange', () => { void route(); });
   void route();
   return page;
-}
-
-function changeFacts(review: PullReview, { maintainability, security, legal, debt }: ChangeFindingSummary): HTMLElement {
-  const { coverage, digest } = review;
-  const { dependencies } = digest ?? {};
-  const licenseChanges = digest?.licenseChanges?.map(change => `${change.name} ${change.before} → ${change.after}`) ?? [];
-  const section = element('section', 'change-section');
-  section.append(element('h3', '', 'Quality'), facts(
-    changedFact(review, 'Maintainability', 'maintainability', effectSummary(maintainability) || 'No new or worsened issues',
-      debt.added || debt.removed ? `${count(debt.added)} min added · ${count(debt.removed)} min removed` : 'Debt unchanged'),
-    changedFact(review, 'Coverage', 'coverage', !coverage.imported ? 'Coverage not imported' : coverage.percent === null
-      ? 'No measured lines changed' : `${coverage.percent.toFixed(2)}% · ${count(coverage.covered)} of ${count(coverage.total)} lines`,
-      coverage.gate ? `${coverage.gate.minimumPercent}% minimum from ${count(coverage.gate.minimumLines)} measured lines` : undefined),
-    changedFact(review, 'Security', 'security', effectSummary(security, true) || 'No new findings'),
-    changedFact(review, 'Legal', 'legal', effectSummary(legal) || (licenseChanges.length ? quantity(licenseChanges.length, 'license change')
-      : 'No license changes'), ...licenseChanges),
-    changedFact(review, 'Dependencies', 'dependencies', !dependencies || !Object.values(dependencies).some(total => total > 0) ? 'No changes'
-      : `${count(dependencies.added)} added · ${count(dependencies.removed)} removed · ${count(dependencies.updated)} updated`),
-  ));
-  if (review.notes.length || review.unmeasured.length || coverage.unmapped.length) {
-    const details = element('ul', 'change-notes detail');
-    for (const item of [...review.unmeasured, ...review.notes, ...coverage.unmapped]) {
-      details.append(element('li', '', ('message' in item ? item.message : item.reason) + (item.path === undefined ? '' : ` · ${item.path}`)));
-    }
-    section.append(details);
-  }
-  return section;
-}
-
-function changedFact(review: PullReview, label: string, key: keyof NonNullable<PullReview['digest']>['categories'],
-  value: string, ...context: (string | undefined)[]): HTMLElement {
-  const state = review.digest?.categories[key];
-  return state && state !== true && !(key === 'coverage' && review.coverage.gate?.status === 'failed') ? fact(label, 'Not measured', state.message)
-    : state === undefined && review.digest !== undefined && key !== 'coverage' ? fact(label, 'Not inspected') : fact(label, value, ...context);
-}
-
-function effectSummary(issues: readonly ChangeFindingCount[], includeLevels = false): string {
-  return issues.map(({ effect, total, levels }) => `${count(total)} ${effect}${includeLevels ? ` (${levels.join(', ')})` : ''}`).join(' · ');
-}
-
-function issueSection(issues: readonly ReviewedIssue[], placement: (issue: ReviewedIssue) => string | undefined): HTMLElement {
-  const section = element('section', 'change-section');
-  section.append(element('h3', '', 'Issues'));
-  if (!issues.length) section.append(element('p', 'detail', 'No issues on the changed lines.'));
-  for (const effect of Object.keys(effects) as IssueEffect[]) {
-    const selected = issues.filter(issue => issue.effect === effect);
-    if (!selected.length) continue;
-    const list = element('ul', 'change-list');
-    for (const issue of selected) {
-      const { finding, before, fixed } = issue;
-      const row = element('li', 'change-row change-issue');
-      const title = element('span', 'change-message');
-      title.append(...withAdvisoryLinks(finding.message));
-      const href = placement(issue);
-      const location = finding.path ? `${finding.path}${finding.line ? `:${finding.line}` : ''}` : finding.rule;
-      const details = element('span', 'detail change-path');
-      details.append(href ? link(href, location) : location);
-      row.append(title, details, element('span', 'change-severity detail', finding.level));
-      if (before !== null) row.append(element('span', 'change-value detail',
-        `${count(before)} → ${fixed ? 'Fixed' : count(finding.value)}`));
-      list.append(row);
-    }
-    const group = element('details', 'change-issue-group');
-    group.open = effect === 'new' || effect === 'worsened';
-    group.append(element('summary', '', `${effects[effect]} · ${count(selected.length)}`), list);
-    section.append(group);
-  }
-  return section;
-}
-
-function fileSection(files: readonly ChangedFile[], issues: ReadonlyMap<ChangedFile, readonly ReviewedIssue[]>, coverageImported: boolean): HTMLElement {
-  const section = element('section', 'change-section');
-  section.append(element('h3', '', 'Changed files'));
-  if (!files.length) section.append(element('p', 'detail', 'No files changed.'));
-  const list = element('ul', 'change-list');
-  for (const file of files) {
-    const path = file.path ?? file.previous!;
-    const row = element('li', 'change-row');
-    const title = link(changeHref(path, file.path === null ? 'base' : 'head'), path, 'change-path');
-    const status = file.path === null ? 'Deleted' : file.previous === null ? 'Added' : file.previous !== path ? `Renamed from ${file.previous}` : undefined;
-    const coverage = file.coverage;
-    const measurements = [quantity(issues.get(file)?.length ?? 0, 'issue')];
-    if (coverageImported) measurements.push(coverage?.covered == null || coverage.total === null
-      ? 'Coverage unavailable' : `${count(coverage.covered)} of ${count(coverage.total)} changed lines covered`);
-    if (status) measurements.unshift(status);
-    row.append(title, element('span', 'detail change-path', measurements.join(' · ')));
-    list.append(row);
-  }
-  section.append(list);
-  return section;
-}
-
-function changeHref(path: string, side: Side, line?: number): string {
-  const args = new URLSearchParams({ path, side });
-  if (line !== undefined) args.set('line', String(line));
-  return `#changes?${args}`;
 }

@@ -184,6 +184,25 @@ test('shell scanners: zsh, rc files and scripts by language, fish with its own k
   assert.deepEqual(kinds(fish('then fi done esac'), 'k'), []);
 });
 
+test('YAML: a plain scalar ending in whitespace other than a space or tab ends the line instead of hanging', () => {
+  const scan = scanner('values.yml', 'yaml');
+  // No-break space, form feed and byte order mark: trimmed off the scalar, then taken as plain text.
+  assert.deepEqual(scan('a: 1 '), [['p', 'a'], ['', ': '], ['n', '1'], ['', ' ']]);
+  assert.deepEqual(scan('a: x\f'), [['p', 'a'], ['', ': x\f']]);
+  assert.deepEqual(scan('a: true﻿'), [['p', 'a'], ['', ': '], ['k', 'true'], ['', '﻿']]);
+  assert.deepEqual(scan('c: [true\f, x ]'), [['p', 'c'], ['', ': ['], ['k', 'true'], ['', '\f, x ]']]);
+  assert.deepEqual(scan('d: {k: 2﻿}'), [['p', 'd'], ['', ': {'], ['p', 'k'], ['', ': '], ['n', '2'], ['', '﻿}']]);
+  for (const blank of [' ', '\f', '﻿']) assert.deepEqual(scan(`b: ${blank}`), [['p', 'b'], ['', `: ${blank}`]]);
+});
+
+test('fish: a dollar before a quote is plain, and the quote opens a string', () => {
+  const fish = scanner('config.fish', 'shell');
+  assert.deepEqual(fish('echo $\'a\' $"b $c" $'), [['', 'echo $'], ['s', "'a'"], ['', ' $'], ['s', '"b $c"'], ['', ' $']]);
+  assert.deepEqual(fish("set x $'"), [['', 'set x $'], ['s', "'"]]);
+  // Bash and zsh read $'…' and $"…" as strings of their own.
+  assert.deepEqual(scanner('run.sh', 'shell')('echo $\'a\' $"b"'), [['', 'echo '], ['s', "$'a'"], ['', ' '], ['s', '$"b"']]);
+});
+
 test('lockfiles are coloured by the format their exact name says, the others stay plain', () => {
   assert.deepEqual(kinds(scanner('package-lock.json', 'lockfile')('  "lockfileVersion": 3,'), 'p'), ['"lockfileVersion"']);
   assert.deepEqual(kinds(scanner('a/bun.lock', 'lockfile')('  "workspaces": { // c'), 'p'), ['"workspaces"']);

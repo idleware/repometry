@@ -80,11 +80,7 @@ function start(data: ViewerData): void {
       // Keep the selected inspection and its recent neighbors. A late response cannot evict the selected one.
       if (cached.size > 3) {
         const selected = route().sha;
-        for (const oldest of cached.keys()) {
-          if (oldest === selected) continue;
-          cached.delete(oldest);
-          break;
-        }
+        cached.delete([...cached.keys()].find(key => key !== selected)!);
       }
       return asset.inspection;
     }).finally(() => pending.delete(sha));
@@ -161,10 +157,16 @@ function start(data: ViewerData): void {
       return;
     }
     notice(target, 'Loading dependencies…');
-    void loadDependencies(path).then(inventory => {
+    whenLoaded(loadDependencies(path), version, draw, target, 'Could not load the dependency list.');
+  }
+
+  /** Draws what a request brings unless the reader has moved on meanwhile, or says that it brought nothing. */
+  function whenLoaded<T>(request: Promise<T | null> | undefined, version: number, draw: (value: T) => void, target: HTMLElement,
+    failure: string): void {
+    void request?.then(value => {
       if (version !== revision) return;
-      if (inventory) draw(inventory);
-      else notice(target, 'Could not load the dependency list.');
+      if (value) draw(value);
+      else notice(target, failure);
     });
   }
 
@@ -198,11 +200,13 @@ function start(data: ViewerData): void {
     }
     if (page === 'overview') overviewStub(report.sha);
     else notice(target, 'Loading inspection details…');
-    void detail?.then(details => {
-      if (version !== revision) return;
-      if (details) display(details);
-      else notice(target, 'Could not load inspection details.');
-    });
+    whenLoaded(detail, version, display, target, 'Could not load inspection details.');
+  }
+
+  /** The selected commit is not among those loaded: older ones are still loading, or could not be loaded. */
+  function showMissing(): void {
+    message.textContent = historyFailed ? 'Could not load older inspections.' : 'Loading older inspections…';
+    for (const page of pages) byId(page).hidden = true;
   }
 
   function render(): void {
@@ -210,11 +214,7 @@ function start(data: ViewerData): void {
     const version = ++revision;
     const report = bySha.get(current.sha);
     message.hidden = report !== undefined;
-    if (!report) {
-      message.textContent = historyFailed ? 'Could not load older inspections.' : 'Loading older inspections…';
-      for (const page of pages) byId(page).hidden = true;
-      return;
-    }
+    if (!report) return showMissing();
     const { page } = current;
     const linked = current.area && areaMetrics[current.area];
     if (page === 'overview' && linked && linked !== chartMetric) {
