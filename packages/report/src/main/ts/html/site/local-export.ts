@@ -9,8 +9,17 @@ import type { Progress } from '@repometry/core/internal/model/progress.js';
 import type { ExportWorkerInput, ExportWorkerResult, LookupRequest } from './local-export-worker.js';
 import type { RecordWorkerInput } from './local-export-record-worker.js';
 
-export async function prepareInWorkers(subjects: readonly Subject[], directory: string, staging: string, spool: string,
-  { languages, components, progress }: SiteOptions, cache?: string): Promise<readonly ExportWorkerResult[] | undefined> {
+interface ProjectionWorkerOptions {
+  readonly directory: string;
+  readonly staging: string;
+  readonly spool: string;
+  readonly site: SiteOptions;
+  readonly cache?: string;
+}
+
+export async function prepareInWorkers(
+  subjects: readonly Subject[], { directory, staging, spool, site: { languages, components, progress }, cache }: ProjectionWorkerOptions,
+): Promise<readonly ExportWorkerResult[] | undefined> {
   const count = Math.min(6, availableParallelism() - 1, Math.ceil(subjects.length / 80));
   if (count < 2) return undefined;
   await Promise.all([mkdir(spool), mkdir(join(staging, 'dependencies'))]);
@@ -58,8 +67,17 @@ function languageValue(languages: LanguageLookup | undefined, { kind, key }: Loo
   }
 }
 
-export async function prepareRecordsInWorkers(shas: readonly string[], pathIndex: string, staging: string, raw: string, count: number,
-  progress?: Progress, projected = false) {
+interface RecordWorkerOptions {
+  readonly pathIndex: string;
+  readonly staging: string;
+  readonly raw: string;
+  readonly count: number;
+  readonly progress?: Progress;
+  readonly projected?: boolean;
+}
+
+export async function prepareRecordsInWorkers(shas: readonly string[],
+  { pathIndex, staging, raw, count, progress, projected = false }: RecordWorkerOptions) {
   const spool = join(staging, 'records');
   await Promise.all([mkdir(spool), mkdir(join(staging, 'details'))]);
   const batchSize = Math.ceil(shas.length / count);

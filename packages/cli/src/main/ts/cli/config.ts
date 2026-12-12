@@ -1,50 +1,27 @@
 import { readBoundedFile } from '../api/files/bounded.js';
 import { basename, isAbsolute, resolve } from 'node:path';
 import { isRecord } from '@repometry/core/internal/engine/plugin.js';
-import { normalizeExclusions } from '@repometry/core/internal/profile/exclusions.js';
-import { readIgnoreRules } from '@repometry/core/internal/profile/ignore.js';
-import type { Component } from '@repometry/report/internal/wire.js';
 import type { Invocation } from './arguments.js';
-import { readPluginReferences } from '../compose/plugin-reference.js';
+import type { readPluginReferences } from '../compose/plugin-reference.js';
 import { distributionParsers } from '../compose/distribution.js';
 import type { Distribution } from '../compose/distribution.js';
 import { loadPlugins } from '../compose/load-plugins.js';
 import { languageRegistry } from '../compose/languages.js';
 import { registeredPlugins } from '../compose/built-ins.js';
-import { readParserOrder, selectParsers } from '@repometry/core/internal/analysis-configuration.js';
+import { selectParsers } from '@repometry/core/internal/analysis-configuration.js';
 import { invocationDirectory } from './store.js';
 import { configuredPath } from './config-path.js';
 import { GitBlobReader } from '../api/git/git.js';
 import type { RangeConfiguration } from './range-inspection.js';
-import configSchema from '../../resources/report/json/config-v2.schema.json' with { type: 'json' };
+import { parseConfig } from './config-values.js';
+
+export { parseConfig } from './config-values.js';
 
 const defaultConfigName = 'repometry.config.json';
 // --config takes a path or the configuration itself as JSON. Inline JSON acts as a file in the folder a path would be read
 // from, so relative plugin paths resolve there and never inside a cloned repository.
 const inlineConfigName = '(--config)';
 const isInlineConfig = (value: string) => value.trimStart().startsWith('{');
-
-const keys = new Set(Object.keys(configSchema.properties));
-
-export function parseConfig(value: unknown, distribution?: Distribution) {
-  if (!isRecord(value)) throw new Error('Config must be an object');
-  if (Object.hasOwn(value, 'sources')) throw new Error('Config sources is renamed. Write source.');
-  const unknown = Object.keys(value).find(key => !keys.has(key));
-  if (unknown !== undefined) throw new Error('Config /' + unknown + ' is not a supported field');
-  string(value.$schema, '$schema');
-  const exclude = normalizeExclusions(value.exclude === undefined ? [] : value.exclude);
-  const ignore = readIgnoreRules(value.ignore === undefined ? [] : value.ignore);
-  const plugins = readPluginReferences(value.plugins);
-  const parsers = readParserOrder(value.parsers, 'Config parsers');
-  if (!plugins.length && parsers !== undefined) {
-    languageRegistry(distribution?.bundled ?? [], distributionParsers(distribution, parsers), 'Config parsers');
-  }
-  return { exclude, ignore, plugins, parsers, imports: list(value.imports, 'imports'), reports: list(value.reports, 'reports'),
-    source: configuredSource(value.source), branch: string(value.branch, 'branch'),
-    components: parseComponents(value.components),
-    minCoverage: number(value.minCoverage, 'minCoverage', 100), minLines: number(value.minLines, 'minLines'),
-    maxNewIssues: number(value.maxNewIssues, 'maxNewIssues') };
-}
 
 /** The configuration file in effect, or undefined under --no-config. */
 export function configFile(root: string, input: Invocation): string | undefined {
@@ -58,13 +35,12 @@ export function configFile(root: string, input: Invocation): string | undefined 
 }
 
 export async function readConfig(root: string, input: Invocation, metadataOnly = false, distribution?: Distribution) {
-  return loadConfig(await readConfigValue(root, input), root, configFile(root, input), metadataOnly, distribution,
-    { remote: input.remote && input.text('config') === undefined, clone: input.remote });
+  return loadConfig(await readConfigValue(root, input), { root, file: configFile(root, input), metadataOnly, distribution, remote: input.remote && input.text('config') === undefined, clone: input.remote });
 }
 
 /** The configuration of an inspection, and what its file threads load it from again. */
 export async function readInspectionConfig(root: string, input: Invocation, distribution?: Distribution) {
-  return inspectionConfig(await readConfigValue(root, input), root, input, distribution, input.text('config') === undefined);
+  return inspectionConfig(await readConfigValue(root, input), { root, input, distribution, fromRepository: input.text('config') === undefined });
 }
 
 export async function readReviewConfig(root: string, input: Invocation, mergeBase: string, distribution?: Distribution) {
@@ -74,15 +50,23 @@ export async function readReviewConfig(root: string, input: Invocation, mergeBas
   }
   const [data] = await new GitBlobReader(root).read([mergeBase + ':' + defaultConfigName]);
   const value = data === undefined ? {} : parseConfigJson(data.toString('utf8'), file);
-  return { ...await inspectionConfig(value, root, input, distribution, true, true), file, fromMergeBase: true };
+  return { ...await inspectionConfig(value, { root, input, distribution, fromRepository: true, fromMergeBase: true }), file, fromMergeBase: true };
 }
 
-async function inspectionConfig(value: unknown, root: string, input: Invocation, distribution: Distribution | undefined, fromRepository: boolean,
-  fromMergeBase = false) {
+interface InspectionConfigOptions {
+  readonly root: string;
+  readonly input: Invocation;
+  readonly distribution?: Distribution;
+  readonly fromRepository: boolean;
+  readonly fromMergeBase?: boolean;
+}
+
+async function inspectionConfig(value: unknown,
+  { root, input, distribution, fromRepository, fromMergeBase = false }: InspectionConfigOptions) {
   const file = configFile(root, input);
   const remote = input.remote === true;
   const untrusted = remote && fromRepository;
-  const config = await loadConfig(value, root, file, false, distribution, { fromMergeBase, remote: untrusted, clone: remote });
+  const config = await loadConfig(value, { root, file, distribution, fromMergeBase, remote: untrusted, clone: remote });
   const configuration: RangeConfiguration = { value, root, file, distributionModule: distribution?.moduleUrl, remote, untrusted };
   return { config, configuration };
 }
@@ -96,12 +80,22 @@ export async function readDisplayConfig(root: string, input: Invocation, distrib
   }
 }
 
-export async function loadConfig(value: unknown, root: string, file: string | undefined, metadataOnly = false,
-  distribution?: Distribution, { fromMergeBase = false, remote = false, clone = false } = {}) {
+interface ConfigLoadOptions {
+  readonly root: string;
+  readonly file?: string;
+  readonly metadataOnly?: boolean;
+  readonly distribution?: Distribution;
+  readonly fromMergeBase?: boolean;
+  readonly remote?: boolean;
+  readonly clone?: boolean;
+}
+
+export async function loadConfig(value: unknown,
+  { root, file, metadataOnly = false, distribution, fromMergeBase = false, remote = false, clone = false }: ConfigLoadOptions) {
   try {
     const { plugins: references, ...config } = parseConfig(value, distribution);
     if (fromMergeBase || remote) requireInstalledPlugins(references, remote);
-    const plugins = await loadPlugins(references, root, file, metadataOnly, distribution, clone);
+    const plugins = await loadPlugins(references, { root, configFile: file, metadataOnly, distribution, clone });
     checkIgnoredPlugins(config.ignore, references, registeredPlugins(plugins).map(({ id }) => id));
     const parsers = distributionParsers(distribution, config.parsers);
     if (metadataOnly) selectParsers(registeredPlugins(plugins), parsers, 'Config parsers');
@@ -173,71 +167,4 @@ function parseConfigJson(json: string, file: string): unknown {
 export function listOption(input: Invocation, name: string, configured: readonly string[]): readonly string[] {
   const typed = input.many(name);
   return typed.length ? typed : configured;
-}
-
-function list(value: unknown, key: string): readonly string[] {
-  if (value === undefined) return [];
-  if (!Array.isArray(value) || !value.every(item => typeof item === 'string' && item.length > 0)) throw new Error(`Config ${key} must be a string list`);
-  return value;
-}
-
-function string(value: unknown, key: string): string | undefined {
-  if (value === undefined) return undefined;
-  if (typeof value !== 'string' || value.trim() === '') throw new Error(`Config ${key} must be a nonempty string`);
-  return value;
-}
-
-function configuredSource(value: unknown): string | undefined {
-  const source = string(value, 'source');
-  if (source === undefined || ['auto', 'none', 'local', 'github', 'gitlab'].includes(source)) return source;
-  const repository = /^(github|gitlab):([A-Za-z0-9_.-]+(?:\/[A-Za-z0-9_.-]+)+)$/.exec(source);
-  const parts = repository?.[2]?.split('/');
-  if (parts && parts.every(part => part !== '.' && part !== '..') && (repository?.[1] === 'gitlab' || parts.length === 2)) {
-    return source;
-  }
-  throw new Error('Config source must name a provider or a provider and repository. Set a custom forge origin with --source or CI variables.');
-}
-
-function number(value: unknown, key: string, max?: number): number | undefined {
-  if (value === undefined) return undefined;
-  const valid = typeof value === 'number' && value >= 0
-    && (max === undefined ? Number.isSafeInteger(value) : value <= max);
-  if (!valid) {
-    const expected = max === undefined ? 'a non-negative integer' : 'a number from 0 to ' + max;
-    throw new Error('Config ' + key + ' must be ' + expected);
-  }
-  return value;
-}
-
-function parseComponents(config: unknown): readonly Component[] {
-  if (config === undefined) return [];
-  if (!Array.isArray(config)) throw new Error('Config components must be an array');
-  const names = new Set<string>();
-  return config.map((entry: unknown, index: number) => {
-    const base = 'Config components/' + index;
-    const { name, include, description } = componentFields(entry, base);
-    if (names.has(name)) throw new Error(base + '/name duplicates ' + name);
-    names.add(name);
-    return { name, pathGlobs: [...new Set(include)], description };
-  });
-}
-
-function componentFields(entry: unknown, base: string) {
-  if (!isRecord(entry)) throw new Error(base + ' must be an object');
-  if (Object.hasOwn(entry, 'pathGlobs')) throw new Error(base + '/pathGlobs is renamed. Write include.');
-  const unknown = Object.keys(entry).find(key => !['name', 'include', 'description'].includes(key));
-  if (unknown !== undefined) throw new Error(base + '/' + unknown + ' is not a supported field');
-  const { name, include, description } = entry;
-  const trimmedName = typeof name === 'string' ? name.trim() : '';
-  if (!trimmedName || trimmedName.length > 100) throw new Error(base + '/name must be between 1 and 100 characters');
-  if (!Array.isArray(include) || include.length === 0 || !include.every(validPattern)) {
-    throw new Error(base + '/include must specify repository-relative include globs');
-  }
-  if (description !== undefined && typeof description !== 'string') throw new Error(base + '/description must be a string');
-  return { name: trimmedName, include: include as readonly string[], description };
-}
-
-function validPattern(pattern: unknown): pattern is string {
-  return typeof pattern === 'string' && !/^[A-Za-z]:|[\\\0]/.test(pattern)
-    && pattern.split('/').every(part => part !== '' && part !== '.' && part !== '..');
 }

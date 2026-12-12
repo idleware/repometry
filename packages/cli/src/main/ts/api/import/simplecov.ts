@@ -22,21 +22,26 @@ export function simpleCovToLcov(text: string, input: string, source: CoverageSou
     }
     for (const [name, data] of Object.entries(result.coverage)) {
       const path = resolveSource(name, invalid);
-      const lines = Array.isArray(data) ? data : isRecord(data) ? data.lines : null;
-      if (lines !== undefined && !Array.isArray(lines)) return invalid('expected line hits for ' + JSON.stringify(name));
-
-      const file: Records = files.get(path) ?? { lines: new Map(), methods: [] };
-      files.set(path, file);
-      for (const [index, hits] of (lines ?? []).entries()) {
-        if (hits === null) continue;
-        if (typeof hits !== 'number' || !Number.isSafeInteger(hits) || hits < 0) {
-          return invalid('invalid hit count for ' + JSON.stringify(name) + ' at source line ' + (index + 1));
-        }
-        mergeLine(file, { number: index + 1, hits });
-      }
+      readSourceCoverage(files, path, name, data, invalid);
     }
   }
   return renderCoverage(files);
+}
+
+function readSourceCoverage(files: Map<string, Records>, path: string, name: string, data: unknown,
+  invalid: (reason: string) => never): void {
+  const lines = Array.isArray(data) ? data : isRecord(data) ? data.lines : null;
+  if (lines !== undefined && !Array.isArray(lines)) return invalid('expected line hits for ' + JSON.stringify(name));
+
+  const file: Records = files.get(path) ?? { lines: new Map(), methods: [] };
+  files.set(path, file);
+  for (const [index, hits] of (lines ?? []).entries()) {
+    if (hits === null) continue;
+    if (typeof hits !== 'number' || !Number.isSafeInteger(hits) || hits < 0) {
+      return invalid('invalid hit count for ' + JSON.stringify(name) + ' at source line ' + (index + 1));
+    }
+    mergeLine(file, { number: index + 1, hits });
+  }
 }
 
 function simpleCovPaths({ root, snapshot }: CoverageSource) {

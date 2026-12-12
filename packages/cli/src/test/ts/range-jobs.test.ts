@@ -187,7 +187,7 @@ async function rangeFixture(t: TestContext) {
   const root = await mkdtemp(join(tmpdir(), 'repometry-range-'));
   t.after(() => rm(root, { recursive: true, force: true }));
   const configuration = { value: {}, root, file: undefined };
-  const config = await loadConfig(configuration.value, root, undefined);
+  const config = await loadConfig(configuration.value, { root });
   const inspection = { directory: join(root, 'missing-repository'), output: join(root, 'reports'), exclude: [], profileKey: inspectionProfileKey(config, []) };
   t.mock.method(process.stderr, 'write', () => true);
   return { inspection, config, configuration, concurrency: 1 };

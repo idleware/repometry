@@ -68,10 +68,12 @@ export async function prepareLocalSite(reader: ReportReader, session: ExportRepo
   progress.phase(`Reading ${count(subjects.length)} inspections.`, 'reading the inspections');
   const cache = options.cache === undefined ? undefined : await projectionCache(options.cache, options);
   const parallel = options.parallel && subjects.length >= 100
-    ? await prepareInWorkers(await session.ordered(subjects), session.directory, staging, spool, options, cache) : undefined;
+    ? await prepareInWorkers(await session.ordered(subjects), { directory: session.directory, staging, spool, site: options, cache }) : undefined;
   if (parallel) recordParallel(parallel);
-  const blocks = cache === undefined ? undefined : new ProjectionBlocks(cache);
   const readAdvisory = reader.readAdvisory?.bind(reader);
+  const context = cache === undefined ? undefined : {
+    session, options, cache, blocks: new ProjectionBlocks(cache), readAdvisory,
+  };
   if (!parallel) await collectSerial();
   session.releaseDecodedObjects();
   progress.phase('Reading the commit history.', 'reading the history');
@@ -89,7 +91,9 @@ export async function prepareLocalSite(reader: ReportReader, session: ExportRepo
   progress.phase(`Writing details of ${count(rows.length)} commits.`, 'writing the commits');
   if (parallel) {
     async function* drafts(): AsyncIterable<InspectionDraft> {
-      const sections = await prepareRecordsInWorkers(rows.map(row => row.sha), pathIndex, staging, spool, parallel!.length, progress, cache !== undefined);
+      const sections = await prepareRecordsInWorkers(rows.map(row => row.sha), {
+        pathIndex, staging, raw: spool, count: parallel!.length, progress, projected: cache !== undefined,
+      });
       registerPrepared(sections.paths);
       for (let start = 0; start < rows.length; start += 24) {
         const bytes = await Promise.all(rows.slice(start, start + 24).map(async ({ sha }) => {
@@ -151,12 +155,12 @@ export async function prepareLocalSite(reader: ReportReader, session: ExportRepo
     }
 
     function readProjection(subject: (typeof subjects)[number]) {
-      return (cache === undefined ? session.read(subject).then(async ({ report, revision, contents }) => {
+      return (context === undefined ? session.read(subject).then(async ({ report, revision, contents }) => {
         const projection = metricProjection(report);
         const asset = await projectInspection(report, options, write, readAdvisory, projection);
         paths.add(asset.inspection);
         return { row: projectCommitSummary(report, revision, projection), contents, bytes: serialize(asset), paths: undefined, signature: undefined, load: undefined };
-      }) : prepareProjection(session, subject, options, cache, blocks!, readAdvisory).then(async projection => {
+      }) : prepareProjection(subject, context).then(async projection => {
         for (const [name, bytes] of projection.dependencies ?? []) await write(name, bytes);
         collectProjectedPaths(paths, projection.paths);
         const local = projection.paths.map(entry => {

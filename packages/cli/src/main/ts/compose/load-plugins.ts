@@ -14,8 +14,16 @@ import type { Distribution } from './distribution.js';
 
 export type PluginInput = string | PluginReference | PluginManifest;
 
-export async function loadPlugins(entries: readonly PluginInput[], root: string, configFile: string | undefined, metadataOnly = false,
-  distribution: Distribution = slimDistribution, clone = false) {
+interface PluginLoadOptions {
+  readonly root: string;
+  readonly configFile?: string;
+  readonly metadataOnly?: boolean;
+  readonly distribution?: Distribution;
+  readonly clone?: boolean;
+}
+
+export async function loadPlugins(entries: readonly PluginInput[],
+  { root, configFile, metadataOnly = false, distribution = slimDistribution, clone = false }: PluginLoadOptions) {
   const plugins: RegisteredPlugin[] = [];
   const configured = new Map<string, string>();
   const builtIns = new Map([...builtInPlugins, ...distribution.bundled].map(plugin => [plugin.id, plugin]));

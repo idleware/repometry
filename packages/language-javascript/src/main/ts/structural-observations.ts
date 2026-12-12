@@ -1,5 +1,5 @@
 import { isClass, isFunction } from '@babel/types';
-import type { Node } from '@babel/types';
+import type { Function as FunctionNode, Node } from '@babel/types';
 import type { FunctionComplexity, StructuralCheck, StructuralObservation } from '@repometry/core';
 import type { SourceLines } from '@repometry/core/internal/language.js';
 import { children } from './function-facts.js';
@@ -32,53 +32,66 @@ export function structuralObservations(ast: Node, names: ReadonlyMap<Node, Funct
 
   function visit(node: Node, frame: Frame, depth: number, parent?: Node): void {
     if (isClass(node)) classes++;
-    if (isFunction(node) && node.body) {
-      const naming = names.get(node);
-      const own: Frame = { cognitive: 0, returns: 0, maxNesting: 0, anchor: naming?.anchor };
-      visit(node.body, own, 0, node);
-      for (const parameter of node.params) visit(parameter, own, 0, node);
-      const name = naming?.name;
-      const { start } = node;
-      cognitiveFunctions.push({ line: start == null ? undefined : source.line(start),
-        column: start == null ? undefined : source.column(start, 'utf16'), name, value: own.cognitive });
-      const label = name ?? '(anonymous)';
-      cognitive += own.cognitive;
-      observe('function-parameters', node.params.length, `${label} · Parameters`, node, own.anchor);
-      observe('return-statements', own.returns, `${label} · Return statements`, node, own.anchor);
-      observe('function-complexity', own.cognitive, `${label} · Cognitive complexity`, node, own.anchor);
-      if (own.nestedRange !== undefined) {
-        observe('nested-control-flow', own.maxNesting, `${label} · Control-flow depth`, own.nestedRange, own.anchor);
-      }
-      return;
-    }
-    if (node.type === 'ReturnStatement') frame.returns++;
-    if ((node.type === 'BreakStatement' || node.type === 'ContinueStatement') && node.label) frame.cognitive++;
-    if (node.type === 'LogicalExpression' && parent?.type !== 'LogicalExpression') {
-      const { cognitive, operators } = logicalFacts(node);
-      frame.cognitive += cognitive;
-      if (operators > 0) observe('boolean-logic', operators, 'Logical operators in one expression', node, frame.anchor);
-    }
-
+    if (isFunction(node) && node.body) return visitFunction(node);
+    score(node, frame, parent);
     const block = complexityBlocks.has(node.type);
-    const chained = node.type === 'IfStatement' && parent?.type === 'IfStatement' && parent.alternate === node;
-    if (block) {
-      frame.cognitive += chained ? 1 : 1 + depth;
-      if (depth + 1 > frame.maxNesting) {
-        frame.maxNesting = depth + 1;
-        frame.nestedRange = node;
-      }
-    }
+    if (block) enterBlock(node, frame, depth, parent);
     for (const child of children(node)) {
-      if (node.type === 'IfStatement' && child === node.alternate) {
-        if (child.type === 'IfStatement') visit(child, frame, depth, node);
-        else {
-          frame.cognitive++;
-          visit(child, frame, depth + 1, node);
-        }
-        continue;
-      }
-      visit(child, frame, depth + Number(block), node);
+      if (node.type === 'IfStatement' && child === node.alternate) visitAlternate(child, frame, depth, node);
+      else visit(child, frame, depth + Number(block), node);
     }
+  }
+
+  function visitFunction(node: FunctionNode): void {
+    const naming = names.get(node);
+    const own: Frame = { cognitive: 0, returns: 0, maxNesting: 0, anchor: naming?.anchor };
+    visit(node.body, own, 0, node);
+    for (const parameter of node.params) visit(parameter, own, 0, node);
+    const name = naming?.name;
+    const { start } = node;
+    cognitiveFunctions.push({ line: start == null ? undefined : source.line(start),
+      column: start == null ? undefined : source.column(start, 'utf16'), name, value: own.cognitive });
+    const label = name ?? '(anonymous)';
+    cognitive += own.cognitive;
+    observe('function-parameters', node.params.length, `${label} · Parameters`, node, own.anchor);
+    observe('return-statements', own.returns, `${label} · Return statements`, node, own.anchor);
+    observe('function-complexity', own.cognitive, `${label} · Cognitive complexity`, node, own.anchor);
+    if (own.nestedRange !== undefined) {
+      observe('nested-control-flow', own.maxNesting, `${label} · Control-flow depth`, own.nestedRange, own.anchor);
+    }
+  }
+
+  function score(node: Node, frame: Frame, parent: Node | undefined): void {
+    switch (node.type) {
+      case 'ReturnStatement':
+        frame.returns++;
+        return;
+      case 'BreakStatement': case 'ContinueStatement':
+        if (node.label) frame.cognitive++;
+        return;
+      case 'LogicalExpression': {
+        if (parent?.type === 'LogicalExpression') return;
+        const { cognitive, operators } = logicalFacts(node);
+        frame.cognitive += cognitive;
+        if (operators > 0) observe('boolean-logic', operators, 'Logical operators in one expression', node, frame.anchor);
+      }
+    }
+  }
+
+  /** An `else if` adds one; any other block adds one plus its depth, and may become the deepest nesting. */
+  function enterBlock(node: Node, frame: Frame, depth: number, parent: Node | undefined): void {
+    const chained = node.type === 'IfStatement' && parent?.type === 'IfStatement' && parent.alternate === node;
+    frame.cognitive += chained ? 1 : 1 + depth;
+    if (depth + 1 > frame.maxNesting) {
+      frame.maxNesting = depth + 1;
+      frame.nestedRange = node;
+    }
+  }
+
+  function visitAlternate(alternate: Node, frame: Frame, depth: number, node: Node): void {
+    if (alternate.type === 'IfStatement') return visit(alternate, frame, depth, node);
+    frame.cognitive++;
+    visit(alternate, frame, depth + 1, node);
   }
 
   function observe(check: StructuralCheck, value: number, label: string, location?: Node, anchor?: string): void {

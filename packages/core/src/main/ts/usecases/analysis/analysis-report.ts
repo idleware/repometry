@@ -50,8 +50,8 @@ export function assembleAnalysisReport(input: AnalysisInput, sources: AnalysisSo
     schema: reportSchema,
     subject: snapshot.subject,
     generatedAt: new Date().toISOString(),
-    appliedConfig: appliedConfiguration(input, sources, results, selectors, legacyLocks,
-      reportAdvisories(pluginData?.products)?.state === 'checked', license.lockReportClaims),
+    appliedConfig: appliedConfiguration(input, sources, results, { selectors, legacyLocks,
+      checkedAdvisories: reportAdvisories(pluginData?.products)?.state === 'checked', lockReportClaims: license.lockReportClaims }),
     definitions: { ...Object.fromEntries((pluginData?.metrics ?? []).map(metric => [metric.id, metric.description ?? metric.label])),
       ...measurementDefinitions },
     scope: { files: fileCount, parsed: results.parsed.size,
@@ -69,8 +69,12 @@ export function assembleAnalysisReport(input: AnalysisInput, sources: AnalysisSo
 }
 
 function appliedConfiguration({ snapshot, excludedOutput, excludedPaths = [], coverage, licenseImport }: AnalysisInput,
-  sources: AnalysisSources, results: AnalysisResults, selectors: ReturnType<AnalysisLanguages['reportSelection']>,
-  legacyLocks: boolean, checkedAdvisories: boolean, lockReportClaims: LicenseReportProjection['lockReportClaims']): Report['appliedConfig'] {
+  sources: AnalysisSources, results: AnalysisResults, { selectors, legacyLocks, checkedAdvisories, lockReportClaims }: {
+    readonly selectors: ReturnType<AnalysisLanguages['reportSelection']>;
+    readonly legacyLocks: boolean;
+    readonly checkedAdvisories: boolean;
+    readonly lockReportClaims: LicenseReportProjection['lockReportClaims'];
+  }): Report['appliedConfig'] {
   const { languages, plugins, providersByPath } = sources;
   const advisoryProducers = new Set(plugins.filter(plugin => plugin.produces.some(product => product.contract === dependencyAdvisories.id))
     .map(({ id }) => id));

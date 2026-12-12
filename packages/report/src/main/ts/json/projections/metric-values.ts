@@ -1,3 +1,4 @@
+import { aggregateRows } from './metric-aggregation.js';
 import type { MetricDescriptor, MetricValues } from '../wire/summary-model.js';
 import type { Measurement } from '@repometry/core/internal/model/measurement.js';
 import type { StructureMeasure } from '@repometry/core/internal/model/code-structure.js';
@@ -126,22 +127,4 @@ function append<T>(map: Map<string, T[]>, key: string, value: T): void {
   const list = map.get(key);
   if (list) list.push(value);
   else map.set(key, [value]);
-}
-
-function aggregateRows(candidates: readonly Measurement[], aggregate: MetricDescriptor['aggregate'], path: string | undefined,
-  directory: boolean): number | null {
-  if (aggregate === 'none' && (path === undefined || directory)) return null;
-  // A file-level measurement already represents the function rows for that file.
-  const fileTotals = candidates.length > 1 && candidates.some(row => row.target !== 'file')
-    ? new Set(candidates.filter(row => row.target === 'file').map(row => row.path)) : undefined;
-  let selected = 0;
-  let value: number | null = null;
-  for (const row of candidates) {
-    if (row.path === undefined) continue;
-    if (row.target !== 'file' && fileTotals?.has(row.path)) continue;
-    if (++selected > 1 && aggregate === 'none') return null;
-    if (row.value === null) continue;
-    value = aggregate === 'sum' ? (value ?? 0) + row.value : value === null ? row.value : Math.max(value, row.value);
-  }
-  return selected === 0 && aggregate === 'sum' ? 0 : value;
 }

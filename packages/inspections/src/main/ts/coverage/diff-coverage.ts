@@ -44,19 +44,11 @@ function measure(changes: GitChanges, input: CoverageInput): DiffCoverageResult 
       files.push({ path, addedLines, covered: null, total: null });
       continue;
     }
-    let fileCovered = 0;
-    let fileTotal = 0;
-    const missed: number[] = [];
-    for (const [line, hit] of lines) {
-      if (!containsLine(ranges, line)) continue;
-      fileTotal++;
-      if (hit) fileCovered++;
-      else missed.push(line);
-    }
-    covered += fileCovered;
-    total += fileTotal;
-    files.push({ path, addedLines, covered: fileCovered, total: fileTotal });
-    if (missed.length > 0) uncovered.push({ path, lines: missed.sort((left, right) => left - right) });
+    const file = changedLines(ranges, lines);
+    covered += file.covered;
+    total += file.total;
+    files.push({ path, addedLines, covered: file.covered, total: file.total });
+    if (file.missed.length > 0) uncovered.push({ path, lines: file.missed.sort((left, right) => left - right) });
   }
   return {
     status: gaps.size > 0 ? 'partial' : total === 0 ? 'not-applicable' : 'complete',
@@ -65,6 +57,20 @@ function measure(changes: GitChanges, input: CoverageInput): DiffCoverageResult 
     gaps: [...gaps].sort(([a], [b]) => comparePaths(a, b)).map(([path, reason]) => ({ path, reason })),
     uncovered: uncovered.sort((left, right) => comparePaths(left.path, right.path)),
   };
+}
+
+/** Counts the instrumented lines inside the changed ranges, and lists the ones that were not hit. */
+function changedLines(ranges: readonly LineRange[], lines: ReadonlyMap<number, number>) {
+  let covered = 0;
+  let total = 0;
+  const missed: number[] = [];
+  for (const [line, hit] of lines) {
+    if (!containsLine(ranges, line)) continue;
+    total++;
+    if (hit) covered++;
+    else missed.push(line);
+  }
+  return { covered, total, missed };
 }
 
 function containsLine(ranges: readonly LineRange[], line: number): boolean {

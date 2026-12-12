@@ -41,7 +41,7 @@ export async function analyzeSnapshot(input: AnalysisInput, languages: AnalysisL
 
   progress.phase(`Inspecting ${count(sources.sources.length)} files.`, 'inspecting');
   const batchFacts = await collectRepositorySyntax(sources, results, reusable);
-  const parsed = await inspectFiles(sources, batchFacts, results, reusable, progress, startFiles);
+  const parsed = await inspectFiles(sources, batchFacts, results, { history: reusable, progress, startFiles });
   progress.phase('Running repository checks.', 'checking the repository');
   await inspectRepositories(sources, results);
   progress.phase(`Comparing ${count(parsed.length)} parsed files for duplication.`, 'comparing duplicates');

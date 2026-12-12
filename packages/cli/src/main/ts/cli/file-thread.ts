@@ -10,5 +10,5 @@ import type { RangeConfiguration } from './range-inspection.js';
 const { value, root, file, distributionModule, untrusted, remote } = workerData as RangeConfiguration;
 const distribution = distributionModule === undefined ? undefined
   : (await import(distributionModule) as { default: Distribution }).default;
-const config = await loadConfig(value, root, file, false, distribution, { remote: untrusted, clone: remote });
+const config = await loadConfig(value, { root, file, distribution, remote: untrusted, clone: remote });
 serveFileThread(parentPort!, languageRegistry(config.plugins, config.parsers));

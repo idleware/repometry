@@ -150,39 +150,56 @@ function readValidatedReport(value: Report, unchecked?: readonly (readonly Measu
     throw new Error('Invalid report: the same measurement uses multiple IDs');
   }
   if (value.pluginData) {
-    const { metrics, measured, privateMetrics } = value.pluginData;
-    const ids = new Set(metrics.map(metric => metric.id));
-    if (new Set([...ids].map(canonicalMetricId)).size !== metrics.length || !metrics.every(isMetricDescriptor)
-      || [...measured, ...privateMetrics ?? []].some(id => !ids.has(id))) throw new Error('Invalid report: inconsistent metric catalog');
-    if (dependencyAdvisoryRecords.id in value.pluginData.products) {
-      const records = reportAdvisoryRecords(value.pluginData.products);
-      const scan = reportAdvisories(value.pluginData.products);
-      const linked = new Set(scan?.state === 'checked' ? scan.links.flatMap(({ ids }) => ids) : []);
-      if (!records || !scan || records.length !== linked.size || records.some(record => !linked.has(record.id) || record.withdrawn)) {
-        throw new Error('Invalid report: inconsistent advisory records');
-      }
-    }
-    if (savedLanguageSyntax in value.pluginData.products && !readLanguageSyntax(value.pluginData.products)) {
-      throw new Error('Invalid report: invalid language syntax');
-    }
-    const lines = value.pluginData.products[lcovLines.id];
-    if (lines && !lcovLines.accepts(lines[0]?.value)) throw new Error('Invalid report: LCOV line ranges must be sorted and merged');
+    validateMetricCatalog(value.pluginData);
+    validateProducts(value.pluginData.products);
   }
   validateScope(value.scope);
-  if (value.findings?.some(finding => !isFinding(finding))) throw new Error('Invalid report: inconsistent finding location');
-  const ignore = value.appliedConfig.findingIgnore;
-  if (value.ignoredFindings?.some(({ finding, matchedRule, reason }) => !isFinding(finding)
+  validateFindings(value);
+  for (const group of unchecked ?? [value.measurements]) validateMeasurements(value.definitions, group);
+  return value;
+}
+
+type ReportPluginData = NonNullable<Report['pluginData']>;
+
+function validateMetricCatalog({ metrics, measured, privateMetrics }: ReportPluginData): void {
+  const ids = new Set(metrics.map(metric => metric.id));
+  if (new Set([...ids].map(canonicalMetricId)).size !== metrics.length || !metrics.every(isMetricDescriptor)
+    || [...measured, ...privateMetrics ?? []].some(id => !ids.has(id))) throw new Error('Invalid report: inconsistent metric catalog');
+}
+
+function validateProducts(products: ReportPluginData['products']): void {
+  if (dependencyAdvisoryRecords.id in products) validateAdvisoryRecords(products);
+  if (savedLanguageSyntax in products && !readLanguageSyntax(products)) {
+    throw new Error('Invalid report: invalid language syntax');
+  }
+  const lines = products[lcovLines.id];
+  if (lines && !lcovLines.accepts(lines[0]?.value)) throw new Error('Invalid report: LCOV line ranges must be sorted and merged');
+}
+
+function validateAdvisoryRecords(products: ReportPluginData['products']): void {
+  const records = reportAdvisoryRecords(products);
+  const scan = reportAdvisories(products);
+  const linked = new Set(scan?.state === 'checked' ? scan.links.flatMap(({ ids }) => ids) : []);
+  if (!records || !scan || records.length !== linked.size || records.some(record => !linked.has(record.id) || record.withdrawn)) {
+    throw new Error('Invalid report: inconsistent advisory records');
+  }
+}
+
+function validateFindings({ findings, ignoredFindings, appliedConfig }: Report): void {
+  if (findings?.some(finding => !isFinding(finding))) throw new Error('Invalid report: inconsistent finding location');
+  const ignore = appliedConfig.findingIgnore;
+  if (ignoredFindings?.some(({ finding, matchedRule, reason }) => !isFinding(finding)
     || (matchedRule === undefined ? !reason?.trim() : !Array.isArray(ignore) || matchedRule >= ignore.length))) throw new Error('Invalid report: inconsistent ignored finding');
-  for (const group of unchecked ?? [value.measurements]) {
-    for (const item of group) {
-      if (!Object.hasOwn(value.definitions, item.definition)) throw new Error(`Unknown measurement definition: ${item.definition}`);
-      if (item.covered === undefined || item.total === undefined) continue;
-      if (item.covered > item.total || item.value !== (item.total === 0 ? null : item.covered / item.total)) {
-        throw new Error('Invalid report: inconsistent coverage counts');
-      }
+}
+
+function validateMeasurements(definitions: Report['definitions'], group: readonly Measurement[]): void {
+  for (const item of group) {
+    if (!Object.hasOwn(definitions, item.definition)) throw new Error(`Unknown measurement definition: ${item.definition}`);
+    if (item.covered === undefined || item.total === undefined) continue;
+    if (item.covered > item.total || item.value !== (item.total === 0 ? null : item.covered / item.total)) {
+      throw new Error('Invalid report: inconsistent coverage counts');
     }
   }
-  return value;
 }
 
 function validateScope({ files, parsed, recovered = 0 }: Report['scope']): void {

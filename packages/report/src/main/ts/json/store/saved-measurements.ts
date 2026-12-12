@@ -1,7 +1,8 @@
 import { types } from 'node:util';
-import { canonicalMetricId, definitions } from '@repometry/core/internal/model/measurement.js';
-import type { Report } from '@repometry/core/internal/model/report.js';
 import type { Measurement } from '@repometry/core/internal/model/measurement.js';
+import { summaryRows } from './measurement-summary.js';
+
+export { measurementsForSummary } from './measurement-summary.js';
 
 export interface MeasurementRun {
   readonly path: string | undefined;
@@ -19,8 +20,7 @@ export type PreviousRuns = ReadonlyMap<string, readonly MeasurementRun[]>;
 
 /** A measurement has only scalar fields. Derive the stored and original bytes from the same serialization. */
 export function saveMeasurementRuns(rows: readonly Measurement[], previous?: PreviousRuns) {
-  if (!Array.isArray(rows) || types.isProxy(rows) || Object.getPrototypeOf(rows) !== Array.prototype
-    || Object.hasOwn(rows, 'slice') || hasCustomJson(rows) || hasCustomJson(Object.prototype)) return undefined;
+  if (!canSerialize(rows)) return undefined;
   const runs: MeasurementRun[] = [];
   const byPath = new Map<string, MeasurementRun[]>();
   let start = 0;
@@ -29,11 +29,12 @@ export function saveMeasurementRuns(rows: readonly Measurement[], previous?: Pre
     if (typeof first !== 'object' || first === null) return undefined;
     const path = first.path;
     if (path !== undefined && typeof path !== 'string') return undefined;
-    const current = previous === undefined || path === undefined ? undefined : byPath.get(path);
-    const prior = path === undefined ? undefined : previous?.get(path)?.[current?.length ?? 0];
-    const run = reuseRun(rows, start, prior) ?? serializeRun(rows, start, path, previous !== undefined && path !== undefined);
+    const remember = previous !== undefined && path !== undefined;
+    const current = remember ? byPath.get(path) : undefined;
+    const prior = remember ? previous.get(path)?.[current?.length ?? 0] : undefined;
+    const run = reuseRun(rows, start, prior) ?? serializeRun(rows, start, path, remember);
     if (run === undefined) return undefined;
-    if (previous !== undefined && path !== undefined) {
+    if (remember) {
       if (current === undefined) byPath.set(path, [run]);
       else current.push(run);
     }
@@ -79,39 +80,9 @@ function serializeRun(rows: readonly Measurement[], start: number, path: string 
   return { path, start, end, packed, rows: group, summary: summaryRows(group), immutable };
 }
 
-/** Remove detail that the existing repository-wide projection would discard. */
-function summaryRows(rows: readonly Measurement[]): readonly Measurement[] {
-  if (rows.length === 1) return rows;
-  let cognitiveFile = false;
-  let peak: Measurement | undefined;
-  let ordinaryComplexity = true;
-  for (const row of rows) {
-    const id = canonicalMetricId(row.definition);
-    if (row.target === 'file' && id === definitions.cognitiveComplexity) cognitiveFile = true;
-    if (row.target !== 'function' || id !== definitions.complexity) continue;
-    if (row.value !== null && (!Number.isSafeInteger(row.value) || row.value < 0)) ordinaryComplexity = false;
-    if (peak === undefined || (row.value ?? -1) > (peak.value ?? -1)) peak = row;
-  }
-  if (!cognitiveFile && (!ordinaryComplexity || peak === undefined)) return rows;
-  return rows.filter(row => {
-    if (row.target !== 'function') return true;
-    const id = canonicalMetricId(row.definition);
-    if (id === definitions.complexity) return !ordinaryComplexity || row === peak;
-    return id !== definitions.cognitiveComplexity || !cognitiveFile;
-  });
-}
-
-export function measurementsForSummary(report: Report, runs: readonly MeasurementRun[]): Report {
-  // The maximum is sufficient unless a catalog uses the same IDs in a different aggregation.
-  const usesDifferentComplexity = report.pluginData?.metrics.some(metric =>
-    canonicalMetricId(metric.id) === definitions.complexity && metric.aggregate !== 'max'
-    || metric.ratio && [metric.ratio.of, metric.ratio.over].some(id => canonicalMetricId(id) === definitions.complexity));
-  if (usesDifferentComplexity) return report;
-  const measurements: Measurement[] = [];
-  for (const run of runs) {
-    for (const row of run.path === undefined ? run.rows : run.summary) measurements.push(row);
-  }
-  return { ...report, measurements };
+function canSerialize(rows: readonly Measurement[]): boolean {
+  if (!Array.isArray(rows) || types.isProxy(rows) || Object.getPrototypeOf(rows) !== Array.prototype) return false;
+  return !Object.hasOwn(rows, 'slice') && !hasCustomJson(rows) && !hasCustomJson(Object.prototype);
 }
 
 function hasCustomJson(value: object): boolean {

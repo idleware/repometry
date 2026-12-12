@@ -62,7 +62,7 @@ async function fixture(t: TestContext) {
   return { root, directory, first, second, requests, fetch };
 }
 
-const registry = (directory: string) => loadPlugins([{ use: '@repometry/registry' }], directory, undefined);
+const registry = (directory: string) => loadPlugins([{ use: '@repometry/registry' }], { root: directory });
 const unverified = (report: Report) => report.findings?.filter(row => row.rule === 'unverified-dependencies').map(row => row.message);
 
 test('registry metadata is opt-in, licenses the inventory, and is shared across commits, runs and repositories', async t => {

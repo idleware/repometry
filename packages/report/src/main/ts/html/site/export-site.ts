@@ -2,7 +2,7 @@ import { type CommitSummary } from '../../json/wire/summary-model.js';
 import { type InspectionAsset } from '../../json/wire/inspection-details-model.js';
 import { type ViewerSummary, encodeViewerSummary, summaryBlockSize } from '../../json/wire/viewer-summary.js';
 import { InspectionPathCollector } from '../../json/wire/inspection-path-index.js';
-import { lstat, mkdir, readFile, readdir, rename, rm, writeFile } from 'node:fs/promises';
+import { lstat, mkdir, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { exportStaging } from './export-workspace.js';
 import { gunzipSync } from 'node:zlib';
@@ -23,7 +23,8 @@ import { exportChanged, prepareLocalSite, projectInspection } from './local-site
 import type { SiteOptions } from './local-site-projections.js';
 import { versionAssets } from './asset-versions.js';
 import { appDirectory, readBrowserScript, resourceDirectory } from './viewer-assets.js';
-import { exportManifest, exportManifestName, readExportDestination } from './export-destination.js';
+import { exportManifestName, readExportDestination } from './export-destination.js';
+import { publishAssets } from './publish-assets.js';
 
 export type { SiteOptions } from './local-site-projections.js';
 
@@ -203,31 +204,7 @@ export async function exportSite(reader: ReportReader, destination: string, opti
       await stage(name, bytes);
     }));
     for (const [name, bytes] of versionAssets(files)) await stage(name, bytes);
-    const retired = [...previous.files].filter(name => !name.includes('/') && name !== exportManifestName && !staged.has(name));
-    // Keep content-addressed data available to tabs that opened an earlier summary.
-    const retained = [...previous.files].filter(name => name.includes('/'));
-    const current = [...retained, ...staged];
-    const install = (name: string) => rename(join(staging, name), join(destination, name));
-    await writeFile(join(staging, exportManifestName), exportManifest(current), { mode: 0o644 });
-    if (previous.files.size && (retired.length || current.some(name => !previous.files.has(name)))) {
-      // A retry can recognise both sets of assets after an interrupted replacement.
-      const interim = join(staging, 'interim-export-files.json');
-      await writeFile(interim, exportManifest([...previous.files, ...current]), { mode: 0o644 });
-      await rename(interim, join(destination, exportManifestName));
-    }
-    const afterDependencies = ['viewer.js', 'summary.json', 'index.html'];
-    for (const directory of requiredDirectories) {
-      if (!previous.directories.has(directory)) await mkdir(join(destination, directory));
-    }
-    const dataAssets = [...staged].filter(name => !afterDependencies.includes(name));
-    for (let start = 0; start < dataAssets.length; start += 24) {
-      const results = await Promise.allSettled(dataAssets.slice(start, start + 24).map(install));
-      const failed = results.find(result => result.status === 'rejected');
-      if (failed !== undefined) throw failed.reason;
-    }
-    for (const name of afterDependencies) await install(name);
-    for (const name of retired) await rm(join(destination, name), { force: true });
-    await install(exportManifestName);
+    const current = await publishAssets(destination, staging, previous, staged, requiredDirectories);
     await savedExport?.record(new Set([...current, exportManifestName]));
   } finally {
     await rm(staging, { recursive: true, force: true });

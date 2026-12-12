@@ -1,18 +1,17 @@
 import {
   checkedDependencies, licenseFiles, licenseLockNames, checkedProjectLicense, projectLicenseFiles,
   bundledPlugin, pluginManifestSchema, type InspectionInputs, type Plugin, registryLicenses,
-  type RegistryLicense, type BundledManifest, authorFindingResult as findingResult, writeFindings,
+  type BundledManifest, authorFindingResult as findingResult, writeFindings,
   type AuthorFindingResult as FindingResult, isRecord, type JsonValue,
 } from '@repometry/core/internal/inspection-plugin.js';
 import { dependencySources, dependencySourcesSchema, maxLicenseLength, registryDependencySourcesSchema } from './dependencies.js';
-import type { Dependency, DependencySource, RawDependencySource } from './dependencies.js';
+import type { Dependency, DependencySource } from './dependencies.js';
+import { readInventory } from './dependency-inventory.js';
 import { dependencyChains } from './dependency-chain.js';
-import { readLockfile } from './lock-inventory.js';
 import { missingPackageLicense, packageStoreHint } from './package-store-licenses.js';
-import { readSbom } from './sbom.js';
 import { checkProjectLicense, projectLicenseCheck, projectLicenseResult, projectLicenseResultSchema } from './project-license.js';
 import { changedLicenseCheck } from './review-license.js';
-import { licenseDecision, licenseKind, licenseListVersion, licensePolicy, policySchema } from './policy.js';
+import { licenseDecision, licenseListVersion, licensePolicy, policySchema } from './policy.js';
 import type { PolicyOptions } from './policy.js';
 
 const id = 'licenses';
@@ -23,6 +22,8 @@ const checks = [
   { id: 'unknown-license', description: 'A dependency license is missing or could not be identified.' },
   { id: 'unverified-dependencies', description: 'A lockfile lists dependencies without license metadata.' },
 ];
+const licenseTextPlaces = new Map<string | undefined, string>([
+  ['go-module-cache', 'the Go module cache'], ['package-store-fingerprint', 'the locally installed package']]);
 const checked = {
   id: checkedDependencies, label: 'Checked dependencies', unit: 'count', scope: 'file',
   aggregate: 'sum', better: 'none', group: 'Legal',
@@ -69,27 +70,6 @@ export function licenses(options: JsonValue | undefined = undefined) {
   };
 }
 
-async function readInventory(context: InspectionInputs, registry: readonly RegistryLicense[] = []): Promise<DependencySource[]> {
-  const decoder = new TextDecoder('utf-8', { fatal: true });
-  const inventory: DependencySource[] = [];
-  for (const input of context.read('licenseFiles', licenseFiles)) {
-    const { path, bytes, format, normalized } = input;
-    if (normalized !== undefined) {
-      inventory.push(normalized);
-      continue;
-    }
-    try {
-      const text = decoder.decode(bytes);
-      const found = new Map(registry.filter(row => row.path === path).map(row => [row.id, row.license]));
-      const sources = format === undefined ? await readLockfile(input, text, found) : [{ path, format, packages: readSbom(format, text) }];
-      for (const source of sources) inventory.push(inventorySource(source));
-    } catch (error) {
-      context.emitDiagnostic?.('Unable to read ' + (format ?? 'lockfile') + ' license metadata: ' + (error instanceof Error ? error.message : String(error)), path);
-    }
-  }
-  return inventory;
-}
-
 /**
  * With a plugin that resolves registry licenses, the inventory reads them: a license the lockfile declares or the local
  * package store holds wins, and the rest join with the registry as their source. Without one, nothing changes.
@@ -111,47 +91,44 @@ export function inspectionLicenseMetadata(plugin: Plugin, hasProjectLicense: boo
     produces: hasProjectLicense ? plugin.produces : plugin.produces?.filter(({ contract }) => contract !== projectLicenseResult.id) };
 }
 
-function inventorySource(source: RawDependencySource): DependencySource {
-  const kinds = { osi: 0, other: 0, unknown: 0 };
-  const groups = new Map<string, number>();
-  const packages = source.packages.map(boundLicense);
-  for (const item of packages) {
-    kinds[licenseKind(item.license)]++;
-    for (const group of item.groups) groups.set(group, (groups.get(group) ?? 0) + 1);
-  }
-  return { ...source, packages, groups: [...groups].map(([name, count]) => ({ name, count })), licenseKinds: kinds };
-}
-
 function checkDependencies(sources: readonly DependencySource[], policy: ReturnType<typeof licensePolicy>): FindingResult {
   const findings: FindingResult['findings'][number][] = [];
   const measurements: FindingResult['measurements'][number][] = [];
   const ignored: NonNullable<FindingResult['ignored']>[number][] = [];
   for (const source of sources) {
-    const { path, packages, unverified, lockfile } = source;
-    const install = lockfile === undefined ? undefined : packageStoreHint(lockfile.format);
-    measurements.push({ definition: checkedDependencies, target: 'file', path, value: packages.length });
-    if (unverified) {
-      const count = packages.filter(missingPackageLicense).length;
-      const hint = install === undefined ? 'Import an SBOM to check the licenses.' : 'Run ' + install + ', or import an SBOM, to check the licenses.';
-      const message = lockfile === undefined
-        ? 'This lockfile has no supported dependency license data. Import an SBOM to check the dependencies.'
-        : 'No license data for ' + count + ' ' + lockfile.ecosystem + (count === 1 ? ' dependency' : ' dependencies')
-          + ' in this lockfile. ' + hint;
-      findings.push({ check: 'unverified-dependencies', level: 'low', path, anchor: '(file)', message });
-    }
-    const chain = dependencyChains(source);
-    for (const dependency of packages) {
-      // The unverified finding counts these. Without an install, only rows with registry licenses are left to judge.
-      if ((unverified || install !== undefined) && missingPackageLicense(dependency)) continue;
-      const finding = dependencyFinding(path, dependency, policy, chain);
-      if (finding === undefined) continue;
-      const label = dependencyLabel(dependency);
-      const reason = policy.exceptions.get(label) ?? policy.exceptions.get(dependency.name);
-      if (reason !== undefined) ignored.push({ index: findings.length, reason });
-      findings.push(finding);
-    }
+    measurements.push({ definition: checkedDependencies, target: 'file', path: source.path, value: source.packages.length });
+    sourceFindings(source, policy, findings, ignored);
   }
   return { findings, measurements, ...(ignored.length ? { ignored } : {}) };
+}
+
+/** Appends the findings of one lockfile, and the index and reason of each one a policy exception ignores. */
+function sourceFindings(source: DependencySource, policy: ReturnType<typeof licensePolicy>,
+  findings: FindingResult['findings'][number][], ignored: NonNullable<FindingResult['ignored']>[number][]): void {
+  const { path, packages, unverified, lockfile } = source;
+  const install = lockfile === undefined ? undefined : packageStoreHint(lockfile.format);
+  if (unverified) {
+    findings.push({ check: 'unverified-dependencies', level: 'low', path, anchor: '(file)', message: unverifiedMessage(source, install) });
+  }
+  const chain = dependencyChains(source);
+  // The unverified finding counts these. Without an install, only rows with registry licenses are left to judge.
+  const skipMissing = unverified || install !== undefined;
+  for (const dependency of packages) {
+    if (skipMissing && missingPackageLicense(dependency)) continue;
+    const finding = dependencyFinding(path, dependency, policy, chain);
+    if (finding === undefined) continue;
+    const reason = policy.exceptions.get(dependencyLabel(dependency)) ?? policy.exceptions.get(dependency.name);
+    if (reason !== undefined) ignored.push({ index: findings.length, reason });
+    findings.push(finding);
+  }
+}
+
+function unverifiedMessage({ packages, lockfile }: DependencySource, install: string | undefined): string {
+  if (lockfile === undefined) return 'This lockfile has no supported dependency license data. Import an SBOM to check the dependencies.';
+  const count = packages.filter(missingPackageLicense).length;
+  const hint = install === undefined ? 'Import an SBOM to check the licenses.' : 'Run ' + install + ', or import an SBOM, to check the licenses.';
+  return 'No license data for ' + count + ' ' + lockfile.ecosystem + (count === 1 ? ' dependency' : ' dependencies')
+    + ' in this lockfile. ' + hint;
 }
 
 function dependencyFinding(path: string, dependency: Dependency, policy: ReturnType<typeof licensePolicy>,
@@ -171,19 +148,12 @@ function dependencyLabel({ name, version }: Dependency): string {
   return version === undefined ? name : name + '@' + version;
 }
 
-function boundLicense(dependency: Dependency): Dependency {
-  if ((dependency.license?.length ?? 0) <= maxLicenseLength) return dependency;
-  const { license: _, ...rest } = dependency;
-  return { ...rest, overlongLicense: true };
-}
-
 function findingMessage(label: string, { license, licenseSource, overlongLicense }: Dependency,
   decision: ReturnType<typeof licenseDecision>, preset: string): string {
   if (overlongLicense) return `${label} declares a license expression longer than ${maxLicenseLength} characters.`;
   if (license === undefined) {
-    if (licenseSource === 'go-module-cache') return label + ' has no recognized license text in the Go module cache.';
-    if (licenseSource === 'package-store-fingerprint') return label + ' has no recognized license text in the locally installed package.';
-    return label + ' declares no license.';
+    const where = licenseTextPlaces.get(licenseSource);
+    return where === undefined ? label + ' declares no license.' : label + ' has no recognized license text in ' + where + '.';
   }
   if (license === 'UNLICENSED') return `${label} is unlicensed, which the ${preset} policy does not allow.`;
   if (decision === 'denied') return `${label} is licensed under ${license}, which the ${preset} policy does not allow.`;

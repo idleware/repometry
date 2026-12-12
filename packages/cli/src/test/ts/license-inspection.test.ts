@@ -50,7 +50,7 @@ test('an inspection records exact npm checks, exceptions, grade and scope in its
     policy: 'permissive',
     exceptions: [{ package: 'excepted@2.0.0', reason: 'Approved for this release.' },
       { package: 'outdated-exception@1.0.0', reason: 'Allowed only for version 1.' }],
-  } }], workspace.directory, undefined);
+  } }], { root: workspace.directory });
   const report = await inspect({ ...workspace, plugins, ignore: [{ category: 'legal', check: 'unknown-license', reason: 'Waiting on package metadata.' }] });
   const saved = readReport(await new LocalReportStore(workspace.output).read(report.subject));
   assert.deepEqual(saved.findings?.filter(item => item.category === 'legal').map(({ rule, anchor, path }) => [rule, anchor, path]),
@@ -74,7 +74,7 @@ test('the OSI preset checks development dependencies and keeps both license issu
   const { cleanup, ...workspace } = await prepare();
   t.after(cleanup);
   await writeFile(join(workspace.directory, 'package-lock.json'), lock(deps));
-  const plugins = await loadPlugins([{ use: 'licenses', options: { policy: 'osi-approved' } }], workspace.directory, undefined);
+  const plugins = await loadPlugins([{ use: 'licenses', options: { policy: 'osi-approved' } }], { root: workspace.directory });
   const report = await inspect({ ...workspace, plugins });
   assert.equal(legalSummary(report)?.checked, 6);
   assert.equal(legalSummary(report)?.unknownLicenses, 1);
@@ -86,7 +86,7 @@ test('the OSI preset checks development dependencies and keeps both license issu
 test('the retired dev option says where to switch dependency categories', async t => {
   const { cleanup, directory } = await prepare();
   t.after(cleanup);
-  await assert.rejects(loadPlugins([{ use: 'licenses', options: { dev: false } }], directory, undefined),
+  await assert.rejects(loadPlugins([{ use: 'licenses', options: { dev: false } }], { root: directory }),
     /dev option was removed.*Switch categories in the report view/);
 });
 
@@ -167,7 +167,7 @@ test('unclassified and overlong declarations produce actionable medium findings 
     'node_modules/unclassified': { version: '1.0.0', license: 'BSD-2-Clause-Views' },
     'node_modules/denied': { version: '1.0.0', license: 'BUSL-1.1' },
   }));
-  const plugins = await loadPlugins([{ use: 'licenses', options: { policy: 'permissive' } }], workspace.directory, undefined);
+  const plugins = await loadPlugins([{ use: 'licenses', options: { policy: 'permissive' } }], { root: workspace.directory });
   const report = await inspect({ ...workspace, plugins });
   const saved = readReport(await new LocalReportStore(workspace.output).read(report.subject));
   assert.deepEqual(saved.findings?.filter(item => item.category === 'legal').map(({ rule, level, message }) => [rule, level, message]), [
@@ -277,7 +277,7 @@ test('Go and Composer carry scoped lock graphs and explain the chain that introd
       { name: 'example/b', version: '2.0.0', license: ['GPL-3.0-only'] },
     ] }, null, 2)),
   ]);
-  const plugins = await loadPlugins([{ use: 'licenses', options: { policy: 'permissive' } }], workspace.directory, undefined);
+  const plugins = await loadPlugins([{ use: 'licenses', options: { policy: 'permissive' } }], { root: workspace.directory });
   const report = await inspect({ ...workspace, plugins });
   const saved = readReport(await new LocalReportStore(workspace.output).read(report.subject));
   const licenses = saved.findings?.filter(row => row.category === 'legal') ?? [];
@@ -333,7 +333,7 @@ test('Go dependency licenses use matching local cache entries and preserve their
   await writeFile(join(workspace.directory, 'go.mod'), 'module example.com/root\n\nrequire (\n'
     + modules.map(({ name, version }, index) => '  ' + name + ' ' + version + (index ? ' // indirect' : '')).join('\n') + '\n)\n');
   await writeFile(join(workspace.directory, 'go.sum'), modules.map(({ name, version }) => name + ' ' + version + ' ' + hash).join('\n') + '\n');
-  const plugins = await loadPlugins([{ use: 'licenses', options: { deny: ['MIT'] } }], workspace.directory, undefined);
+  const plugins = await loadPlugins([{ use: 'licenses', options: { deny: ['MIT'] } }], { root: workspace.directory });
   const report = await inspect({ ...workspace, plugins });
   const saved = readReport(await new LocalReportStore(workspace.output).read(report.subject));
   const asset = dependencyDetails(saved);

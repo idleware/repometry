@@ -14,6 +14,7 @@ import type { ExportReportReader, Report, ReportStore } from '../validation/repo
 import { metaManifest } from '../validation/metabranch.js';
 import { validateSummaryRow } from '../validation/summary-validation.js';
 import { checkDirectory, ensureDirectory, hasCode } from './directory.js';
+import { localExportReader } from './local-export-reader.js';
 import { LocalObjectStore } from './object-store.js';
 import { replaceFile } from './replace-file.js';
 import { readLocalAdvisory, writeLocalAdvisory } from './advisory-files.js';
@@ -78,68 +79,7 @@ export class LocalReportStore implements ReportStore {
   }
 
   exportReader(): ExportReportReader {
-    const cache = new ObjectCache(16 * 1024 * 1024, true);
-    const objects = this.objects.source(cache);
-    const verified = new Set<string>();
-    const verifiedMeasurements = new WeakMap<readonly unknown[], string>();
-    const open: ExportReportReader['open'] = async subject => {
-      const text = await this.text(subject);
-      return {
-        contents: digest(text),
-        read: async () => {
-          let revision = '';
-          let contentAddressed = true;
-          const ids = new Set<string>();
-          const report = await readStoredReport(text, subject, {
-            rowsWithPath: objects.rowsWithPath,
-            async read(wanted, verify) {
-              const values = await objects.read(wanted, verify);
-              if (!verify) contentAddressed = false;
-              for (const id of wanted) ids.add(id);
-              return values;
-            },
-          }, value => { revision = value; }, verifiedMeasurements);
-          if (contentAddressed) for (const id of ids) verified.add(id);
-          return { report, revision, ...(contentAddressed ? { objects: [...ids] } : {}) };
-        },
-      };
-    };
-    return {
-      directory: this.directory,
-      releaseDecodedObjects: () => cache.clear(),
-      ordered: subjects => this.exportOrder(subjects),
-      open,
-      read: async subject => {
-        const input = await open(subject);
-        return { ...await input.read(), contents: input.contents };
-      },
-      verifyObjects: async ids => {
-        // Several inspections share the same immutable objects. Verify their bytes once in this export.
-        const pending = ids.filter(id => !verified.has(id));
-        await this.objects.verify(pending);
-        for (const id of pending) verified.add(id);
-      },
-      matches: async (subject, contents) => digest(await this.text(subject)) === contents,
-    };
-  }
-
-  private async exportOrder(subjects: readonly Subject[]): Promise<readonly Subject[]> {
-    // The digest is only a locality hint. Every report is still verified and supplies the exported summary.
-    let summary: unknown;
-    try {
-      const path = join(this.directory, 'summary.json');
-      const file = await lstat(path);
-      if (!file.isFile() || file.size > 32 * 1024 * 1024) return subjects;
-      summary = JSON.parse(await readFile(path, 'utf8'));
-    } catch {
-      return subjects;
-    }
-    if (!isRecord(summary) || !Array.isArray(summary.commits)) return subjects;
-    const ranks = new Map<string, number>();
-    summary.commits.forEach((row: unknown, index: number) => {
-      if (isRecord(row) && typeof row.sha === 'string') ranks.set(row.sha, index);
-    });
-    return [...subjects].sort((a, b) => (ranks.get(a.id) ?? ranks.size) - (ranks.get(b.id) ?? ranks.size));
+    return localExportReader(this.directory, subject => this.text(subject), this.objects);
   }
 
   readAdvisory(id: string): Promise<AdvisoryRecord | undefined> {

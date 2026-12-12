@@ -14,7 +14,8 @@ import type { DependencySource } from '@repometry/core/internal/model/dependency
 import manifest from '../../main/ts/index.js';
 import { GoDatabase, goDatabaseUrl } from '../../main/ts/go-database.js';
 import type { GoDatabaseOptions } from '../../main/ts/go-database.js';
-import { affects, compareVersions, parseVersion } from '../../main/ts/go-versions.js';
+import { affects } from '../../main/ts/go-versions.js';
+import { compareVersions, parseVersion } from '../../main/ts/semver.js';
 import { scanAdvisories } from '../../main/ts/scan.js';
 import type { AdvisoryScan } from '../../main/ts/scan.js';
 import { zipEntries } from '../../main/ts/zip.js';

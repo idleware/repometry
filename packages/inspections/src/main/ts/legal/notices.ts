@@ -25,7 +25,16 @@ export const notices = bundledPlugin({
 
 export function checkNotices({ binaries, vendored, licensePaths, licensedHeaders }: ForeignCodeInventory): FindingResult {
   const licenseDirectories = new Set(licensePaths.map(evidenceDirectory));
-  const findings: FindingResult['findings'][number][] = [];
+  const findings = [...binaryFindings(binaries, licenseDirectories), ...vendoredFindings(vendored, licensedHeaders, licenseDirectories)];
+  const checkedPaths = binaries.length + vendored.length;
+  const measurements = checkedPaths ? [{ definition: checkedForeignCode, target: 'repository' as const, value: checkedPaths }] : [];
+  return { findings, measurements };
+}
+
+type Finding = FindingResult['findings'][number];
+
+/** One finding per folder of binaries without a license file. */
+function binaryFindings(binaries: readonly string[], licenseDirectories: ReadonlySet<string>): Finding[] {
   const uncovered = new Map<string, string[]>();
   for (const path of binaries) {
     if (covered(path, '.', licenseDirectories)) continue;
@@ -34,13 +43,18 @@ export function checkNotices({ binaries, vendored, licensePaths, licensedHeaders
     if (paths) paths.push(path);
     else uncovered.set(folder, [path]);
   }
-  for (const [folder, paths] of uncovered) {
+  return [...uncovered].map(([folder, paths]) => {
     const names = paths.slice(0, 3).map(path => posix.basename(path));
     const count = paths.length;
     const files = count === 1 ? 'tracked binary' : 'tracked binaries';
-    findings.push({ check, level: 'low', path: paths[0]!, anchor: folder,
-      message: `Add a license file for ${count} ${files} in ${JSON.stringify(folder)} (${names.join(', ')}${count > names.length ? ', …' : ''}).` });
-  }
+    return { check, level: 'low', path: paths[0]!, anchor: folder,
+      message: `Add a license file for ${count} ${files} in ${JSON.stringify(folder)} (${names.join(', ')}${count > names.length ? ', …' : ''}).` };
+  });
+}
+
+/** One finding per vendored component without a license file or licensed headers. */
+function vendoredFindings(vendored: readonly string[], licensedHeaders: readonly string[] | undefined, licenseDirectories: ReadonlySet<string>): Finding[] {
+  const findings: Finding[] = [];
   const reported = new Set<string>();
   const headers = new Set(licensedHeaders);
   for (const path of vendored) {
@@ -53,9 +67,7 @@ export function checkNotices({ binaries, vendored, licensePaths, licensedHeaders
     findings.push({ check, level: 'low', path, anchor: component,
       message: `Add a license file for the vendored code in ${JSON.stringify(component)}.` });
   }
-  const checkedPaths = binaries.length + vendored.length;
-  const measurements = checkedPaths ? [{ definition: checkedForeignCode, target: 'repository' as const, value: checkedPaths }] : [];
-  return { findings, measurements };
+  return findings;
 }
 
 function covered(path: string, vendor: string, licensePaths: ReadonlySet<string>): boolean {

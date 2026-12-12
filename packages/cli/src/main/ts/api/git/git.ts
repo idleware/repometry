@@ -1,5 +1,5 @@
 import { spawn } from 'node:child_process';
-import { comparePaths, isExcludedDirectory, utf8 } from '@repometry/core/internal/model/snapshot.js';
+import { comparePaths, isExcludedDirectory } from '@repometry/core/internal/model/snapshot.js';
 import type { SourceSnapshot } from '@repometry/core/internal/model/snapshot.js';
 import { binaryProbeBytes, isClaimedText, maxClaimedFileBytes, maxSourceBytes } from '@repometry/core/internal/model/source.js';
 import type { SupplementalFileSelection } from '@repometry/core/internal/model/source.js';
@@ -9,66 +9,15 @@ import { GitBlobHistory } from './blob-history.js';
 import { isAttributesFile, maxAttributesFileBytes } from './generated-attributes.js';
 import { foreignCodeInventory, hasVendorLicenseBanner, vendorBannerCandidate, withLicensedHeaders } from './foreign-code.js';
 import type { BlobRequest } from './blob-history.js';
-import { git, gitEnvironment, maxBuffer, oidPattern } from './git-process.js';
+import { gitEnvironment, maxBuffer } from './git-process.js';
+import { gitTreeFiles, type GitFile } from './git-tree.js';
 import { resolveGitCommit } from './git-log.js';
 import { readBlobs } from './git-blob-reader.js';
 
 export { gitBytes, gitRoot, gitText, gitUtf8, physicalGitRoot } from './git-process.js';
 export { firstParentRange, readGitLog, resolveGitCommit } from './git-log.js';
 export { GitBlobReader } from './git-blob-reader.js';
-
-export async function gitWorkingTreePaths(directory: string, trackedRegular = false): Promise<readonly string[] | undefined> {
-  try {
-    const selection = trackedRegular ? ['--stage'] : ['--others', '--exclude-standard'];
-    const { stdout } = await git(gitExecutable(), ['--no-replace-objects', 'ls-files', '--cached', ...selection, '-z', '--', '.'],
-      { cwd: directory, env: { ...gitEnvironment(), LC_ALL: 'C' }, encoding: 'buffer', maxBuffer });
-    const listing = utf8(stdout);
-    return trackedRegular ? trackedRegularPaths(listing) : [...new Set(listing.split('\0').filter(Boolean))];
-  } catch (error) {
-    if (error instanceof Error && ('code' in error && error.code === 'ENOENT'
-      || 'stderr' in error && /fatal: not a git repository\b/.test(String(error.stderr)))) return undefined;
-    throw error;
-  }
-}
-
-export function trackedRegularPaths(listing: string): string[] {
-  const stagedFile = /^100(?:644|755) [a-f0-9]{40}(?:[a-f0-9]{24})? 0\t/;
-  return listing.split('\0').flatMap(record => {
-    const header = stagedFile.exec(record);
-    return header === null ? [] : [record.slice(header[0].length)];
-  });
-}
-
-interface GitFile { readonly path: string; readonly oid: string; readonly size?: number; readonly symlink?: true }
-
-export async function gitTreeFiles(directory: string, commit: string, prefix?: string, includeSize = false,
-  trackSymlink?: (path: string) => boolean, objectType?: 'commit'): Promise<readonly GitFile[]> {
-  if (!oidPattern.test(commit)) throw new Error('A full commit object ID is required');
-  const args = ['--no-replace-objects', '--literal-pathspecs', 'ls-tree', '-r', '-z', '--full-tree'];
-  if (includeSize) args.push('--long');
-  args.push(objectType === undefined ? commit : `${commit}^{${objectType}}`);
-  if (prefix !== undefined) args.push('--', prefix);
-  const tree = await git(gitExecutable(), args, { cwd: directory, env: gitEnvironment(), encoding: 'buffer', maxBuffer });
-  const entries: GitFile[] = [];
-  for (const entry of utf8(tree.stdout).split('\0')) {
-    if (!entry) continue;
-    const file = parseTreeEntry(entry, trackSymlink);
-    if (file) entries.push(file);
-  }
-  return entries;
-}
-
-function parseTreeEntry(entry: string, trackSymlink: ((path: string) => boolean) | undefined): GitFile | undefined {
-  const tab = entry.indexOf('\t');
-  const header = entry.slice(0, tab);
-  const match = /^100(?:644|755) blob ([a-f0-9]+)(?: +([0-9]+|-))?$/.exec(header);
-  const path = entry.slice(tab + 1);
-  const link = !match && trackSymlink?.(path) ? /^120000 blob ([a-f0-9]+)(?: +(?:[0-9]+|-))?$/.exec(header) : null;
-  const oid = match?.[1] ?? link?.[1];
-  if (!oid || !oidPattern.test(oid)) return undefined;
-  const size = Number(match?.[2]);
-  return { path, oid, ...(Number.isSafeInteger(size) ? { size } : {}), ...(link ? { symlink: true } : {}) };
-}
+export { gitTreeFiles, gitWorkingTreePaths, trackedRegularPaths } from './git-tree.js';
 
 export interface GitSelection {
   readonly excludes: (path: string) => boolean;
@@ -106,8 +55,8 @@ function partitionGitFiles(tracked: readonly GitFile[], isSource: GitSelection['
 /** Read a canonical commit ID already obtained from Git, such as a revision returned by rev-list. */
 export async function readGitCommitId(directory: string, id: string,
   { excludes, isSource, claims, claimLimit = () => maxClaimedFileBytes, history, supplemental, foreignCode }: GitSelection): Promise<SourceSnapshot> {
-  const listed = (await gitTreeFiles(directory, id, undefined, true, supplemental?.recordUnavailable, 'commit')).filter(({ path }) =>
-    !path.split('/').slice(0, -1).some(isExcludedDirectory));
+  const listed = (await gitTreeFiles(directory, id, { includeSize: true, trackSymlink: supplemental?.recordUnavailable,
+    objectType: 'commit' })).filter(({ path }) => !path.split('/').slice(0, -1).some(isExcludedDirectory));
   const tree = listed.filter(({ symlink }) => !symlink);
   const tracked = tree.filter(({ path }) => !excludes(path));
   const notices = foreignCode && foreignCodeInventory(tree.map(({ path }) => path), foreignCode);
@@ -159,17 +108,7 @@ export async function readGitCommitId(directory: string, id: string,
       ? [{ path, bytes: snapshotBytes(path, bytes, history) }] : [];
   });
   const references = supplemental?.references?.(supplementalFiles);
-  if (references?.size) {
-    const selected = new Set(supplementalFiles.map(({ path }) => path));
-    const extra = tracked.filter(({ path, size }) => references.has(path) && !selected.has(path) && !generated.has(path)
-      && (size ?? 0) <= maxClaimedFileBytes);
-    const explicit = await new GitBlobHistory().read(blobRequests(extra, [], extra), ids => readBlobs(directory, ids));
-    for (const { path, oid } of extra) {
-      const bytes = explicit.get(oid)?.bytes;
-      if (bytes && isClaimedText(bytes)) supplementalFiles.push({ path, bytes });
-    }
-    supplementalFiles.sort((left, right) => comparePaths(left.path, right.path));
-  }
+  if (references?.size) await appendReferencedFiles(supplementalFiles, { directory, tracked, references, generated });
   const availableSupplemental = new Set(supplementalFiles.map(({ path }) => path));
   const unavailableSupplementalFiles = supplemental?.recordUnavailable === undefined ? []
     : listed.flatMap(({ path }) => supplemental.recordUnavailable!(path) && !availableSupplemental.has(path) ? [path] : []);
@@ -189,6 +128,26 @@ export async function readGitCommitId(directory: string, id: string,
     ...(projectManifests.length ? { projectManifests } : {}),
     ...(oversizedMeasured.length ? { oversizedSources: oversizedMeasured.sort(comparePaths) } : {}),
     ...(oversized.size ? { oversizedClaims: [...oversized].sort(comparePaths) } : {}) };
+}
+
+interface ReferencedFiles {
+  readonly directory: string;
+  readonly tracked: readonly GitFile[];
+  readonly references: ReadonlySet<string>;
+  readonly generated: ReadonlySet<string>;
+}
+
+async function appendReferencedFiles(supplementalFiles: { path: string; bytes: Buffer }[],
+  { directory, tracked, references, generated }: ReferencedFiles): Promise<void> {
+  const selected = new Set(supplementalFiles.map(({ path }) => path));
+  const extra = tracked.filter(({ path, size }) => references.has(path) && !selected.has(path) && !generated.has(path)
+    && (size ?? 0) <= maxClaimedFileBytes);
+  const explicit = await new GitBlobHistory().read(blobRequests(extra, [], extra), ids => readBlobs(directory, ids));
+  for (const { path, oid } of extra) {
+    const bytes = explicit.get(oid)?.bytes;
+    if (bytes && isClaimedText(bytes)) supplementalFiles.push({ path, bytes });
+  }
+  supplementalFiles.sort((left, right) => comparePaths(left.path, right.path));
 }
 
 /** Whether the start of a blob holds a NUL byte; git is stopped once it has sent enough to tell. */

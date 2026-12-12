@@ -68,23 +68,12 @@ type FileWork = FileJob & Readonly<{ source: SelectedSource; history: HistoryFil
  * the files that need running spread over them; the outcomes are recorded in file order whichever thread runs them.
  */
 export async function inspectFiles(sources: AnalysisSources, batchFacts: ReadonlyMap<string, CodeStructure>,
-  results: AnalysisResults, history?: HistoryFiles, progress: Progress = silentProgress,
-  startFiles?: StartFiles): Promise<ParsedFile[]> {
-  const plans = new Map<string, readonly PlannedOperation[]>();
-  // A process plugin's operation stays on this thread.
-  const processPlugins = new Set(sources.plugins.filter(plugin => pluginRegistration(plugin)?.image !== undefined).map(({ id }) => id));
-  const files = sources.sources.map(source => {
-    const { file, provider } = source;
-    const { inspections, oversized } = fileInspections(source, sources.steps.files);
-    if (!provider && !inspections.length) return { path: file.path, oversized };
-    const { plan, tasks, plugins } = findFilePlan(sources, source, inspections, plans, results);
-    const facts = batchFacts.get(file.path);
-    const reusable = provider?.batch && (!facts || !canReuseBatch(provider)) ? undefined : history;
-    const scanOnly = provider === undefined && tasks.length === 1 && inspections[0]?.plugin.claims?.scanOnly === true;
-    const work: FileWork = { source, file, plan, tasks, facts, scanOnly, history: reusable, saved: reusable?.read(file.path)?.outcomes,
-      threadable: !plugins.some(({ id }) => processPlugins.has(id)) };
-    return { path: file.path, oversized, work };
-  });
+  results: AnalysisResults, { history, progress = silentProgress, startFiles }: {
+    readonly history?: HistoryFiles;
+    readonly progress?: Progress;
+    readonly startFiles?: StartFiles;
+  } = {}): Promise<ParsedFile[]> {
+  const files = planFileInspections(sources, batchFacts, results, history);
   const threaded = files.flatMap(({ work }) => work !== undefined && work.saved === undefined && work.threadable ? [work] : []);
   const step = (done: number) => progress.step(done, files.length, 'files inspected');
   const run = startFiles?.(threaded, done => step(files.length - threaded.length + done));
@@ -107,6 +96,25 @@ export async function inspectFiles(sources: AnalysisSources, batchFacts: Readonl
     await run?.close();
   }
   return parsed;
+}
+
+function planFileInspections(sources: AnalysisSources, batchFacts: ReadonlyMap<string, CodeStructure>,
+  results: AnalysisResults, history: HistoryFiles | undefined) {
+  const plans = new Map<string, readonly PlannedOperation[]>();
+  // A process plugin's operation stays on this thread.
+  const processPlugins = new Set(sources.plugins.filter(plugin => pluginRegistration(plugin)?.image !== undefined).map(({ id }) => id));
+  return sources.sources.map(source => {
+    const { file, provider } = source;
+    const { inspections, oversized } = fileInspections(source, sources.steps.files);
+    if (!provider && !inspections.length) return { path: file.path, oversized };
+    const { plan, tasks, plugins } = findFilePlan(sources, source, inspections, plans, results);
+    const facts = batchFacts.get(file.path);
+    const reusable = provider?.batch && (!facts || !canReuseBatch(provider)) ? undefined : history;
+    const scanOnly = provider === undefined && tasks.length === 1 && inspections[0]?.plugin.claims?.scanOnly === true;
+    const work: FileWork = { source, file, plan, tasks, facts, scanOnly, history: reusable, saved: reusable?.read(file.path)?.outcomes,
+      threadable: !plugins.some(({ id }) => processPlugins.has(id)) };
+    return { path: file.path, oversized, work };
+  });
 }
 
 /** Runs every other repository inspection on the files its plugin claims. */

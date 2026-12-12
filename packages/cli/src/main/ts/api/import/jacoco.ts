@@ -42,6 +42,34 @@ export function jacocoToLcov(text: string, input: string, { snapshot }: Coverage
     return file;
   }
 
+  function recordMethod(file: Records, key: string, number: number, attributes: ReadonlyMap<string, string>, line: number): void {
+    const covered = count(attributes, 'covered', line, invalid, true);
+    count(attributes, 'missed', line, invalid, true);
+    const byKey = methods.get(file) ?? new Map<string, Method>();
+    methods.set(file, byKey);
+    const previous = byKey.get(key);
+    if (previous?.first && previous.first.number !== number) invalid(line, 'conflicting source lines for method ' + key);
+    const hits = Number(covered > 0 || (previous?.first?.hits ?? 0) > 0);
+    const record = previous ?? { key };
+    record.first = { number, hits };
+    if (!previous) file.methods.push(record);
+    byKey.set(key, record);
+  }
+
+  function recordSourceLine(file: Records, attributes: ReadonlyMap<string, string>, line: number): void {
+    const number = count(attributes, 'nr', line, invalid, true);
+    if (!number) invalid(line, 'nr must be a positive integer');
+    const missed = count(attributes, 'mi', line, invalid);
+    const covered = count(attributes, 'ci', line, invalid);
+    const coveredBranches = count(attributes, 'cb', line, invalid);
+    const total = count(attributes, 'mb', line, invalid) + coveredBranches;
+    branches += total;
+    if (branches > maxBranches) invalid(line, 'too many branches');
+    // Instruction counts indicate whether the line ran, not how many times it ran.
+    if (missed || covered || total) mergeLine(file, { number, hits: Number(covered > 0),
+      branches: total ? { covered: coveredBranches, total } : undefined });
+  }
+
   readXml(text, 'report', invalid, {
     open(name, attributes, parents, line) {
       const parent = parents.at(-1);
@@ -64,30 +92,10 @@ export function jacocoToLcov(text: string, input: string, { snapshot }: Coverage
       }
       if (name === 'counter' && parent === 'method' && attributes.get('type') === 'METHOD' && owner?.source && method?.number) {
         const { key, number } = method;
-        const covered = count(attributes, 'covered', line, invalid, true);
-        count(attributes, 'missed', line, invalid, true);
-        const byKey = methods.get(owner.source) ?? new Map<string, Method>();
-        methods.set(owner.source, byKey);
-        const previous = byKey.get(key);
-        if (previous?.first && previous.first.number !== number) invalid(line, 'conflicting source lines for method ' + key);
-        const hits = Number(covered > 0 || (previous?.first?.hits ?? 0) > 0);
-        const record = previous ?? { key };
-        record.first = { number, hits };
-        if (!previous) owner.source.methods.push(record);
-        byKey.set(key, record);
+        recordMethod(owner.source, key, number, attributes, line);
       }
       if (name === 'line' && parent === 'sourcefile' && sourceFile) {
-        const number = count(attributes, 'nr', line, invalid, true);
-        if (!number) invalid(line, 'nr must be a positive integer');
-        const missed = count(attributes, 'mi', line, invalid);
-        const covered = count(attributes, 'ci', line, invalid);
-        const coveredBranches = count(attributes, 'cb', line, invalid);
-        const total = count(attributes, 'mb', line, invalid) + coveredBranches;
-        branches += total;
-        if (branches > maxBranches) invalid(line, 'too many branches');
-        // Instruction counts indicate whether the line ran, not how many times it ran.
-        if (missed || covered || total) mergeLine(sourceFile, { number, hits: Number(covered > 0),
-          branches: total ? { covered: coveredBranches, total } : undefined });
+        recordSourceLine(sourceFile, attributes, line);
       }
     },
     close(name) {

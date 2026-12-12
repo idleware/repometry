@@ -57,7 +57,7 @@ async function run({ commit, threads: first, inspection, configuration }: Extrac
     const { value, root, file, distributionModule, untrusted, remote } = configuration;
     const distribution = distributionModule === undefined ? undefined
       : (await import(distributionModule) as { default: Distribution }).default;
-    const config = await loadConfig(value, root, file, false, distribution, { remote: untrusted, clone: remote });
+    const config = await loadConfig(value, { root, file, distribution, remote: untrusted, clone: remote });
     const inspectCommit = rangeInspector(inspection, config, () => fileThreads(configuration, threads, distribution));
     await inspectCommits(assigned({ commit, threads: first }), inspectCommit, () => stopped, send);
   } catch (error) {

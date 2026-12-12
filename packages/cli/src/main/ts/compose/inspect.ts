@@ -88,7 +88,7 @@ export async function inspectWithOptions(request: InspectionRequest,
     readSource: excludes => {
       progress.phase('Reading the files.', 'reading the files');
       return readSource(request, { excludes, isSource, claims, claimLimit: inspectionFileLimit(languages, fromLockfiles),
-        history: history?.blobs, supplemental, foreignCode }, save, deferSummary, inventory, progress);
+        history: history?.blobs, supplemental, foreignCode }, { save, deferSummary, inventory, progress });
     },
     ...(!fromLockfiles ? { readLicenseImports: async source =>
       selectLicenseEvidence(carried?.license, sourceExclusionMatcher(customExclusions)) ?? licenseEvidence
@@ -100,7 +100,8 @@ export async function inspectWithOptions(request: InspectionRequest,
     },
     ...(hasCoverageInputs(request) ? { readCoverage: source => readInspectionCoverage(request, source, readImportBytes) } : {}),
     ...(findingInputs.length === 0 ? {} : { importFindings: (report, root, excludes) =>
-      attachFindings(report, findingInputs, root, request.findingRoot === undefined ? root : resolve(request.findingRoot), excludes, readImportBytes) }),
+      attachFindings(report, findingInputs, { root, findingRoot: request.findingRoot === undefined ? root : resolve(request.findingRoot),
+        excludes, readBytes: readImportBytes }) }),
     ...(carried === undefined ? {} : { carryImports: (report, snapshot, excludes) => {
       const ignores = coverageIgnore(recordIgnoreRules(request.ignore ?? []));
       const provider = languages.plugins.find(plugin => plugin.operations.some(({ output }) => output.id === lcovLines.id));
@@ -113,8 +114,12 @@ export async function inspectWithOptions(request: InspectionRequest,
   return executeInspection(request, ports);
 }
 
-async function readSource(request: InspectionRequest, selection: GitSelection, save: boolean, deferSummary: boolean, inventory: InventoryObserver | undefined,
-  progress: Progress) {
+async function readSource(request: InspectionRequest, selection: GitSelection, { save, deferSummary, inventory, progress }: {
+  readonly save: boolean;
+  readonly deferSummary: boolean;
+  readonly inventory?: InventoryObserver;
+  readonly progress: Progress;
+}) {
   const source = await readInspectionSource(request, selection, inventory);
   if (!save) return { ...source, save: async (report: Report) => { readReport(report); } };
   const store = new LocalReportStore(source.output);
@@ -124,8 +129,12 @@ async function readSource(request: InspectionRequest, selection: GitSelection, s
   } };
 }
 
-async function attachFindings(report: Report, inputs: readonly FindingInput[], root: string, findingRoot: string,
-  excludes: (path: string) => boolean, readBytes?: (path: string) => Promise<Buffer>): Promise<Report> {
+async function attachFindings(report: Report, inputs: readonly FindingInput[], { root, findingRoot, excludes, readBytes }: {
+  readonly root: string;
+  readonly findingRoot: string;
+  readonly excludes: (path: string) => boolean;
+  readonly readBytes?: (path: string) => Promise<Buffer>;
+}): Promise<Report> {
   const known = report.subject.kind === 'commit'
     ? new Set((await gitTreeFiles(root, report.subject.id)).map(entry => entry.path)) : undefined;
   const isExcluded = (path: string) => path.split('/').slice(0, -1).some(isExcludedDirectory) || excludes(path);

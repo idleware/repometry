@@ -6,9 +6,11 @@ import { utf8 } from '@repometry/core/internal/inputs.js';
 import type { Finding, FindingResult } from '@repometry/core';
 import { jsTsExtensions } from './extensions.js';
 import { babelTools, readSharedBabel } from './babel-parse.js';
-import { collectBindings, memberName, propertyKey, resolveImport, unwrap, walk } from './js-security-bindings.js';
+import { collectBindings, resolveImport } from './js-security-bindings.js';
 import type { Bindings, Imported } from './js-security-bindings.js';
 import { isPublicHost, isSecretName, sinkName } from './js-security-values.js';
+import { isBuiltString, isDocumentWrite, isDynamic, isDynamicMarkup, isFalse, isGlobal, isMathRandom, isProcessEnv, isZero,
+  memberName, propertyKey, staticString, unwrap, walk } from './js-security-nodes.js';
 
 type Level = Finding['level'];
 type RuleId = 'eval' | 'child-process-injection' | 'vm-code-execution' | 'dom-xss' | 'tls-verification-disabled'
@@ -32,6 +34,8 @@ const catalog: Readonly<Record<RuleId, { readonly level: Level; readonly descrip
 };
 
 const shellCalls = new Set(['exec', 'execSync']);
+const hashCalls = new Set<string | undefined>(['createHash', 'createHmac']);
+const markupProperties = new Set<string | undefined>(['innerHTML', 'outerHTML']);
 const vmCalls = new Set(['runInThisContext', 'runInNewContext', 'runInContext']);
 const weakAlgorithms = new Set(['md5', 'sha1']);
 const jsSecurityRules = Object.entries(catalog).map(([id, { description }]) => ({ id, description }));
@@ -103,10 +107,10 @@ function inspectNode(node: Node, ancestors: readonly Node[], bindings: Bindings,
     case 'StringLiteral':
       if (ancestors.at(-1)?.type !== 'TSLiteralType') inspectUrl(node.value, node, report);
       return;
-    case 'TemplateLiteral':
-      if (node.expressions.length === 0 && node.quasis[0]?.value.cooked != null) {
-        inspectUrl(node.quasis[0].value.cooked, node, report);
-      }
+    case 'TemplateLiteral': {
+      const value = staticString(node);
+      if (value !== undefined) inspectUrl(value, node, report);
+    }
   }
 }
 
@@ -120,7 +124,7 @@ function inspectCall(node: Call, ancestors: readonly Node[], bindings: Bindings,
   if (isMathRandom(target)) return inspectRandom(node, ancestors, report);
   const method = memberName(target);
   const name = target.type === 'Identifier' ? target.name : method;
-  if (name === 'createHash' || name === 'createHmac') return inspectHash(node, report);
+  if (hashCalls.has(name)) return inspectHash(node, report);
   if (isDocumentWrite(target)) {
     if (args.some(isDynamicMarkup)) report('dom-xss', node,
       'document.write() with markup that is not a literal lets injected HTML run scripts in the page.');
@@ -134,13 +138,9 @@ function inspectCall(node: Call, ancestors: readonly Node[], bindings: Bindings,
   inspectImportedCall(node, resolveImport(target, bindings), report);
 }
 
-function isDynamicMarkup(node: Node): boolean {
-  return !isStatic(node) && !isSanitized(node);
-}
-
 function inspectEval(node: Call, report: Report): void {
   const [first] = node.arguments;
-  if (first !== undefined && !isStatic(first)) report('eval', node,
+  if (isDynamic(first)) report('eval', node,
     'eval() runs a string that is not a literal, so attacker-controlled input can execute as code.');
 }
 
@@ -167,7 +167,7 @@ function inspectImportedCall(node: Call, imported: Imported | undefined, report:
       + 'so metacharacters in those values can run arbitrary commands; use execFile or spawn with an argument array.');
     return;
   }
-  if (imported.module === 'vm' && vmCalls.has(imported.name) && first !== undefined && !isStatic(first)) {
+  if (imported.module === 'vm' && vmCalls.has(imported.name) && isDynamic(first)) {
     report('vm-code-execution', node, `vm.${imported.name}() executes code that is not a literal, and the vm module `
       + 'does not isolate untrusted code from the host process.');
   }
@@ -178,7 +178,7 @@ function inspectConstruct(node: Extract<Node, { type: 'NewExpression' }>, bindin
   if (isGlobal(target, 'Function')) return inspectFunctionConstructor(node.arguments, node, report);
   const imported = resolveImport(target, bindings);
   const [code] = node.arguments;
-  if (imported?.module === 'vm' && imported.name === 'Script' && code !== undefined && !isStatic(code)) {
+  if (imported?.module === 'vm' && imported.name === 'Script' && isDynamic(code)) {
     report('vm-code-execution', node, 'new vm.Script() compiles code that is not a literal, and the vm module '
       + 'does not isolate untrusted code from the host process.');
   }
@@ -186,31 +186,21 @@ function inspectConstruct(node: Extract<Node, { type: 'NewExpression' }>, bindin
 
 function inspectFunctionConstructor(args: readonly Node[], node: Node, report: Report): void {
   const body = args.at(-1);
-  if (body !== undefined && !isStatic(body)) report('eval', node,
+  if (isDynamic(body)) report('eval', node,
     'The Function constructor compiles a body that is not a literal, so attacker-controlled input can execute as code.');
 }
 
 function inspectAssignment(left: Node, right: Node, operator: string, node: Node, report: Report): void {
   const property = memberName(left);
-  if ((property === 'innerHTML' || property === 'outerHTML') && (operator === '=' || operator === '+=')) {
-    if (isDynamicMarkup(right)) report('dom-xss', node,
-      `Assigning markup that is not a literal to ${property} lets injected HTML run scripts in the page.`);
-    return;
-  }
-  if (property === 'rejectUnauthorized' && operator === '=' && isFalse(right)) {
+  if (markupProperties.has(property) && (operator === '=' || operator === '+=') && isDynamicMarkup(right)) {
+    report('dom-xss', node, `Assigning markup that is not a literal to ${property} lets injected HTML run scripts in the page.`);
+  } else if (property === 'rejectUnauthorized' && operator === '=' && isFalse(right)) {
     report('tls-verification-disabled', node, 'Setting rejectUnauthorized to false accepts any TLS certificate, '
       + 'which exposes the connection to man-in-the-middle attacks.');
-    return;
-  }
-  if (property === 'NODE_TLS_REJECT_UNAUTHORIZED' && operator === '=' && isProcessEnv(unwrap(left)) && isZero(right)) {
+  } else if (property === 'NODE_TLS_REJECT_UNAUTHORIZED' && operator === '=' && isProcessEnv(unwrap(left)) && isZero(right)) {
     report('tls-verification-disabled', node, 'NODE_TLS_REJECT_UNAUTHORIZED=0 disables certificate verification '
       + 'for every TLS connection in the process, exposing them to man-in-the-middle attacks.');
   }
-}
-
-function isZero(node: Node): boolean {
-  const value = unwrap(node);
-  return (value.type === 'StringLiteral' && value.value === '0') || (value.type === 'NumericLiteral' && value.value === 0);
 }
 
 function inspectUrl(value: string, node: Node, report: Report): void {
@@ -218,75 +208,4 @@ function inspectUrl(value: string, node: Node, report: Report): void {
   const host = /^http:\/\/(?:[^@/?#\s]*@)?(\[[^\]]*\]|[^/:?#\s]*)/.exec(value)?.[1]?.toLowerCase() ?? '';
   if (!isPublicHost(host)) return;
   report('http-url', node, `The plain HTTP URL to ${host} sends data unencrypted, so it can be read or altered in transit; use https.`);
-}
-
-/** A value fixed at write time: literals, expression-free templates and concatenations of those. */
-function isStatic(node: Node): boolean {
-  const value = unwrap(node);
-  switch (value.type) {
-    case 'StringLiteral': case 'NumericLiteral': case 'BooleanLiteral': case 'NullLiteral': case 'BigIntLiteral': case 'RegExpLiteral':
-      return true;
-    case 'TemplateLiteral':
-      return value.expressions.every(isStatic);
-    case 'BinaryExpression':
-      return value.operator === '+' && value.left.type !== 'PrivateName' && isStatic(value.left) && isStatic(value.right);
-    default:
-      return false;
-  }
-}
-
-/** A template with interpolations or a `+` concatenation whose parts are not all literal. */
-function isBuiltString(node: Node): boolean {
-  const value = unwrap(node);
-  return (value.type === 'TemplateLiteral' || (value.type === 'BinaryExpression' && value.operator === '+')) && !isStatic(value);
-}
-
-function staticString(node: Node): string | undefined {
-  const value = unwrap(node);
-  if (value.type === 'StringLiteral') return value.value;
-  if (value.type === 'TemplateLiteral' && value.expressions.length === 0) return value.quasis[0]?.value.cooked ?? undefined;
-  return undefined;
-}
-
-function isFalse(node: Node): boolean {
-  const value = unwrap(node);
-  return value.type === 'BooleanLiteral' && !value.value;
-}
-
-/** Markup passed through a function named like a sanitizer or escaper, such as DOMPurify.sanitize(html). */
-function isSanitized(node: Node): boolean {
-  const value = unwrap(node);
-  if (value.type !== 'CallExpression' && value.type !== 'OptionalCallExpression') return false;
-  const callee = unwrap(value.callee);
-  const name = callee.type === 'Identifier' ? callee.name : memberName(callee);
-  return name !== undefined && /sanitize|escape/i.test(name);
-}
-
-/** `eval`, `Function` or the same name read from globalThis, window, self or global. */
-function isGlobal(node: Node, name: string): boolean {
-  if (node.type === 'Identifier') return node.name === name;
-  if (memberName(node) !== name || (node.type !== 'MemberExpression' && node.type !== 'OptionalMemberExpression')) return false;
-  const object = unwrap(node.object);
-  return object.type === 'Identifier' && ['globalThis', 'window', 'self', 'global'].includes(object.name);
-}
-
-function isMathRandom(node: Node): boolean {
-  if (memberName(node) !== 'random' || (node.type !== 'MemberExpression' && node.type !== 'OptionalMemberExpression')) return false;
-  const object = unwrap(node.object);
-  return object.type === 'Identifier' && object.name === 'Math';
-}
-
-function isDocumentWrite(node: Node): boolean {
-  const name = memberName(node);
-  if ((name !== 'write' && name !== 'writeln') || (node.type !== 'MemberExpression' && node.type !== 'OptionalMemberExpression')) return false;
-  const object = unwrap(node.object);
-  return isGlobal(object, 'document');
-}
-
-function isProcessEnv(node: Node): boolean {
-  if (node.type !== 'MemberExpression' && node.type !== 'OptionalMemberExpression') return false;
-  const env = unwrap(node.object);
-  if (memberName(env) !== 'env' || (env.type !== 'MemberExpression' && env.type !== 'OptionalMemberExpression')) return false;
-  const process = unwrap(env.object);
-  return process.type === 'Identifier' && process.name === 'process';
 }

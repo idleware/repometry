@@ -93,7 +93,7 @@ export class GitReportReader implements ReportReader {
   }
 
   private async reportIds(tree: string): Promise<string[]> {
-    return (await gitTreeFiles(this.directory, tree, 'commits')).flatMap(({ path }) => {
+    return (await gitTreeFiles(this.directory, tree, { prefix: 'commits' })).flatMap(({ path }) => {
       const id = /^commits\/([a-f0-9]+)\/report\.json$/.exec(path)?.[1];
       return id && validSubjectId('commit', id) ? [id] : [];
     });

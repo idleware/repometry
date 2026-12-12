@@ -29,6 +29,7 @@ export async function hexPackageReader(project: string | undefined) {
 const literal = '(?:<<"([^"\\\\]*)">>|"([^"\\\\]*)")';
 const fieldPattern = new RegExp('^\\s*\\{\\s*' + literal + '\\s*,([\\s\\S]*)\\}\\s*$');
 const stringPattern = new RegExp('^' + literal + '$');
+const nesting = new Map([['{', 1], ['[', 1], ['(', 1], ['}', -1], [']', -1], [')', -1]]);
 
 function unquote(raw: string): string | undefined {
   const match = stringPattern.exec(raw.trim());
@@ -43,6 +44,16 @@ function licenseList(raw: string): string | undefined {
   return allDeclaredLicenses(names);
 }
 
+/** Records a name, version or licenses term; false when the term repeats. */
+function addField(slots: Map<string, string | undefined>, term: string): boolean {
+  const field = fieldPattern.exec(term.trim());
+  const key = field?.[1] ?? field?.[2];
+  if (key !== 'name' && key !== 'version' && key !== 'licenses') return true;
+  if (slots.has(key)) return false;
+  slots.set(key, key === 'licenses' ? licenseList(field![3]!) : unquote(field![3]!));
+  return true;
+}
+
 function hexMetadata(text: string): { name?: string; version?: string; license?: string } | undefined {
   const slots = new Map<string, string | undefined>();
   let depth = 0;
@@ -50,15 +61,10 @@ function hexMetadata(text: string): { name?: string; version?: string; license?:
   const tokens = /"(?:\\[\s\S]|[^"\\])*"|'(?:\\[\s\S]|[^'\\])*'|%[^\r\n]*|[{}\[\]()]|\.(?=\s|$)/g;
   for (const token of text.matchAll(tokens)) {
     const value = token[0];
-    if (value === '{' || value === '[' || value === '(') depth++;
-    else if (value === '}' || value === ']' || value === ')') depth--;
-    else if (value === '.' && depth === 0) {
-      const field = fieldPattern.exec(text.slice(start, token.index).trim());
+    depth += nesting.get(value) ?? 0;
+    if (value === '.' && depth === 0) {
+      if (!addField(slots, text.slice(start, token.index))) return undefined;
       start = token.index + 1;
-      const key = field?.[1] ?? field?.[2];
-      if (key !== 'name' && key !== 'version' && key !== 'licenses') continue;
-      if (slots.has(key)) return undefined;
-      slots.set(key, key === 'licenses' ? licenseList(field![3]!) : unquote(field![3]!));
     }
     if (depth < 0 || depth > 128) return undefined;
   }

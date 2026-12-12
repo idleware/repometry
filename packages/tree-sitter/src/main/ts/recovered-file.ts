@@ -14,7 +14,7 @@ export function extractRecovered(path: string, tree: Tree, source: SourceLines, 
   const damaged = damagedSyntax(root);
   const { scopes, omitted } = recoveredScopes(root, grammar, damaged);
   // A root error can leave fragments between recognizable declarations. Only their structures are reliable.
-  const facts = scanClones(path, tree, source, grammar, limits, scopes.length && !outerError ? damaged : false);
+  const facts = scanClones(path, tree, source, grammar, { limits, damaged: scopes.length && !outerError ? damaged : false });
   const measured = scopes.length ? new Structure(grammar, source, facts.codeLines).measureRecovered(scopes) : undefined;
   const structure = measured && (measured.functions || measured.classes)
     ? { path, ...measured, ...facts }

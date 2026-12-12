@@ -1,14 +1,13 @@
-import { canonicalMetricId, definitions } from '@repometry/core/internal/model/measurement.js';
-import { isRecord } from '@repometry/core/internal/model/plugin-data.js';
+import { canonicalMetricId } from '@repometry/core/internal/model/measurement.js';
 import { qualitySummary } from '@repometry/core/internal/model/quality-summary.js';
 import { dependencyCounts } from './dependencies.js';
 import { securityCounts } from './security-summary.js';
 import { compareHistoryEntries } from '../wire/public-history-model.js';
-import type { PublicHistoryEntry } from '../wire/public-history-model.js';
 import { inspectionProfileDigest } from './inspection-context.js';
 import { reportRevision } from '../validation/report.js';
 import type { Report } from '../validation/report.js';
-import { canonicalMetricDescriptor, metricProjection, unavailableStructureMetrics } from './metric-values.js';
+import { canonicalMetricDescriptor, metricProjection } from './metric-values.js';
+import { historyEntry } from './history-entry.js';
 
 import { summarySchema } from '../wire/summary-model.js';
 import type { CommitSummary, MetricDescriptor, RepositorySummary } from '../wire/summary-model.js';
@@ -105,38 +104,4 @@ export function repositorySummary(rows: readonly CommitSummary[], pullReviewCoun
     ...(includePrivateMetrics && privateMetrics.size ? { privateMetrics: [...privateMetrics] } : {}),
     ...(pullReviewCount === undefined ? {} : { pullReviewCount }),
   };
-}
-
-function historyEntry(report: Report): PublicHistoryEntry {
-  let lines: number | null = null;
-  let functions: number | null = null;
-  let maxComplexity: number | null = null;
-  let lineCoverage: PublicHistoryEntry['lineCoverage'] = null;
-  for (const item of report.measurements) {
-    if (item.value === null || item.value < 0) continue;
-    if (item.target === 'file' && Number.isSafeInteger(item.value)) {
-      if (item.definition === definitions.lines) lines = (lines ?? 0) + item.value;
-      if (item.definition === definitions.functions) functions = (functions ?? 0) + item.value;
-    }
-    if (item.target === 'function' && canonicalMetricId(item.definition) === definitions.complexity && Number.isSafeInteger(item.value)) {
-      maxComplexity = Math.max(maxComplexity ?? 0, item.value);
-    }
-    if (item.target === 'repository' && item.definition === definitions.coverage && item.covered !== undefined && item.total !== undefined && item.total > 0) {
-      lineCoverage = { covered: item.covered, total: item.total };
-    }
-  }
-  const unmeasured = new Set<string>();
-  for (const file of report.pluginData?.inventory ?? []) {
-    if (file.unmeasured?.length) for (const id of unavailableStructureMetrics(file)) unmeasured.add(id);
-  }
-  const measured = (id: string, value: number | null) => unmeasured.has(id) ? null : value;
-  const window = report.appliedConfig.churnWindow;
-  const endingAt = isRecord(window) && typeof window.endingAt === 'string' ? window.endingAt : '';
-  const committedAt = Date.parse(report.committedAt ?? endingAt);
-  const generatedAt = Date.parse(report.generatedAt);
-  const { files, parsed, recovered } = report.scope;
-  return { sha: report.subject.id, generatedAt: Number.isFinite(generatedAt) ? new Date(generatedAt).toISOString() : '',
-    ...(Number.isFinite(committedAt) ? { committedAt: new Date(committedAt).toISOString() } : {}), status: report.status,
-    files, parsed, ...(recovered ? { recovered } : {}), lines: measured(definitions.lines, lines),
-    functions: measured(definitions.functions, functions), maxComplexity: measured(definitions.complexity, maxComplexity), lineCoverage };
 }

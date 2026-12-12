@@ -4,7 +4,7 @@ import { loadPlugins } from '../../../main/ts/compose/load-plugins.js';
 
 /** An official plugin package that runs only when listed in `plugins`, loaded as the config loads it. */
 export async function optionalPlugin(name: string) {
-  const [plugin] = await loadPlugins([name], process.cwd(), undefined);
+  const [plugin] = await loadPlugins([name], { root: process.cwd() });
   return plugin!;
 }
 

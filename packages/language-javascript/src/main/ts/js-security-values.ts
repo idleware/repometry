@@ -1,5 +1,5 @@
 import type { Node } from '@babel/types';
-import { memberName, propertyKey, unwrap } from './js-security-bindings.js';
+import { memberName, propertyKey, unwrap } from './js-security-nodes.js';
 
 const secretWords = new Set(['token', 'secret', 'password', 'passwd', 'passphrase', 'nonce', 'salt', 'otp']);
 const keyQualifiers = new Set(['api', 'private', 'session', 'access', 'auth', 'encryption', 'signing', 'crypto', 'master']);

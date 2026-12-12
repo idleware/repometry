@@ -96,13 +96,24 @@ export function dependencyCounts(report: Report): DependencyCounts | undefined {
   if (sources === undefined) return report.dependencyInventoryEmpty ? { total: 0, inputs: 0, withFindings: 0 } : undefined;
   const scan = reportAdvisories(report.pluginData?.products);
   const affected = new Set(scan?.state === 'checked' ? scan.links.map(({ source, package: id }) => packageKey(source, id)) : []);
+  const names = legalFindingNames(report.findings);
+  const { total, direct, withFindings } = countPackages(sources, names, affected);
+  return { total, ...(direct === undefined ? {} : { direct }), inputs: sources.length, withFindings, ...advisoryCounts(scan) };
+}
+
+function legalFindingNames(findings: Report['findings']): ReadonlyMap<string, ReadonlySet<string>> {
   const found = new Map<string, Set<string>>();
-  for (const finding of report.findings ?? []) {
+  for (const finding of findings ?? []) {
     if (finding.category !== 'legal' || finding.path === undefined || finding.anchor === undefined || finding.anchor === '(file)') continue;
     const names = found.get(finding.path);
     if (names) names.add(finding.anchor);
     else found.set(finding.path, new Set([finding.anchor]));
   }
+  return found;
+}
+
+function countPackages(sources: readonly DependencySource[], found: ReadonlyMap<string, ReadonlySet<string>>,
+  affected: ReadonlySet<string>) {
   let total = 0;
   let direct: number | undefined;
   let withFindings = 0;
@@ -114,12 +125,16 @@ export function dependencyCounts(report: Report): DependencyCounts | undefined {
       if (names?.has(item.name) || (item.id !== undefined && affected.has(packageKey(index, item.id)))) withFindings++;
     }
   }
-  return { total, ...(direct === undefined ? {} : { direct }), inputs: sources.length, withFindings,
-    ...(scan === undefined ? {} : { advisoryStatus: scan.state, advisoryUnchecked: scan.unchecked,
-      ...(scan.groups === undefined ? {} : { advisoryGroups: scan.groups }),
-      ...(scan.outsideGroups === undefined ? {} : { advisoryOutsideGroups: scan.outsideGroups }),
-      ...(scan.state === 'checked' ? { vulnerable: scan.links.length, advisoryCheckedAt: scan.checkedAt }
-        : { advisoryReason: scan.reason }) }) };
+  return { total, direct, withFindings };
+}
+
+function advisoryCounts(scan: ReturnType<typeof reportAdvisories>) {
+  if (scan === undefined) return {};
+  return { advisoryStatus: scan.state, advisoryUnchecked: scan.unchecked,
+    ...(scan.groups === undefined ? {} : { advisoryGroups: scan.groups }),
+    ...(scan.outsideGroups === undefined ? {} : { advisoryOutsideGroups: scan.outsideGroups }),
+    ...(scan.state === 'checked' ? { vulnerable: scan.links.length, advisoryCheckedAt: scan.checkedAt }
+      : { advisoryReason: scan.reason }) };
 }
 
 function packageKey(source: number, id: string): string {

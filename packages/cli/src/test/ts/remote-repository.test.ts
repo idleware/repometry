@@ -105,15 +105,15 @@ test('a remote config uses installed plugins and cannot follow paths into extern
   for (const metadataOnly of [false, true]) {
     await assert.rejects(readConfig(root, input, metadataOnly), /installed plugin from @repometry or a trusted --config/);
     for (const use of ['docker:example', 'npm:semver', 'missing-plugin']) {
-      await assert.rejects(loadConfig({ plugins: [use] }, root, file, metadataOnly, undefined, { remote: true }),
+      await assert.rejects(loadConfig({ plugins: [use] }, { root, file, metadataOnly, remote: true }),
         /installed plugin from @repometry or a trusted --config/);
     }
   }
-  const official = await loadConfig({ plugins: ['npm:@repometry/advisories'] }, root, file, true, undefined, { remote: true });
+  const official = await loadConfig({ plugins: ['npm:@repometry/advisories'] }, { root, file, metadataOnly: true, remote: true });
   assert.ok(official.plugins.some(({ id }) => id === 'advisories'));
   for (const plugin of [{ use: '@repometry/advisories', options: { baseUrl: 'https://mirror.example' } },
     { use: 'npm:@repometry/registry', options: { mirrors: { npm: 'https://mirror.example' } } }]) {
-    await assert.rejects(loadConfig({ plugins: [plugin] }, root, file, false, undefined, { remote: true }), /trusted --config/);
+    await assert.rejects(loadConfig({ plugins: [plugin] }, { root, file, remote: true }), /trusted --config/);
   }
   const config = await readConfig(root, { ...input, flag: key => key === 'no-config' });
   assert.deepEqual(config.exclude, []);

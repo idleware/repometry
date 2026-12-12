@@ -16,7 +16,7 @@ export function readLocalSources(repository: string, cache = cacheRoot()) {
       const key = revision + '\0' + path;
       let oid = known.get(key);
       if (oid === undefined) {
-        oid = gitTreeFiles(repository, revision, path).then(entries => entries.find(entry => entry.path === path)?.oid).catch(error => {
+        oid = gitTreeFiles(repository, revision, { prefix: path }).then(entries => entries.find(entry => entry.path === path)?.oid).catch(error => {
           known.delete(key);
           if (error instanceof Error && 'code' in error && typeof error.code === 'number') return undefined;
           throw error;

@@ -6,13 +6,16 @@ import { savedCoverageEvidence, savedLicenseEvidence, savedScannerEvidence } fro
 import { licenseDependencyInventory } from '@repometry/core/internal/model/license-evidence.js';
 import { isRecord } from '@repometry/core/internal/model/plugin-data.js';
 import { comparePaths, digest } from '@repometry/core/internal/model/snapshot.js';
-import { directoryOf, readTree, rowExpander, writeDirectory } from './report-directory.js';
+import { directoryOf, writeDirectory } from './report-directory.js';
 import type { FileNode } from './report-directory.js';
 import { objectId, objectName } from './report-objects.js';
-import type { ObjectSource, Row } from './report-objects.js';
+import type { Row } from './report-objects.js';
+import { mapEntries, mapParts } from './report-parts.js';
 
 export { ObjectCache, ObjectError, matchesObjectId, objectBucket, objectPath, objectText, storedObjects } from './report-objects.js';
 export type { ObjectSource } from './report-objects.js';
+export { mapParts } from './report-parts.js';
+export { rebuildReport } from './report-restore.js';
 
 /**
  * A saved report keeps per-file rows in content-addressed objects, so an unchanged file version is stored once
@@ -138,62 +141,6 @@ export function splitReport(report: Row, measurementRuns?: readonly MeasurementR
   return { stored: { profile, tree, ...(Object.keys(products).length ? { products } : {}), report: stored }, objects, verificationObjects, byPath };
 }
 
-/** Rebuilds the exact report a commit record was split from. */
-export async function rebuildReport(stored: unknown, source: ObjectSource, verify = false,
-  measurementGroups?: (readonly Row[])[]): Promise<Readonly<Record<string, unknown>>> {
-  if (!isRecord(stored) || typeof stored.profile !== 'string' || typeof stored.tree !== 'string' || !isRecord(stored.report)) {
-    throw new Error('Invalid stored report');
-  }
-  if (stored.products !== undefined && !isRecord(stored.products)) throw new Error('Invalid stored report products');
-  const products = Object.entries(stored.products ?? {});
-  const ids = products.map(([slot, id]) => {
-    if (!slot.startsWith('products/') || typeof id !== 'string') throw new Error('Invalid stored report product');
-    return id;
-  });
-  const [[profile, ...rows], files] = await Promise.all([source.read([stored.profile, ...ids], verify), readTree(stored.tree, source, verify)]);
-  const shared = new Map(products.map(([slot], index) => [slot, rows[index]]));
-  const config = isRecord(profile) ? profile.appliedConfig : undefined;
-  if (!isRecord(profile) || !isRecord(config)) throw new Error('Invalid stored report profile');
-  const catalog = isRecord(profile.catalog) ? profile.catalog : {};
-  const expand = rowExpander(files, source.rowsWithPath, measurementGroups);
-  return mapParts(stored.report, {
-    list: (slot, entries) => shared.has(slot) ? shared.get(slot) : expand(slot, entries),
-    config: value => ({ ...config, ...(isRecord(value) ? value : {}) }),
-    definitions: () => profile.definitions,
-    catalog: (key, value) => Object.hasOwn(catalog, key) ? catalog[key] : value,
-  });
-}
-
-interface Parts {
-  /** A list whose rows may name a file, under the slot its rows take in file objects. */
-  list(slot: string, rows: unknown): unknown;
-  config(value: unknown): unknown;
-  definitions(value: unknown): unknown;
-  /** A plugin catalog entry: everything in plugin data besides products and inventory. */
-  catalog(key: string, value: unknown): unknown;
-}
-
-/** The one place that knows which parts of a report are per file, per profile or per commit. */
-export function mapParts(report: Readonly<Record<string, unknown>>, parts: Parts): Record<string, unknown> {
-  return mapEntries(report, (key, value) => {
-    switch (key) {
-      case 'appliedConfig': return parts.config(value);
-      case 'definitions': return parts.definitions(value);
-      case 'measurements':
-      case 'diagnostics':
-      case 'findings':
-      case 'ruleSkips': return parts.list(key, value);
-      case 'pluginData': return isRecord(value) ? mapEntries(value, (name, item) => mapPluginPart(name, item, parts)) : value;
-      default: return value;
-    }
-  });
-}
-
-function mapPluginPart(name: string, item: unknown, parts: Parts): unknown {
-  if (name === 'products') return isRecord(item) ? mapEntries(item, (contract, rows) => parts.list(`products/${contract}`, rows)) : item;
-  return name === 'inventory' ? parts.list(name, item) : parts.catalog(name, item);
-}
-
 function appendFileRange(entries: unknown[], file: number): void {
   const previous = entries.at(-1);
   if (Array.isArray(previous) && previous[0] + previous[1] === file) previous[1]++;
@@ -240,8 +187,4 @@ function liftMeasurements(rows: readonly Row[], runs: readonly MeasurementRun[],
     appendFileRange(entries, file);
   }
   return entries;
-}
-
-function mapEntries(value: Readonly<Record<string, unknown>>, map: (key: string, item: unknown) => unknown): Record<string, unknown> {
-  return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, map(key, item)]));
 }

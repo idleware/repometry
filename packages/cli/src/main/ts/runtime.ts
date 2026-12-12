@@ -36,7 +36,7 @@ export function createRepometry(distribution: Distribution = slimDistribution) {
 
 async function pluginInputs(plugins: readonly PluginInput[] | undefined, directory: string, workingTree: boolean,
   distribution: Distribution) {
-  if (!plugins?.length) return loadPlugins([], directory, undefined, false, distribution);
+  if (!plugins?.length) return loadPlugins([], { root: directory, distribution });
   const root = await realpath(workingTree ? directory : await gitRoot(directory));
-  return loadPlugins(plugins, root, undefined, false, distribution);
+  return loadPlugins(plugins, { root, distribution });
 }

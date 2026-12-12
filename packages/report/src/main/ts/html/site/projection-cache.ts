@@ -194,24 +194,8 @@ export class ProjectionBlocks {
     for (const { id, positions } of entry.blocks) {
       if (!/^[a-f0-9]{64}$/.test(id)) return undefined;
       let block = this.loaded.get(id);
-      if (block === undefined) {
-        const bytes = await readFrame(this.path(id));
-        const rows: unknown = bytes !== undefined && digest(bytes) === id ? deserialize(bytes) : undefined;
-        if (bytes === undefined || !Array.isArray(rows) || rows.length !== positions.length) {
-          this.written.delete(id);
-          this.damaged.add(id);
-          return undefined;
-        }
-        block = { rows, size: bytes.length };
-        this.loaded.set(id, block);
-        this.loadedBytes += block.size;
-        for (const [oldest, cached] of this.loaded) {
-          if (this.loadedBytes <= 16 * 1024 * 1024) break;
-          this.loaded.delete(oldest);
-          this.loadedBytes -= cached.size;
-        }
-      }
-      if (block.rows.length !== positions.length) return undefined;
+      if (block === undefined) block = this.cacheBlock(id, await readFrame(this.path(id)), positions.length);
+      if (block === undefined || block.rows.length !== positions.length) return undefined;
       for (let i = 0; i < positions.length; i++) {
         const row = block.rows[i];
         if (!isInspectionRecord(row)) return undefined;
@@ -219,6 +203,24 @@ export class ProjectionBlocks {
       }
     }
     return records;
+  }
+
+  private cacheBlock(id: string, bytes: Buffer | undefined, rowCount: number) {
+    const rows: unknown = bytes !== undefined && digest(bytes) === id ? deserialize(bytes) : undefined;
+    if (bytes === undefined || !Array.isArray(rows) || rows.length !== rowCount) {
+      this.written.delete(id);
+      this.damaged.add(id);
+      return undefined;
+    }
+    const block = { rows, size: bytes.length };
+    this.loaded.set(id, block);
+    this.loadedBytes += block.size;
+    for (const [oldest, cached] of this.loaded) {
+      if (this.loadedBytes <= 16 * 1024 * 1024) break;
+      this.loaded.delete(oldest);
+      this.loadedBytes -= cached.size;
+    }
+    return block;
   }
 
   private path(id: string): string {
@@ -259,8 +261,16 @@ function cachedProjection(frame: Buffer | undefined, subject: Subject, languages
   }
 }
 
-export async function prepareProjection(session: ExportReportReader, subject: Subject, options: InspectionOptions,
-  cache: string, blocks: ProjectionBlocks, readAdvisory: ReportReader['readAdvisory']): Promise<PreparedProjection> {
+interface ProjectionContext {
+  readonly session: ExportReportReader;
+  readonly options: InspectionOptions;
+  readonly cache: string;
+  readonly blocks: ProjectionBlocks;
+  readonly readAdvisory: ReportReader['readAdvisory'];
+}
+
+export async function prepareProjection(subject: Subject,
+  { session, options, cache, blocks, readAdvisory }: ProjectionContext): Promise<PreparedProjection> {
   const source = await session.open(subject);
   const { contents } = source;
   const path = join(cache, 'inspections', contents.slice(0, 2), contents + '.gz');

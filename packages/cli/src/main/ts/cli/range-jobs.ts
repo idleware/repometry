@@ -209,7 +209,7 @@ export async function analyzeCommits(commits: readonly string[], options: RangeO
       const inspectCommit = rangeInspector(inspection, config, () => fileThreads(configuration, cores, distribution));
       await inspectCommits(pending, inspectCommit, () => signal.aborted, record);
     } else if (!signal.aborted) {
-      await runWorkers(pending, new RangePlan(pending.length, limit), inspection, configuration, signal, record, cores);
+      await runWorkers(pending, { plan: new RangePlan(pending.length, limit), inspection, configuration, signal, record, cores });
     }
     const results = collectOutcomes(commits, outcomes);
     if (results.analyzed.length || results.skipped.length) {
@@ -263,8 +263,14 @@ const gib = (bytes: number) => `${(bytes / 1024 ** 3).toFixed(1)} GiB`;
  * Runs one worker process per admitted share. Each reply carries the worker's memory; the plan then hands the worker its
  * next commit, may stop it to leave memory for the others, and admits more workers while they fit.
  */
-function runWorkers(commits: readonly string[], plan: RangePlan, inspection: RangeInspection, configuration: RangeConfiguration,
-  signal: AbortSignal, record: (outcome: CommitOutcome) => void, cores: number): Promise<void> {
+function runWorkers(commits: readonly string[], { plan, inspection, configuration, signal, record, cores }: {
+  readonly plan: RangePlan;
+  readonly inspection: RangeInspection;
+  readonly configuration: RangeConfiguration;
+  readonly signal: AbortSignal;
+  readonly record: (outcome: CommitOutcome) => void;
+  readonly cores: number;
+}): Promise<void> {
   const live = new Set<ChildProcess>();
   const threads = new ThreadShares(cores);
   let noted = false;

@@ -1,9 +1,11 @@
-import { advisoryLabel, advisoryLevel, dependencyPackageUrl, osvSource, packageUrl, versionedPackageUrl } from '@repometry/core/internal/dependencies.js';
-import type { AdvisoryLevel, AdvisoryLink, AdvisoryRecord, AdvisoryReference, AdvisoryResult, Dependency, DependencySource } from '@repometry/core/internal/dependencies.js';
+import { advisoryLabel, advisoryLevel, osvSource } from '@repometry/core/internal/dependencies.js';
+import type { AdvisoryLevel, AdvisoryLink, AdvisoryRecord, AdvisoryReference, AdvisoryResult, DependencySource } from '@repometry/core/internal/dependencies.js';
 import { comparePaths } from '@repometry/core/internal/inputs.js';
 import { osvBatchSize, osvRequestTimeout } from './osv.js';
 import { GoDatabase, goDatabaseTimeout } from './go-database.js';
 import { AdvisorySession } from './lookup.js';
+import { targets } from './scan-targets.js';
+import type { Target } from './scan-targets.js';
 
 export const advisoryRule = 'vulnerable-dependency';
 
@@ -26,53 +28,10 @@ export interface AdvisoryScan {
   readonly diagnostic?: string;
 }
 
-interface Target {
-  readonly source: number;
-  readonly path: string;
-  readonly dependency: Dependency & { readonly id: string; readonly version: string };
-  readonly packageUrl: string;
-  readonly purl: string;
-  readonly go: boolean;
-}
-
 /** The advisories found for each target of one source (the OSV API or the Go export), or why the source failed. */
 type Part = { readonly targets: readonly Target[] } & (
   | { readonly found: ReadonlyMap<Target, readonly AdvisoryRecord[]>; readonly undecided: number }
   | { readonly reason: string });
-
-function hasPublicOrigin(source: DependencySource, row: Dependency, origins: ReadonlyMap<string, ReadonlySet<string>>): boolean {
-  if (source.format || source.lockfile === undefined || row.source !== 'registry' || row.id === undefined) return false;
-  // npm's own lockfile reader only calls the default public registry a registry. Yarn, pnpm and Bun readers call any
-  // registry a registry, so their packages need the lockfile's proof like every other format.
-  if (source.lockfile.ecosystem === 'npm' && /^npm(?:-|$)/.test(source.lockfile.format)) return true;
-  // Cargo's reader adds a source qualifier to IDs from every non-default origin.
-  if (source.lockfile.ecosystem === 'cargo') return row.id.startsWith('pkg:cargo/') && !row.id.includes('?');
-  return origins.get(source.path)?.has(row.id) === true;
-}
-
-function targets(sources: readonly DependencySource[], origins: ReadonlyMap<string, ReadonlySet<string>>, include: (path: string) => boolean,
-  groups: readonly string[] | undefined) {
-  const selected = groups === undefined ? undefined : new Set(groups);
-  let outsideGroups = 0;
-  const eligible = sources.flatMap((source, index): Target[] => {
-    if (!include(source.path)) return [];
-    return source.packages.flatMap(row => {
-      if (selected !== undefined && row.groups.length > 0 && !row.groups.some(label => selected.has(label))) {
-        outsideGroups++;
-        return [];
-      }
-      if (row.id === undefined || row.version === undefined) return [];
-      // A Go module path does not show whether the module is private, so Go modules are matched on this machine.
-      const go = !source.format && source.lockfile?.ecosystem === 'go' && row.source !== 'path';
-      if (!go && !hasPublicOrigin(source, row, origins)) return [];
-      const base = go ? packageUrl('golang', row.name) : dependencyPackageUrl(source, row);
-      const purl = base === undefined ? undefined : versionedPackageUrl(base, row.version);
-      return purl === undefined || base === undefined ? [] : [{ source: index, path: source.path,
-        dependency: { ...row, id: row.id, version: row.version }, packageUrl: base, purl, go }];
-    });
-  });
-  return { eligible, outsideGroups };
-}
 
 type Lookup = Pick<AdvisorySession, 'query' | 'record'>;
 type Database = Pick<GoDatabase, 'index'>;
@@ -81,8 +40,7 @@ async function matchedAdvisories(lookup: Lookup, matches: Iterable<readonly Advi
   signal: AbortSignal) {
   const refs = new Map<string, AdvisoryReference>();
   for (const batch of matches) for (const ref of batch) {
-    const previous = refs.get(ref.id);
-    if (!previous || Date.parse(ref.modified) > Date.parse(previous.modified)) refs.set(ref.id, ref);
+    if (isNewer(ref, refs.get(ref.id))) refs.set(ref.id, ref);
   }
   const records = new Map<string, AdvisoryRecord>();
   const queue = [...refs.values()];
@@ -154,9 +112,8 @@ export async function scanAdvisories(sources: readonly DependencySource[], origi
   const total = sources.reduce((count, source) => count + source.packages.length, 0);
   const scope = groups === undefined ? {} : { groups, ...(outsideGroups ? { outsideGroups } : {}) };
   if (eligible.length === 0) {
-    const reason = outsideGroups > 0 && outsideGroups === total ? 'All dependencies are outside the configured groups'
-      : 'No dependencies that can be checked' + (outsideGroups > 0 ? ' within the configured groups' : '');
-    return { result: { source: osvSource, state: 'not-checked', unchecked: total, reason, ...scope }, findings: [], records: [] };
+    return { result: { source: osvSource, state: 'not-checked', unchecked: total, reason: noTargetsReason(outsideGroups, total), ...scope },
+      findings: [], records: [] };
   }
   const api = eligible.filter(({ go }) => !go);
   const go = eligible.filter(({ go }) => go);
@@ -167,6 +124,21 @@ export async function scanAdvisories(sources: readonly DependencySource[], origi
   }
   const found = new Map(parts.flatMap(part => 'found' in part ? [...part.found] : []));
   const skipped = parts.reduce((count, part) => count + ('found' in part ? part.undecided : part.targets.length), 0);
+  const { records, links, findings } = advisoryFindings(eligible, found);
+  const diagnostic = failed.map(({ targets, reason }) =>
+    `Advisories not checked for ${targets.length} ${targets.length === 1 ? 'dependency' : 'dependencies'}: ${reason}`).join('; ');
+  return { result: { source: osvSource, state: 'checked', checkedAt: new Date().toISOString(),
+    unchecked: total - eligible.length + skipped, links, ...scope }, findings,
+  records: [...records.values()].sort((a, b) => comparePaths(a.id, b.id)), ...diagnostic ? { diagnostic } : {} };
+}
+
+function noTargetsReason(outsideGroups: number, total: number): string {
+  if (outsideGroups > 0 && outsideGroups === total) return 'All dependencies are outside the configured groups';
+  return 'No dependencies that can be checked' + (outsideGroups > 0 ? ' within the configured groups' : '');
+}
+
+/** One finding per package URL and advisory, the newest copy of each advisory, and each target's advisory ids. */
+function advisoryFindings(eligible: readonly Target[], found: ReadonlyMap<Target, readonly AdvisoryRecord[]>) {
   const records = new Map<string, AdvisoryRecord>();
   const links: AdvisoryLink[] = [];
   const findings: AdvisoryFinding[] = [];
@@ -178,19 +150,18 @@ export async function scanAdvisories(sources: readonly DependencySource[], origi
     links.push({ source: target.source, package: target.dependency.id, ids });
     for (const id of ids) {
       const advisory = advisories.get(id)!;
-      const previous = records.get(id);
-      if (!previous || Date.parse(advisory.modified) > Date.parse(previous.modified)) records.set(id, advisory);
+      if (isNewer(advisory, records.get(id))) records.set(id, advisory);
       const key = target.purl + '\0' + id;
       if (reported.has(key)) continue;
       reported.add(key);
       findings.push(findingFor(target, advisory));
     }
   }
-  const diagnostic = failed.map(({ targets, reason }) =>
-    `Advisories not checked for ${targets.length} ${targets.length === 1 ? 'dependency' : 'dependencies'}: ${reason}`).join('; ');
-  return { result: { source: osvSource, state: 'checked', checkedAt: new Date().toISOString(),
-    unchecked: total - eligible.length + skipped, links, ...scope }, findings,
-  records: [...records.values()].sort((a, b) => comparePaths(a.id, b.id)), ...diagnostic ? { diagnostic } : {} };
+  return { records, links, findings };
+}
+
+function isNewer(candidate: { readonly modified: string }, previous: { readonly modified: string } | undefined): boolean {
+  return !previous || Date.parse(candidate.modified) > Date.parse(previous.modified);
 }
 
 /** Allow a request window for each sequential query batch, plus one for advisory details. */

@@ -54,7 +54,7 @@ test('an advisory check with no public registry evidence completes without a req
   };
   await writeFile(join(directory, 'package-lock.json'), JSON.stringify({ lockfileVersion: 3, packages }));
   const fetch = t.mock.method(globalThis, 'fetch', () => { throw new Error('Unexpected network request'); });
-  const plugins = await loadPlugins([{ use: '@repometry/advisories' }], directory, undefined);
+  const plugins = await loadPlugins([{ use: '@repometry/advisories' }], { root: directory });
   const report = await inspectWithOptions({ directory, output, source: { workingTree: true }, plugins }, { recordChurn: false });
   assert.equal(fetch.mock.callCount(), 0);
   assert.equal(report.status, 'complete');
@@ -124,10 +124,10 @@ test('advisories is opt-in and persists shared records, finding locations and an
   const without = await inspectWithOptions(input, { recordChurn: false });
   assert.equal(requests, 0);
   assert.equal(reportAdvisories(without.pluginData?.products), undefined);
-  const existingPlugin = await loadPlugins([{ use: '@repometry/advisories' }], directory, undefined);
+  const existingPlugin = await loadPlugins([{ use: '@repometry/advisories' }], { root: directory });
   const inspect = async (plugins = existingPlugin) => inspectWithOptions({ ...input, plugins }, { recordChurn: false });
-  const newRun = async () => inspect(await loadPlugins([{ use: '@repometry/advisories' }], directory, undefined));
-  const excluded = await loadPlugins([{ use: '@repometry/advisories', exclude: ['package-lock.json'] }], directory, undefined);
+  const newRun = async () => inspect(await loadPlugins([{ use: '@repometry/advisories' }], { root: directory }));
+  const excluded = await loadPlugins([{ use: '@repometry/advisories', exclude: ['package-lock.json'] }], { root: directory });
   const scopedOut = await inspect(excluded);
   assert.equal(requests, 0);
   assert.equal(reportAdvisories(scopedOut.pluginData?.products)?.state, 'not-checked');
@@ -225,12 +225,12 @@ test('advisory groups filter native npm labels before querying and are saved wit
 
   const use = '@repometry/advisories';
   const input = { directory, output: join(root, 'data'), source: { workingTree: true } } as const;
-  const defaults = await loadPlugins([{ use }], directory, undefined);
+  const defaults = await loadPlugins([{ use }], { root: directory });
   const all = await inspectWithOptions({ ...input, plugins: defaults });
   assert.deepEqual([...requests[0]!].sort(), ['pkg:npm/development@1.0.0', 'pkg:npm/production@1.0.0']);
   assert.equal(reportAdvisories(all.pluginData?.products)?.groups, undefined);
 
-  const chosen = await loadPlugins([{ use, options: { groups: ['prod'] } }], directory, undefined);
+  const chosen = await loadPlugins([{ use, options: { groups: ['prod'] } }], { root: directory });
   const report = await inspectWithOptions({ ...input, plugins: chosen });
   assert.deepEqual(requests[1], ['pkg:npm/production@1.0.0']);
   const result = reportAdvisories(report.pluginData?.products);
@@ -244,7 +244,7 @@ test('advisory groups filter native npm labels before querying and are saved wit
   assert.ok(validateSummaryRow(row));
   assert.equal(validateSummaryRow({ ...row, dependencies: { ...row.dependencies, advisoryOutsideGroups: 2 } }), false);
 
-  const unmatched = await loadPlugins([{ use, options: { groups: ['production'] } }], directory, undefined);
+  const unmatched = await loadPlugins([{ use, options: { groups: ['production'] } }], { root: directory });
   const excluded = await inspectWithOptions({ ...input, plugins: unmatched });
   assert.equal(requests.length, 2);
   assert.equal(excluded.status, 'complete');
@@ -254,7 +254,7 @@ test('advisory groups filter native npm labels before querying and are saved wit
     groups: ['production'], outsideGroups: 2,
   });
   for (const groups of [[], ['prod', 'prod'], [''], [1], 'prod', null]) {
-    await assert.rejects(loadPlugins([{ use, options: { groups } }], directory, undefined), /@repometry\/advisories.*options\/groups/);
+    await assert.rejects(loadPlugins([{ use, options: { groups } }], { root: directory }), /@repometry\/advisories.*options\/groups/);
   }
 });
 
@@ -263,11 +263,11 @@ test('goDatabase options are checked against the advisories schema', async t => 
   t.after(() => rm(directory, { recursive: true, force: true }));
   const use = '@repometry/advisories';
   const goDatabase = { url: 'https://mirror.example/osv/Go/all.zip', cacheDir: '.cache/osv', maxAgeMinutes: 0, maxSizeMiB: 128 };
-  assert.ok((await loadPlugins([{ use, options: { baseUrl: 'https://mirror.example/osv', goDatabase } }], directory, undefined)).length > 0);
+  assert.ok((await loadPlugins([{ use, options: { baseUrl: 'https://mirror.example/osv', goDatabase } }], { root: directory })).length > 0);
   const invalid: JsonValue[] = [{ extra: true }, { url: 'mirror.example/go.zip' }, { url: 1 }, { cacheDir: '' }, { maxAgeMinutes: -1 },
     { maxAgeMinutes: 1.5 }, { maxSizeMiB: 0 }, { maxSizeMiB: 2048 }, { maxSizeMiB: '64' }, 'all.zip', null];
   for (const value of invalid) {
-    await assert.rejects(loadPlugins([{ use, options: { goDatabase: value } }], directory, undefined),
+    await assert.rejects(loadPlugins([{ use, options: { goDatabase: value } }], { root: directory }),
       /@repometry\/advisories.*options\/goDatabase/, JSON.stringify(value));
   }
 });

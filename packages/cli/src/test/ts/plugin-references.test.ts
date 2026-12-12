@@ -438,14 +438,14 @@ test('create records the tool versions it finds, and a plugin that requires a lo
       created++;
       return { operations: [], produces: [], tools: { linter: '2.0.0' } };
     } };
-  const [local] = await loadPlugins([manifest], setup.root, undefined);
+  const [local] = await loadPlugins([manifest], { root: setup.root });
   assert.deepEqual(local?.tools, { base: '1', linter: '2.0.0' });
   assert.equal(local?.unavailableReason, undefined);
-  const [cloned] = await loadPlugins([manifest], setup.root, undefined, false, undefined, true);
+  const [cloned] = await loadPlugins([manifest], { root: setup.root, clone: true });
   assert.equal(cloned?.unavailableReason, 'runs code from the repository, so it requires a local repository, not a clone of a URL');
   assert.equal(created, 1);
-  await assert.rejects(loadPlugins([{ ...manifest, create: () => ({ operations: [], produces: [], tools: { linter: '' } }) }], setup.root, undefined),
+  await assert.rejects(loadPlugins([{ ...manifest, create: () => ({ operations: [], produces: [], tools: { linter: '' } }) }], { root: setup.root }),
     { message: 'Config plugins/0/manifest/create must return tools as executable names and versions' });
-  await assert.rejects(loadPlugins([{ ...manifest, requires: { localRepository: false } } as never], setup.root, undefined),
+  await assert.rejects(loadPlugins([{ ...manifest, requires: { localRepository: false } } as never], { root: setup.root }),
     { message: /^Config plugins\/0\/manifest\/requires\/localRepository must be equal to constant/ });
 });

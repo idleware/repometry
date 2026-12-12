@@ -99,11 +99,13 @@ async function prepare(input: ExportWorkerInput): Promise<ExportWorkerResult> {
     }
     dependencies.add(path);
   }
-  const blocks = input.cache === undefined ? undefined : new ProjectionBlocks(input.cache);
   const readAdvisory = store.readAdvisory.bind(store);
+  const context = input.cache === undefined ? undefined : {
+    session, options, cache: input.cache, blocks: new ProjectionBlocks(input.cache), readAdvisory,
+  };
   for (const subject of input.subjects) {
-    if (input.cache !== undefined && blocks !== undefined) {
-      const current = await prepareProjection(session, subject, options, input.cache, blocks, readAdvisory).catch(error => {
+    if (context !== undefined) {
+      const current = await prepareProjection(subject, context).catch(error => {
         if (!hasCode(error, 'ENOENT')) throw error;
         return undefined;
       });

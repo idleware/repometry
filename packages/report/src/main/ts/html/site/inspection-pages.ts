@@ -31,6 +31,27 @@ function pageContent(base: string, events: string[]): Buffer {
   return Buffer.from('[' + JSON.stringify(Object.keys(rows)) + ',' + columns + ',[' + events.join(',') + ']]');
 }
 
+function groupChanges(changes: { set: InspectionRecords; drop: readonly string[] }, group: (key: string) => number) {
+  const groups = new Map<number, { set: Record<string, unknown>; drop: string[] }>();
+  function changed(key: string) {
+    const n = group(key);
+    if (!groups.has(n)) groups.set(n, { set: Object.create(null), drop: [] });
+    return groups.get(n)!;
+  }
+  for (const [key, value] of Object.entries(changes.set)) changed(key).set[key] = value;
+  for (const key of changes.drop) changed(key).drop.push(key);
+  return groups;
+}
+
+function resetPages(pages: Map<number, Page>, reset: Map<number, Record<string, unknown>>, records: InspectionRecords,
+  group: (key: string) => number): void {
+  for (const [key, value] of Object.entries(records)) {
+    const base = reset.get(group(key));
+    if (base) base[key] = value;
+  }
+  for (const [n, base] of reset) pages.set(n, { base: JSON.stringify(base), events: [], length: 0 });
+}
+
 /** A live request already selects one revision. Its page and path index travel in that response. */
 export function liveInspectionPage(asset: InspectionAsset): Buffer {
   const index = inspectionPathIndex([asset]);
@@ -75,16 +96,8 @@ export async function writePages(text: string, inspections: AsyncIterable<Inspec
     }
     const changes = !previous ? { set: records, drop: [] } : draft.changes?.base === previous.sha
       ? draft.changes : recordChanges(previous.records, records);
-    const groups = new Map<number, { set: Record<string, unknown>; drop: string[] }>();
-    function changed(key: string) {
-      const n = group(key);
-      if (!groups.has(n)) groups.set(n, { set: Object.create(null), drop: [] });
-      return groups.get(n)!;
-    }
-    for (const [key, value] of Object.entries(changes.set)) changed(key).set[key] = value;
-    for (const key of changes.drop) changed(key).drop.push(key);
     const reset = new Map<number, Record<string, unknown>>();
-    for (const [n, change] of groups) {
+    for (const [n, change] of groupChanges(changes, group)) {
       const page = pages.get(n);
       const event = page && JSON.stringify([change.set, change.drop]);
       if (page && event && page.length + event.length <= page.base.length && page.events.length < 256) {
@@ -95,13 +108,7 @@ export async function writePages(text: string, inspections: AsyncIterable<Inspec
         reset.set(n, Object.create(null));
       }
     }
-    if (reset.size) {
-      for (const [key, value] of Object.entries(records)) {
-        const base = reset.get(group(key));
-        if (base) base[key] = value;
-      }
-      for (const [n, base] of reset) pages.set(n, { base: JSON.stringify(base), events: [], length: 0 });
-    }
+    if (reset.size) resetPages(pages, reset, records, group);
     revisions.set(sha, [...pages.values()].map(page => [page, page.events.length]));
     previous = { sha, records };
   }

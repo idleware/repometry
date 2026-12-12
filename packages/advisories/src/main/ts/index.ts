@@ -12,10 +12,15 @@ import { publicRegistryOrigins } from './public-registry-origins.js';
 
 const scan: DataContract<AdvisoryScan> = { id: 'repometry.dependency-advisory-scan/v1',
   accepts: (value): value is AdvisoryScan => isRecord(value) && dependencyAdvisories.accepts(value.result)
-    && (value.failed === undefined || value.failed === true && value.result.state === 'not-checked')
-    && (value.diagnostic === undefined || typeof value.diagnostic === 'string' && value.result.state === 'checked')
+    && flagsMatch(value, value.result.state)
     && dependencyAdvisoryRecords.accepts(value.records)
     && findingResult.accepts({ measurements: [], findings: value.findings }) };
+
+/** Only a scan that checked nothing is marked failed, and only one that checked some explains the rest. */
+function flagsMatch({ failed, diagnostic }: Record<string, unknown>, state: string): boolean {
+  if (failed !== undefined && (failed !== true || state !== 'not-checked')) return false;
+  return diagnostic === undefined || (typeof diagnostic === 'string' && state === 'checked');
+}
 
 const linkSchema = {
   type: 'object', additionalProperties: false, required: ['source', 'package', 'ids'],

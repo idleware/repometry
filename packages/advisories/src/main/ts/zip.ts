@@ -49,12 +49,12 @@ export function zipEntries(bytes: Buffer, limit: number, include: (name: string)
     check((flags & 1) === 0 && (method === 0 || method === 8) && packed !== 0xffffffff && size !== 0xffffffff);
     total += size;
     if (total > limit) throw new RangeError('Zip contents exceed the limit');
-    entries.push({ name, read: () => entry(bytes, local, method, packed, size, crc) });
+    entries.push({ name, read: () => entry(bytes, { local, method, packed, size, crc }) });
   }
   return entries;
 }
 
-function entry(bytes: Buffer, local: number, method: number, packed: number, size: number, crc: number): Buffer {
+function entry(bytes: Buffer, { local, method, packed, size, crc }: Readonly<Record<'local' | 'method' | 'packed' | 'size' | 'crc', number>>): Buffer {
   check(local + 30 <= bytes.length && bytes.readUInt32LE(local) === 0x04034b50);
   const start = local + 30 + bytes.readUInt16LE(local + 26) + bytes.readUInt16LE(local + 28);
   check(start + packed <= bytes.length);

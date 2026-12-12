@@ -206,7 +206,7 @@ test('the limits of the built-in checks are plugin options, and the defaults kee
   const snapshot = workingSnapshot(['a', 'b'].map(name => ({ path: name + '.js', bytes: Buffer.from(copy(name)) })));
   const distribution = { bundled: [babelProvider] };
   const scan = async (plugins: readonly PluginInput[]) => {
-    const loaded = await loadPlugins(plugins, '.', undefined, false, distribution);
+    const loaded = await loadPlugins(plugins, { root: '.', distribution });
     const report = await analyzeSnapshot({ snapshot, excludedOutput: null }, languageRegistry(loaded));
     return { rules: report.findings?.map(({ rule, limit, effortMinutes }) => [rule, limit, effortMinutes]),
       applied: report.appliedConfig.maintainability as ReturnType<typeof appliedMaintainability> };
@@ -226,10 +226,10 @@ test('the limits of the built-in checks are plugin options, and the defaults kee
     ['maintainability', { returns: { limit: 1 } }, /options\/returns is not allowed/],
     ['maintainability', { 'return-statements': { limit: -1 } }, /return-statements\/limit must be >= 0/],
     ['duplication', { minLines: 0 }, /minLines must be >= 1/],
-  ] as const) await assert.rejects(loadPlugins([{ use, options }], '.', undefined, false, distribution), message);
+  ] as const) await assert.rejects(loadPlugins([{ use, options }], { root: '.', distribution }), message);
 
   const key = async (plugins: readonly PluginInput[]) =>
-    inspectionProfileKey({ plugins: await loadPlugins(plugins, '.', undefined, false, distribution), ignore: [] }, []);
+    inspectionProfileKey({ plugins: await loadPlugins(plugins, { root: '.', distribution }), ignore: [] }, []);
   const keys = await Promise.all([[], [{ use: 'maintainability', options: { 'return-statements': { limit: 7 } } }],
     [{ use: 'maintainability', options: { 'return-statements': { limit: 8 } } }], [{ use: 'duplication', options: { minLines: 11 } }]].map(key));
   assert.equal(new Set(keys).size, keys.length);
@@ -241,9 +241,9 @@ test('the limits of the built-in checks are plugin options, and the defaults kee
 test('an ignore rule names a plugin by the id in effect, not by its package', async () => {
   const { loadConfig } = await import('../../main/ts/cli/config.js');
   const config = (plugin: string) => ({ plugins: ['@repometry/lint-zizmor'], ignore: [{ plugin, reason: 'Reviewed' }] });
-  await assert.rejects(loadConfig(config('@repometry/lint-zizmor'), '.', undefined),
+  await assert.rejects(loadConfig(config('@repometry/lint-zizmor'), { root: '.' }),
     /^Error: Config ignore\/0\/plugin "@repometry\/lint-zizmor" is not a plugin in effect; use one of: .*\bzizmor\b/);
-  assert.equal((await loadConfig(config('zizmor'), '.', undefined)).ignore[0]?.plugin, 'zizmor');
+  assert.equal((await loadConfig(config('zizmor'), { root: '.' })).ignore[0]?.plugin, 'zizmor');
   // An imported finding names its reporter, which no plugin needs to match.
-  assert.equal((await loadConfig(config('semgrep'), '.', undefined)).ignore[0]?.plugin, 'semgrep');
+  assert.equal((await loadConfig(config('semgrep'), { root: '.' })).ignore[0]?.plugin, 'semgrep');
 });

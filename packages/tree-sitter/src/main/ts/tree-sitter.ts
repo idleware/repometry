@@ -103,7 +103,7 @@ function extract(path: string, grammar: Grammar, source: SourceLines, tree: Tree
     throw new SyntaxError('Expected a ' + grammar.requireFirst.replaceAll('_', ' ') +
       ' at ' + source.location(header ? header.startIndex : 0, grammar.columns));
   }
-  const facts = scanClones(path, tree, source, grammar, limits);
+  const facts = scanClones(path, tree, source, grammar, { limits });
   const structure = grammar.language.measures?.some(measure => structureMeasures.has(measure)) !== false
     ? new Structure(grammar, source, facts.codeLines).measure(root) : { lines: source.count };
   const declarations = grammar.countDeclarations?.(root);

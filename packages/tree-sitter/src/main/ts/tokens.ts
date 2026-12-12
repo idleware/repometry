@@ -42,11 +42,15 @@ function tokenGrammar(grammar: Grammar, names: readonly string[]): TokenGrammar 
 }
 
 
-export function scanClones(path: string, tree: Tree, source: SourceLines, grammar: Grammar, limits: CloneLimits,
-  damaged?: false | ((span: Span) => boolean)) {
+interface ScanOptions {
+  readonly limits: CloneLimits;
+  readonly damaged?: false | ((span: Span) => boolean);
+}
+
+export function scanClones(path: string, tree: Tree, source: SourceLines, grammar: Grammar, options: ScanOptions) {
   const cursor = tree.walk();
   try {
-    return new TokenScanner(cursor, source, grammar, tokenGrammar(grammar, tree.language.types), limits, damaged).scan(path);
+    return new TokenScanner(cursor, source, grammar, tokenGrammar(grammar, tree.language.types), options).scan(path);
   } finally {
     cursor.delete();
   }
@@ -85,9 +89,14 @@ class TokenScanner {
   private readonly collect: boolean;
   private candidateEnd = 0;
 
+  private readonly limits: CloneLimits;
+  private readonly damaged: ScanOptions['damaged'];
+
   constructor(private readonly cursor: TreeCursor, private readonly source: SourceLines, private readonly grammar: Grammar,
-    private readonly tokens: TokenGrammar, private readonly limits: CloneLimits, private readonly damaged?: false | ((span: Span) => boolean)) {
-    this.collect = damaged !== false && source.count >= this.limits.minCodeLines;
+    private readonly tokens: TokenGrammar, { limits, damaged }: ScanOptions) {
+    this.limits = limits;
+    this.damaged = damaged;
+    this.collect = damaged !== false && source.count >= limits.minCodeLines;
   }
 
   scan(path: string) {

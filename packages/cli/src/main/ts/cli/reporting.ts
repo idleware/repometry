@@ -35,11 +35,17 @@ export function displayLanguages(distribution?: Distribution) {
 
 export function outputReports(root: string, store: Store, input: Invocation, config: Config, distribution?: Distribution) {
   const progress = lineProgress(line => process.stderr.write(line + '\n'));
-  return timed(progress, () => renderReports(root, store, input, config, distribution, progress));
+  return timed(progress, () => renderReports({ root, store, input, config, distribution, progress }));
 }
 
-async function renderReports(root: string, store: Store, input: Invocation, config: Config, distribution: Distribution | undefined,
-  progress: CommandProgress) {
+async function renderReports({ root, store, input, config, distribution, progress }: {
+  readonly root: string;
+  readonly store: Store;
+  readonly input: Invocation;
+  readonly config: Config;
+  readonly distribution?: Distribution;
+  readonly progress: CommandProgress;
+}) {
   const typed = input.args.length > 0;
   const base = typed ? invocationDirectory(input) : root;
   const configured = config.reports.length ? config.reports : ['html'];
