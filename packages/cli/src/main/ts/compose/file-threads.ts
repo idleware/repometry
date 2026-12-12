@@ -1,17 +1,15 @@
 import { Worker } from 'node:worker_threads';
 import type { MessagePort } from 'node:worker_threads';
-import type { Outcome } from '@repometry/core/internal/engine/execute.js';
-import type { PlannedOperation } from '@repometry/core/internal/engine/plan.js';
+import {
+  createFileRunner, type FileJob, type FileRun, type Outcome,
+} from '@repometry/core/internal/inspect-file.js';
 import { isRecord } from '@repometry/core/internal/engine/plugin.js';
 import { codeStructure, recoveredSyntax } from '@repometry/core/internal/model/code-structure.js';
 import type { CodeStructure } from '@repometry/core/internal/model/code-structure.js';
 import { findingResult } from '@repometry/core/internal/model/finding.js';
 import { measurements } from '@repometry/core/internal/model/measurement.js';
 import { sourceFile } from '@repometry/core/internal/model/snapshot.js';
-import { executeFile } from '@repometry/core/internal/usecases/analysis/file-execution.js';
-import type { FileJob, FileRun } from '@repometry/core/internal/usecases/analysis/file-execution.js';
 import type { LanguageRegistry } from './languages.js';
-import { filePlan, filesStep } from '@repometry/core/internal/usecases/analysis/phases.js';
 
 // Inspecting the files of a commit on several threads. Each thread recreates the plugins and runs whole file plans; the
 // caller records the outcomes in file order, so the report does not depend on which thread finished first.
@@ -108,33 +106,14 @@ export function startFileThreads(threads: FileThreads, jobs: readonly FileJob[],
 
 /** Serves a thread: rebuilds each requested plan from the plugins the thread loaded and runs it on the file. */
 export function serveFileThread(port: MessagePort, languages: LanguageRegistry): void {
-  const step = filesStep(languages);
-  const plans = new Map<string, readonly PlannedOperation[]>();
-  const planned = (key: string, keys: readonly string[]) => {
-    let tasks = plans.get(key);
-    if (tasks === undefined) {
-      const [providerKey, inspectionKeys, pluginIds] = JSON.parse(key) as [string | null, string[], string[]];
-      const provider = providerKey === null ? undefined : languages.providers.find(({ key }) => key === providerKey);
-      const inspections = inspectionKeys.map(id => step.inspections.find(({ key }) => key === id));
-      const plugins = pluginIds.map(id => step.candidates.find(plugin => plugin.id === id));
-      if ((providerKey !== null && !provider) || inspections.includes(undefined) || plugins.includes(undefined)) {
-        throw new Error('A file thread loaded different plugins: ' + key);
-      }
-      tasks = filePlan(provider, inspections as NonNullable<(typeof inspections)[number]>[], plugins as NonNullable<(typeof plugins)[number]>[]);
-      plans.set(key, tasks);
-    }
-    if (tasks.length !== keys.length || tasks.some(({ key }, index) => key !== keys[index])) {
-      throw new Error('A file thread planned different operations: ' + key);
-    }
-    return tasks;
-  };
+  const run = createFileRunner(languages);
   port.on('message', ({ jobs }: ThreadRequest) => {
     void (async () => {
       const done: ThreadResult[] = [];
       for (const job of jobs) {
         const file = { path: job.path, bytes: job.buffer ? Buffer.from(job.bytes.buffer, job.bytes.byteOffset, job.bytes.byteLength) : job.bytes };
         const facts = job.facts === undefined ? undefined : decodeValue(job.facts) as CodeStructure;
-        done.push({ index: job.index, outcomes: encodeOutcomes(await executeFile(file, planned(job.plan, job.keys), facts)) });
+        done.push({ index: job.index, outcomes: encodeOutcomes(await run(file, job.plan, job.keys, facts)) });
       }
       return done;
     })().then(done => port.postMessage({ done } satisfies ThreadReply),

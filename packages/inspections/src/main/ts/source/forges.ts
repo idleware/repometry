@@ -1,6 +1,7 @@
-import { bundledPlugin, pluginManifestSchema } from '@repometry/core/internal/engine/plugin-manifest.js';
-import type { SourceContext, SourcePlugin, SourceProvider } from '@repometry/core/internal/ports/source-provider.js';
-import type { SourceLocator } from '@repometry/core/internal/model/source-locator.js';
+import {
+  bundledPlugin, pluginManifestSchema, type SourceContext, type SourcePlugin, type SourceProvider,
+  type SourceLocator,
+} from '@repometry/core/internal/inspection-plugin.js';
 
 function sourcePlugin(id: string, locate: SourceProvider['locate'], repository?: SourceProvider['repository']): SourcePlugin {
   return { ...bundledPlugin({

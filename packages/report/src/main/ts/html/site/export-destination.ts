@@ -2,11 +2,13 @@ import { readFile, readdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { isRecord } from '@repometry/core/internal/model/plugin-data.js';
 import { comparePaths } from '@repometry/core/internal/model/snapshot.js';
-import { validateExportedSummary } from '@repometry/report/internal/inspection.js';
-import {
-  inspectionSectionsRoute, inspectionStringsRoute, decodeViewerSummary, summaryBlockRoute, inspectionPathRoute,
-  inspectionPageRoute, packedIndexRoute, inspectionRowsRoute
-} from '@repometry/report/internal/wire.js';
+import { validateExportedSummary } from '../../json/validation/summary-validation.js';
+import { inspectionSectionsRoute } from '../../json/wire/inspection-sections.js';
+import { inspectionStringsRoute } from '../../json/wire/inspection-strings.js';
+import { decodeViewerSummary, summaryBlockRoute } from '../../json/wire/viewer-summary.js';
+import { inspectionPathRoute } from '../../json/wire/inspection-path-index.js';
+import { inspectionPageRoute, packedIndexRoute } from '../../json/wire/inspection-pages.js';
+import { inspectionRowsRoute } from '../../json/wire/inspection-parts.js';
 import { dependencyAssetRoute } from './dependency-assets.js';
 
 export const exportManifestName = 'export-files.json';

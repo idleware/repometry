@@ -8,8 +8,8 @@ import { inspectionRecords, isInspectionPathKey } from '@repometry/report/intern
 import type { InspectionRecords } from '@repometry/report/internal/json/wire/inspection-records.js';
 import type { InspectionAsset } from '@repometry/report/internal/json/wire/inspection-details-model.js';
 
-import { shareSections } from '../../../main/ts/report/html/site/inspection-assets.js';
-import type { InspectionDraft, WriteViewerAsset } from '../../../main/ts/report/html/site/inspection-assets.js';
+import { shareSections } from '@repometry/report/internal/html/site/inspection-assets.js';
+import type { InspectionDraft, WriteViewerAsset } from '@repometry/report/internal/html/site/inspection-assets.js';
 
 // The v5 writer is a fixture generator for the compatible readers.
 export function writeInspectionFiles(text: string, newestFirst: Iterable<InspectionAsset> | AsyncIterable<InspectionAsset>,

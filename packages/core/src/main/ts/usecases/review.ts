@@ -10,6 +10,8 @@ import { projectReviewDigest } from './review-digest.js';
 import type { SourceLines } from './review-effect.js';
 import type { DiffCoverageReport } from './diff-coverage.js';
 
+export type { SourceLines } from './review-scope.js';
+
 export interface ReviewOptions {
   readonly number?: number;
   readonly minimumPercent?: number;

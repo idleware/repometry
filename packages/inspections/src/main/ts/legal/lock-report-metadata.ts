@@ -1,9 +1,7 @@
-import { legacyLicenseLockNames, licenseDependencyInventory } from '@repometry/core/internal/model/license-evidence.js';
-import { dependencyInventory } from '@repometry/core/internal/model/dependency-inventory.js';
-import { isRecord } from '@repometry/core/internal/model/plugin-data.js';
-import type { LicenseEvidenceFile } from '@repometry/core/internal/model/license-evidence.js';
-import type { PluginData } from '@repometry/core/internal/model/plugin-data.js';
-import type { FileClaims, Plugin } from '@repometry/core/internal/engine/plugin.js';
+import {
+  legacyLicenseLockNames, licenseDependencyInventory, dependencyInventory, isRecord,
+  type LicenseEvidenceFile, type PluginData, type FileClaims, type Plugin,
+} from '@repometry/core/internal/inspection-plugin.js';
 import { legacyDependencySourcesSchema } from './dependencies.js';
 
 const legacyNames = new Set(legacyLicenseLockNames);

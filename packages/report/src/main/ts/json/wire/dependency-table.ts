@@ -5,52 +5,29 @@
 import { dependenciesSchema, dependencyFacts, localLicensesDependenciesSchema } from './inspection-details-model.js';
 import type { DependencyAdvisory, DependencyAsset, DependencyPackage } from './inspection-details-model.js';
 
+import { byId, byName, dependencyIndexSchema, dependencyPartSchema, flags, licenseSources } from './dependency-table-format.js';
+import { choice, decodeTargets, invalid, known, number, required, TableReader } from './dependency-table-reader.js';
+import { decodePart } from './decode-dependency-part.js';
+import type { Part } from './decode-dependency-part.js';
+
+export { dependencyIndexSchema, dependencyPartSchema } from './dependency-table-format.js';
+
 type Input = DependencyAsset['inputs'][number];
 type Graph = NonNullable<Input['lockfile']>;
-type PackageRow = { item: DependencyPackage; deprecated: boolean };
-type Extra = { id?: string; deprecated?: string };
-interface PackageTables {
-  readonly sources: readonly NonNullable<DependencyPackage['source']>[];
-  readonly groups: readonly (readonly string[])[];
-  readonly licenses: readonly { license: string; kind: DependencyPackage['licenseKind'] }[];
-}
-
 /** An inventory as files: the index the inspection names, and its parts by name. */
 export interface DependencyFiles {
   readonly index: string;
   readonly parts: ReadonlyMap<string, string>;
 }
 
-export const dependencyIndexSchema = 'urn:repometry:schema:viewer-dependency-index:1';
-export const dependencyPartSchema = 'urn:repometry:schema:viewer-dependency-part:1';
 /** A package ends its part where its name hashes to zero modulo this: parts hold this many packages on average. */
 const partLength = 64;
 const partName = /^[a-f0-9]{64}$/;
-const sources = ['registry', 'git', 'url', 'file', 'workspace'] as const;
-const licenseKinds = ['osi', 'other', 'unknown'] as const;
 const formats = ['cyclonedx', 'spdx'] as const;
 const advisoryLevels = ['critical', 'high', 'medium', 'low', 'unknown'] as const;
-const escapes: Readonly<Record<string, string>> = { '\\': '\\', t: '\t', n: '\n', r: '\r' };
 const quoted: Readonly<Record<string, string>> = { '\\': '\\\\', '\t': '\\t', '\n': '\\n', '\r': '\\r' };
 const special = /[\\\t\n\r]/;
 const specials = /[\\\t\n\r]/g;
-/** An edge names its target by package name where one package in the lockfile has that name and an id, else by id. */
-const byName = '=';
-const byId = '#';
-const flags = {
-  directRecorded: 1, direct: 2, hasIntegrity: 4, installScripts: 8, deprecated: 16,
-  noIntegrity: 32, noInstallScripts: 64, overlongLicense: 128, emptyVersion: 256,
-  goModuleLicense: 512, packageDeclaration: 1024, packageFingerprint: 2048, registryLicense: 4096,
-} as const;
-const licenseSources = [
-  [flags.goModuleLicense, 'go-module-cache'],
-  [flags.packageDeclaration, 'package-store-declaration'],
-  [flags.packageFingerprint, 'package-store-fingerprint'],
-  [flags.registryLicense, 'registry'],
-] as const;
-const provenanceMask = flags.goModuleLicense | flags.packageDeclaration | flags.packageFingerprint | flags.registryLicense;
-const allFlags = Object.values(flags).reduce((bits, flag) => bits | flag, 0);
-
 /** Each flag a package sets when its test holds. */
 const packageBits: readonly (readonly [flag: number, test: (item: DependencyPackage) => unknown])[] = [
   [flags.directRecorded, item => item.direct !== undefined],
@@ -64,13 +41,6 @@ const packageBits: readonly (readonly [flag: number, test: (item: DependencyPack
   [flags.emptyVersion, item => item.version === ''],
   ...licenseSources.map(([flag, source]) => [flag, (item: DependencyPackage) => item.licenseSource === source] as const),
 ];
-
-/** Masked flag values no package records: `direct` without its record, or both sides of one state. */
-const conflicts = [
-  [flags.direct | flags.directRecorded, flags.direct],
-  [flags.hasIntegrity | flags.noIntegrity, flags.hasIntegrity | flags.noIntegrity],
-  [flags.installScripts | flags.noInstallScripts, flags.installScripts | flags.noInstallScripts],
-] as const;
 
 /** A field as written: most hold none of the characters to escape, so they are tested before they are rewritten. */
 function field(value: string | number | undefined): string {
@@ -100,11 +70,6 @@ function table(values: readonly (string | undefined)[]) {
   const entries = [...new Set(values.filter((value): value is string => value !== undefined))].sort(compare);
   const indexes = new Map<string | undefined, number>(entries.map((value, index) => [value, index]));
   return { entries, index: (value: string | undefined) => indexes.get(value) };
-}
-
-/** The fields whose value is defined, in their order. */
-function known<T extends Record<string, unknown>>(fields: T): { [K in keyof T]?: Exclude<T[K], undefined> } {
-  return Object.fromEntries(Object.entries(fields).filter(([, value]) => value !== undefined)) as { [K in keyof T]?: Exclude<T[K], undefined> };
 }
 
 function packageFlags(item: DependencyPackage): number | undefined {
@@ -274,184 +239,6 @@ export function encodeDependencyAsset(asset: DependencyAsset, name: (part: strin
   return { index: [dependencyIndexSchema, asset.schema, ...advisories, row('inputs', asset.inputs.length), ...inputs, ''].join('\n'), parts };
 }
 
-function invalid(field: string): never {
-  throw new Error('Invalid dependency asset ' + field);
-}
-
-function number(value: string, field: string, signed = false): number {
-  const pattern = signed ? /^-?[1-9]\d*$|^0$/ : /^(0|[1-9]\d*)$/;
-  const parsed = Number(value);
-  if (!pattern.test(value) || !Number.isSafeInteger(parsed)) invalid(field);
-  return parsed;
-}
-
-function required(value: string, field: string): string {
-  if (value === '') invalid(field);
-  return value;
-}
-
-function choice<T extends string>(value: string, options: readonly T[], field: string): T {
-  const result = options.find(item => item === value);
-  if (result === undefined) invalid(field);
-  return result;
-}
-
-/** Counts bound allocation before rows are decoded. An ordinary value cannot terminate a section. */
-class TableReader {
-  private position = 1;
-  private readonly lines: readonly string[];
-
-  constructor(text: string, schema: string) {
-    if (!text.endsWith('\n') || text.includes('\r')) invalid('line endings');
-    this.lines = text.slice(0, -1).split('\n');
-    if (this.lines[0] !== schema) invalid('schema');
-  }
-
-  count(name: string): number {
-    const [label, value] = this.line(2);
-    if (label !== name) invalid('section ' + name);
-    const count = number(value!, name);
-    if (count > this.lines.length - this.position) invalid('count for ' + name);
-    return count;
-  }
-
-  line(fields?: number): string[] {
-    const raw = this.lines[this.position++];
-    if (raw === undefined) invalid('row');
-    const parts = raw.split('\t');
-    if (fields !== undefined && parts.length !== fields) invalid('row width');
-    return parts.map(part => !part.includes('\\') ? part : part.replace(/\\(.)|\\$/g, (_, code: string | undefined) => {
-      if (code === undefined || !Object.hasOwn(escapes, code)) invalid('escape');
-      return escapes[code]!;
-    }));
-  }
-
-  rows<T>(name: string, read: () => T): T[] {
-    return Array.from({ length: this.count(name) }, read);
-  }
-
-  has(name: string): boolean {
-    return this.lines[this.position]?.startsWith(name + '\t') === true;
-  }
-
-  end(): void {
-    if (this.position !== this.lines.length) invalid('trailing content');
-  }
-}
-
-function reference<T>(index: string, table: readonly T[], field: string): T | undefined {
-  if (index === '') return undefined;
-  const value = table[number(index, field)];
-  if (value === undefined) invalid(field);
-  return value;
-}
-
-function optionalFlag(bits: number, yes: number, no: number): boolean | undefined {
-  if ((bits & yes) !== 0) return true;
-  return (bits & no) !== 0 ? false : undefined;
-}
-
-function decodeFlags(state: string, version: string, schema: DependencyAsset['schema']): number {
-  const bits = state === '' ? 0 : number(state, 'flags');
-  const emptyVersion = (bits & flags.emptyVersion) !== 0;
-  const provenance = bits & provenanceMask;
-  if (bits > allFlags || conflicts.some(([mask, value]) => (bits & mask) === value) || (emptyVersion && version !== '')
-    || (provenance & (provenance - 1)) !== 0 || schema === dependenciesSchema && provenance > flags.goModuleLicense) invalid('flags');
-  return bits;
-}
-
-function packageStates(bits: number) {
-  return known({
-    direct: bits & flags.directRecorded ? Boolean(bits & flags.direct) : undefined,
-    hasIntegrity: optionalFlag(bits, flags.hasIntegrity, flags.noIntegrity),
-    installScripts: optionalFlag(bits, flags.installScripts, flags.noInstallScripts),
-    overlongLicense: bits & flags.overlongLicense ? true as const : undefined,
-    licenseSource: licenseSources.find(([flag]) => (bits & flag) !== 0)?.[1],
-  });
-}
-
-/** A part's package before the index places it: its lines are a gap after the previous package and a length. */
-interface PartPackage extends PackageRow {
-  readonly gap: number;
-  readonly length: number;
-}
-
-/** A part as read, before the index places it in a lockfile. */
-interface Part {
-  readonly packages: readonly PartPackage[];
-  readonly edges: readonly (readonly [index: number, targets: readonly string[]])[];
-}
-
-/** A package's gap is written where it differs from the previous package's; the first package's is none. */
-function decodePartPackage(reader: TableReader, tables: PackageTables, schema: DependencyAsset['schema'], previousGap: number): PartPackage {
-  const [name, version, sourceIndex, groupIndex, licenseIndex, state, gap, length] = reader.line(8);
-  const bits = decodeFlags(state!, version!, schema);
-  const source = reference(sourceIndex!, tables.sources, 'source index');
-  const groups = reference(groupIndex!, tables.groups, 'group-set index') ?? [];
-  const license = reference(licenseIndex!, tables.licenses, 'license index');
-  const lines = number(length!, 'line count');
-  if (!lines) invalid('line range');
-  return { deprecated: Boolean(bits & flags.deprecated), gap: gap === '' ? previousGap : number(gap!, 'line gap', true), length: lines, item: {
-    name: required(name!, 'name'), ...known({ version: version || bits & flags.emptyVersion ? version : undefined, source }),
-    groups, ...known({ license: license?.license }), licenseKind: license?.kind ?? 'unknown',
-    ...packageStates(bits), line: 0, endLine: 0,
-  } };
-}
-
-/** Package ids and deprecation messages, keyed by package position. An id is written as the code units it shares with
- * the part's previous id and the rest. */
-function decodeExtras(reader: TableReader, rows: readonly PackageRow[]): Map<number, Extra> {
-  const extras = new Map<number, Extra>();
-  let previous = '';
-  for (const [position, shared, rest, deprecated] of reader.rows('extras', () => reader.line(4))) {
-    const kept = shared === '' ? 0 : number(shared!, 'shared id prefix');
-    const id = shared === '' && rest === '' ? undefined : previous.slice(0, kept) + rest;
-    if (kept > previous.length || id === '') invalid('package extras');
-    if (id !== undefined) previous = id;
-    const index = number(position!, 'package index');
-    const deprecates = rows[index]?.deprecated;
-    // Only a deprecated package carries a message, and an extra row without one names an id.
-    if (deprecates === undefined || extras.has(index) || (!deprecates && (deprecated || id === undefined))) invalid('package extras');
-    extras.set(index, known({ id, deprecated: deprecates ? deprecated : undefined }));
-  }
-  return extras;
-}
-
-function decodeTargets(fields: readonly string[], field: string): string[] {
-  if (!fields.length) invalid(field);
-  return fields.map(target => target.startsWith(byName) || target.startsWith(byId) ? target : invalid(field));
-}
-
-function decodePart(text: string, schema: DependencyAsset['schema']): Part {
-  const reader = new TableReader(text, dependencyPartSchema);
-  const sourceTable = reader.rows('sources', () => choice(reader.line(1)[0]!, sources, 'source kind'));
-  const groups = reader.rows('groups', () => reader.line().map(value => required(value, 'group')));
-  const licenses = reader.rows('licenses', () => {
-    const [license, kind] = reader.line(2);
-    return { license: license!, kind: choice(kind!, licenseKinds, 'license kind') };
-  });
-  const tables = { sources: sourceTable, groups, licenses };
-  const rows: PartPackage[] = [];
-  for (let count = reader.count('packages'); rows.length < count;) rows.push(decodePartPackage(reader, tables, schema, rows.at(-1)?.gap ?? 0));
-  if (!rows.length || rows[0]!.gap !== 0) invalid('part');
-  const extras = decodeExtras(reader, rows);
-  const packages = rows.map((entry, index) => {
-    const extra = extras.get(index);
-    if (entry.deprecated && extra === undefined) invalid('deprecation message');
-    return extra === undefined ? entry : { ...entry, item: { ...entry.item, ...extra } };
-  });
-  const seen = new Set<number>();
-  const edges = reader.rows('edges', () => {
-    const [position, ...targets] = reader.line();
-    const index = number(position ?? '', 'edge source');
-    if (packages[index]?.item.id === undefined || seen.has(index)) invalid('edge source');
-    seen.add(index);
-    return [index, decodeTargets(targets, 'edge target')] as const;
-  });
-  reader.end();
-  return { packages, edges };
-}
-
 /** The edges of one lockfile: each target resolved by name or by id, each node's targets in their recorded order. */
 function resolveEdges(sourcesOf: readonly (readonly [from: string, targets: readonly string[]])[], roots: readonly string[],
   packages: readonly DependencyPackage[]): Graph['edges'] {
@@ -564,16 +351,20 @@ function placeParts(names: IndexInput['parts'], part: (name: string) => Part) {
   for (const [name, start] of names) {
     const { packages: rows, edges: links } = part(name);
     const offset = packages.length;
-    let end = start - 1;
-    for (const { item, gap, length } of rows) {
-      const line = end + 1 + gap;
-      end = line + length - 1;
-      if (line < 1 || !Number.isSafeInteger(end)) invalid('line range');
-      packages.push({ ...item, line, endLine: end });
-    }
+    placePackages(rows, start, packages);
     for (const [index, targets] of links) edges.push([packages[offset + index]!.id!, targets]);
   }
   return { packages, edges };
+}
+
+function placePackages(rows: Part['packages'], start: number, packages: DependencyPackage[]): void {
+  let end = start - 1;
+  for (const { item, gap, length } of rows) {
+    const line = end + 1 + gap;
+    end = line + length - 1;
+    if (line < 1 || !Number.isSafeInteger(end)) invalid('line range');
+    packages.push({ ...item, line, endLine: end });
+  }
 }
 
 function decodeInput({ graph, parts, advisoryLinks, ...input }: IndexInput, part: (name: string) => Part): Input {

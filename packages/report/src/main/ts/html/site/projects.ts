@@ -1,4 +1,4 @@
-import { hasCode } from '@repometry/report/internal/store.js';
+import { hasCode } from '../../json/store/directory.js';
 import { randomUUID } from 'node:crypto';
 import { lstat, mkdir, readFile, readdir, rename, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -6,7 +6,7 @@ import { versionAssets } from './asset-versions.js';
 import { appDirectory, readBrowserScript, resourceDirectory } from './viewer-assets.js';
 import { readExportedSummary } from './exported-server.js';
 
-import type { ProjectEntry } from '@repometry/report/internal/wire.js';
+import type { ProjectEntry } from '../../json/wire/project-model.js';
 
 const indexMarker = '<meta name="repometry-projects" content="1">';
 export async function exportProjects(directory: string): Promise<number> {

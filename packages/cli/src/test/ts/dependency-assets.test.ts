@@ -11,10 +11,10 @@ import { licenseDependencyInventory } from '@repometry/core/internal/model/licen
 import type { TestContext } from 'node:test';
 import { GitReportReader } from '../../main/ts/api/git/git-reader.js';
 import { inspect } from '../../main/ts/compose/inspect.js';
-import { exportSite } from '../../main/ts/report/html/site/export-site.js';
-import { serveSite } from '../../main/ts/report/html/site/local-server.js';
+import { exportSite } from '@repometry/report/internal/html/site/export-site.js';
+import { serveSite } from '@repometry/report/internal/html/site/local-server.js';
 import { tryGitExport } from '../../main/ts/cli/git-export.js';
-import { serveExportedSite } from '../../main/ts/report/html/site/exported-server.js';
+import { serveExportedSite } from '@repometry/report/internal/html/site/exported-server.js';
 import { dependencyDetails } from '@repometry/report/internal/json/projections/dependencies.js';
 import { commitSummary } from '@repometry/report/internal/json/projections/commit-summary.js';
 import { LocalReportStore } from '@repometry/report/internal/json/store/local-store.js';

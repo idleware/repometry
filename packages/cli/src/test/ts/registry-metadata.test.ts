@@ -10,7 +10,7 @@ import type { Report } from '@repometry/core/internal/model/report.js';
 import { gitText } from '../../main/ts/api/git/git.js';
 import { inspectWithOptions } from '../../main/ts/compose/inspect.js';
 import { loadPlugins } from '../../main/ts/compose/load-plugins.js';
-import { exportSite } from '../../main/ts/report/html/site/export-site.js';
+import { exportSite } from '@repometry/report/internal/html/site/export-site.js';
 import { LocalReportStore } from '@repometry/report/internal/json/store/local-store.js';
 import { exportedInventories } from './helpers/dependency-files.js';
 

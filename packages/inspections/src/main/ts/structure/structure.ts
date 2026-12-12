@@ -1,8 +1,7 @@
-import { codeStructure } from '@repometry/core/internal/engine/author-contracts.js';
-import { pluginManifestSchema } from '@repometry/core/internal/engine/plugin-manifest.js';
-import type { BundledManifest } from '@repometry/core/internal/engine/plugin-manifest.js';
-import { definitions, measurements } from '@repometry/core/internal/model/measurement.js';
-import type { Measurement } from '@repometry/core/internal/model/measurement.js';
+import {
+  codeStructure, pluginManifestSchema, type BundledManifest, definitions, measurements,
+  type Measurement,
+} from '@repometry/core/internal/inspection-plugin.js';
 
 export const structure: BundledManifest = {
   schema: pluginManifestSchema,

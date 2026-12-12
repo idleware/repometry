@@ -1,6 +1,7 @@
 {
   "extends": "./tsconfig.json",
   "compilerOptions": {
+    "customConditions": ["repometry-dev"],
     "lib": ["ES2023", "DOM", "DOM.Iterable"],
     "rootDir": "src",
     "outDir": "target/verification",

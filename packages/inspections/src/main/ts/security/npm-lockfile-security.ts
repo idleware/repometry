@@ -1,4 +1,4 @@
-import { isRecord } from '@repometry/core/internal/engine/plugin.js';
+import { isRecord } from '@repometry/core/internal/inspection-plugin.js';
 import type { Hit, JsonHit, Rule, Level } from './npm-supply-chain.js';
 
 export const registryHosts = new Set(['registry.npmjs.org', 'registry.yarnpkg.com']);

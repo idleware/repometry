@@ -1,7 +1,7 @@
 import { GitBlobHistory } from '../api/git/blob-history.js';
 import type { Plugin } from '@repometry/core/internal/engine/plugin.js';
-import { AnalysisHistory } from '@repometry/core/internal/usecases/analysis/history-cache.js';
-import type { ParserOrder } from '@repometry/core/internal/usecases/analysis/parser-order.js';
+import { AnalysisHistory } from '@repometry/core/internal/analyze.js';
+import type { ParserOrder } from '@repometry/core/internal/analysis-configuration.js';
 import { languageRegistry } from './languages.js';
 import type { LanguageRegistry } from './languages.js';
 

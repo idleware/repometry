@@ -9,10 +9,10 @@ import { digest, sourceDirectoriesExcluded } from '@repometry/core/internal/mode
 import { maxSourceBytes } from '@repometry/core/internal/model/source.js';
 import { defaultSourceExclusions, generatedSourcePolicy, normalizeExclusions } from '@repometry/core/internal/profile/exclusions.js';
 import { duplicationSettings, structuralRules } from '@repometry/core/internal/profile/maintainability.js';
-import { pluginIdentity } from '@repometry/core/internal/usecases/analysis/history-cache.js';
-import type { ParserOrder } from '@repometry/core/internal/usecases/analysis/parser-order.js';
-import { pluginRegistration } from '@repometry/core/internal/usecases/analysis/registered-plugin.js';
-import type { RegisteredPlugin } from '@repometry/core/internal/usecases/analysis/registered-plugin.js';
+import {
+  type ParserOrder, pluginRegistration, type RegisteredPlugin,
+} from '@repometry/core/internal/analysis-configuration.js';
+import { pluginIdentity } from '@repometry/core/internal/analyze.js';
 import type { CoverageInputs } from '../api/import/lcov-files.js';
 import { coverageEntries, coveragePaths, hasCoverageInputs } from '../api/import/lcov-files.js';
 import { readLicenseImports } from '../api/import/license-import.js';

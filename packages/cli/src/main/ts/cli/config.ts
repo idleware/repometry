@@ -11,7 +11,7 @@ import type { Distribution } from '../compose/distribution.js';
 import { loadPlugins } from '../compose/load-plugins.js';
 import { languageRegistry } from '../compose/languages.js';
 import { registeredPlugins } from '../compose/built-ins.js';
-import { readParserOrder, selectParsers } from '@repometry/core/internal/usecases/analysis/parser-order.js';
+import { readParserOrder, selectParsers } from '@repometry/core/internal/analysis-configuration.js';
 import { invocationDirectory } from './store.js';
 import { configuredPath } from './config-path.js';
 import { GitBlobReader } from '../api/git/git.js';

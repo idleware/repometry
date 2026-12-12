@@ -9,7 +9,7 @@ import { objectPath } from '@repometry/report/internal/json/store/report-tree.js
 import { reportSchema } from '@repometry/report/internal/json/validation/report.js';
 import type { Report } from '@repometry/report/internal/json/validation/report.js';
 import { clearCaches } from '../../main/ts/api/cache/root.js';
-import { exportSite } from '../../main/ts/report/html/site/export-site.js';
+import { exportSite } from '@repometry/report/internal/html/site/export-site.js';
 import { inspectionPageRoute } from '@repometry/report/internal/json/wire/inspection-pages.js';
 
 function inspection(number: number, path: string): Report {

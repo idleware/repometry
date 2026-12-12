@@ -4,7 +4,7 @@ import type { RepositorySummary } from '@repometry/report/internal/json/wire/sum
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { ViewerSummary } from '@repometry/report/internal/json/wire/viewer-summary.js';
-import { siteSummary, writeSiteHistory } from '../../main/ts/report/html/site/export-site.js';
+import { siteSummary, writeSiteHistory } from '@repometry/report/internal/html/site/export-site.js';
 import { commitSummary } from '@repometry/report/internal/json/projections/commit-summary.js';
 import { axisLabels, tickLabels, timeTicks } from '@repometry/report/internal/html/app/viewer-chart-time.js';
 import { stableWindow } from '@repometry/report/internal/html/app/viewer-trend-data.js';

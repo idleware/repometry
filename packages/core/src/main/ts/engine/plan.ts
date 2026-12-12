@@ -31,6 +31,10 @@ type OperationIndex = ReadonlyMap<string, IndexedOperation>;
 
 const operationScopes = new Set<string | undefined>([undefined, 'file', 'repository']);
 
+export function validatePlugins(plugins: readonly Plugin[]): void {
+  indexOperations(plugins);
+}
+
 export function plan(request: PlanRequest): readonly PlannedOperation[] {
   const index = indexOperations(request.plugins);
   const resolved = new Map<string, PlannedOperation>();

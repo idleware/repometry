@@ -1,19 +1,27 @@
-import {
-  type ViewerChange, type CommitSummary, type SourceLocator, type InspectionAsset, type InspectionRecords,
-  type ViewerSummary, InspectionPathCollector, InspectionPaths, encodeViewerSummary, summaryBlockSize
-} from '@repometry/report/internal/wire.js';
+import { type ViewerChange } from '../../json/wire/change-model.js';
+import { type CommitSummary, type SourceLocator } from '../../json/wire/summary-model.js';
+import { type InspectionAsset } from '../../json/wire/inspection-details-model.js';
+import { type InspectionRecords } from '../../json/wire/inspection-records.js';
+import { type ViewerSummary, encodeViewerSummary, summaryBlockSize } from '../../json/wire/viewer-summary.js';
+import { InspectionPathCollector, InspectionPaths } from '../../json/wire/inspection-path-index.js';
 import { lstat, mkdir, readFile, readdir, rename, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { exportStaging } from './export-workspace.js';
 import { deserialize, serialize } from 'node:v8';
 import { gunzipSync } from 'node:zlib';
 import {
-  inspectionAsset, inspectionDetails, commitSummary, orderSummaries, projectCommitSummary, repositorySummary,
-  withCommitMetadata, metricProjection, type ReadCommitMetadata, type InspectionOptions
-} from '@repometry/report/internal/projections.js';
+  inspectionAsset, inspectionDetails, type InspectionOptions,
+} from '../../json/projections/inspection-details.js';
+import {
+  commitSummary, orderSummaries, projectCommitSummary, repositorySummary, withCommitMetadata,
+  type ReadCommitMetadata,
+} from '../../json/projections/commit-summary.js';
+import { metricProjection } from '../../json/projections/metric-values.js';
 import { comparePaths, digest } from '@repometry/core/internal/model/snapshot.js';
-import { type ExportReportReader, type Report, type ReportReader, reportRevision } from '@repometry/report/internal/inspection.js';
-import { hasCode } from '@repometry/report/internal/store.js';
+import {
+  type ExportReportReader, type Report, type ReportReader, reportRevision,
+} from '../../json/validation/report.js';
+import { hasCode } from '../../json/store/directory.js';
 import { badges } from './badges.js';
 import { loadDependencyAsset } from './dependency-assets.js';
 import { collectProjectedPaths, reindexInspectionRecords } from './projection-paths.js';
@@ -30,7 +38,7 @@ import { prepareInWorkers, prepareRecordsInWorkers } from './local-export.js';
 import { count, silentProgress } from '@repometry/core/internal/model/progress.js';
 import type { Progress } from '@repometry/core/internal/model/progress.js';
 
-const wireDirectory = new URL('.', import.meta.resolve('@repometry/report/internal/json/wire/summary-model.js'));
+const wireDirectory = new URL('../../json/wire/', import.meta.url);
 
 async function listViewerAssets() {
   const groups = await Promise.all([

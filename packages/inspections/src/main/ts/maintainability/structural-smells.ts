@@ -1,5 +1,6 @@
-import type { Finding, StructuralObservation } from '@repometry/core/internal/engine/author-contracts.js';
-import type { StructuralRules } from '@repometry/core/internal/engine/plugin.js';
+import type {
+  AuthorFinding as Finding, StructuralObservation, StructuralRules,
+} from '@repometry/core/internal/inspection-plugin.js';
 
 export function structuralSmells(path: string, observations: readonly StructuralObservation[], rules: StructuralRules): Finding[] {
   const findings: Finding[] = [];

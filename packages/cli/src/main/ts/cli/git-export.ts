@@ -3,11 +3,10 @@ import { decodeViewerSummary } from '@repometry/report/internal/wire.js';
 import { validateExportedSummary } from '@repometry/report/internal/inspection.js';
 import { GitBlobReader } from '../api/git/git.js';
 import { repositoryName } from '../compose/sources.js';
-import { versionAssets } from '../report/html/site/asset-versions.js';
-import { dataAsset, exportManifestName, ownedPaths } from '../report/html/site/export-destination.js';
-import { viewerAssets } from '../report/html/site/export-site.js';
-import { serveExportedAssets } from '../report/html/site/exported-server.js';
-import type { SourceAccess } from '../report/html/site/source-route.js';
+import {
+  versionAssets, dataAsset, exportManifestName, ownedPaths, viewerAssets, serveExportedAssets,
+  type SourceAccess,
+} from '@repometry/report/internal/site.js';
 
 /** A Git tree can hold the same prepared data published to a static host. Serve executable assets from this installation. */
 export async function tryGitExport(directory: string, revision: string, port: number, title: string | undefined,

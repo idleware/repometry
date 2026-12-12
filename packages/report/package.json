@@ -29,6 +29,10 @@
       "types": "./target/main/ts/json/projections-entry.d.ts",
       "default": "./target/main/ts/json/projections-entry.js"
     },
+    "./internal/site.js": {
+      "types": "./target/main/ts/html/site/index.d.ts",
+      "default": "./target/main/ts/html/site/index.js"
+    },
     "./internal/store.js": {
       "types": "./target/main/ts/json/store-entry.d.ts",
       "default": "./target/main/ts/json/store-entry.js"
@@ -37,9 +41,12 @@
       "types": "./target/main/ts/json/wire-entry.d.ts",
       "default": "./target/main/ts/json/wire-entry.js"
     },
+    "./internal/markdown/pull-review.js": "./target/main/ts/markdown/pull-review.js",
     "./internal/*.js": {
-      "types": "./target/main/ts/*.d.ts",
-      "default": "./target/main/ts/*.js"
+      "repometry-dev": {
+        "types": "./target/main/ts/*.d.ts",
+        "default": "./target/main/ts/*.js"
+      }
     },
     "./internal/schemas/*.json": "./target/main/resources/report/json/*.json",
     "./internal/assets/*": "./target/main/resources/viewer/*"
@@ -55,7 +62,7 @@
     "build": "node -e \"require('node:fs').rmSync('target/main', { recursive: true, force: true })\" && tsc -p tsconfig.json && tsc -p tsconfig.browser.json && node -e \"require('node:fs').cpSync('../../LICENSE', 'LICENSE')\" && node -e \"require('node:fs').cpSync('src/main/resources', 'target/main/resources', { recursive: true })\"",
     "prebuild:test": "npm run build",
     "build:test": "node -e \"require('node:fs').rmSync('target/verification', { recursive: true, force: true })\" && tsc -p tsconfig.test.json && node -e \"require('node:fs').cpSync('src/main/resources', 'target/verification/main/resources', { recursive: true })\"",
-    "test": "npm run build:test && node --test 'target/verification/test/ts/*.test.js'"
+    "test": "npm run build:test && node --conditions=repometry-dev --test 'target/verification/test/ts/*.test.js'"
   },
   "dependencies": {
     "@repometry/core": "0.0.0",

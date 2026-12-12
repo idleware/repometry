@@ -2,58 +2,13 @@ import { checkInspectionDigest, compactPagesSchema, gzipText, inspectionPagesSch
 import { applyInspectionChanges } from './inspection-changes.js';
 import { InspectionPaths, inspectionPathRoute } from './inspection-path-index.js';
 import { inspectionRowsRoute, readInspectionRows } from './inspection-parts.js';
-import { isInspectionPathKey, isInspectionRecord, restoreInspection } from './inspection-records.js';
-import type { InspectionRecords, InspectionRecordVersion } from './inspection-records.js';
+import { isInspectionRecord, restoreInspection } from './inspection-records.js';
+import { inspectionRoute, parseInspectionFile } from './inspection-delta-header.js';
 import type { InspectionAsset } from './inspection-details-model.js';
 import { inspectionSectionsRoute, readInspectionSections } from './inspection-sections.js';
 import { inspectionStringsRoute, readInspectionStrings, unpackInspectionJson } from './inspection-strings.js';
 
-export const inspectionDeltaSchema = 'urn:repometry:schema:viewer-inspection:5';
-const schemas: Readonly<Record<string, InspectionRecordVersion>> = {
-  'urn:repometry:schema:viewer-inspection:2': 2,
-  'urn:repometry:schema:viewer-inspection:3': 3,
-  'urn:repometry:schema:viewer-inspection:4': 4,
-  [inspectionDeltaSchema]: 5,
-};
-export const maxInspectionLinks = 16;
-const inspectionRoute = /^(details|inspection)\/([a-f0-9]{40}|[a-f0-9]{64})-([a-f0-9]{64})\.json$/;
-
-type InspectionFile = {
-  readonly version: InspectionRecordVersion;
-  readonly sha: string;
-  readonly index: string;
-  readonly set: InspectionRecords;
-  readonly parts?: readonly string[];
-  readonly chain?: readonly string[];
-  readonly drop?: readonly string[];
-};
-
-function parseFile(path: string, file: unknown): InspectionFile {
-  const route = inspectionRoute.exec(path);
-  if (!route || !isInspectionRecord(file) || file.sha !== route[2]
-    || typeof file.sha !== 'string' || typeof file.index !== 'string' || !isInspectionRecord(file.set)) {
-    throw new Error('Invalid inspection asset');
-  }
-  const { sha, index, set, chain, drop, parts } = file;
-  const version = typeof file.schema === 'string' && Object.hasOwn(schemas, file.schema) ? schemas[file.schema] : undefined;
-  if (version === undefined) throw new Error('Invalid inspection schema');
-  if (route[1] === 'details' && !inspectionPathRoute.test(index)) throw new Error('Invalid inspection index reference');
-  if (parts !== undefined) {
-    if (version < 5 || route[1] !== 'details' || chain !== undefined || !Array.isArray(parts) || parts.length === 0
-      || !parts.every(part => typeof part === 'string' && inspectionRowsRoute.test(part)) || new Set(parts).size !== parts.length
-      || Object.keys(set).some(isInspectionPathKey)) {
-      throw new Error('Invalid inspection parts');
-    }
-  }
-  if (chain === undefined && drop === undefined) return { sha, index, set, version, ...(parts === undefined ? {} : { parts }) };
-  if (route[1] !== 'details' || !Array.isArray(chain) || chain.length === 0 || chain.length > maxInspectionLinks
-    || !chain.every(link => typeof link === 'string' && link.startsWith('details/') && inspectionRoute.test(link))
-    || !Array.isArray(drop) || !drop.every(key => typeof key === 'string') || new Set(drop).size !== drop.length) {
-    throw new Error('Invalid inspection change');
-  }
-  if (new Set([path, ...chain]).size !== chain.length + 1) throw new Error('Circular inspection changes');
-  return { sha, index, set, version, chain, drop };
-}
+export { inspectionDeltaSchema, maxInspectionLinks } from './inspection-delta-header.js';
 
 /** A cache per report session shares fetches and leaves failed reads retryable. */
 function cached<T>(load: (path: string) => Promise<T>, limit = Infinity): (path: string) => Promise<T> {
@@ -109,7 +64,7 @@ export function inspectionDecoder(load: (path: string) => Promise<string | undef
     const text = await read(path);
     const header: unknown = JSON.parse(text);
     if (!isInspectionRecord(header) || (header.schema !== inspectionPagesSchema && header.schema !== compactPagesSchema)) {
-      return { legacy: parseFile(path, await unpackInspectionJson(header, sharedStrings)) } as const;
+      return { legacy: parseInspectionFile(path, await unpackInspectionJson(header, sharedStrings)) } as const;
     }
     if (header.schema === inspectionPagesSchema && route[1] === 'inspection' && route[2] === header.sha && typeof header.sha === 'string'
       && typeof header.index === 'string' && typeof header.inline === 'string') {

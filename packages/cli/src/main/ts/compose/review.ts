@@ -10,9 +10,9 @@ import type { Plugin } from '@repometry/core/internal/engine/plugin.js';
 import type { LineChanges } from '@repometry/core/internal/model/changes.js';
 import type { FindingIgnoreRule } from '@repometry/core/internal/model/ignore-rule.js';
 import type { PullReview } from '@repometry/core/internal/model/pull-review.js';
-import { checkOptions, projectReview } from '@repometry/core/internal/usecases/review.js';
-import type { ReviewOptions } from '@repometry/core/internal/usecases/review.js';
-import type { SourceLines } from '@repometry/core/internal/usecases/review-effect.js';
+import {
+  checkOptions, projectReview, type ReviewOptions, type SourceLines,
+} from '@repometry/core/internal/review.js';
 import { withLicenseChanges } from './built-ins.js';
 import { silentProgress } from '@repometry/core/internal/model/progress.js';
 import type { Progress } from '@repometry/core/internal/model/progress.js';
@@ -21,9 +21,9 @@ import { measureChangedLines } from './diff-coverage.js';
 import { HistoryCache } from './history-cache.js';
 import { inspectWithOptions } from './inspect.js';
 import type { FileCoverage } from '@repometry/core/internal/model/diff-coverage.js';
-import type { ParserOrder } from '@repometry/core/internal/usecases/analysis/parser-order.js';
+import type { ParserOrder } from '@repometry/core/internal/analysis-configuration.js';
 
-export { projectReview, reviewExitCode, reviewReason } from '@repometry/core/internal/usecases/review.js';
+export { projectReview, reviewExitCode, reviewReason } from '@repometry/core/internal/review.js';
 
 export interface ReviewRequest extends ReviewOptions, CoverageInputs {
   /** The repository root. */

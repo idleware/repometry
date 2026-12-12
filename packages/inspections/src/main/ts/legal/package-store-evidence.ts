@@ -1,4 +1,4 @@
-import { spdxLicenses } from '@repometry/core/internal/model/license-names.js';
+import { spdxLicenses } from '@repometry/core/internal/inspection-plugin.js';
 import { conventionalLicense } from './package-store-fs.js';
 import { isSpdxLicenseExpression } from './policy.js';
 

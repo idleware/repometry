@@ -4,7 +4,7 @@ import {
   compoundFileTypeId, fallbackIds, fileTypeId, fileTypesByExtension, languageCatalog
 } from '@repometry/report/internal/projections.js';
 import { registeredPlugins } from './built-ins.js';
-import { languageFileSelection } from '@repometry/core/internal/usecases/analysis/file-selection.js';
+import { languageFileSelection } from '@repometry/core/internal/analysis-configuration.js';
 
 const officialByExtension = new Map<string, string>();
 const packagesByLanguage = new Map<string, Set<string>>();

@@ -1,17 +1,15 @@
-import { AsyncLocalStorage } from 'node:async_hooks';
 import { lstat, mkdir, open, readFile, readdir } from 'node:fs/promises';
 import { join } from 'node:path';
-import { isDeepStrictEqual, types } from 'node:util';
+import { isDeepStrictEqual } from 'node:util';
 import { digest } from '@repometry/core/internal/model/snapshot.js';
 import type { Subject } from '@repometry/core/internal/model/snapshot.js';
 import { isRecord } from '@repometry/core/internal/engine/plugin.js';
 import { dependencyCounts, needsDependencyCountRefresh } from '../projections/dependencies.js';
-import { commitSummary, needsMaintainabilityRefresh, orderSummaries, projectCommitSummary, repositorySummary } from '../projections/commit-summary.js';
-import { metricProjection } from '../projections/metric-values.js';
+import { commitSummary, needsMaintainabilityRefresh, orderSummaries, repositorySummary } from '../projections/commit-summary.js';
 import { summarySchema } from '../wire/summary-model.js';
 import type { CommitSummary, DependencyCounts } from '../wire/summary-model.js';
 import { compactJsonSchema } from '../wire/compact-json.js';
-import { compareReports, readReport, readReportWithCachedMeasurements, readStoredReport, reportRevision, reportSchema, validSubjectId } from '../validation/report.js';
+import { compareReports, readReport, readStoredReport, reportRevision, reportSchema, validSubjectId } from '../validation/report.js';
 import type { ExportReportReader, Report, ReportStore } from '../validation/report.js';
 import { metaManifest } from '../validation/metabranch.js';
 import { validateSummaryRow } from '../validation/summary-validation.js';
@@ -23,106 +21,16 @@ import { writeLocalRegistryRecord } from './registry-files.js';
 import { reportRegistryRecords } from '@repometry/core/internal/model/dependency-registry.js';
 import { reportAdvisoryRecords } from '@repometry/core/internal/model/dependency-advisory.js';
 import type { AdvisoryRecord } from '@repometry/core/internal/model/dependency-advisory.js';
-import { ObjectCache, objectBucket, hasStableReportParts, legacyStoredReportSchema, rebuildReport, splitReport, storedReportRevision, storedReportSchema, treeStoreSchema } from './report-tree.js';
-import type { ObjectSource, ObjectsByPath } from './report-tree.js';
-import { measurementsForSummary, saveMeasurementRuns } from './saved-measurements.js';
-import type { MeasurementRun, PreviousRuns } from './saved-measurements.js';
+import { ObjectCache, objectBucket, legacyStoredReportSchema, storedReportSchema, treeStoreSchema } from './report-tree.js';
+import type { ObjectSource } from './report-tree.js';
+import { checkedCommitSummary, checkedReportObjects, prepareMeasurements } from './report-verification.js';
+import { missingObjects, objectBuckets, savingRange } from './range-save-session.js';
+
+export { rangeSaveSession } from './range-save-session.js';
 
 const headerStart = `{"schema":"${storedReportSchema}"`;
 // Reports saved before objects carried the same summary header under the compact JSON schema.
 const summaryHeaders = [storedReportSchema, treeStoreSchema, legacyStoredReportSchema, compactJsonSchema].map(schema => `{"schema":"${schema}","summary":`);
-
-interface CheckedReport extends ReturnType<typeof splitReport> {
-  readonly runs?: PreviousRuns;
-}
-
-async function checkedReportObjects(report: Report, measured?: ReturnType<typeof saveMeasurementRuns>,
-  previous?: ObjectsByPath): Promise<CheckedReport> {
-  if (measured !== undefined) {
-    const checked = await checkedMeasurementRuns(report, measured.runs, previous);
-    if (checked !== undefined) return { ...checked, runs: measured.byPath };
-  }
-  const expected = JSON.stringify(report);
-  const packed = splitReport({ ...report }, undefined, previous);
-  if (JSON.stringify(await restore(packed)) === expected) return packed;
-  // A custom JSON representation can change how a value is split.
-  const normalized = splitReport(JSON.parse(expected) as Record<string, unknown>, undefined, previous);
-  if (JSON.stringify(await restore(normalized)) === expected) return normalized;
-  throw new Error(`The store cannot keep report ${report.subject.id} exactly`);
-}
-
-async function checkedMeasurementRuns(report: Report, runs: readonly MeasurementRun[],
-  previous?: ObjectsByPath): Promise<CheckedReport | undefined> {
-  const input = { ...report };
-  const verifyObjects = !hasStableReportParts(input);
-  const packed = splitReport(input, runs, previous, verifyObjects);
-  if (!verifyObjects) return packed;
-  // The lifted measurements were obtained from the same JSON as the input rows.
-  const { stored, objects, verificationObjects } = packed;
-  const empty = Object.freeze({});
-  const source: ObjectSource = { read: async ids => ids.map(id => {
-    const text = verificationObjects.get(id) ?? objects.get(id)!;
-    return text === '{}' ? empty : JSON.parse(text) as unknown;
-  }) };
-  const restored = await rebuildReport({ ...stored, report: { ...stored.report, measurements: [] } }, source);
-  return JSON.stringify(restored) === JSON.stringify({ ...input, measurements: [] }) ? packed : undefined;
-}
-
-function restore({ stored, objects }: ReturnType<typeof splitReport>) {
-  const source: ObjectSource = { read: async ids => ids.map(id => JSON.parse(objects.get(id)!) as unknown) };
-  return rebuildReport(stored, source);
-}
-
-function ordinaryReport(report: Report): boolean {
-  return !types.isProxy(report) && Object.getPrototypeOf(report) === Object.prototype && !Object.hasOwn(report, 'toJSON')
-    && Object.values(Object.getOwnPropertyDescriptors(report)).every(field => Object.hasOwn(field, 'value'));
-}
-
-interface PreviousSave {
-  readonly directory: string;
-  readonly buckets: ReadonlyMap<string, string>;
-  readonly ids: ReadonlySet<string>;
-  readonly runs?: PreviousRuns;
-  readonly definitions: string;
-  readonly objects?: ObjectsByPath;
-}
-
-interface SaveSession {
-  previous?: PreviousSave;
-}
-
-const savingRange = new AsyncLocalStorage<SaveSession>();
-
-/** A range worker remembers the immutable objects it just published, for this range only. */
-export function rangeSaveSession() {
-  const session: SaveSession = {};
-  return <T>(save: () => T): T => savingRange.run(session, save);
-}
-
-async function objectBuckets(directory: string, names: Iterable<string>): Promise<ReadonlyMap<string, string>> {
-  const root = join(directory, 'objects');
-  const buckets = new Map<string, string>();
-  await Promise.all([...names].map(async name => {
-    try {
-      const folder = await lstat(join(root, name), { bigint: true });
-      if (folder.isDirectory()) buckets.set(name, `${folder.dev}:${folder.ino}:${folder.mtimeNs}:${folder.ctimeNs}`);
-    } catch (error) {
-      if (!hasCode(error, 'ENOENT')) throw error;
-    }
-  }));
-  return buckets;
-}
-
-async function missingObjects(directory: string, objects: ReadonlyMap<string, string>, previous: PreviousSave) {
-  const buckets = await objectBuckets(directory, previous.buckets.keys());
-  const unchanged = new Set<string>();
-  for (const [bucket, stamp] of buckets) if (previous.buckets.get(bucket) === stamp) unchanged.add(bucket);
-  const toWrite = new Map<string, string>();
-  for (const [id, text] of objects) {
-    if (!previous.ids.has(id) || !unchanged.has(objectBucket(id))) toWrite.set(id, text);
-  }
-  return toWrite;
-}
 
 export class LocalReportStore implements ReportStore {
   readonly objects: LocalObjectStore;
@@ -136,12 +44,7 @@ export class LocalReportStore implements ReportStore {
   async save(report: Report, { deferSummary = false } = {}): Promise<void> {
     const session = deferSummary ? savingRange.getStore() : undefined;
     const previous = session?.previous?.directory === this.directory ? session.previous : undefined;
-    const definitions = session === undefined || !isRecord(report.definitions) ? ''
-      : JSON.stringify(Object.getOwnPropertyNames(report.definitions).sort());
-    const measured = report.measurements?.length >= 10_000 && ordinaryReport(report)
-      ? saveMeasurementRuns(report.measurements, session === undefined ? undefined : previous?.runs ?? new Map()) : undefined;
-    if (measured === undefined || previous?.definitions !== definitions) readReport(report);
-    else readReportWithCachedMeasurements(report, measured.runs.filter(run => !run.reused).map(run => run.rows));
+    const { definitions, measured } = prepareMeasurements(report, previous, session !== undefined);
     const base = join(this.directory, subjectFolder(report.subject.kind));
     const folder = this.folder(report.subject);
     await mkdir(this.directory, { mode: 0o700, recursive: true });
@@ -150,10 +53,7 @@ export class LocalReportStore implements ReportStore {
     const { stored, objects, runs, byPath } = await checkedReportObjects(report, measured,
       session === undefined ? undefined : previous?.objects ?? new Map());
     const body = JSON.stringify(stored);
-    const revision = report.subject.kind === 'commit' ? storedReportRevision(body) : undefined;
-    const summaryInput = measured === undefined || runs === undefined ? report : measurementsForSummary(report, measured.runs);
-    const row = revision === undefined ? undefined : projectCommitSummary(summaryInput, revision, metricProjection(summaryInput));
-    if (row && !validateSummaryRow(row)) throw new Error(`Invalid report summary: ${report.subject.id}`);
+    const row = checkedCommitSummary(report, body, measured, runs);
     await replaceFile(this.directory, 'manifest.json', `${JSON.stringify(metaManifest, null, 2)}\n`, true);
     // Objects go first, so a published commit file never names a missing object.
     await this.objects.write(previous === undefined ? objects : await missingObjects(this.directory, objects, previous));

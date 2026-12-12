@@ -1,14 +1,9 @@
-import { checkedDependencies, licenseFiles, licenseLockNames } from '@repometry/core/internal/model/license-evidence.js';
-import { checkedProjectLicense, projectLicenseFiles } from '@repometry/core/internal/model/project-license.js';
-import { bundledPlugin, pluginManifestSchema } from '@repometry/core/internal/engine/plugin-manifest.js';
-import type { InspectionInputs, Plugin } from '@repometry/core/internal/engine/plugin.js';
-import { registryLicenses } from '@repometry/core/internal/model/dependency-registry.js';
-import type { RegistryLicense } from '@repometry/core/internal/model/dependency-registry.js';
-import type { BundledManifest } from '@repometry/core/internal/engine/plugin-manifest.js';
-import { findingResult, writeFindings } from '@repometry/core/internal/engine/author-contracts.js';
-import type { FindingResult } from '@repometry/core/internal/engine/author-contracts.js';
-import { isRecord } from '@repometry/core/internal/model/plugin-data.js';
-import type { JsonValue } from '@repometry/core/internal/model/plugin-data.js';
+import {
+  checkedDependencies, licenseFiles, licenseLockNames, checkedProjectLicense, projectLicenseFiles,
+  bundledPlugin, pluginManifestSchema, type InspectionInputs, type Plugin, registryLicenses,
+  type RegistryLicense, type BundledManifest, authorFindingResult as findingResult, writeFindings,
+  type AuthorFindingResult as FindingResult, isRecord, type JsonValue,
+} from '@repometry/core/internal/inspection-plugin.js';
 import { dependencySources, dependencySourcesSchema, maxLicenseLength, registryDependencySourcesSchema } from './dependencies.js';
 import type { Dependency, DependencySource, RawDependencySource } from './dependencies.js';
 import { dependencyChains } from './dependency-chain.js';

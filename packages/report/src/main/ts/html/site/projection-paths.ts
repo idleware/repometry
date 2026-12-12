@@ -1,7 +1,7 @@
-import {
-  InspectionPathCollector, InspectionPaths, isInspectionPathKey, type InspectionRecords, type InspectionDetails,
-  type ComponentMetrics
-} from '@repometry/report/internal/wire.js';
+import { InspectionPathCollector, InspectionPaths } from '../../json/wire/inspection-path-index.js';
+import { isInspectionPathKey, type InspectionRecords } from '../../json/wire/inspection-records.js';
+import { type InspectionDetails } from '../../json/wire/inspection-details-model.js';
+import { type ComponentMetrics } from '../../json/wire/component-model.js';
 
 export type ProjectedPaths = readonly (readonly [path: string, directory: boolean])[];
 

@@ -24,7 +24,7 @@ export async function readInspectionSource(request: SourceSelection, selection: 
   }
   const { source } = request;
   const snapshot = 'workingTree' in source
-    ? await readWorkingTree(root, output, excludes, isSource, claims, await gitWorkingTreePaths(root), inventory, claimLimit, supplemental)
+    ? await readWorkingTree(root, output, { excludes, isSource, claims, claimLimit, supplemental, gitPaths: await gitWorkingTreePaths(root), inventory })
     : await ('commitId' in source ? readGitCommitId(root, source.commitId, selection) : readGitCommit(root, source.revision, selection));
   if (inventory && snapshot.subject.kind === 'commit') {
     for (const { path } of snapshot.inventory ?? []) inventory.record(path);

@@ -7,9 +7,14 @@ import type { LanguageLookup } from '@repometry/core/internal/model/language.js'
 import { dependencyAdvisories } from '@repometry/core/internal/model/dependency-advisory.js';
 import { licenseDependencyInventory } from '@repometry/core/internal/model/license-evidence.js';
 import type { Subject } from '@repometry/core/internal/model/snapshot.js';
-import { type Component, inspectionAsset, projectCommitSummary, metricProjection } from '@repometry/report/internal/projections.js';
-import { hasCode, LocalReportStore } from '@repometry/report/internal/store.js';
-import { InspectionPathCollector, type PathCollection, type CommitSummary } from '@repometry/report/internal/wire.js';
+import { type Component } from '../../json/projections/components.js';
+import { inspectionAsset } from '../../json/projections/inspection-details.js';
+import { projectCommitSummary } from '../../json/projections/commit-summary.js';
+import { metricProjection } from '../../json/projections/metric-values.js';
+import { hasCode } from '../../json/store/directory.js';
+import { LocalReportStore } from '../../json/store/local-store.js';
+import { InspectionPathCollector, type PathCollection } from '../../json/wire/inspection-path-index.js';
+import { type CommitSummary } from '../../json/wire/summary-model.js';
 import { loadDependencyAsset } from './dependency-assets.js';
 import { prepareProjection, ProjectionBlocks } from './projection-cache.js';
 import { collectProjectedPaths } from './projection-paths.js';

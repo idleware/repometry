@@ -1,12 +1,17 @@
 import {
-  type ViewerSummary, inspectionDecoder, inspectionSectionsRoute, inspectionStringsRoute, decodeViewerSummary,
-  readSummaryBlocks, summaryBlockRoute, inspectionPathRoute, inspectionPageRoute, packedIndexRoute,
-  inspectionRowsRoute, unpackJson
-} from '@repometry/report/internal/wire.js';
+  type ViewerSummary, decodeViewerSummary, readSummaryBlocks, summaryBlockRoute,
+} from '../../json/wire/viewer-summary.js';
+import { inspectionDecoder } from '../../json/wire/inspection-delta.js';
+import { inspectionSectionsRoute } from '../../json/wire/inspection-sections.js';
+import { inspectionStringsRoute } from '../../json/wire/inspection-strings.js';
+import { inspectionPathRoute } from '../../json/wire/inspection-path-index.js';
+import { inspectionPageRoute, packedIndexRoute } from '../../json/wire/inspection-pages.js';
+import { inspectionRowsRoute } from '../../json/wire/inspection-parts.js';
+import { unpackJson } from '../../json/wire/compact-json.js';
 import { lstat, readFile, realpath } from 'node:fs/promises';
 import { join, sep } from 'node:path';
 import { isRecord } from '@repometry/core/internal/engine/plugin.js';
-import { validateExportedSummary } from '@repometry/report/internal/inspection.js';
+import { validateExportedSummary } from '../../json/validation/summary-validation.js';
 import { dependencyAssetRoute } from './dependency-assets.js';
 import { serveAssets } from './server.js';
 import { sourceResponse } from './source-route.js';

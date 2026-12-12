@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { versionAssets } from '../../main/ts/report/html/site/asset-versions.js';
+import { versionAssets } from '@repometry/report/internal/html/site/asset-versions.js';
 
 const files = () => new Map<string, Buffer>([
   ['index.html', Buffer.from('<head><link rel="stylesheet" href="./styles.css">\n<script type="module" src="./viewer.js"></script></head>')],

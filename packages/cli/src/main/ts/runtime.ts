@@ -10,6 +10,7 @@ import { distributionParsers, slimDistribution } from './compose/distribution.js
 import type { Distribution } from './compose/distribution.js';
 import { loadPlugins } from './compose/load-plugins.js';
 import type { PluginInput } from './compose/load-plugins.js';
+import type { Report } from './report.js';
 
 type PluginInputs = { readonly plugins?: readonly PluginInput[] };
 export type InspectRequest = Omit<Inspection, 'plugins'> & PluginInputs;
@@ -18,7 +19,7 @@ export type ReviewRequest = Omit<Review, 'plugins'> & PluginInputs;
 
 export function createRepometry(distribution: Distribution = slimDistribution) {
   return {
-    async inspect({ plugins, ...request }: InspectRequest) {
+    async inspect({ plugins, ...request }: InspectRequest): Promise<Report> {
       const loaded = await pluginInputs(plugins, request.directory, 'workingTree' in request.source, distribution);
       return inspectRun({ ...request, plugins: loaded, parsers: distributionParsers(distribution, request.parsers) });
     },

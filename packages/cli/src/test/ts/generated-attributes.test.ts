@@ -60,18 +60,18 @@ test('working source honours repository declarations and falls back to the index
   await writeFile(join(root, 'different-attributes'), '*.js linguist-generated\n');
   await symlink('../../different-attributes', join(root, 'src', 'link', '.gitattributes'));
   const output = join(root, '.repometry');
-  const snapshot = await readWorkingTree(root, output, path => path.endsWith('.gitattributes'), path => path.endsWith('.js'),
-    undefined, await gitWorkingTreePaths(root));
+  const snapshot = await readWorkingTree(root, output, {
+    excludes: path => path.endsWith('.gitattributes'), isSource: path => path.endsWith('.js'), gitPaths: await gitWorkingTreePaths(root),
+  });
   assert.deepEqual(snapshot.generatedExcluded, ['src/checked.js', 'src/large.js', 'src/marker.js']);
   assert.deepEqual(snapshot.files.map(item => item.path), ['src/choose.js', 'src/keep.js', 'src/link/file.js']);
   await symlink('different-attributes', join(root, '.gitattributes'));
   const narrow = join(root, 'src');
-  const fromSubdirectory = await readWorkingTree(narrow, output, () => false, path => path.endsWith('.js'),
-    undefined, await gitWorkingTreePaths(narrow));
+  const selection = { excludes: () => false, isSource: (path: string) => path.endsWith('.js') };
+  const fromSubdirectory = await readWorkingTree(narrow, output, { ...selection, gitPaths: await gitWorkingTreePaths(narrow) });
   assert.deepEqual(fromSubdirectory.generatedExcluded, ['checked.js', 'large.js', 'marker.js']);
   assert.equal(fromSubdirectory.oversizedSources, undefined);
   await rm(join(root, 'src', 'marker.js'));
-  const withoutMarker = await readWorkingTree(narrow, output, () => false, path => path.endsWith('.js'),
-    undefined, await gitWorkingTreePaths(narrow));
+  const withoutMarker = await readWorkingTree(narrow, output, { ...selection, gitPaths: await gitWorkingTreePaths(narrow) });
   assert.notDeepEqual(fromSubdirectory.subject, withoutMarker.subject);
 });

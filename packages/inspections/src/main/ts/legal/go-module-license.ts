@@ -1,9 +1,9 @@
 import { readdir, realpath } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { delimiter, join, resolve } from 'node:path';
-import { isLicenseDocument } from '@repometry/core/internal/model/project-license.js';
-import { isClaimedText, maxClaimedFileBytes } from '@repometry/core/internal/model/source.js';
-import type { Dependency } from '@repometry/core/internal/model/dependency-inventory.js';
+import {
+  isLicenseDocument, isClaimedText, maxClaimedFileBytes, type Dependency,
+} from '@repometry/core/internal/inspection-plugin.js';
 import type { LockPackage } from '@repometry/lockparse';
 import { identifyLicenseText } from './license-fingerprint.js';
 import { readPackageFile } from './package-store-fs.js';

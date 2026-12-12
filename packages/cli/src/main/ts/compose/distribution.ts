@@ -2,7 +2,7 @@ import { bundledPlugin } from '@repometry/core/internal/engine/plugin-manifest.j
 import type { BundledManifest } from '@repometry/core/internal/engine/plugin-manifest.js';
 import type { Plugin } from '@repometry/core/internal/engine/plugin.js';
 import { duplicationSettings } from '@repometry/core/internal/profile/maintainability.js';
-import type { ParserOrder } from '@repometry/core/internal/usecases/analysis/parser-order.js';
+import type { ParserOrder } from '@repometry/core/internal/analysis-configuration.js';
 
 export interface Distribution {
   readonly bundled: readonly Plugin[];

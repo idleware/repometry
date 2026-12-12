@@ -15,13 +15,13 @@ import { inspectionAsset } from '@repometry/report/internal/json/projections/ins
 import { packJson, unpackJson } from '@repometry/report/internal/json/wire/compact-json.js';
 import { inspectionDecoder } from '@repometry/report/internal/json/wire/inspection-delta.js';
 import { InspectionPaths, inspectionPathIndex } from '@repometry/report/internal/json/wire/inspection-path-index.js';
-import { writePages } from '../../main/ts/report/html/site/inspection-pages.js';
-import type { InspectionDraft } from '../../main/ts/report/html/site/inspection-assets.js';
+import { writePages } from '@repometry/report/internal/html/site/inspection-pages.js';
+import type { InspectionDraft } from '@repometry/report/internal/html/site/inspection-assets.js';
 import { inspectionFile, localInspectionFile, writeInspectionFiles } from './helpers/legacy-inspection-files.js';
-import { exportSite } from '../../main/ts/report/html/site/export-site.js';
-import { exportManifest } from '../../main/ts/report/html/site/export-destination.js';
-import { serveSite } from '../../main/ts/report/html/site/local-server.js';
-import { serveExportedSite } from '../../main/ts/report/html/site/exported-server.js';
+import { exportSite } from '@repometry/report/internal/html/site/export-site.js';
+import { exportManifest } from '@repometry/report/internal/html/site/export-destination.js';
+import { serveSite } from '@repometry/report/internal/html/site/local-server.js';
+import { serveExportedSite } from '@repometry/report/internal/html/site/exported-server.js';
 import { LocalReportStore } from '@repometry/report/internal/json/store/local-store.js';
 
 const issue = (message: string, path?: string): Finding => ({

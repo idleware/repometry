@@ -1,9 +1,7 @@
-import { projectMetadata, rootManifestPriority } from '@repometry/core/internal/model/project-metadata.js';
-import type { ProjectMetadata } from '@repometry/core/internal/model/project-metadata.js';
-import { comparePaths } from '@repometry/core/internal/model/snapshot.js';
-import { isClaimedText } from '@repometry/core/internal/model/source.js';
-import type { SourceFile } from '@repometry/core/internal/model/source.js';
-import { readXml } from '@repometry/core/internal/model/xml.js';
+import {
+  projectMetadata, rootManifestPriority, type ProjectMetadata, comparePaths, isClaimedText,
+  type SourceFile, readXml,
+} from '@repometry/core/internal/inspection-plugin.js';
 
 const utf8 = new TextDecoder('utf-8', { fatal: true });
 

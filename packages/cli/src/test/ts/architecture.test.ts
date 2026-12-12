@@ -118,7 +118,7 @@ const dependencies: Readonly<Record<string, readonly string[]>> = {
   'report/json/wire': [],
   'report/json': ['core', 'report/json/wire'],
   'report/html/app': ['report/json/wire'],
-  'report/html/site': ['api/files', 'core', 'report/json', 'report/json/wire'],
+  'report/html/site': ['core', 'report/json', 'report/json/wire'],
   'report/markdown': ['core'],
   compose: ['core', 'api/files', 'api/git', 'api/gh', 'api/import', 'api/process', 'report/json', 'report/json/wire'],
   cli: ['compose', 'core', 'api/cache', 'api/files', 'api/git', 'api/gh', 'api/import', 'report/json', 'report/json/wire', 'report/html/site',
@@ -206,13 +206,9 @@ function packageTarget(from: string, owner: Package, name: string, subpath: stri
   const schemaPattern = target.exports['./internal/schemas/*.json'];
   const resource = target.exports['.' + subpath] ??
     (schema && typeof schemaPattern === 'string' ? schemaPattern.replace('*', schema[1]!) : undefined);
-  if (resource && typeof resource === 'object' && 'default' in resource && typeof resource.default === 'string') {
-    const moduleName = /^\.\/target\/main\/ts\/(.+)\.js$/.exec(resource.default)?.[1];
-    if (moduleName !== undefined) return target.prefix + moduleName + '.ts';
-  }
-  if (resource === undefined && target.exports['./internal/*.js'] && /^\/internal\/.+\.js$/.test(subpath)) {
-    return target.prefix + subpath.slice('/internal/'.length, -3) + '.ts';
-  }
+  const destination = typeof resource === 'string' ? resource : (resource as { default?: string } | undefined)?.default;
+  const moduleName = /^\.\/target\/main\/ts\/(.+)\.js$/.exec(destination ?? '')?.[1];
+  if (moduleName !== undefined) return target.prefix + moduleName + '.ts';
   assert.ok(subpath.endsWith('.json') && typeof resource === 'string' && resource.startsWith('./target/main/resources/'),
     `Unresolved package import from ${from} to ${name}${subpath}`);
   const source = resource.replace('./target/main/resources/', 'src/main/resources/');
@@ -304,7 +300,7 @@ function internalImportTarget(specifier: string): string | undefined {
   return /^(.+?)\/internal(?:\/|$)/.exec(specifier)?.[1];
 }
 
-test('the internal import counter reads module references and excludes ordinary strings', () => {
+test('the internal import counter reads module references and counts each target path per package pair once', () => {
   const references = moduleReferences(`
     import type { Run } from '@repometry/core/internal/engine/run.js';
     export * from '@repometry/report/internal/json/summary.js';
@@ -323,6 +319,13 @@ test('the internal import counter reads module references and excludes ordinary 
     '@repometry/cli', '@repometry/core', '@repometry/core', '@repometry/core', '@repometry/inspections',
     '@repometry/report', '@repometry/report', '@repometry/tool-process',
   ]);
+  assert.deepEqual(distinctInternalImports(references.map(specifier => ({ owner: '@repometry/all', specifier }))), {
+    '@repometry/all → @repometry/cli': 1,
+    '@repometry/all → @repometry/core': 2,
+    '@repometry/all → @repometry/inspections': 1,
+    '@repometry/all → @repometry/report': 1,
+    '@repometry/all → @repometry/tool-process': 1,
+  });
 });
 
 const workspacePackages = new Map(workspaces.map(workspace => {
@@ -338,21 +341,42 @@ const workspaceReferences = [...workspacePackages].flatMap(([owner, { source }])
     .flatMap(file => moduleReferences(readFileSync(join(source, file), 'utf8')).map(specifier => ({ owner, file, specifier })));
 });
 
-test('internal imports between workspace packages match the baseline exactly', () => {
-  const counts = new Map<string, number>();
-  for (const { owner, specifier } of workspaceReferences) {
+function distinctInternalImports(references: readonly { readonly owner: string; readonly specifier: string }[]): Record<string, number> {
+  const targets = new Map<string, Set<string>>();
+  for (const { owner, specifier } of references) {
     const target = internalImportTarget(specifier);
     if (target === undefined || target === owner || !workspacePackages.has(target)) continue;
     const pair = owner + ' → ' + target;
-    counts.set(pair, (counts.get(pair) ?? 0) + 1);
+    const paths = targets.get(pair) ?? new Set<string>();
+    paths.add(specifier);
+    targets.set(pair, paths);
   }
+  return Object.fromEntries([...targets].map(([pair, paths]) => [pair, paths.size]));
+}
+
+test('distinct internal import paths between workspace packages match the baseline exactly', () => {
   const baseline = JSON.parse(readFileSync(resolve('src/test/resources/architecture/internal-imports.json'), 'utf8')) as Record<string, number>;
-  assert.deepEqual(Object.fromEntries(counts), baseline, 'Update the baseline when removing an internal package import');
+  assert.deepEqual(distinctInternalImports(workspaceReferences), baseline, 'Update the baseline when changing the set of imported internal paths');
+});
+
+test('Core, Report and Inspections declare every internal JavaScript import', () => {
+  for (const name of ['@repometry/core', '@repometry/report', '@repometry/inspections']) {
+    const exports = workspacePackages.get(name)!.manifest.exports ?? {};
+    const wildcards = Object.keys(exports).filter(path => /^\.\/internal\/.*\*.*\.js$/.test(path));
+    assert.deepEqual(wildcards, ['./internal/*.js'], name);
+    assert.deepEqual(exports['./internal/*.js'], {
+      'repometry-dev': { types: './target/main/ts/*.d.ts', default: './target/main/ts/*.js' },
+    }, name);
+    const undeclared = workspaceReferences
+      .filter(({ specifier }) => specifier.startsWith(name + '/internal/') && specifier.endsWith('.js'))
+      .filter(({ specifier }) => !Object.hasOwn(exports, '.' + specifier.slice(name.length)));
+    assert.deepEqual(undeclared, []);
+  }
 });
 
 test('CLI report imports use first-party entries or an existing asset or format path', () => {
   const internal = '@repometry/report/internal/';
-  const entry = /^(?:inspection|projections|store|wire)\.js$/;
+  const entry = /^(?:inspection|projections|site|store|wire)\.js$/;
   const direct = workspaceReferences.filter(({ owner }) => owner === '@repometry/cli')
     .filter(({ specifier }) => specifier.startsWith(internal))
     .map(({ file, specifier }) => [file, specifier.slice(internal.length)] as const)
@@ -361,12 +385,19 @@ test('CLI report imports use first-party entries or an existing asset or format 
   assert.deepEqual(direct, [
     'cli/run.ts → markdown/pull-review.js',
     'compose/built-ins.ts → schemas/report-v2.schema.json',
-    'report/html/site/export-site.ts → json/wire/summary-model.js',
-    'report/html/site/projection-cache.ts → json/validation/report.js',
-    'report/html/site/projection-cache.ts → schemas/report-v2.schema.json',
-    'report/html/site/viewer-assets.ts → assets/index.html',
-    'report/html/site/viewer-assets.ts → html/app/viewer.js',
   ]);
+});
+
+test('CLI use cases and built-in inspections use named Core entries', () => {
+  const core = '@repometry/core/internal/';
+  const steps = /^(?:usecases\/|engine\/(?:execute|plan)\.js$)/;
+  const references = workspaceReferences.filter(({ specifier }) => specifier.startsWith(core));
+  const cliSteps = references.filter(({ owner }) => owner === '@repometry/cli')
+    .filter(({ specifier }) => steps.test(specifier.slice(core.length)));
+  const inspectionEntries = references.filter(({ owner }) => owner === '@repometry/inspections')
+    .map(({ specifier }) => specifier);
+  assert.deepEqual(cliSteps, []);
+  assert.deepEqual([...new Set(inspectionEntries)], [core + 'inspection-plugin.js']);
 });
 
 const pluginFacades = new Set([

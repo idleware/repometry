@@ -2,8 +2,9 @@ import { createHash } from 'node:crypto';
 import { constants } from 'node:fs';
 import { open, opendir, realpath } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
-import { isLicenseDocument } from '@repometry/core/internal/model/project-license.js';
-import { isClaimedText, maxClaimedFileBytes } from '@repometry/core/internal/model/source.js';
+import {
+  isLicenseDocument, isClaimedText, maxClaimedFileBytes,
+} from '@repometry/core/internal/inspection-plugin.js';
 import { identifyLicenseText } from './license-fingerprint.js';
 
 const decoder = new TextDecoder('utf-8', { fatal: true });

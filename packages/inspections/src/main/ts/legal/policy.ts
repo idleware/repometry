@@ -1,9 +1,8 @@
-import { evaluateLicenseExpression } from '@repometry/core/internal/model/license-expression.js';
-import type { Decision } from '@repometry/core/internal/model/license-expression.js';
-import { canonicalLicense, catalog } from '@repometry/core/internal/model/spdx-catalog.js';
+import {
+  evaluateLicenseExpression, type Decision, canonicalLicense, catalog,
+} from '@repometry/core/internal/inspection-plugin.js';
 
-export { licenseKind } from '@repometry/core/internal/model/license-expression.js';
-export { licenseListVersion } from '@repometry/core/internal/model/spdx-catalog.js';
+export { licenseKind, licenseListVersion } from '@repometry/core/internal/inspection-plugin.js';
 export const presets = ['open-source', 'weak-copyleft', 'permissive', 'osi-approved'] as const;
 type Preset = typeof presets[number];
 

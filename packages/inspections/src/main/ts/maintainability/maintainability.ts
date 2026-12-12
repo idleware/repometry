@@ -1,13 +1,8 @@
-import { codeStructure, findingResult } from '@repometry/core/internal/engine/author-contracts.js';
-import type { FindingResult } from '@repometry/core/internal/engine/author-contracts.js';
-import { bundledPlugin, pluginManifestSchema } from '@repometry/core/internal/engine/plugin-manifest.js';
-import type { Plugin } from '@repometry/core/internal/engine/plugin.js';
-import { structureCodeLines } from '@repometry/core/internal/model/code-structure.js';
-import type { JsonValue } from '@repometry/core/internal/model/plugin-data.js';
-import type { Measurement } from '@repometry/core/internal/model/measurement.js';
-import { definitions } from '@repometry/core/internal/model/measurement.js';
-import { sourceFile } from '@repometry/core/internal/model/snapshot.js';
-import { configuredRules } from '@repometry/core/internal/profile/maintainability.js';
+import {
+  codeStructure, authorFindingResult as findingResult, type AuthorFindingResult as FindingResult,
+  bundledPlugin, pluginManifestSchema, type Plugin, structureCodeLines, type JsonValue,
+  type Measurement, definitions, sourceFile, configuredRules,
+} from '@repometry/core/internal/inspection-plugin.js';
 import { structuralSmells } from './structural-smells.js';
 
 export function maintainability(options?: JsonValue): Plugin {

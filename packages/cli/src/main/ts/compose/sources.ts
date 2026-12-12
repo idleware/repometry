@@ -1,4 +1,4 @@
-import { plan } from '@repometry/core/internal/engine/plan.js';
+import { validatePlugins } from '@repometry/core/internal/analysis-configuration.js';
 import type { SourceContext, SourcePlugin } from '@repometry/core/internal/ports/source-provider.js';
 import type { SourceLocator } from '@repometry/core/internal/model/source-locator.js';
 import { builtInPlugins } from './built-ins.js';
@@ -7,7 +7,7 @@ const sourceProviders = builtInPlugins.filter((plugin): plugin is SourcePlugin =
 
 export function resolveSourceLocator(option: string | undefined, context: Omit<SourceContext, 'option'>,
   providers = sourceProviders) {
-  plan({ plugins: providers, select: [], inputs: new Map() });
+  validatePlugins(providers);
   if (option === 'none') return undefined;
   if (option && option !== 'auto') return namedSourceLocator(option, context, providers);
   // A provider that locates sources without CI variables or remotes is the fallback, tried last.

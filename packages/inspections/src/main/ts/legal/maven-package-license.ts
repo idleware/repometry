@@ -1,7 +1,6 @@
 import { homedir } from 'node:os';
 import { join } from 'node:path';
-import { spdxFromPomLicense } from '@repometry/core/internal/model/license-names.js';
-import { readXml } from '@repometry/core/internal/model/xml.js';
+import { spdxFromPomLicense, readXml } from '@repometry/core/internal/inspection-plugin.js';
 import type { LockPackage } from '@repometry/lockparse';
 import { packageEntries, packageSegment, packageStoreRoot, packageText } from './package-store-fs.js';
 import type { PackageLicenseEvidence } from './package-store-evidence.js';

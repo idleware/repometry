@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { analyzeSnapshot } from './helpers/analysis.js';
 import { inspectionContext, inspectionProfileDigest } from '@repometry/report/internal/json/projections/inspection-context.js';
-import { siteSummary } from '../../main/ts/report/html/site/export-site.js';
+import { siteSummary } from '@repometry/report/internal/html/site/export-site.js';
 import { commitSummary } from '@repometry/report/internal/json/projections/commit-summary.js';
 import type { RepositorySummary } from '@repometry/report/internal/json/wire/summary-model.js';
 import { reportSchema } from '@repometry/report/internal/json/validation/report.js';

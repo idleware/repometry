@@ -2,9 +2,9 @@ import { isRecord } from '@repometry/core/internal/engine/plugin.js';
 import { isJsonValue } from '@repometry/core/internal/model/plugin-data.js';
 import { normalizeExclusions } from '@repometry/core/internal/profile/exclusions.js';
 
-import type { PluginReference } from '@repometry/core/internal/usecases/analysis/registered-plugin.js';
+import type { PluginReference } from '@repometry/core/internal/analysis-configuration.js';
 
-export type { PluginReference } from '@repometry/core/internal/usecases/analysis/registered-plugin.js';
+export type { PluginReference } from '@repometry/core/internal/analysis-configuration.js';
 
 export function readPluginReferences(value: unknown): readonly PluginReference[] {
   if (value === undefined) return [];

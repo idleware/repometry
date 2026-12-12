@@ -1,5 +1,4 @@
-import { isRecord } from '@repometry/core/internal/engine/plugin.js';
-import { spdxFromKnownName } from '@repometry/core/internal/model/license-names.js';
+import { isRecord, spdxFromKnownName } from '@repometry/core/internal/inspection-plugin.js';
 import { entries, text } from './sbom-model.js';
 import type { JsonPath, Positioned } from './sbom-model.js';
 

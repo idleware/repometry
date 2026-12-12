@@ -14,6 +14,9 @@ import type { Progress } from '../../model/progress.js';
 import { pluginScope } from './plugin-scope.js';
 import type { LicenseReportProjection } from './license-projection.js';
 
+export { analysisProfile } from './analysis-report.js';
+export { AnalysisHistory, pluginIdentity } from './history-cache.js';
+
 interface AnalysisOptions {
   readonly history?: AnalysisHistory;
   readonly progress?: Progress;

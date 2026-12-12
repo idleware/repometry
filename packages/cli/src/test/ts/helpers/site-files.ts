@@ -2,8 +2,8 @@ import { mkdtemp, readFile, readdir, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, relative, sep } from 'node:path';
 import type { Report } from '@repometry/report/internal/json/validation/report.js';
-import { exportSite } from '../../../main/ts/report/html/site/export-site.js';
-import type { SiteOptions } from '../../../main/ts/report/html/site/export-site.js';
+import { exportSite } from '@repometry/report/internal/html/site/export-site.js';
+import type { SiteOptions } from '@repometry/report/internal/html/site/export-site.js';
 
 export async function siteFiles(reports: readonly Report[], options: SiteOptions = {}): Promise<Map<string, Buffer>> {
   const directory = await mkdtemp(join(tmpdir(), 'repometry-site-files-'));

@@ -1,11 +1,9 @@
 import { posix } from 'node:path';
-import { bundledPlugin, pluginManifestSchema } from '@repometry/core/internal/engine/plugin-manifest.js';
-import type { BundledManifest } from '@repometry/core/internal/engine/plugin-manifest.js';
-import { findingResult } from '@repometry/core/internal/engine/author-contracts.js';
-import type { FindingResult } from '@repometry/core/internal/engine/author-contracts.js';
-import { checkedForeignCode, foreignCode, vendorDirectory } from '@repometry/core/internal/model/foreign-code.js';
-import { evidenceDirectory } from '@repometry/core/internal/model/project-license-scope.js';
-import type { ForeignCodeInventory } from '@repometry/core/internal/model/foreign-code.js';
+import {
+  bundledPlugin, pluginManifestSchema, type BundledManifest, authorFindingResult as findingResult,
+  type AuthorFindingResult as FindingResult, checkedForeignCode, foreignCode, vendorDirectory,
+  evidenceDirectory, type ForeignCodeInventory,
+} from '@repometry/core/internal/inspection-plugin.js';
 
 const check = 'unlicensed-vendored-code';
 const checked = {

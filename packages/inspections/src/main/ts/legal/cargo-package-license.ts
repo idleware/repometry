@@ -1,6 +1,6 @@
 import { homedir } from 'node:os';
 import { join } from 'node:path';
-import { tomlLicense, tomlLicenseFile } from '@repometry/core/internal/model/toml-license.js';
+import { tomlLicense, tomlLicenseFile } from '@repometry/core/internal/inspection-plugin.js';
 import type { LockPackage } from '@repometry/lockparse';
 import { conventionalLicense, matchesPackageArchive, packageEntries, packageLicenseText, packageRelativePath,
   packageSegment, packageStoreRoot, packageText } from './package-store-fs.js';

@@ -16,13 +16,15 @@ import { reportSchema } from '@repometry/core/internal/model/report.js';
 import type { Diagnostic, Report } from '@repometry/core/internal/model/report.js';
 import type { FindingInput } from '@repometry/core/internal/model/scanner-import.js';
 import { lcovLines } from '@repometry/core/internal/model/line-coverage.js';
-import { scopedMatcher } from '@repometry/core/internal/usecases/analysis/plugin-scope.js';
+import {
+  scopedMatcher, foreignCodeSelection, supplementalLicenseSelection,
+  type ParserOrder,
+} from '@repometry/core/internal/analysis-configuration.js';
+import { analysisProfile } from '@repometry/core/internal/analyze.js';
 import { isExcludedDirectory } from '@repometry/core/internal/model/snapshot.js';
 import { coverageIgnore, recordIgnoreRules } from '@repometry/core/internal/profile/ignore.js';
 import { exclusionMatcher, normalizeExclusions, sourceExclusionMatcher } from '@repometry/core/internal/profile/exclusions.js';
-import { executeInspection } from '@repometry/core/internal/usecases/inspect.js';
-import { analysisProfile } from '@repometry/core/internal/usecases/analysis/analysis-report.js';
-import type { InspectionPorts } from '@repometry/core/internal/usecases/inspect.js';
+import { executeInspection, type InspectionPorts } from '@repometry/core/internal/inspect.js';
 import { readReport } from '@repometry/report/internal/inspection.js';
 import { LocalReportStore } from '@repometry/report/internal/store.js';
 import { analyzeSnapshot, inspectionFileLimit, inspectionFileMatcher } from './analyze-snapshot.js';
@@ -32,8 +34,6 @@ import { silentProgress } from '@repometry/core/internal/model/progress.js';
 import type { Progress } from '@repometry/core/internal/model/progress.js';
 import type { FileThreads } from './file-threads.js';
 import { languageRegistry } from './languages.js';
-import { foreignCodeSelection, supplementalLicenseSelection } from '@repometry/core/internal/usecases/analysis/phases.js';
-import type { ParserOrder } from '@repometry/core/internal/usecases/analysis/parser-order.js';
 import { carrySavedImports, retainScannerEvidence, selectLicenseEvidence } from './saved-imports.js';
 import type { SavedImports } from './saved-imports.js';
 

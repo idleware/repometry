@@ -1,9 +1,11 @@
-import { licenseImportFormats } from '@repometry/core/internal/model/license-evidence.js';
-import { dependencyFacts, directFlags, licenseSources, registryOrigins, sourceKinds } from '@repometry/core/internal/model/dependency-inventory.js';
+import {
+  licenseImportFormats, dependencyFacts, directFlags, licenseSources, registryOrigins, sourceKinds,
+} from '@repometry/core/internal/inspection-plugin.js';
 
-export { maxLicenseLength } from '@repometry/core/internal/model/license-evidence.js';
-export { dependencySources } from '@repometry/core/internal/model/dependency-inventory.js';
-export type { Dependency, DependencySource, RawDependencySource } from '@repometry/core/internal/model/dependency-inventory.js';
+export {
+  maxLicenseLength, dependencySources, type Dependency, type DependencySource,
+  type RawDependencySource,
+} from '@repometry/core/internal/inspection-plugin.js';
 
 const count = { type: 'integer', minimum: 0 } as const;
 const group = { type: 'object', additionalProperties: false, required: ['name', 'count'],

@@ -1,9 +1,9 @@
 import type { FileClaims, Plugin } from '@repometry/core/internal/engine/plugin.js';
 import { pluginCategory } from '@repometry/core/internal/engine/plugin-manifest.js';
-import { selectParsers } from '@repometry/core/internal/usecases/analysis/parser-order.js';
+import {
+  selectParsers, pluginRegistration, type ParserOrder, type ParserPlugin,
+} from '@repometry/core/internal/analysis-configuration.js';
 import { builtInOptionSchemas, registeredPlugins } from './built-ins.js';
-import { pluginRegistration } from '@repometry/core/internal/usecases/analysis/registered-plugin.js';
-import type { ParserOrder, ParserPlugin } from '@repometry/core/internal/usecases/analysis/parser-order.js';
 
 export function effectivePlugins(additional: readonly Plugin[], parsers?: ParserOrder) {
   const plugins = registeredPlugins(additional);

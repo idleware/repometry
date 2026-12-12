@@ -1,4 +1,4 @@
-import { isRecord } from '@repometry/core/internal/engine/plugin.js';
+import { isRecord } from '@repometry/core/internal/inspection-plugin.js';
 
 const packageMarkers: Readonly<Record<string, RegExp>> = {
   'poetry.lock': /^\[\[package\]\]\s*$/m,

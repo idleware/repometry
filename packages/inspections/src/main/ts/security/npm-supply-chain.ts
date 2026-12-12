@@ -1,8 +1,7 @@
-import { isRecord } from '@repometry/core/internal/engine/plugin.js';
-import { findingResult } from '@repometry/core/internal/engine/author-contracts.js';
-import type { Finding, FindingResult } from '@repometry/core/internal/engine/author-contracts.js';
-import { bundledPlugin, pluginManifestSchema } from '@repometry/core/internal/engine/plugin-manifest.js';
-import { sourceFile } from '@repometry/core/internal/model/snapshot.js';
+import {
+  isRecord, authorFindingResult as findingResult, type AuthorFinding as Finding,
+  type AuthorFindingResult as FindingResult, bundledPlugin, pluginManifestSchema, sourceFile,
+} from '@repometry/core/internal/inspection-plugin.js';
 import { locateJsonSpans, pointer } from '@repometry/lockparse/internal/json-spans.js';
 import { host, packageLockHits, pnpmLockHits, registryHosts, yarnLockHits } from './npm-lockfile-security.js';
 

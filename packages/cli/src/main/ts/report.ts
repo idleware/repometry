@@ -11,8 +11,7 @@ export {
 export { fileMetrics } from '@repometry/report/internal/projections.js';
 export { coverageGrade, qualitySummary } from '@repometry/core/internal/model/quality-summary.js';
 export type { Grade, QualitySummary } from '@repometry/core/internal/model/quality-summary.js';
-export { diffCoverageSchema } from '@repometry/core/internal/usecases/diff-coverage.js';
-export type { DiffCoverageReport } from '@repometry/core/internal/usecases/diff-coverage.js';
+export { diffCoverageSchema, type DiffCoverageReport } from '@repometry/core/internal/diff-coverage.js';
 export { pullReviewSchema } from '@repometry/core/internal/model/pull-review.js';
 export type { IssueEffect, PullReview, ReviewedIssue, ReviewReason } from '@repometry/core/internal/model/pull-review.js';
 export type { IgnoredFinding } from '@repometry/core/internal/model/finding-ignore.js';

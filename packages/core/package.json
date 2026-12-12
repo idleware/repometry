@@ -25,9 +25,33 @@
       "types": "./target/main/ts/index.d.ts",
       "default": "./target/main/ts/index.js"
     },
+    "./internal/analysis-configuration.js": {
+      "types": "./target/main/ts/usecases/analysis-configuration.d.ts",
+      "default": "./target/main/ts/usecases/analysis-configuration.js"
+    },
+    "./internal/analyze.js": {
+      "types": "./target/main/ts/usecases/analysis/analyze-snapshot.d.ts",
+      "default": "./target/main/ts/usecases/analysis/analyze-snapshot.js"
+    },
     "./internal/dependencies.js": {
       "types": "./target/main/ts/internal-dependencies.d.ts",
       "default": "./target/main/ts/internal-dependencies.js"
+    },
+    "./internal/diff-coverage.js": {
+      "types": "./target/main/ts/usecases/diff-coverage.d.ts",
+      "default": "./target/main/ts/usecases/diff-coverage.js"
+    },
+    "./internal/inspect-file.js": {
+      "types": "./target/main/ts/usecases/analysis/file-execution.d.ts",
+      "default": "./target/main/ts/usecases/analysis/file-execution.js"
+    },
+    "./internal/inspect.js": {
+      "types": "./target/main/ts/usecases/inspect.d.ts",
+      "default": "./target/main/ts/usecases/inspect.js"
+    },
+    "./internal/inspection-plugin.js": {
+      "types": "./target/main/ts/internal-inspection-plugin.d.ts",
+      "default": "./target/main/ts/internal-inspection-plugin.js"
     },
     "./internal/inputs.js": {
       "types": "./target/main/ts/internal-inputs.d.ts",
@@ -37,9 +61,63 @@
       "types": "./target/main/ts/internal-language.d.ts",
       "default": "./target/main/ts/internal-language.js"
     },
+    "./internal/review.js": {
+      "types": "./target/main/ts/usecases/review.d.ts",
+      "default": "./target/main/ts/usecases/review.js"
+    },
+    "./internal/engine/author-operation.js": "./target/main/ts/engine/author-operation.js",
+    "./internal/engine/manifest.js": "./target/main/ts/engine/manifest.js",
+    "./internal/engine/plugin-manifest.js": "./target/main/ts/engine/plugin-manifest.js",
+    "./internal/engine/plugin.js": "./target/main/ts/engine/plugin.js",
+    "./internal/model/cache-root.js": "./target/main/ts/model/cache-root.js",
+    "./internal/model/changes.js": "./target/main/ts/model/changes.js",
+    "./internal/model/churn.js": "./target/main/ts/model/churn.js",
+    "./internal/model/code-structure.js": "./target/main/ts/model/code-structure.js",
+    "./internal/model/coverage-measurements.js": "./target/main/ts/model/coverage-measurements.js",
+    "./internal/model/dependency-advisory.js": "./target/main/ts/model/dependency-advisory.js",
+    "./internal/model/dependency-inventory.js": "./target/main/ts/model/dependency-inventory.js",
+    "./internal/model/dependency-registry.js": "./target/main/ts/model/dependency-registry.js",
+    "./internal/model/diagnostic-text.js": "./target/main/ts/model/diagnostic-text.js",
+    "./internal/model/diff-coverage.js": "./target/main/ts/model/diff-coverage.js",
+    "./internal/model/finding-ignore.js": "./target/main/ts/model/finding-ignore.js",
+    "./internal/model/finding.js": "./target/main/ts/model/finding.js",
+    "./internal/model/foreign-code.js": "./target/main/ts/model/foreign-code.js",
+    "./internal/model/ignore-rule.js": "./target/main/ts/model/ignore-rule.js",
+    "./internal/model/inspection-category.js": "./target/main/ts/model/inspection-category.js",
+    "./internal/model/language.js": "./target/main/ts/model/language.js",
+    "./internal/model/license-evidence.js": "./target/main/ts/model/license-evidence.js",
+    "./internal/model/license-expression.js": "./target/main/ts/model/license-expression.js",
+    "./internal/model/line-coverage.js": "./target/main/ts/model/line-coverage.js",
+    "./internal/model/measurement.js": "./target/main/ts/model/measurement.js",
+    "./internal/model/metric-descriptor.js": "./target/main/ts/model/metric-descriptor.js",
+    "./internal/model/plugin-data.js": "./target/main/ts/model/plugin-data.js",
+    "./internal/model/progress.js": "./target/main/ts/model/progress.js",
+    "./internal/model/project-license-scope.js": "./target/main/ts/model/project-license-scope.js",
+    "./internal/model/project-license.js": "./target/main/ts/model/project-license.js",
+    "./internal/model/project-metadata.js": "./target/main/ts/model/project-metadata.js",
+    "./internal/model/pull-review.js": "./target/main/ts/model/pull-review.js",
+    "./internal/model/quality-summary.js": "./target/main/ts/model/quality-summary.js",
+    "./internal/model/report.js": "./target/main/ts/model/report.js",
+    "./internal/model/saved-imports.js": "./target/main/ts/model/saved-imports.js",
+    "./internal/model/saved-language-syntax.js": "./target/main/ts/model/saved-language-syntax.js",
+    "./internal/model/scanner-import.js": "./target/main/ts/model/scanner-import.js",
+    "./internal/model/snapshot.js": "./target/main/ts/model/snapshot.js",
+    "./internal/model/source-locator.js": "./target/main/ts/model/source-locator.js",
+    "./internal/model/source.js": "./target/main/ts/model/source.js",
+    "./internal/model/xml.js": "./target/main/ts/model/xml.js",
+    "./internal/ports/report.js": "./target/main/ts/ports/report.js",
+    "./internal/ports/source-provider.js": "./target/main/ts/ports/source-provider.js",
+    "./internal/ports/tool-runner.js": "./target/main/ts/ports/tool-runner.js",
+    "./internal/profile/exclusions.js": "./target/main/ts/profile/exclusions.js",
+    "./internal/profile/ignore.js": "./target/main/ts/profile/ignore.js",
+    "./internal/profile/maintainability.js": "./target/main/ts/profile/maintainability.js",
+    "./internal/usecases/review-digest.js": "./target/main/ts/usecases/review-digest.js",
+    "./internal/usecases/review-effect.js": "./target/main/ts/usecases/review-effect.js",
     "./internal/*.js": {
-      "types": "./target/main/ts/*.d.ts",
-      "default": "./target/main/ts/*.js"
+      "repometry-dev": {
+        "types": "./target/main/ts/*.d.ts",
+        "default": "./target/main/ts/*.js"
+      }
     },
     "./plugin-v1.schema.json": "./target/main/resources/plugin-v1.schema.json"
   },

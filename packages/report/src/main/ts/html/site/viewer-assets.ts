@@ -1,7 +1,7 @@
 import { readFile } from 'node:fs/promises';
 
-export const appDirectory = new URL('.', import.meta.resolve('@repometry/report/internal/html/app/viewer.js'));
-export const resourceDirectory = new URL('.', import.meta.resolve('@repometry/report/internal/assets/index.html'));
+export const appDirectory = new URL('../app/', import.meta.url);
+export const resourceDirectory = new URL('../../../resources/viewer/', import.meta.url);
 
 /** The node-side build keeps maps for coverage. Published browser assets keep their original bytes. */
 export async function readBrowserScript(source: URL): Promise<string> {

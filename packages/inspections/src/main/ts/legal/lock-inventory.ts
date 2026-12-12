@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
-import { dependencyFacts } from '@repometry/core/internal/model/dependency-inventory.js';
-import { licenseLockKind } from '@repometry/core/internal/model/license-evidence.js';
-import type { LicenseEvidenceFile } from '@repometry/core/internal/model/license-evidence.js';
+import {
+  dependencyFacts, licenseLockKind, type LicenseEvidenceFile,
+} from '@repometry/core/internal/inspection-plugin.js';
 import type { LockFormat, LockGraph, LockPackage } from '@repometry/lockparse';
 import { readComposerLock } from './composer-lock.js';
 import type { Dependency, RawDependencySource } from './dependencies.js';

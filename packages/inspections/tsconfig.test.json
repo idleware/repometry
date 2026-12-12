@@ -1,6 +1,7 @@
 {
   "extends": "./tsconfig.json",
   "compilerOptions": {
+    "customConditions": ["repometry-dev"],
     "rootDir": "src",
     "outDir": "target/verification",
     "declaration": false

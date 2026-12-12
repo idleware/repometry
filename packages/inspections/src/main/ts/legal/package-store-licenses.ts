@@ -1,6 +1,6 @@
 import { realpath } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
-import type { Dependency } from '@repometry/core/internal/model/dependency-inventory.js';
+import type { Dependency } from '@repometry/core/internal/inspection-plugin.js';
 import type { LockPackage } from '@repometry/lockparse';
 import { cargoPackageReader } from './cargo-package-license.js';
 import { gemPackageReader } from './gem-package-license.js';

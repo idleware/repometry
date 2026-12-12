@@ -1,18 +1,12 @@
 import type { JsonValue } from '@repometry/core/internal/model/plugin-data.js';
-import { licenses, rejectRemovedLicenseOptions, withRegistryLicenses } from '@repometry/inspections/internal/legal/licenses.js';
-import { notices } from '@repometry/inspections/internal/legal/notices.js';
+import {
+  createCoverage, diffCoverage, duplication, githubSource, gitlabSource, licenses, localSource, maintainability,
+  notices, npmSupplyChain, rejectRemovedLicenseOptions, secrets, structure, withRegistryLicenses,
+} from '@repometry/inspections/internal/built-ins.js';
 import type { Plugin, PluginConfigSchema } from '@repometry/core/internal/engine/plugin.js';
 import { bundledPlugin } from '@repometry/core/internal/engine/plugin-manifest.js';
 import { duplicationOptionsSchema, structuralOptionsSchema, withDuplicationSettings } from '@repometry/core/internal/profile/maintainability.js';
-import { pluginRegistration } from '@repometry/core/internal/usecases/analysis/registered-plugin.js';
-import { createCoverage } from '@repometry/inspections/internal/coverage/coverage.js';
-import { diffCoverage } from '@repometry/inspections/internal/coverage/diff-coverage.js';
-import { duplication } from '@repometry/inspections/internal/duplication/duplication.js';
-import { maintainability } from '@repometry/inspections/internal/maintainability/maintainability.js';
-import { npmSupplyChain } from '@repometry/inspections/internal/security/npm-supply-chain.js';
-import { secrets } from '@repometry/inspections/internal/security/secrets.js';
-import { githubSource, gitlabSource, localSource } from '@repometry/inspections/internal/source/forges.js';
-import { structure } from '@repometry/inspections/internal/structure/structure.js';
+import { pluginRegistration } from '@repometry/core/internal/analysis-configuration.js';
 import reportSchema from '@repometry/report/internal/schemas/report-v2.schema.json' with { type: 'json' };
 
 const { lcovLines, lcovLineRanges, lcovHitRuns, lcovFunctionCalls } = reportSchema.$defs;
@@ -38,10 +32,9 @@ export const builtInPlugins: readonly Plugin[] = [bundledPlugin(structure), main
  */
 const formerBuiltInPlaces: ReadonlyMap<string, readonly string[]> = new Map([['babel-syntax', ['structure']],
   ['js-security', ['actions-security', 'npm-supply-chain']], ['actions-security', ['npm-supply-chain']], ['dockerfile', ['licenses']]]);
-export { inspectionLicenseMetadata } from '@repometry/inspections/internal/legal/licenses.js';
-export { readProjectManifest } from '@repometry/inspections/internal/legal/project-manifest.js';
-export { withLicenseChanges } from '@repometry/inspections/internal/legal/review-license.js';
-export { legacyLockMetadata, lockReportClaims, lockReportData } from '@repometry/inspections/internal/legal/lock-report-metadata.js';
+export {
+  inspectionLicenseMetadata, legacyLockMetadata, lockReportClaims, lockReportData, readProjectManifest, withLicenseChanges,
+} from '@repometry/inspections/internal/built-ins.js';
 
 export const builtInPluginIds: ReadonlySet<string> = new Set(builtInPlugins.map(({ id }) => id));
 

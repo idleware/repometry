@@ -6,13 +6,13 @@ import { get } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { test } from 'node:test';
-import { siteSummary } from '../../main/ts/report/html/site/export-site.js';
+import { siteSummary } from '@repometry/report/internal/html/site/export-site.js';
 import { validateSummary } from '@repometry/report/internal/json/validation/summary-validation.js';
 import { repositoryName, resolveSourceLocator } from '../../main/ts/compose/sources.js';
 import { clearCaches } from '../../main/ts/api/cache/root.js';
 import { cachedBlob } from '../../main/ts/api/git/source-cache.js';
-import { sourceResponse } from '../../main/ts/report/html/site/source-route.js';
-import { serveAssets } from '../../main/ts/report/html/site/server.js';
+import { sourceResponse } from '@repometry/report/internal/html/site/source-route.js';
+import { serveAssets } from '@repometry/report/internal/html/site/server.js';
 
 
 test('source locators are a valid part of every summary', () => {

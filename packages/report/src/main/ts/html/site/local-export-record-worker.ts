@@ -2,10 +2,11 @@ import { readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { deserialize, serialize } from 'node:v8';
 import { parentPort, workerData } from 'node:worker_threads';
-import { hasCode } from '@repometry/report/internal/store.js';
-import {
-  recordChanges, InspectionPaths, inspectionRecords, type InspectionAsset, type InspectionRecords
-} from '@repometry/report/internal/wire.js';
+import { hasCode } from '../../json/store/directory.js';
+import { recordChanges } from '../../json/wire/inspection-changes.js';
+import { InspectionPaths } from '../../json/wire/inspection-path-index.js';
+import { inspectionRecords, type InspectionRecords } from '../../json/wire/inspection-records.js';
+import { type InspectionAsset } from '../../json/wire/inspection-details-model.js';
 import { reindexInspectionRecords } from './projection-paths.js';
 import type { ProjectedPaths } from './projection-paths.js';
 import { shareSections } from './inspection-assets.js';

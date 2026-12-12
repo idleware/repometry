@@ -10,9 +10,9 @@ import { readLocalSources, sourceRemotes } from '../api/git/local-sources.js';
 import type { Distribution } from '../compose/distribution.js';
 import { defaultLanguages, languageRegistry } from '../compose/languages.js';
 import { repositoryName, resolveSourceLocator } from '../compose/sources.js';
-import { exportSite, siteSummary } from '../report/html/site/export-site.js';
-import { readExportedSummary, serveExportedSite } from '../report/html/site/exported-server.js';
-import { serveSite } from '../report/html/site/local-server.js';
+import {
+  exportSite, siteSummary, readExportedSummary, serveExportedSite, serveSite,
+} from '@repometry/report/internal/site.js';
 import { readDisplayConfig } from './config.js';
 import { configuredPath } from './config-path.js';
 import { tryGitExport } from './git-export.js';

@@ -1,8 +1,10 @@
 import { digest } from '@repometry/core/internal/model/snapshot.js';
+import { type recordChanges } from '../../json/wire/inspection-changes.js';
+import { type InspectionRecords } from '../../json/wire/inspection-records.js';
+import { packJson } from '../../json/wire/compact-json.js';
 import {
-  type recordChanges, type InspectionRecords, packJson, inspectionSectionsSchema, sharedInspectionSections,
-  withSharedInspectionSections
-} from '@repometry/report/internal/wire.js';
+  inspectionSectionsSchema, sharedInspectionSections, withSharedInspectionSections,
+} from '../../json/wire/inspection-sections.js';
 
 export type WriteViewerAsset = (name: string, bytes: Buffer) => void | Promise<void>;
 

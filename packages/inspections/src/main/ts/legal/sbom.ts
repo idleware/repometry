@@ -1,5 +1,4 @@
-import { isRecord } from '@repometry/core/internal/engine/plugin.js';
-import type { LicenseImportFormat } from '@repometry/core/internal/model/license-evidence.js';
+import { isRecord, type LicenseImportFormat } from '@repometry/core/internal/inspection-plugin.js';
 import { locateJsonSpans, pointer } from '@repometry/lockparse/internal/json-spans.js';
 import type { Dependency } from './dependencies.js';
 

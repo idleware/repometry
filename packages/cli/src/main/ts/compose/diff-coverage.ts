@@ -1,28 +1,19 @@
-import { execute } from '@repometry/core/internal/engine/execute.js';
-import { plan } from '@repometry/core/internal/engine/plan.js';
-import type { Plugin, Product } from '@repometry/core/internal/engine/plugin.js';
-import { digest, sourceDirectoriesExcluded, sourceLineCounts } from '@repometry/core/internal/model/snapshot.js';
+import type { Plugin } from '@repometry/core/internal/engine/plugin.js';
+import { digest, sourceDirectoriesExcluded } from '@repometry/core/internal/model/snapshot.js';
 import type { FindingIgnoreRule, RecordedFindingIgnore } from '@repometry/core/internal/model/ignore-rule.js';
 import { coverageIgnore, readIgnoreRules, recordIgnoreRules } from '@repometry/core/internal/profile/ignore.js';
-import { executeDiffCoverage } from '@repometry/core/internal/usecases/diff-coverage.js';
-import type { DiffCoveragePorts, DiffCoverageReport } from '@repometry/core/internal/usecases/diff-coverage.js';
+import { executeDiffCoverage, prepareDiffCoverage, type DiffCoveragePorts, type DiffCoverageReport } from '@repometry/core/internal/diff-coverage.js';
 import { defaultSourceExclusions, generatedSourcePolicy, sourceExclusionMatcher } from '@repometry/core/internal/profile/exclusions.js';
-import { changesInput } from '@repometry/core/internal/model/changes.js';
-import { lcovInput } from '@repometry/core/internal/model/coverage-input.js';
-import { diffCoverageResult } from '@repometry/core/internal/model/diff-coverage.js';
-import type { DiffCoverageResult } from '@repometry/core/internal/model/diff-coverage.js';
-import { builtInPluginIds, builtInPlugins, registeredPlugins } from './built-ins.js';
-import { candidatesOf, diffCoveragePhases, phaseInputs, selectOperations } from '@repometry/core/internal/usecases/analysis/phases.js';
+import { builtInPlugins, registeredPlugins } from './built-ins.js';
 import { diffMethod, findMergeBase, readChanges } from '../api/git/changes.js';
 import { gitText, physicalGitRoot, readGitCommit, resolveGitCommit } from '../api/git/git.js';
 import { readInspectionCoverage } from './inspection-coverage.js';
 import type { CoverageInputs } from '../api/import/lcov-files.js';
-import { claimMatcher, defaultLanguages, languageRegistry } from './languages.js';
-import { pluginScope, scopedMatcher } from '@repometry/core/internal/usecases/analysis/plugin-scope.js';
-import type { ParserOrder } from '@repometry/core/internal/usecases/analysis/parser-order.js';
+import { defaultLanguages, languageRegistry } from './languages.js';
+import type { ParserOrder } from '@repometry/core/internal/analysis-configuration.js';
 
-export { diffCoverageSchema } from '@repometry/core/internal/usecases/diff-coverage.js';
-export type { DiffCoverageReport } from '@repometry/core/internal/usecases/diff-coverage.js';
+export { diffCoverageSchema } from '@repometry/core/internal/diff-coverage.js';
+export type { DiffCoverageReport } from '@repometry/core/internal/diff-coverage.js';
 
 export interface DiffCoverageRequest extends CoverageInputs {
   readonly directory: string;
@@ -35,23 +26,7 @@ export interface DiffCoverageRequest extends CoverageInputs {
   readonly parsers?: ParserOrder;
 }
 
-const { changedLines } = selectOperations(builtInPlugins, diffCoveragePhases, new Set(defaultLanguages.providers.map(({ key }) => key)), defaultLanguages.diffCoveragePlugins);
-const { plugin: measurer, key: operation } = changedLines.find(({ operation }) => operation.output === diffCoverageResult)!;
-// The result records the version of the import-kind plugin that reads the coverage input.
-const { plugin: importer } = changedLines.find(({ plugin, operation }) => plugin.kinds.includes('import')
-  && Object.values(operation.inputs).includes(lcovInput))!;
-const steps = diffPlan(changedLines);
-
-function diffPlan(operations: typeof changedLines) {
-  const scope = new Map(operations.map(({ plugin }) => [plugin.id, scopedMatcher(plugin, claimMatcher(plugin.claims, defaultLanguages.fileTypeId))]));
-  return plan({ plugins: candidatesOf(operations, scope), select: [operation], inputs: phaseInputs(diffCoveragePhases.changedLines) });
-}
-
-function coveragePlan(plugins: readonly Plugin[] = []) {
-  if (!plugins.some(plugin => builtInPluginIds.has(plugin.id) && pluginScope(plugin))) return steps;
-  const registered = registeredPlugins(plugins).filter(plugin => builtInPluginIds.has(plugin.id));
-  return diffPlan(selectOperations(registered, diffCoveragePhases, new Set(defaultLanguages.providers.map(({ key }) => key)), defaultLanguages.diffCoveragePlugins).changedLines);
-}
+const { importer, measurer, measure } = prepareDiffCoverage({ defaults: builtInPlugins, languages: defaultLanguages, registered: registeredPlugins });
 
 export async function measureDiffCoverage(request: DiffCoverageRequest, overrides?: Partial<DiffCoveragePorts>): Promise<DiffCoverageReport> {
   return (await measureChangedLines(request, overrides)).report;
@@ -62,15 +37,7 @@ export async function measureChangedLines(request: DiffCoverageRequest, override
   const ignores = coverageIgnore(rules);
   return executeDiffCoverage(request, {
     readInputs: (excludedPaths, excludes) => readInputs(request, excludedPaths, excludes, rules, ignores),
-    async measure({ changes, lcovText, root, snapshot }, excludes) {
-      const inputs = new Map<string, Product>([
-        ['changes', { contract: changesInput.id, value: changes }],
-        ['lcov', { contract: lcovInput.id, value: { text: lcovText, root, sourceLines: sourceLineCounts(snapshot.files), excludes: combine(excludes, ignores) } }],
-      ]);
-      const result = (await execute(coveragePlan(request.plugins), inputs)).get(operation);
-      if (!result || result.state !== 'completed') throw new Error(result?.reason ?? 'Diff coverage did not run');
-      return result.product.value as DiffCoverageResult; // execute() checked it against the contract
-    },
+    measure: (source, excludes) => measure(source, combine(excludes, ignores), request.plugins),
     ...overrides,
   });
 }

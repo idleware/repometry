@@ -21,9 +21,15 @@
     "node": ">=24"
   },
   "exports": {
+    "./internal/built-ins.js": {
+      "types": "./target/main/ts/built-ins.d.ts",
+      "default": "./target/main/ts/built-ins.js"
+    },
     "./internal/*.js": {
-      "types": "./target/main/ts/*.d.ts",
-      "default": "./target/main/ts/*.js"
+      "repometry-dev": {
+        "types": "./target/main/ts/*.d.ts",
+        "default": "./target/main/ts/*.js"
+      }
     }
   },
   "files": [
@@ -37,7 +43,7 @@
     "build": "node -e \"require('node:fs').rmSync('target/main', { recursive: true, force: true })\" && tsc -p tsconfig.json && node -e \"require('node:fs').cpSync('../../LICENSE', 'LICENSE')\" && node -e \"require('node:fs').cpSync('src/main/resources', 'target/main/resources', { recursive: true })\"",
     "prebuild:test": "npm run build",
     "build:test": "node -e \"require('node:fs').rmSync('target/verification', { recursive: true, force: true })\" && tsc -p tsconfig.test.json && node -e \"require('node:fs').cpSync('src/main/resources', 'target/verification/main/resources', { recursive: true })\"",
-    "test": "npm run build:test && node --test 'target/verification/test/ts/*.test.js'"
+    "test": "npm run build:test && node --conditions=repometry-dev --test 'target/verification/test/ts/*.test.js'"
   },
   "dependencies": {
     "@repometry/core": "0.0.0",

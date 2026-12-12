@@ -8,14 +8,15 @@ import { gzip as zip, gunzip as unzip } from 'node:zlib';
 import { comparePaths, digest } from '@repometry/core/internal/model/snapshot.js';
 import type { LanguageLookup } from '@repometry/core/internal/model/language.js';
 import type { Subject } from '@repometry/core/internal/model/snapshot.js';
+import { projectCommitSummary } from '../../json/projections/commit-summary.js';
+import { inspectionAsset, type InspectionOptions } from '../../json/projections/inspection-details.js';
+import { metricProjection } from '../../json/projections/metric-values.js';
+import type { ExportReportReader, ReportReader } from '../../json/validation/report.js';
 import {
-  projectCommitSummary, inspectionAsset, metricProjection, type InspectionOptions
-} from '@repometry/report/internal/projections.js';
-import type { ExportReportReader, ReportReader } from '@repometry/report/internal/inspection.js';
-import {
-  inspectionRecords, isInspectionPathKey, isInspectionRecord, type InspectionRecords, type CommitSummary,
-  type InspectionAsset
-} from '@repometry/report/internal/wire.js';
+  inspectionRecords, isInspectionPathKey, isInspectionRecord, type InspectionRecords,
+} from '../../json/wire/inspection-records.js';
+import { type CommitSummary } from '../../json/wire/summary-model.js';
+import { type InspectionAsset } from '../../json/wire/inspection-details-model.js';
 import { projectionCacheDirectory } from '@repometry/core/internal/model/cache-root.js';
 import { dependencyAssetRoute, loadDependencyAsset } from './dependency-assets.js';
 import { mapInspectionRow, pathLookup, projectPaths } from './projection-paths.js';
@@ -66,10 +67,10 @@ interface UncachedProjection {
 }
 
 const roots = [
-  new URL('../../../', import.meta.url),
-  new URL('../../', import.meta.resolve('@repometry/report/internal/json/validation/report.js')),
+  new URL('.', import.meta.url),
+  new URL('../../json/', import.meta.url),
   new URL('../', import.meta.resolve('@repometry/core/internal/model/snapshot.js')),
-  new URL('.', import.meta.resolve('@repometry/report/internal/schemas/report-v2.schema.json')),
+  new URL('../../../resources/report/json/', import.meta.url),
 ];
 
 let build: Promise<string> | undefined;

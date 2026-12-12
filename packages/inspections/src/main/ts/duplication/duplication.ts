@@ -1,16 +1,10 @@
-import { findingResult } from '@repometry/core/internal/engine/author-contracts.js';
-import type { Finding, FindingResult } from '@repometry/core/internal/engine/author-contracts.js';
-import { bundledPlugin, pluginManifestSchema } from '@repometry/core/internal/engine/plugin-manifest.js';
-import type { Plugin } from '@repometry/core/internal/engine/plugin.js';
-import type { FindingLocation } from '@repometry/core/internal/model/finding.js';
-import type { JsonValue } from '@repometry/core/internal/model/plugin-data.js';
-import { comparePaths } from '@repometry/core/internal/model/snapshot.js';
-import { lowerBound } from '@repometry/core/internal/model/source-lines.js';
-import { definitions } from '@repometry/core/internal/model/measurement.js';
+import {
+  authorFindingResult as findingResult, type AuthorFinding as Finding,
+  type AuthorFindingResult as FindingResult, bundledPlugin, pluginManifestSchema, type Plugin,
+  type FindingLocation, type JsonValue, comparePaths, lowerBound, definitions, cloneSources,
+  type Candidate, type CloneSource, configuredDuplication,
+} from '@repometry/core/internal/inspection-plugin.js';
 
-import { cloneSources } from '@repometry/core/internal/model/clone-source.js';
-import type { Candidate, CloneSource } from '@repometry/core/internal/model/clone-source.js';
-import { configuredDuplication } from '@repometry/core/internal/profile/maintainability.js';
 
 export function duplication(options?: JsonValue): Plugin {
   const settings = configuredDuplication(options);

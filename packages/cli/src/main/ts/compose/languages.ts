@@ -1,21 +1,15 @@
 import { isDeepStrictEqual } from 'node:util';
-import { plan } from '@repometry/core/internal/engine/plan.js';
+import {
+  validatePlugins, type LanguageProvider, describeProvider, selectedSyntax, selectParsers,
+  type ParserOrder, type ParserPlugin, languageMeasures, restrictStructureMeasures,
+  structureImplementation, pluginRegistration, languageFileSelection, pluginScope, pathMemo,
+} from '@repometry/core/internal/analysis-configuration.js';
 import type { Operation, Plugin } from '@repometry/core/internal/engine/plugin.js';
 import { compoundFileTypeId, fileTypeId, fileTypesById } from '@repometry/report/internal/projections.js';
 import { codeStructure, codeStructures } from '@repometry/core/internal/model/code-structure.js';
-import type { LanguageProvider } from '@repometry/core/internal/usecases/analysis/languages.js';
 import type { ProvidedLanguage } from '@repometry/core/internal/model/language.js';
 import { isExcludedDirectory } from '@repometry/core/internal/model/snapshot.js';
-import { describeProvider, selectedSyntax, selectParsers } from '@repometry/core/internal/usecases/analysis/parser-order.js';
-import type { ParserOrder, ParserPlugin } from '@repometry/core/internal/usecases/analysis/parser-order.js';
-import { languageMeasures, restrictStructureMeasures, structureImplementation } from '@repometry/core/internal/usecases/analysis/structure-measures.js';
 import { builtInPluginIds, builtInPlugins, registeredPlugins } from './built-ins.js';
-import { pluginRegistration } from '@repometry/core/internal/usecases/analysis/registered-plugin.js';
-import { languageFileSelection } from '@repometry/core/internal/usecases/analysis/file-selection.js';
-import { pluginScope } from '@repometry/core/internal/usecases/analysis/plugin-scope.js';
-import { pathMemo } from '@repometry/core/internal/usecases/analysis/path-memo.js';
-
-export { claimMatcher } from '@repometry/core/internal/usecases/analysis/file-selection.js';
 
 export const defaultLanguages = languageRegistry([]);
 export type LanguageRegistry = ReturnType<typeof languageRegistry>;
@@ -70,7 +64,7 @@ function validateRegistrations(plugins: readonly Plugin[], registered: readonly 
   if (plugins.some(plugin => builtInPluginIds.has(plugin.id) && !builtInPlugins.includes(plugin) && !pluginRegistration(plugin)?.builtIn)) {
     throw new Error('An additional plugin uses a built-in plugin ID');
   }
-  plan({ plugins: registered, select: [], inputs: new Map() });
+  validatePlugins(registered);
 }
 
 function languageEntry(plugin: ParserPlugin, chosen: readonly ProvidedLanguage[], bindings: Map<Plugin, Plugin>) {

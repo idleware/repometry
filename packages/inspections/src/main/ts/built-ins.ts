@@ -1,0 +1,13 @@
+export { licenses, inspectionLicenseMetadata, rejectRemovedLicenseOptions, withRegistryLicenses } from './legal/licenses.js';
+export { notices } from './legal/notices.js';
+export { createCoverage } from './coverage/coverage.js';
+export { diffCoverage } from './coverage/diff-coverage.js';
+export { duplication } from './duplication/duplication.js';
+export { maintainability } from './maintainability/maintainability.js';
+export { npmSupplyChain } from './security/npm-supply-chain.js';
+export { secrets } from './security/secrets.js';
+export { githubSource, gitlabSource, localSource } from './source/forges.js';
+export { structure } from './structure/structure.js';
+export { readProjectManifest } from './legal/project-manifest.js';
+export { withLicenseChanges } from './legal/review-license.js';
+export { legacyLockMetadata, lockReportClaims, lockReportData } from './legal/lock-report-metadata.js';

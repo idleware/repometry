@@ -1,4 +1,4 @@
-import { isRecord } from '@repometry/core/internal/engine/plugin.js';
+import { isRecord } from '@repometry/core/internal/inspection-plugin.js';
 import { entries, text } from './sbom-model.js';
 import type { Positioned } from './sbom-model.js';
 

@@ -1,7 +1,6 @@
 import { realpath } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
-import { spdxFromKnownName } from '@repometry/core/internal/model/license-names.js';
-import { catalog } from '@repometry/core/internal/model/spdx-catalog.js';
+import { spdxFromKnownName, catalog } from '@repometry/core/internal/inspection-plugin.js';
 import type { LockPackage } from '@repometry/lockparse';
 import { packageEntries, packageLicenseText, packageRelativePath, packageSegment, packageStoreRoot, packageText } from './package-store-fs.js';
 import type { PackageLicenseEvidence } from './package-store-evidence.js';

@@ -14,8 +14,7 @@ import type { Report } from '@repometry/report/internal/json/validation/report.j
 import { packJson } from '@repometry/report/internal/json/wire/compact-json.js';
 import { inspectionPageRoute, packedIndexRoute } from '@repometry/report/internal/json/wire/inspection-pages.js';
 
-const site = await import(new URL('../../../main/ts/report/html/site/export-site.js', import.meta.url).href) as
-  typeof import('../../main/ts/report/html/site/export-site.js');
+const site = await import('@repometry/report/internal/html/site/export-site.js');
 
 const sha = '4'.repeat(40);
 const report: Report = {

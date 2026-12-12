@@ -1,12 +1,11 @@
 import { posix } from 'node:path';
-import type { FindingResult } from '@repometry/core/internal/engine/author-contracts.js';
-import type { DataContract } from '@repometry/core/internal/engine/plugin.js';
-import type { FindingResult as StoredFindingResult } from '@repometry/core/internal/model/finding.js';
-import { findingResult as storedFindings } from '@repometry/core/internal/model/finding.js';
-import { isRecord } from '@repometry/core/internal/model/plugin-data.js';
-import { checkedProjectLicense, isLicenseDocument, isLicenseEvidenceDocument, licenseFileReference, projectLicenseDeclaration, projectLicenseResultId, publicNpmRootWithoutLicense, referencedLicense } from '@repometry/core/internal/model/project-license.js';
-import { evidenceDirectory } from '@repometry/core/internal/model/project-license-scope.js';
-import type { SourceFile } from '@repometry/core/internal/model/source.js';
+import {
+  type AuthorFindingResult as FindingResult, type DataContract,
+  type FindingResult as StoredFindingResult, findingResult as storedFindings, isRecord,
+  checkedProjectLicense, isLicenseDocument, isLicenseEvidenceDocument, licenseFileReference,
+  projectLicenseDeclaration, projectLicenseResultId, publicNpmRootWithoutLicense, referencedLicense,
+  evidenceDirectory, type SourceFile,
+} from '@repometry/core/internal/inspection-plugin.js';
 import { maxLicenseLength } from './dependencies.js';
 import { identifyLicenseText } from './license-fingerprint.js';
 import { isSpdxLicenseExpression, matchesLicenseExpression } from './policy.js';

@@ -1,17 +1,10 @@
 import { posix, win32 } from 'node:path';
-import { isRecord } from '@repometry/core/internal/engine/plugin.js';
-import type { DataContract, MetricDescriptor } from '@repometry/core/internal/engine/plugin.js';
-import { pluginManifestSchema } from '@repometry/core/internal/engine/plugin-manifest.js';
-import type { BundledManifest } from '@repometry/core/internal/engine/plugin-manifest.js';
-import { comparePaths } from '@repometry/core/internal/model/snapshot.js';
-import { coverageMeasurements, coverageMetricKinds as kinds } from '@repometry/core/internal/model/coverage-measurements.js';
-import type { CoverageRow } from '@repometry/core/internal/model/coverage-measurements.js';
-import { measurements } from '@repometry/core/internal/model/measurement.js';
-import type { Measurement } from '@repometry/core/internal/model/measurement.js';
-import { lcovLines } from '@repometry/core/internal/model/line-coverage.js';
-import type { FileLineCoverage, FunctionCallCount, HitRun, LineCoverage } from '@repometry/core/internal/model/line-coverage.js';
-import { lcovInput } from '@repometry/core/internal/model/coverage-input.js';
-import type { CoverageInput } from '@repometry/core/internal/model/coverage-input.js';
+import {
+  isRecord, type DataContract, type MetricDescriptor, pluginManifestSchema, type BundledManifest,
+  comparePaths, coverageMeasurements, coverageMetricKinds as kinds, type CoverageRow, measurements,
+  type Measurement, lcovLines, type FileLineCoverage, type FunctionCallCount, type HitRun,
+  type LineCoverage, lcovInput, type CoverageInput,
+} from '@repometry/core/internal/inspection-plugin.js';
 
 interface CoverageResult {
   readonly measurements: readonly Measurement[];

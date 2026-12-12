@@ -1,8 +1,7 @@
-import type { LineChanges } from '@repometry/core/internal/model/changes.js';
-import { normalizeFindingIgnore, partitionFindings } from '@repometry/core/internal/model/finding-ignore.js';
-import type { Finding } from '@repometry/core/internal/model/finding.js';
-import type { Report } from '@repometry/core/internal/model/report.js';
-import { changedDependencyLicenses } from '@repometry/core/internal/usecases/review-dependencies.js';
+import {
+  type LineChanges, normalizeFindingIgnore, partitionFindings, type Finding, type Report,
+  changedDependencyLicenses,
+} from '@repometry/core/internal/inspection-plugin.js';
 import { dependencySources } from './dependencies.js';
 import type { DependencySource } from './dependencies.js';
 
