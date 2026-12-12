@@ -73,6 +73,12 @@
     "happy-dom": "21.0.4",
     "typescript": "7.0.2"
   },
+  "overrides": {
+    "test-exclude": {
+      "glob": "14.0.9",
+      "minimatch": "11.0.12"
+    }
+  },
   "release": {
     "tagFormat": "pure",
     "meta": "asset",
