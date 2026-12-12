@@ -41,3 +41,14 @@ export async function isDirectory(path: string): Promise<boolean> {
     throw error;
   }
 }
+
+export async function repositoryContext(input: Invocation) {
+  const directory = invocationDirectory(input);
+  const repository = await findRepository(directory);
+  return { directory, root: repository ?? directory, repository };
+}
+
+export async function reportContext(input: Invocation) {
+  const { directory, root } = await repositoryContext(input);
+  return { directory, root, store: selectStore(root, input.text('store'), directory) };
+}

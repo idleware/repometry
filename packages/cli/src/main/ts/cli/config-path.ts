@@ -1,3 +1,4 @@
+import type { Invocation } from './arguments.js';
 import { lstat, realpath } from 'node:fs/promises';
 import { dirname, relative, resolve } from 'node:path';
 import { repositoryPath } from '../api/import/repository-path.js';
@@ -34,4 +35,10 @@ async function existingAncestor(path: string): Promise<string> {
 
 function outsideRepository(key: string): Error {
   return new Error('Config ' + key + ' paths must stay inside the repository');
+}
+
+export function fileOption(input: Invocation, root: string, directory: string, file: string, kind: 'imports' | 'reports') {
+  if (!input.remote) return resolve(directory, file);
+  if (kind === 'imports' && resolve(root, file) === root) return root;
+  return configuredPath(root, file, kind, true);
 }

@@ -1,25 +1,19 @@
-import { diagnosticLine, partialReasons } from '@repometry/core/internal/model/diagnostic-text.js';
-import { legalSummary } from '@repometry/core/internal/model/quality-summary.js';
+import { diagnosticLine } from '@repometry/core/internal/model/diagnostic-text.js';
 import { statSync } from 'node:fs';
 import { availableParallelism } from 'node:os';
 import { readFile, writeFile } from 'node:fs/promises';
 import { basename, relative, resolve, sep } from 'node:path';
-import { firstParentRange, gitRoot, gitText, gitTreeFiles, resolveGitCommit } from '../api/git/git.js';
+import { gitRoot, gitText, gitTreeFiles, resolveGitCommit } from '../api/git/git.js';
 import { sourceRemotes } from '../api/git/local-sources.js';
-import { isRepositoryUrl, parseRepositoryUrl, prefetchCommits, withCachedRepository } from '../api/git/remote-repository.js';
+import { isRepositoryUrl, parseRepositoryUrl, withCachedRepository } from '../api/git/remote-repository.js';
 import { gitReportObjects } from '../api/git/git-reader.js';
 import { cacheRoot, clearCaches } from '../api/cache/root.js';
 import { gitHubPullRequest, writeGitHubReview } from '../api/gh/github.js';
 import type { Distribution } from '../compose/distribution.js';
-import { inspectWithOptions } from '../compose/inspect.js';
-import { inspectionImports, inspectionKey, inspectionProfileKey } from '../compose/inspection-key.js';
-import { savedImports } from '../compose/saved-imports.js';
-import { detectMissingLanguages, missingLanguageNotice } from '../compose/language-discovery.js';
-import type { MissingLanguagePlugin } from '../compose/language-discovery.js';
+import { detectMissingLanguages } from '../compose/language-discovery.js';
 import { resolveReviewRevisions, reviewResolved, reviewExitCode, reviewReason } from '../compose/review.js';
 import { effectivePlugins } from '../compose/plugin-list.js';
 import { repositoryName, resolveSourceLocator } from '../compose/sources.js';
-import { isRecord } from '@repometry/core/internal/model/plugin-data.js';
 import { validSubjectId } from '@repometry/core/internal/model/report.js';
 import type { Report } from '@repometry/core/internal/model/report.js';
 import { isExcludedDirectory } from '@repometry/core/internal/model/snapshot.js';
@@ -27,21 +21,21 @@ import { sourceExclusionMatcher } from '@repometry/core/internal/profile/exclusi
 import { exportProjects, exportSite } from '@repometry/report/internal/site.js';
 import { viewerChange, fileMetrics } from '@repometry/report/internal/projections.js';
 import { pullReviewMarkdown } from '@repometry/report/internal/markdown/pull-review.js';
-import { LocalReportStore, LocalObjectStore, checkStore } from '@repometry/report/internal/store.js';
+import { LocalObjectStore, checkStore } from '@repometry/report/internal/store.js';
 import type { ReportReader } from '@repometry/report/internal/inspection.js';
 import { dispatch, flag, option } from './arguments.js';
+import { inspectionSummary, runAnalysis } from './analyze-command.js';
+import { count, port } from './numeric-options.js';
 import type { Command, Invocation, Shortcut } from './arguments.js';
-import { configuredPath } from './config-path.js';
-import { configFile, listOption, readConfig, readDisplayConfig, readInspectionConfig, readReviewConfig } from './config.js';
+import { fileOption } from './config-path.js';
+import { configFile, listOption, readConfig, readDisplayConfig, readReviewConfig } from './config.js';
 import { installedDistribution } from './distribution.js';
 import type { CliDistribution } from './distribution.js';
-import { analyzeCommits } from './range-jobs.js';
-import { fileThreads, savedCommitConfig } from './range-inspection.js';
-import { importerIds, readConfiguredInputs, readInputs } from './imports.js';
+import { fileThreads } from './range-inspection.js';
+import { importerIds, inspectionInputs } from './imports.js';
 import { displayLanguages, outputReports, reporterIds, viewTarget } from './reporting.js';
 import { parseRange } from './revisions.js';
-import type { RevisionRange } from './revisions.js';
-import { findRepository, invocationDirectory, selectStore, writableStore } from './store.js';
+import { reportContext, repositoryContext, writableStore } from './store.js';
 import { lineProgress, timed } from '@repometry/core/internal/model/progress.js';
 import type { CommandProgress } from '@repometry/core/internal/model/progress.js';
 
@@ -68,14 +62,14 @@ function commands({ distribution, name }: CliDistribution): Readonly<Record<stri
         concurrency: concurrencyOption,
         import: importOption,
         exclude: excludeOption, 'import-root': option('DIR', 'Resolve scanner locations relative to this directory.') },
-      run: input => runAnalysis(input, distribution),
+      run: input => runAnalysis(input, distribution, print),
     },
     show: {
       description: 'Print a saved report.', parameters: 'REVISION|DIGEST', min: 1, max: 1,
       options: { ...storageOptions, files: flag('Print file metrics.') }, run: input => show(input, distribution),
     },
     history: { description: 'List saved inspections.', options: storageOptions, async run(input) {
-      const { store } = await context(input);
+      const { store } = await reportContext(input);
       print({ schema: 'urn:repometry:schema:inspection-history:1', inspections: (await store.reader.list()).map(inspectionSummary) });
     } },
     review: {
@@ -89,7 +83,7 @@ function commands({ distribution, name }: CliDistribution): Readonly<Record<stri
       description: 'Render HTML, JSON or Code Quality in .repometry/report by default.', parameters: `[${reporterIds.join('|')}[=PATH]]...`, max: Infinity,
       options: { ...displayOptions, ...storageOptions, source: sourceOption },
       async run(input) {
-        const { root, store } = await context(input);
+        const { root, store } = await reportContext(input);
         const config = await readDisplayConfig(root, input, distribution);
         print({ schema: 'urn:repometry:schema:render-result:1', reports: await outputReports(root, store, input, config, distribution) });
       },
@@ -139,7 +133,7 @@ function commands({ distribution, name }: CliDistribution): Readonly<Record<stri
         const from = input.text('from');
         const repair = input.flag('repair');
         if (from !== undefined && !repair) throw new Error('--from requires --repair');
-        const { directory, root, store } = await context(input);
+        const { directory, root, store } = await reportContext(input);
         const path = writableStore(store);
         const source = from === undefined ? undefined
           : from.startsWith('git:') ? await gitReportObjects(root, from.slice(4)) : new LocalObjectStore(resolve(directory, from)).source();
@@ -189,122 +183,6 @@ async function useRepository<T>(input: Invocation, target: string | undefined, r
   return withCachedRepository(cacheRoot(), remote, async directory => run({ ...input, directory, remote: true }), undefined, { refresh });
 }
 
-async function repositoryContext(input: Invocation) {
-  const directory = invocationDirectory(input);
-  const repository = await findRepository(directory);
-  return { directory, root: repository ?? directory, repository };
-}
-
-async function context(input: Invocation) {
-  const { directory, root } = await repositoryContext(input);
-  return { directory, root, store: selectStore(root, input.text('store'), directory) };
-}
-
-function runAnalysis(input: Invocation, distribution?: Distribution, emit = print): Promise<number> {
-  const range = input.args[0] === undefined ? undefined : parseRange(input.args[0]);
-  if (range) return analyzeRange(input, range, distribution, emit);
-  if (input.text('concurrency') !== undefined) throw new Error('--concurrency requires a revision range');
-  return analyze(input, distribution, emit);
-}
-
-function analyze(input: Invocation, distribution?: Distribution, emit = print): Promise<number> {
-  const progress = lineProgress(line => process.stderr.write(line + '\n'));
-  return timed(progress, () => analyzeCommit(input, progress, distribution, emit));
-}
-
-async function analyzeCommit(input: Invocation, progress: CommandProgress, distribution?: Distribution, emit = print): Promise<number> {
-  const { directory, root, store } = await context(input);
-  const output = writableStore(store);
-  const workingTree = input.flag('working-tree');
-  if (workingTree && input.args.length) throw new Error('Choose a revision or --working-tree');
-  const skipSaved = input.flag('skip-saved');
-  if (workingTree && skipSaved) throw new Error('--skip-saved applies to commits, not --working-tree');
-  const { config, configuration } = await readInspectionConfig(root, input, distribution);
-  const revision = input.args[0] ?? 'HEAD';
-  const { findings, licenseInputs, ...coverage } = await inspectionInputs(input, root, directory, config.imports);
-  const importRoot = input.text('import-root');
-  if (importRoot && findings.length === 0) throw new Error('--import-root requires a scanner report');
-  const findingRoot = importRoot ? await fileOption(input, root, directory, importRoot, 'imports') : undefined;
-  const exclude = listOption(input, 'exclude', config.exclude);
-  const imports = { ...coverage, licenseInputs, findingInputs: findings, findingRoot };
-  const captured = workingTree ? undefined : await inspectionImports(root, imports);
-  const commit = workingTree ? undefined : await resolveGitCommit(root, revision);
-  const reader = new LocalReportStore(output);
-  const saved = commit === undefined || (!skipSaved && captured !== undefined)
-    ? undefined : await savedCommitConfig(reader, commit, captured === undefined);
-  const profileKey = workingTree ? undefined : inspectionProfileKey(config, exclude);
-  const priorImportKey = captured === undefined && typeof saved?.importKey === 'string' ? saved.importKey : undefined;
-  const requestedKey = profileKey === undefined ? undefined : inspectionKey(profileKey, captured?.imports ?? priorImportKey);
-  const skipped = skipSaved && saved !== undefined && saved.inspectionKey === requestedKey
-    && (captured === undefined || !isRecord(saved.carriedImports));
-  const carried = commit === undefined || skipped || captured !== undefined ? undefined : await savedImports(reader, commit, saved);
-  const importKey = captured?.imports ?? carried?.key;
-  const key = profileKey === undefined ? undefined : inspectionKey(profileKey, importKey);
-  if (commit !== undefined && !skipped) {
-    await prefetchCommits(root, [commit]);
-    if (input.remote) process.stderr.write(`Analyzing ${commit.slice(0, 7)}.\n`);
-  }
-  const inventory = detectMissingLanguages(config.plugins);
-  const report = skipped ? await store.reader.read({ kind: 'commit', id: commit! })
-    : await inspectWithOptions({ directory, output, source: workingTree ? { workingTree: true } : { revision: commit! },
-      ...imports, exclude, ignore: config.ignore, plugins: config.plugins, parsers: config.parsers },
-      { inventory, progress, inspectionKey: key, importKey, carried, readImportBytes: captured?.readImportBytes, licenseEvidence: captured?.licenseEvidence,
-        threads: fileThreads(configuration, availableParallelism(), distribution) });
-  announceMissingLanguages(inventory.results());
-  emit({ schema: 'urn:repometry:schema:analysis-result:1', ...inspectionSummary(report), ...(skipped ? { skipped: true } : {}),
-    store: output });
-  if (report.status !== 'partial') return 0;
-  announceReasons(report.diagnostics);
-  return 2;
-}
-
-function analyzeRange(input: Invocation, range: RevisionRange, distribution?: Distribution, emit = print): Promise<number> {
-  const progress = lineProgress(line => process.stderr.write(line + '\n'));
-  return timed(progress, () => analyzeCommitRange(input, range, progress, distribution, emit), ({ commits }) => ({ commits, summed: true }))
-    .then(({ code }) => code);
-}
-
-async function analyzeCommitRange(input: Invocation, range: RevisionRange, progress: CommandProgress, distribution?: Distribution,
-  emit = print): Promise<{ code: number; commits: number }> {
-  const { directory, root, store } = await context(input);
-  const output = writableStore(store);
-  if (input.flag('working-tree')) throw new Error('Choose a range or --working-tree');
-  if (input.many('import').length) throw new Error('--import describes one checkout and cannot be used with a range');
-  if (input.text('import-root')) throw new Error('--import-root requires a scanner report');
-  const concurrency = count(input.text('concurrency'), '--concurrency', 1);
-  const { config, configuration } = await readInspectionConfig(root, input, distribution);
-  if (config.imports.length) process.stderr.write('Imports from the config describe one checkout and are skipped for a range.\n');
-  const { base, head, commits } = await firstParentRange(root, range.base, range.head);
-  if (!commits.length) process.stderr.write(`No commits in ${range.base}..${range.head}.\n`);
-  if (commits.length) process.stderr.write(base ? `Analyzing ${commits.length} commits.\n`
-    : `${range.base} is before the first commit; analyzing all ${commits.length} commits.\n`);
-  const exclude = listOption(input, 'exclude', config.exclude);
-  const inspection = { directory, output, exclude, profileKey: inspectionProfileKey(config, exclude) };
-  const { interrupted, missingLanguagePlugins, diagnostics, ...results } = await analyzeCommits(commits, {
-    inspection, config, configuration,
-    // Workers need the distribution module to recreate its executable plugins.
-    concurrency: distribution !== undefined && distribution.moduleUrl === undefined ? 1 : concurrency,
-    distribution,
-    skipSaved: input.flag('skip-saved'), progress,
-  });
-  announceMissingLanguages(missingLanguagePlugins);
-  emit({ schema: 'urn:repometry:schema:analyze-range:1', range: base ? `${base}..${head}` : head,
-    ...results, store: output });
-  announceReasons(diagnostics);
-  const code = interrupted ? 130 : results.failed.length > 0 && results.failed.length === commits.length ? 1
-    : results.failed.length || results.partial.length ? 2 : 0;
-  return { commits: results.analyzed.length, code };
-}
-
-function announceReasons(diagnostics: Report['diagnostics']): void {
-  for (const line of partialReasons(diagnostics)) process.stderr.write(line + '\n');
-}
-
-/** The configuration, and how a worker or thread loads the same plugins again. */
-function announceMissingLanguages(hints: readonly MissingLanguagePlugin[]): void {
-  for (const hint of hints) process.stderr.write(missingLanguageNotice(hint) + '\n');
-}
-
 async function discoverHead(repository: string, config: Awaited<ReturnType<typeof readConfig>>) {
   const head = await resolveGitCommit(repository, 'HEAD').catch(() => undefined);
   if (head === undefined) return [];
@@ -317,7 +195,7 @@ async function discoverHead(repository: string, config: Awaited<ReturnType<typeo
 }
 
 async function show(input: Invocation, distribution?: Distribution) {
-  const { root, store } = await context(input);
+  const { root, store } = await reportContext(input);
   const ref = input.args[0]!;
   const id = await commitId(root, ref);
   let report: Report;
@@ -381,18 +259,6 @@ async function reviewChange(input: Invocation, progress: CommandProgress, distri
   return code;
 }
 
-function inspectionInputs(input: Invocation, root: string, directory: string, configured: readonly string[]) {
-  const imports = input.many('import');
-  if (imports.length && !input.remote) return readInputs(directory, imports);
-  return readConfiguredInputs(root, imports.length ? imports : configured, input.remote);
-}
-
-function fileOption(input: Invocation, root: string, directory: string, file: string, kind: 'imports' | 'reports') {
-  if (!input.remote) return resolve(directory, file);
-  if (kind === 'imports' && resolve(root, file) === root) return root;
-  return configuredPath(root, file, kind, true);
-}
-
 function commitId(root: string, revision: string): Promise<string> {
   return validSubjectId('commit', revision) ? Promise.resolve(revision) : resolveGitCommit(root, revision);
 }
@@ -401,19 +267,6 @@ function useGitHub(input: Invocation): boolean {
   const provider = input.text('ci') ?? 'none';
   if (provider !== 'none' && provider !== 'github') throw new Error('--ci must be github or none');
   return provider === 'github';
-}
-
-function count(value: string | undefined, name: string, minimum = 0): number | undefined {
-  if (value === undefined) return undefined;
-  const number = Number(value);
-  if (!/^\d+$/.test(value) || !Number.isSafeInteger(number) || number < minimum) throw new Error(`${name} must be an integer of at least ${minimum}`);
-  return number;
-}
-
-function port(value: string): number {
-  const number = count(value, '--port')!;
-  if (number > 65535) throw new Error('--port must be an integer from 0 to 65535');
-  return number;
 }
 
 function announce(server: { url: string; close: () => void; label?: string }): void {
@@ -429,12 +282,6 @@ function announce(server: { url: string; close: () => void; label?: string }): v
   process.on('SIGTERM', stop(143));
   // The address gets a line of its own, so a terminal never splits it at a wrap and can still detect it as a link.
   process.stderr.write(`Serving ${server.label ? diagnosticLine(server.label) : 'the report'}\n${server.url}\n`);
-}
-
-function inspectionSummary(report: Report) {
-  const legal = legalSummary(report);
-  return { subject: report.subject, generatedAt: report.generatedAt, status: report.status, scope: report.scope,
-    measurements: report.measurements.length, diagnostics: report.diagnostics.length, ...(legal === undefined ? {} : { legal }) };
 }
 
 function print(value: unknown): void {

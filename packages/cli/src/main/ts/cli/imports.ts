@@ -5,6 +5,7 @@ import type { FindingInput } from '../api/import/finding-import.js';
 import type { CoverageInputs } from '../api/import/lcov-files.js';
 import { coverageImportFormats } from '../api/import/lcov-files.js';
 import { configuredPath } from './config-path.js';
+import type { Invocation } from './arguments.js';
 
 const scanners = {
   sarif: { format: 'sarif', category: 'lint' },
@@ -54,4 +55,10 @@ function importInput(value: string) {
 function scannerInput(format: string, file: string): FindingInput {
   if (!Object.hasOwn(scanners, format)) throw new Error('Unknown import format: ' + format + '. Choose ' + importerIds.join(', ') + '.');
   return { ...scanners[format as keyof typeof scanners], file };
+}
+
+export function inspectionInputs(input: Invocation, root: string, directory: string, configured: readonly string[]) {
+  const imports = input.many('import');
+  if (imports.length && !input.remote) return readInputs(directory, imports);
+  return readConfiguredInputs(root, imports.length ? imports : configured, input.remote);
 }
