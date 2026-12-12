@@ -33,10 +33,9 @@ function normalize(path: string): string | undefined {
 function manifestOf(input: LockInput, importer: string): { name?: string; version?: string } {
   const folder = input.path.slice(0, input.path.lastIndexOf('/') + 1);
   const path = normalize(folder + importer + '/package.json');
-  const text = path === undefined || !input.manifests || !Object.hasOwn(input.manifests, path) ? undefined : input.manifests[path];
-  if (text === undefined) return {};
+  if (path === undefined || !input.manifests || !Object.hasOwn(input.manifests, path)) return {};
   try {
-    const manifest = readJson(text);
+    const manifest = readJson(input.manifests[path]!);
     if (!isRecord(manifest) || typeof manifest.name !== 'string' || !isPackageName(manifest.name)) return {};
     return { name: manifest.name, ...(typeof manifest.version === 'string' && manifest.version ? { version: manifest.version } : {}) };
   } catch {
@@ -71,8 +70,7 @@ class Resolver {
     const links: KindEdge[] = [];
     const seen = new Set<string>();
     for (const { alias, reference, kind } of references) {
-      const to = reference.startsWith('link:') ? this.importer(base, reference.slice(5))
-        : this.entries.get(referenceKey(alias, reference, this.major)!);
+      const to = this.target(base, alias, reference);
       if (to === undefined) {
         this.unresolved = true;
         continue;
@@ -86,18 +84,24 @@ class Resolver {
     this.links.set(from, links);
   }
 
+  private target(base: string, alias: string, reference: string): string | undefined {
+    return reference.startsWith('link:') ? this.importer(base, reference.slice(5))
+      : this.entries.get(referenceKey(alias, reference, this.major)!);
+  }
+
   private importer(base: string, target: string): string | undefined {
-    let path = normalize(base + '/' + target);
-    if (path === undefined) return undefined;
-    const exact = this.importers.get(path);
     // A member may publish from a directory below its own, like `packages/a/build`. The root never matches that way.
-    while (exact === undefined && path.includes('/')) {
-      path = path.slice(0, path.lastIndexOf('/'));
+    for (let path = normalize(base + '/' + target); path !== undefined; path = parentOf(path)) {
       const found = this.importers.get(path);
       if (found !== undefined) return found;
     }
-    return exact;
+    return undefined;
   }
+}
+
+function parentOf(path: string): string | undefined {
+  const slash = path.lastIndexOf('/');
+  return slash < 0 ? undefined : path.slice(0, slash);
 }
 
 /** A root takes its name from its manifest; an unnamed root is identified by its importer path. */
@@ -125,6 +129,7 @@ export function readPnpm(input: LockInput): LockGraph {
   entries.forEach((entry, index) => resolver.record(entryIds[index]!, '.', entry.references));
   const direct = new Set(rootIds.flatMap(id => resolver.links.get(id)!.map(({ to }) => to)));
   const known = lock.importers !== undefined;
+  const absent = known ? false : 'unknown';
   const groups = npmGroups(rootIds, resolver.links);
   const packages: LockPackage[] = [
     ...rootPackages.map(({ node: _, ...root }, index): LockPackage => {
@@ -141,7 +146,7 @@ export function readPnpm(input: LockInput): LockGraph {
         ...(input.recordLocalPackageEvidence && revision !== undefined ? { sourceRevision: revision } : {}),
         ...(integrity === undefined ? {} : { integrity }),
         // pnpm 5 and 6 record dev and optional on every package; later lockfiles leave them to the graph.
-        groups: known ? groups(id, entry.flags) ?? [] : [], direct: direct.has(id) ? true : known ? false : 'unknown', line, endLine };
+        groups: known ? groups(id, entry.flags) ?? [] : [], direct: direct.has(id) || absent, line, endLine };
     }),
   ];
   const losses: Loss[] = [];

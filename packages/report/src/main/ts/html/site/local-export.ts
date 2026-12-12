@@ -31,8 +31,8 @@ export async function prepareInWorkers(subjects: readonly Subject[], directory: 
       });
       fleet.push(worker);
       port1.on('message', (request: LookupRequest) => {
-        port1.postMessage(languageValue(languages, request));
-        Atomics.store(signal, 0, 1);
+        port1.postMessage({ sequence: request.sequence, ...languageValue(languages, request) });
+        Atomics.store(signal, 0, request.sequence);
         Atomics.notify(signal, 0);
       });
       worker.once('exit', () => port1.close());

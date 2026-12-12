@@ -45,16 +45,20 @@ function readEntry({ fields, line, endLine }: ParsedLock['packages'][number],
   const source = knownSource(sourceId);
   const checksum = fields.get('checksum') ?? metadata.get('checksum ' + name + ' ' + version + ' (' + sourceId + ')');
   const integrity = typeof checksum === 'string' && /^[\da-f]{64}$/i.test(checksum) ? 'sha256:' + checksum : undefined;
+  const dependencies = dependencyList(fields, line);
+  const mirrorRegistry = source === 'registry' && configuredMirror(sourceId?.replace(/^(?:registry|sparse)\+/, ''), input.registryMirrors?.cargo);
+  const publicRegistry = input.detectPublicRegistry && source === 'registry' && cratesIo.has(sourceId!);
+  return { sourceId, dependencies, locked: { name, version, source, id: identity(name, version, sourceId, source),
+    line, endLine, ...(integrity === undefined ? {} : { integrity }), ...(publicRegistry ? { publicRegistry: true as const } : {}), ...(mirrorRegistry ? { mirrorRegistry: true as const } : {}) } };
+}
+
+function dependencyList(fields: ParsedLock['packages'][number]['fields'], line: number): readonly string[] {
   const deps = fields.get('dependencies') ?? [];
   const replacement = fields.get('replace');
   if (!Array.isArray(deps) || (replacement !== undefined && typeof replacement !== 'string')) {
     throw new Error('Invalid Cargo dependency list at line ' + line);
   }
-  const dependencies = replacement === undefined ? deps : [...deps, replacement];
-  const mirrorRegistry = source === 'registry' && configuredMirror(sourceId?.replace(/^(?:registry|sparse)\+/, ''), input.registryMirrors?.cargo);
-  const publicRegistry = input.detectPublicRegistry && source === 'registry' && cratesIo.has(sourceId!);
-  return { sourceId, dependencies, locked: { name, version, source, id: identity(name, version, sourceId, source),
-    line, endLine, ...(integrity === undefined ? {} : { integrity }), ...(publicRegistry ? { publicRegistry: true as const } : {}), ...(mirrorRegistry ? { mirrorRegistry: true as const } : {}) } };
+  return replacement === undefined ? deps : [...deps, replacement];
 }
 
 function dependencyIndex(entries: readonly CargoEntry[]): ReadonlyMap<string, string | null> {
@@ -76,15 +80,18 @@ function readEdges(entries: readonly CargoEntry[]) {
   let incomplete = false;
   for (const { locked: { id: from }, dependencies } of entries) {
     const found = new Set<string>();
-    for (const reference of dependencies) {
-      if (!dependencyPattern.test(reference)) throw new Error('Invalid Cargo dependency reference: ' + reference);
-      const to = index.get(reference);
-      if (to) found.add(to);
-      else incomplete = true;
-    }
+    for (const reference of dependencies) if (!addTarget(found, index, reference)) incomplete = true;
     for (const to of found) edges.push({ from, to });
   }
   return { edges, incomplete };
+}
+
+/** Add the package a reference names; false when it names none or several. */
+function addTarget(found: Set<string>, index: ReadonlyMap<string, string | null>, reference: string): boolean {
+  if (!dependencyPattern.test(reference)) throw new Error('Invalid Cargo dependency reference: ' + reference);
+  const to = index.get(reference);
+  if (to) found.add(to);
+  return Boolean(to);
 }
 
 export function readCargo(input: LockInput): LockGraph {

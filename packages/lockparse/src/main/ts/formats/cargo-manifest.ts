@@ -128,24 +128,22 @@ function stringArray(value: readonly TomlToken[]): string[] {
 function recordDeclaration(dependencies: Map<string, ManifestDependency>, workspace: Map<string, ManifestDependency>,
   path: readonly string[], value: readonly TomlToken[]): void {
   const isWorkspace = path[0] === 'workspace';
-  const declarations = isWorkspace ? workspace : dependencies;
   const start = path[0] === 'target' ? 2 : isWorkspace ? 1 : 0;
   const group = path[start];
   const alias = path[start + 1];
   if (group === undefined || alias === undefined || !dependencyGroups.has(nativeGroup(group))) return;
-  const id = JSON.stringify(path.slice(0, start + 2));
-  let stored = declarations.get(isWorkspace ? alias : id);
-  if (stored === undefined) {
-    stored = { alias, group, fields: new Map() };
-    declarations.set(isWorkspace ? alias : id, stored);
-  }
+  const declarations = isWorkspace ? workspace : dependencies;
+  const key = isWorkspace ? alias : JSON.stringify(path.slice(0, start + 2));
+  const stored = declarations.get(key) ?? { alias, group, fields: new Map() };
+  declarations.set(key, stored);
   const attribute = path[start + 2];
-  if (attribute !== undefined) {
-    if (path.length === start + 3 && value[0] !== undefined) stored.fields.set(attribute, value[0]);
-  } else {
-    if (value[0]?.kind === 'text') stored.fields.set('version', value[0]);
-    for (const [key, token] of inlineFields(value)) stored.fields.set(key, token);
-  }
+  if (attribute === undefined) addInlineFields(stored.fields, value);
+  else if (path.length === start + 3 && value[0] !== undefined) stored.fields.set(attribute, value[0]);
+}
+
+function addInlineFields(fields: Map<string, TomlToken>, value: readonly TomlToken[]): void {
+  if (value[0]?.kind === 'text') fields.set('version', value[0]);
+  for (const [key, token] of inlineFields(value)) fields.set(key, token);
 }
 
 function inlineFields(value: readonly TomlToken[]): ReadonlyMap<string, TomlToken> {
@@ -156,16 +154,23 @@ function inlineFields(value: readonly TomlToken[]): ReadonlyMap<string, TomlToke
   for (let index = 1; index < value.length; index++) {
     const token = value[index]!;
     if ((index === value.length - 1 || isSymbol(token, ',')) && nesting === 0) {
-      const row = value.slice(start, index);
-      if (row.length > 0) {
-        const [key, assigned] = assignment(row);
-        if (key.length === 1 && assigned[0] !== undefined) fields.set(key[0]!, assigned[0]);
-      }
+      inlineField(fields, value.slice(start, index));
       start = index + 1;
-    } else if (isSymbol(token, '[') || isSymbol(token, '{')) nesting++;
-    else if (isSymbol(token, ']') || isSymbol(token, '}')) nesting--;
+    } else nesting += nestingDelta(token);
   }
   return fields;
+}
+
+function inlineField(fields: Map<string, TomlToken>, row: readonly TomlToken[]): void {
+  if (row.length === 0) return;
+  const [key, assigned] = assignment(row);
+  if (key.length === 1 && assigned[0] !== undefined) fields.set(key[0]!, assigned[0]);
+}
+
+const nesting = new Map([['[', 1], ['{', 1], [']', -1], ['}', -1]]);
+
+function nestingDelta(token: TomlToken): number {
+  return token.kind === 'symbol' ? nesting.get(token.value) ?? 0 : 0;
 }
 
 function resolvedDependency(declaration: ManifestDependency, workspace: ReadonlyMap<string, ManifestDependency>): CargoDependency | undefined {

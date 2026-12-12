@@ -40,6 +40,8 @@ interface PnpmLock {
 }
 
 const importerSections = [['dependencies', 'prod'], ['devDependencies', 'dev'], ['optionalDependencies', 'optional']] as const;
+const packageSections = [['dependencies', 'prod'], ['optionalDependencies', 'optional']] as const;
+const noPeers: ReadonlySet<string> = new Set();
 
 function mapping(value: YamlValue | undefined, what: string): YamlMap | undefined {
   if (value === undefined || value === null) return undefined;
@@ -57,16 +59,26 @@ function span(document: YamlDocument, map: YamlMap, key: string): YamlSpan {
   return found;
 }
 
-function readImporter(path: string, entry: YamlMap | undefined, range: YamlSpan): Importer {
+/** Dependencies of an importer, which may give a reference as a `version` field, or of a package, which names its peers. */
+function referencesOf(entry: YamlMap | undefined, what: 'importer' | 'package',
+  sections: readonly (readonly [string, DependencyKind])[], peers: ReadonlySet<string>): Reference[] {
   const references: Reference[] = [];
-  for (const [section, kind] of importerSections) {
-    for (const [alias, value] of mapping(entry?.get(section), 'importer dependencies') ?? []) {
-      const reference = value instanceof Map ? text(value.get('version')) : text(value);
-      if (reference === undefined) throw new Error('Invalid pnpm importer dependency');
-      references.push({ alias, reference, kind });
+  for (const [section, kind] of sections) {
+    for (const [alias, value] of mapping(entry?.get(section), what + ' dependencies') ?? []) {
+      references.push({ alias, reference: referenceOf(value, what), kind: kind === 'prod' && peers.has(alias) ? 'peer' : kind });
     }
   }
-  return { path, references, line: range.line, endLine: range.endLine };
+  return references;
+}
+
+function referenceOf(value: YamlValue, what: 'importer' | 'package'): string {
+  const reference = text(what === 'importer' && value instanceof Map ? value.get('version') : value);
+  if (reference === undefined) throw new Error(`Invalid pnpm ${what} dependency`);
+  return reference;
+}
+
+function readImporter(path: string, entry: YamlMap | undefined, range: YamlSpan): Importer {
+  return { path, references: referencesOf(entry, 'importer', importerSections, noPeers), line: range.line, endLine: range.endLine };
 }
 
 function readImporters(document: YamlDocument, major: PnpmMajor): Importer[] | undefined {
@@ -84,29 +96,19 @@ function readImporters(document: YamlDocument, major: PnpmMajor): Importer[] | u
     : { line, endLine: Math.max(...ranges.map(range => range.endLine)) })];
 }
 
-function entryReferences(entry: YamlMap | undefined, peerNames: ReadonlySet<string>): Reference[] {
-  const references: Reference[] = [];
-  for (const [section, kind] of [['dependencies', 'prod'], ['optionalDependencies', 'optional']] as const) {
-    for (const [alias, value] of mapping(entry?.get(section), 'package dependencies') ?? []) {
-      const reference = text(value);
-      if (reference === undefined) throw new Error('Invalid pnpm package dependency');
-      references.push({ alias, reference, kind: kind === 'prod' && peerNames.has(alias) ? 'peer' : kind });
-    }
-  }
-  return references;
-}
-
 function sourceOf(key: string, version: string | undefined, resolution: YamlMap | undefined): PackageSource {
   const tarball = text(resolution?.get('tarball'));
   const type = text(resolution?.get('type'));
   if (type === 'directory' || resolution?.has('directory') || key.startsWith('file:') || version?.startsWith('file:')) return 'path';
   if (type === 'git' || resolution?.has('repo')) return 'git';
-  if (tarball !== undefined) {
-    if (tarball.startsWith('file:')) return 'path';
-    if (text(resolution?.get('gitHosted')) === 'true' || /^https:\/\/codeload\.github\.com\//.test(tarball)) return 'git';
-    return plainVersion(version) === undefined ? 'url' : 'registry';
-  }
-  return resolution?.has('integrity') ? 'registry' : 'unknown';
+  if (tarball === undefined) return resolution?.has('integrity') ? 'registry' : 'unknown';
+  return tarballSource(tarball, version, text(resolution?.get('gitHosted')) === 'true');
+}
+
+function tarballSource(tarball: string, version: string | undefined, gitHosted: boolean): PackageSource {
+  if (tarball.startsWith('file:')) return 'path';
+  if (gitHosted || /^https:\/\/codeload\.github\.com\//.test(tarball)) return 'git';
+  return plainVersion(version) === undefined ? 'url' : 'registry';
 }
 
 function readEntry(key: string, major: PnpmMajor, meta: YamlMap | undefined, snapshot: YamlMap | undefined,
@@ -122,12 +124,11 @@ function readEntry(key: string, major: PnpmMajor, meta: YamlMap | undefined, sna
   const revision = source !== 'git' ? undefined
     : text(resolution?.get('commit')) ?? /\/tar\.gz\/([0-9a-f]{7,64})$/.exec(tarball ?? '')?.[1];
   const peerNames = new Set(mapping(meta?.get('peerDependencies'), 'peer dependencies')?.keys());
-  const flags = major === 9 ? undefined
-    : { dev: text(meta?.get('dev')) === 'true', optional: text(meta?.get('optional')) === 'true' };
   return { key, name, ...(version === undefined ? {} : { version }), peers: parsed?.peers ?? '', source,
     ...(integrity === undefined ? {} : { integrity }), ...(tarball === undefined ? {} : { tarball }),
-    ...(revision === undefined ? {} : { revision }), references: entryReferences(snapshot ?? meta, peerNames),
-    ...(flags === undefined ? {} : { flags }), line: range.line, endLine: range.endLine };
+    ...(revision === undefined ? {} : { revision }), references: referencesOf(snapshot ?? meta, 'package', packageSections, peerNames),
+    ...(major === 9 ? {} : { flags: { dev: text(meta?.get('dev')) === 'true', optional: text(meta?.get('optional')) === 'true' } }),
+    line: range.line, endLine: range.endLine };
 }
 
 function readEntries(document: YamlDocument, major: PnpmMajor): Map<string, Entry> {

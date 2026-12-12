@@ -1,74 +1,16 @@
 import { locateJsonSpans, pointer } from '../json-spans.js';
 import { isRecord, readJson } from '../json.js';
-import type { LockError, LockFormat, LockGraph, LockInput, LockPackage, Loss, PackageSource } from '../model.js';
+import type { LockError, LockFormat, LockGraph, LockInput, LockPackage, Loss } from '../model.js';
 import { npmPurl } from './js-package.js';
-import { npmEdges, npmPackageName } from './npm-graph.js';
+import { npmEdges } from './npm-graph.js';
 import type { NpmEntry } from './npm-graph.js';
-import { configuredMirror, registryHost } from './public-registry.js';
+import { describe } from './npm-package.js';
+import type { LocatedEntry } from './npm-package.js';
 
 export const npm: LockFormat = { id: 'npm', ecosystem: 'npm', files: ['package-lock.json', 'npm-shrinkwrap.json'],
   edges: true, direct: true, licenses: true, integrity: true };
 
-const modernGit = /^(?:git(?:\+[^:]+)?:|git@|ssh:)/i;
-const registry = 'registry.npmjs.org';
-const gitReference = /^(?:git(?:\+[^:]+)?:|git@|ssh:|github:|gitlab:|bitbucket:|gist:)/i;
-const localReference = /^(?:file|link|workspace):/i;
-const httpReference = /^https?:\/\//i;
-const alias = /^npm:(@[^/@]+\/[^/@]+|[^/@]+)@(.+)$/;
-const categories = ['dev', 'optional', 'peer', 'devOptional', 'inBundle'] as const;
 const installName = /^(?:@[^/@]+\/)?[^/@]+$/;
-
-function nonblank(value: unknown): string | undefined {
-  return typeof value === 'string' ? value.trim() || undefined : undefined;
-}
-
-function declaredLicense(value: unknown): string | undefined {
-  if (typeof value === 'string') return nonblank(value);
-  if (isRecord(value)) return nonblank(value.type);
-  if (!Array.isArray(value) || !value.length) return undefined;
-  const choices = value.map(entry => isRecord(entry) ? nonblank(entry.type) : nonblank(entry));
-  return choices.every(choice => choice !== undefined) ? choices.map(choice => `(${choice})`).join(' OR ') : undefined;
-}
-
-function resolution(ref: string | undefined, root: boolean, version: 1 | 2 | 3): PackageSource {
-  if (root) return 'path';
-  if (!ref) return 'unknown';
-  if (/^workspace:/i.test(ref)) return 'workspace';
-  if (version === 1 ? localReference.test(ref) : /^file:/i.test(ref)) return 'path';
-  if ((version === 1 ? gitReference : modernGit).test(ref)) return 'git';
-  if (/^(?:https?:\/\/)?registry\.npmjs\.org(?:\/|$)/i.test(ref)) return 'registry';
-  if (httpReference.test(ref)) return 'url';
-  // npm 5 and 6 can record a registry tarball relative to the registry itself.
-  return version === 1 && /^(?:@[^/]+\/)?[^/]+\/-\/[^/]+\.tgz$/.test(ref) ? 'registry' : 'unknown';
-}
-
-function evidence(entry: NpmEntry, ref: string | undefined, source: PackageSource, installName: string | undefined,
-  version: 1 | 2 | 3, input: LockInput): Pick<LockPackage, 'license' | 'integrity' | 'hasIntegrity' | 'installScripts'
-    | 'deprecated' | 'publicRegistry' | 'mirrorRegistry' | 'sourceRevision' | 'installName'> {
-  const license = version === 1 ? undefined : declaredLicense(entry.license ?? entry.licenses);
-  const integrity = nonblank(entry.integrity);
-  const revision = source === 'git' ? /#([a-f0-9]{40}|[a-f0-9]{64})$/i.exec(ref ?? '')?.[1] : undefined;
-  return { ...(license === undefined ? {} : { license }), ...(integrity === undefined ? {} : { integrity }),
-    ...(typeof entry.integrity === 'string' ? { hasIntegrity: entry.integrity.length > 0 } : {}),
-    ...(typeof entry.hasInstallScript === 'boolean' ? { installScripts: entry.hasInstallScript } : {}),
-    ...(typeof entry.deprecated === 'string' ? { deprecated: entry.deprecated } : {}),
-    ...(input.detectPublicRegistry && source === 'registry' && registryHost(ref, registry) ? { publicRegistry: true } : {}),
-    ...((source === 'registry' || source === 'url') && configuredMirror(ref, input.registryMirrors?.npm) ? { mirrorRegistry: true } : {}),
-    ...(input.recordLocalPackageEvidence && revision !== undefined ? { sourceRevision: revision } : {}),
-    ...(input.recordLocalPackageEvidence && installName !== undefined ? { installName } : {}) };
-}
-
-function packageGroups(entry: NpmEntry, version: 1 | 2 | 3): readonly string[] {
-  const bundled = version === 1 && entry.bundled === true;
-  const groups = categories.filter(category => entry[category] === true || (category === 'inBundle' && bundled));
-  return groups.every(group => group === 'inBundle') ? ['prod', ...groups] : groups;
-}
-
-interface LocatedEntry {
-  readonly path: string;
-  readonly at: string;
-  readonly entry: NpmEntry;
-}
 
 function modernEntries(lock: NpmEntry): LocatedEntry[] {
   if (!isRecord(lock.packages)) throw new Error('The npm lockfile must contain a packages object');
@@ -107,23 +49,6 @@ function legacyEntries(lock: NpmEntry, manifest: NpmEntry | undefined): LocatedE
   };
   visit(lock.dependencies, '', []);
   return entries;
-}
-
-function describe({ path, entry }: LocatedEntry, lock: NpmEntry, version: 1 | 2 | 3, input: LockInput) {
-  const installed = npmPackageName(path);
-  const value = typeof entry.version === 'string' ? entry.version : undefined;
-  const oldAlias = version === 1 ? alias.exec(value ?? '') : null;
-  const versionIsReference = version === 1 && value !== undefined
-    && (localReference.test(value) || gitReference.test(value) || httpReference.test(value));
-  const ref = version === 1 ? nonblank(entry.resolved) ?? (versionIsReference ? value : undefined)
-    : typeof entry.resolved === 'string' ? entry.resolved : undefined;
-  const resolvedVersion = oldAlias?.[2] ?? (versionIsReference ? undefined : value ?? (path === '' ? nonblank(lock.version) : undefined));
-  const name = nonblank(entry.name) ?? oldAlias?.[1] ?? installed
-    ?? (path === '' ? nonblank(lock.name) ?? 'npm-project' : path.split('/').filter(Boolean).at(-1) ?? 'npm-project');
-  const source = resolution(ref, installed === undefined, version);
-  return { base: npmPurl(name, resolvedVersion), name, source, groups: packageGroups(entry, version),
-    ...(resolvedVersion === undefined ? {} : { version: resolvedVersion }),
-    ...evidence(entry, ref, source, installed === name ? undefined : installed, version, input) };
 }
 
 export function readNpm(input: LockInput): LockGraph | LockError {

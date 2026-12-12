@@ -36,54 +36,59 @@ interface Lock {
 
 const coordinate = /^([A-Za-z0-9_.-]+) \(([0-9]+(?:\.[A-Za-z0-9]+)*)(?:-([A-Za-z0-9_.-]+))?\)(.*)$/;
 
+interface Reader {
+  readonly mirror?: string;
+  section?: string;
+  source?: PackageSource;
+  spec?: GemSpec;
+  inSpecs: boolean;
+  sawSpecs: boolean;
+  remotes: string[];
+  publicRegistry: boolean;
+  mirrorRegistry: boolean;
+}
+
 export function readBundlerLock(text: string, mirror?: string): Lock {
   const lock: Lock = { specs: [], direct: [], checksums: new Map(), hasDirect: false, abiChecksums: false };
-  let section: string | undefined;
-  let spec: GemSpec | undefined;
-  let source: PackageSource | undefined;
-  let inSpecs = false;
-  let sawSpecs = false;
-  let remotes: string[] = [];
-  let publicRegistry = false;
-  let mirrorRegistry = false;
+  const reader: Reader = { mirror, inSpecs: false, sawSpecs: false, remotes: [], publicRegistry: false, mirrorRegistry: false };
   for (const { text: row, offset } of readLines(text)) {
     if (!row.trim()) continue;
-    if (!row.startsWith(' ')) {
-      if (!/^[A-Z][A-Z0-9 ]+$/.test(row.trimEnd()) || (source !== undefined && !inSpecs)) throw invalid(offset);
-      section = row.trimEnd();
-      source = sources.get(section);
-      spec = undefined;
-      inSpecs = false;
-      remotes = [];
-      publicRegistry = false;
-      mirrorRegistry = false;
-      lock.hasDirect ||= section === 'DEPENDENCIES';
-      continue;
-    }
-    if (source !== undefined) {
-      if (row.trimEnd() === '  specs:') {
-        if (inSpecs) throw invalid(offset);
-        inSpecs = true;
-        sawSpecs = true;
-        publicRegistry = source === 'registry' && remotes.length === 1 && registryHost(remotes[0], 'rubygems.org');
-        mirrorRegistry = source === 'registry' && remotes.length === 1 && configuredMirror(remotes[0], mirror);
-      } else if (inSpecs) {
-        spec = readSpecRow(lock.specs, spec, row, source, offset, publicRegistry, mirrorRegistry);
-      } else if (!/^ {2}[A-Za-z_-]+: .+$/.test(row)) {
-        throw invalid(offset);
-      } else if (row.startsWith('  remote: ')) {
-        remotes.push(row.slice('  remote: '.length).trim());
-      }
-    } else {
-      readSectionRow(lock, section, row, offset);
-    }
+    if (!row.startsWith(' ')) openSection(lock, reader, row, offset);
+    else if (reader.source !== undefined) readSourceRow(lock, reader, reader.source, row, offset);
+    else readSectionRow(lock, reader.section, row, offset);
   }
-  if (!sawSpecs || (source !== undefined && !inSpecs)) throw new Error('Gemfile.lock has no complete specs section');
+  if (!reader.sawSpecs || (reader.source !== undefined && !reader.inSpecs)) throw new Error('Gemfile.lock has no complete specs section');
   return lock;
 }
 
-function readSpecRow(specs: GemSpec[], current: GemSpec | undefined, row: string, source: PackageSource, offset: number,
-  publicRegistry: boolean, mirrorRegistry: boolean): GemSpec {
+function openSection(lock: Lock, reader: Reader, row: string, offset: number): void {
+  if (!/^[A-Z][A-Z0-9 ]+$/.test(row.trimEnd()) || (reader.source !== undefined && !reader.inSpecs)) throw invalid(offset);
+  const section = reader.section = row.trimEnd();
+  reader.source = sources.get(section);
+  reader.spec = undefined;
+  reader.inSpecs = reader.publicRegistry = reader.mirrorRegistry = false;
+  reader.remotes = [];
+  lock.hasDirect ||= section === 'DEPENDENCIES';
+}
+
+function readSourceRow(lock: Lock, reader: Reader, source: PackageSource, row: string, offset: number): void {
+  if (row.trimEnd() === '  specs:') {
+    if (reader.inSpecs) throw invalid(offset);
+    reader.inSpecs = reader.sawSpecs = true;
+    const single = source === 'registry' && reader.remotes.length === 1;
+    reader.publicRegistry = single && registryHost(reader.remotes[0], 'rubygems.org');
+    reader.mirrorRegistry = single && configuredMirror(reader.remotes[0], reader.mirror);
+  } else if (reader.inSpecs) {
+    reader.spec = readSpecRow(lock.specs, reader, source, row, offset);
+  } else if (!/^ {2}[A-Za-z_-]+: .+$/.test(row)) {
+    throw invalid(offset);
+  } else if (row.startsWith('  remote: ')) {
+    reader.remotes.push(row.slice('  remote: '.length).trim());
+  }
+}
+
+function readSpecRow(specs: GemSpec[], reader: Reader, source: PackageSource, row: string, offset: number): GemSpec {
+  const current = reader.spec;
   if (/^ {6}\S/.test(row) && current !== undefined) {
     current.requirements.push(requirement(row.trim(), offset));
     current.endLine = offset + 1;
@@ -93,6 +98,7 @@ function readSpecRow(specs: GemSpec[], current: GemSpec | undefined, row: string
   const match = coordinate.exec(row.trim());
   if (match === null || match[4] !== '') throw invalid(offset);
   const [, name, version, platform] = match;
+  const { publicRegistry, mirrorRegistry } = reader;
   const spec = { name: name!, version: version!, platform, source, publicRegistry, mirrorRegistry, line: offset + 1, endLine: offset + 1,
     requirements: [] };
   specs.push(spec);

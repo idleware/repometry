@@ -49,19 +49,22 @@ function slashPath(key: string): DepPath | undefined {
 /** The section key a dependency reference points to, as pnpm's own `refToRelative` builds it; undefined for links. */
 export function referenceKey(alias: string, reference: string, major: PnpmMajor): string | undefined {
   if (reference.startsWith('link:')) return undefined;
-  if (major === 9) {
-    if (reference.startsWith('@')) return reference;
-    const at = reference.indexOf('@');
-    if (at < 0) return alias + '@' + reference;
-    const colon = reference.indexOf(':');
-    const open = reference.indexOf('(');
-    return (colon < 0 || at < colon) && (open < 0 || at < open) ? reference : alias + '@' + reference;
-  }
+  if (major === 9) return v9ReferenceKey(alias, reference);
   if (reference.startsWith('file:')) return reference;
   if (major === 5) return reference.includes('/') ? reference : '/' + alias + '/' + reference;
   const open = reference.indexOf('(');
   const bare = !reference.includes('/') || open >= 0 && reference.lastIndexOf('/', open) < 0;
   return bare ? '/' + alias + '@' + reference : reference;
+}
+
+/** A v9 reference is a key when it names its package before any protocol colon or peer suffix. */
+function v9ReferenceKey(alias: string, reference: string): string {
+  if (reference.startsWith('@')) return reference;
+  const at = reference.indexOf('@');
+  const colon = reference.indexOf(':');
+  const open = reference.indexOf('(');
+  const first = (colon < 0 || at < colon) && (open < 0 || at < open);
+  return at >= 0 && first ? reference : alias + '@' + reference;
 }
 
 /** The `packages` key of a v9 snapshot: the snapshot key without its peer suffix. */

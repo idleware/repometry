@@ -34,6 +34,26 @@ function readGoSum(text: string): ReadonlyMap<string, string> {
   return checksums;
 }
 
+type Requirement = ReturnType<typeof readGoMod>['requirements'][number];
+type Replacement = ReturnType<typeof readGoMod>['replacements'][number];
+
+/** The module a requirement resolves to after exclusions and replacements; undefined when it does not resolve. */
+function resolve(row: Requirement, excludes: ReadonlySet<string>, replacements: ReadonlyMap<string, Replacement['next']>) {
+  if (excludes.has(key(row))) return undefined;
+  const replacement = replacements.get(key(row)) ?? replacements.get(key({ name: row.name }));
+  const local = replacement !== undefined && 'path' in replacement;
+  const { name, version } = replacement !== undefined && 'version' in replacement ? replacement : row;
+  return canonical.test(version) ? { name, version, local } : undefined;
+}
+
+function goPackage(row: Requirement, { name, version, local }: NonNullable<ReturnType<typeof resolve>>,
+  sums: ReadonlyMap<string, string>): LockPackage {
+  const integrity = local ? undefined : sums.get(key({ name, version }));
+  return { id: packageUrl(name, version), name, version, source: local ? 'path' : 'unknown',
+    groups: row.indirect ? ['indirect'] : [], direct: !row.indirect, line: row.line, endLine: row.line,
+    ...(integrity === undefined ? {} : { integrity }) };
+}
+
 export function readGo({ path, text, manifests }: LockInput): LockGraph {
   const filename = path.slice(0, path.lastIndexOf('/') + 1) + 'go.sum';
   if (!manifests || !Object.hasOwn(manifests, filename)) throw new Error('The go.mod input requires its go.sum companion');
@@ -45,23 +65,14 @@ export function readGo({ path, text, manifests }: LockInput): LockGraph {
   const root = packageUrl(manifest.module);
   let unresolved = false;
   for (const row of manifest.requirements) {
-    if (excludes.has(key(row))) {
+    const module = resolve(row, excludes, replacements);
+    if (module === undefined) {
       unresolved = true;
       continue;
     }
-    const replacement = replacements.get(key(row)) ?? replacements.get(key({ name: row.name }));
-    const local = replacement !== undefined && 'path' in replacement;
-    const { name, version } = replacement !== undefined && 'version' in replacement ? replacement : row;
-    if (!canonical.test(version)) {
-      unresolved = true;
-      continue;
-    }
-    const id = packageUrl(name, version);
-    if (packages.has(id)) throw new Error('Duplicate Go module identity');
-    const integrity = local ? undefined : sums.get(key({ name, version }));
-    packages.set(id, { id, name, version, source: local ? 'path' : 'unknown',
-      groups: row.indirect ? ['indirect'] : [], direct: !row.indirect, line: row.line, endLine: row.line,
-      ...(integrity === undefined ? {} : { integrity }) });
+    const pkg = goPackage(row, module, sums);
+    if (packages.has(pkg.id)) throw new Error('Duplicate Go module identity');
+    packages.set(pkg.id, pkg);
   }
   const losses: Loss[] = [];
   if (packages.size > 0 || unresolved) losses.push('edges', 'licenses', 'resolution');

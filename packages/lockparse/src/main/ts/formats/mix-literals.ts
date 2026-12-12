@@ -17,6 +17,7 @@ interface Entry {
 }
 
 const operator = new Set(['{', '}', '[', ']', ':', ',']);
+const collections = new Map<string, readonly [string, Composite['type']]>([['{', ['}', 'tuple']], ['[', [']', 'list']], ['%{', ['}', 'map']]]);
 const word = /(?:[A-Za-z_][A-Za-z0-9_!?@]*|-?\d+(?:\.\d+)?)/y;
 const quoted = /"(?:[^"\\\r\n]|\\[^\r\n])*"/y;
 
@@ -56,8 +57,7 @@ class Reader {
   private term(depth: number): Term {
     if (depth > 64) throw new Error('Mix lock nesting is too deep');
     const label = this.token;
-    const repeated = label.type === 'symbol' ? label.value : undefined;
-    if (repeated === '{' || repeated === '[' || repeated === '%{') return this.collection(repeated, depth);
+    if (label.type === 'symbol' && collections.has(label.value)) return this.collection(label.value, depth);
     const scalar = this.scalar();
     if (this.take(':') || this.take('=>')) {
       if (scalar.type === 'literal') throw this.invalid();
@@ -85,8 +85,7 @@ class Reader {
 
   private collection(opening: string, depth: number): Composite {
     this.expect(opening);
-    const end = opening === '[' ? ']' : '}';
-    const type = opening === '{' ? 'tuple' : opening === '[' ? 'list' : 'map';
+    const [end, type] = collections.get(opening)!;
     const values: Term[] = [];
     while (!this.take(end)) {
       values.push(this.term(depth + 1));

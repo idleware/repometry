@@ -40,25 +40,44 @@ export interface ExportWorkerResult {
   readonly dependencies: readonly string[];
 }
 
-export interface LookupRequest { readonly kind: 'id' | 'syntax'; readonly key: string }
+export interface LookupRequest { readonly sequence: number; readonly kind: 'id' | 'syntax'; readonly key: string }
+
+type LookupReply<T> = { readonly sequence: number; readonly value: T; readonly error?: string };
 
 function remoteLanguages({ catalog, lookup, signal, syntax }: ExportWorkerInput): LanguageLookup | undefined {
   if (catalog === undefined) return undefined;
+  let sequence = 0;
   // Lookup functions stay with the caller. Workers ask once per path or language and cache the result.
   function cache<T>(kind: LookupRequest['kind']): (key: string) => T {
     const known = new Map<string, T>();
     return key => {
       if (known.has(key)) return known.get(key)!;
-      Atomics.store(signal, 0, 0);
-      lookup.postMessage({ kind, key } satisfies LookupRequest);
-      if (Atomics.wait(signal, 0, 0, 30_000) === 'timed-out') throw new Error('Report export language lookup timed out');
-      const { message } = receiveMessageOnPort(lookup)! as { message: { value: T; error?: string } };
-      if (message.error !== undefined) throw new Error(message.error);
-      known.set(key, message.value);
-      return message.value;
+      sequence = (sequence + 1) | 0;
+      lookup.postMessage({ sequence, kind, key } satisfies LookupRequest);
+      const value = waitForLookup<T>(lookup, signal, sequence);
+      known.set(key, value);
+      return value;
     };
   }
   return { catalog, id: cache('id'), ...(syntax ? { syntax: cache('syntax') } : {}) };
+}
+
+function waitForLookup<T>(port: MessagePort, signal: Int32Array, sequence: number): T {
+  const deadline = performance.now() + 30_000;
+  // A notification can arrive after the worker starts the next lookup. Wait for this reply's sequence.
+  for (let ready = Atomics.load(signal, 0); ready !== sequence; ready = Atomics.load(signal, 0)) {
+    const remaining = deadline - performance.now();
+    if (remaining <= 0 || Atomics.wait(signal, 0, ready, remaining) === 'timed-out') {
+      throw new Error('Report export language lookup timed out');
+    }
+  }
+  for (let entry = receiveMessageOnPort(port); entry !== undefined; entry = receiveMessageOnPort(port)) {
+    const reply = entry.message as LookupReply<T>;
+    if (reply.sequence !== sequence) continue;
+    if (reply.error !== undefined) throw new Error(reply.error);
+    return reply.value;
+  }
+  throw new Error('Report export received no matching language reply');
 }
 
 async function prepare(input: ExportWorkerInput): Promise<ExportWorkerResult> {

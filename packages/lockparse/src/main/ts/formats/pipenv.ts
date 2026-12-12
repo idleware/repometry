@@ -60,20 +60,26 @@ function categories(lock: Record<string, unknown>, defaultIndex: string | undefi
     const section = new Map<string, Entry>();
     byGroup.set(group, section);
     for (const [name, row] of Object.entries(value)) {
-      if (!isRecord(row) || section.has(pythonName(name))) throw new Error('Invalid or duplicate Pipenv package');
-      const coordinate = identity(row, defaultIndex);
-      const version = versionFromLock(row.version);
-      if (coordinate.kind === 'registry' && version === undefined) throw new Error('Missing Pipenv package version');
-      const key = JSON.stringify([pythonName(name), version, coordinate.key]);
-      const entry = byCoordinate.get(key) ?? { name, coordinate, version, at: pointer([group, name]),
-        hashes: new Set<string>(), groups: new Set<string>() };
-      recordHashes(entry.hashes, row.hashes);
-      entry.groups.add(group);
-      byCoordinate.set(key, entry);
-      section.set(pythonName(name), entry);
+      if (section.has(pythonName(name))) throw new Error('Invalid or duplicate Pipenv package');
+      section.set(pythonName(name), readEntry(group, name, row, byCoordinate, defaultIndex));
     }
   }
   return { byGroup, packages: [...byCoordinate.values()] };
+}
+
+/** The entry of one locked package, shared by every category that locks the same coordinate. */
+function readEntry(group: string, name: string, row: unknown, byCoordinate: Map<string, Entry>, defaultIndex: string | undefined): Entry {
+  if (!isRecord(row)) throw new Error('Invalid or duplicate Pipenv package');
+  const coordinate = identity(row, defaultIndex);
+  const version = versionFromLock(row.version);
+  if (coordinate.kind === 'registry' && version === undefined) throw new Error('Missing Pipenv package version');
+  const key = JSON.stringify([pythonName(name), version, coordinate.key]);
+  const entry = byCoordinate.get(key) ?? { name, coordinate, version, at: pointer([group, name]),
+    hashes: new Set<string>(), groups: new Set<string>() };
+  recordHashes(entry.hashes, row.hashes);
+  entry.groups.add(group);
+  byCoordinate.set(key, entry);
+  return entry;
 }
 
 function recordHashes(hashes: Set<string>, value: unknown): void {
@@ -87,14 +93,13 @@ function recordHashes(hashes: Set<string>, value: unknown): void {
 
 function getManifest({ path, manifests }: LockInput) {
   const file = path.slice(0, path.lastIndexOf('/') + 1) + 'Pipfile';
-  if (manifests && Object.hasOwn(manifests, file)) {
-    try {
-      return readTomlDocument(manifests[file]!).root;
-    } catch {
-      // Unreadable companion data cannot establish directness.
-    }
+  if (!manifests || !Object.hasOwn(manifests, file)) return undefined;
+  try {
+    return readTomlDocument(manifests[file]!).root;
+  } catch {
+    // Unreadable companion data cannot establish directness.
+    return undefined;
   }
-  return undefined;
 }
 
 function directPackages(input: LockInput, categories: CategoryLookup) {
@@ -105,13 +110,20 @@ function directPackages(input: LockInput, categories: CategoryLookup) {
   for (const [group, packages] of categories) {
     const declarations = tableField(manifest, nativeSections.get(group) ?? group);
     if (declarations === undefined && packages.size) complete = false;
-    for (const [name, spec] of declarations ?? []) {
-      const locked = packages.get(pythonName(name));
-      if (locked === undefined || !matchesManifest(locked, spec)) complete = false;
-      else direct.add(locked);
-    }
+    complete = addDeclared(direct, packages, declarations ?? []) && complete;
   }
   return { direct, complete };
+}
+
+/** Add the locked packages the declarations name; false when one names no matching package. */
+function addDeclared(direct: Set<Entry>, packages: ReadonlyMap<string, Entry>, declarations: Iterable<[string, TomlValue]>): boolean {
+  let complete = true;
+  for (const [name, spec] of declarations) {
+    const locked = packages.get(pythonName(name));
+    if (locked === undefined || !matchesManifest(locked, spec)) complete = false;
+    else direct.add(locked);
+  }
+  return complete;
 }
 
 function matchesManifest(locked: Entry, spec: TomlValue): boolean {
@@ -126,13 +138,14 @@ function matchesManifest(locked: Entry, spec: TomlValue): boolean {
   return reference === undefined || !/^[a-f0-9]{40,64}$/i.test(reference) || revision === reference;
 }
 
+function supportedSpec(spec: unknown): boolean {
+  return typeof spec === 'number' && Number.isInteger(spec) && spec >= 1 && spec <= 6;
+}
+
 export function readPipenv(input: LockInput): LockGraph {
   const lock = readJson(input.text);
   const metadata = isRecord(lock) ? lock._meta : undefined;
-  if (!isRecord(lock) || !isRecord(metadata) || typeof metadata['pipfile-spec'] !== 'number'
-    || !Number.isInteger(metadata['pipfile-spec']) || metadata['pipfile-spec'] < 1 || metadata['pipfile-spec'] > 6) {
-    throw new Error('Unsupported Pipenv lockfile metadata');
-  }
+  if (!isRecord(lock) || !isRecord(metadata) || !supportedSpec(metadata['pipfile-spec'])) throw new Error('Unsupported Pipenv lockfile metadata');
   const firstIndex = Array.isArray(metadata.sources) ? metadata.sources[0] : undefined;
   const defaultIndex = isRecord(firstIndex) ? optionalString(firstIndex.name) : undefined;
   const { byGroup, packages: raw } = categories(lock, defaultIndex);

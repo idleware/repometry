@@ -48,8 +48,14 @@ function identifyRoots(packages: readonly LockedPackage[], legacyRoot: string | 
   if (legacyRoot !== undefined) roots.push({ id: legacyRoot, manifest: rootPackage === legacyRoot ? workspace : undefined });
   else if (rootPackage !== undefined) roots.push({ id: rootPackage, manifest: workspace });
   if (!workspace?.workspace) return { roots, missing: false };
+  const missing = addMembers(roots, packages, workspace, manifests, folder);
+  return { roots, missing: (workspace.name !== undefined && rootPackage === undefined) || missing };
+}
 
-  let missing = workspace.name !== undefined && rootPackage === undefined;
+/** Add the explicitly named workspace members to the roots; true when one of them is not identified. */
+function addMembers(roots: Root[], packages: readonly LockedPackage[], workspace: CargoManifest, manifests: LockInput['manifests'],
+  folder: string): boolean {
+  let missing = false;
   const excluded = new Set(workspace.exclude.map(memberPath));
   for (const member of workspace.members) {
     if (member === '.') continue;
@@ -64,7 +70,7 @@ function identifyRoots(packages: readonly LockedPackage[], legacyRoot: string | 
     if (id === undefined) missing = true;
     else roots.push({ id, manifest });
   }
-  return { roots, missing };
+  return missing;
 }
 
 /** Read only explicitly named workspace companions. Globs can leave root provenance incomplete. */

@@ -1,67 +1,12 @@
-import { readLines } from './lines.js';
+import { distributions } from './carton-snapshot.js';
+import type { Distribution } from './carton-snapshot.js';
 import type { LockEdge, LockFormat, LockGraph, LockInput, LockPackage, Loss, PackageSource } from '../model.js';
 
 export const carton: LockFormat = { id: 'carton', ecosystem: 'cpan', files: ['cpanfile.snapshot'],
   edges: true, direct: false, licenses: false };
 
-interface Distribution {
-  readonly heading: string;
-  readonly line: number;
-  endLine: number;
-  pathname?: string;
-  provides?: string[];
-  requirements?: string[];
-}
-
-const distributionName = /^[A-Za-z0-9_+.][A-Za-z0-9_.+-]*$/;
 const versionedHeading = /^(.+?)-(v?\d+(?:[._]\d+)*(?:-TRIAL\d*)?)$/i;
 const cpanArchive = /^(?:authors\/id\/)?([A-Z])\/([A-Z][A-Z0-9])\/([A-Z][A-Z0-9-]*)\/([A-Za-z0-9_.+-]+)\.(tar\.gz|tar\.bz2|tar\.xz|tgz|zip)$/;
-
-function* distributions(text: string): Generator<Distribution> {
-  let current: Distribution | undefined;
-  let section: string[] | undefined;
-  let header = false;
-  let body = false;
-
-  for (const { text: row, offset } of readLines(text)) {
-    const line = offset + 1;
-    if (line === 1) {
-      header = /^# carton snapshot format: version 1\.0[ \t]*$/i.test(row);
-      if (!header) throw new Error('Invalid or unsupported Carton snapshot header');
-      continue;
-    }
-    if (!row.trim()) continue;
-    if (!body && row === 'DISTRIBUTIONS') {
-      body = true;
-      continue;
-    }
-    const heading = /^ {2}(\S+)$/.exec(row)?.[1];
-    if (body && heading && distributionName.test(heading)) {
-      if (current) yield current;
-      current = { heading, line, endLine: line };
-      section = undefined;
-      continue;
-    }
-
-    if (!current) throw new Error('Missing Carton distribution heading');
-    const pathname = /^ {4}pathname: (.*)$/.exec(row)?.[1];
-    if (pathname !== undefined && current.pathname === undefined) {
-      current.pathname = pathname;
-      section = undefined;
-    } else if (row === '    provides:' && current.provides === undefined) {
-      section = current.provides = [];
-    } else if (row === '    requirements:' && current.requirements === undefined) {
-      section = current.requirements = [];
-    } else {
-      const module = /^ {6}([A-Za-z0-9_:]+) +(?:[v0-9._,=!<> \t]+|undef)$/.exec(row)?.[1];
-      if (!section || !module) throw new Error('Invalid Carton distribution field');
-      section.push(module);
-    }
-    current.endLine = line;
-  }
-  if (!header || !body) throw new Error('Missing Carton distributions section');
-  if (current) yield current;
-}
 
 function coordinate(dist: Distribution): { pkg: LockPackage; complete: boolean } {
   const { heading, line, endLine, pathname } = dist;
@@ -98,12 +43,23 @@ export function readCarton({ text }: LockInput): LockGraph {
     packages.push(pkg);
     requirements.push(dist.requirements!);
     resolutionLoss ||= !complete;
-    for (const module of dist.provides!) {
-      if (!providers.has(module)) providers.set(module, pkg.id);
-      else if (providers.get(module) !== pkg.id) providers.set(module, undefined);
-    }
+    for (const module of dist.provides!) provide(providers, module, pkg.id);
   }
+  const { edges, edgeLoss } = linkRequirements(packages, requirements, providers);
+  const losses: Loss[] = ['roots', 'direct', 'groups', 'licenses'];
+  if (edgeLoss) losses.push('edges');
+  if (resolutionLoss) losses.push('resolution');
+  return { format: 'carton', ecosystem: 'cpan', packages, edges, roots: [], losses };
+}
 
+/** Record the provider of a module; a module two distributions provide has none. */
+function provide(providers: Map<string, string | undefined>, module: string, id: string): void {
+  if (!providers.has(module)) providers.set(module, id);
+  else if (providers.get(module) !== id) providers.set(module, undefined);
+}
+
+function linkRequirements(packages: readonly LockPackage[], requirements: readonly string[][],
+  providers: ReadonlyMap<string, string | undefined>): { edges: LockEdge[]; edgeLoss: boolean } {
   const edges: LockEdge[] = [];
   let edgeLoss = false;
   for (const [index, pkg] of packages.entries()) {
@@ -116,8 +72,5 @@ export function readCarton({ text }: LockInput): LockGraph {
     }
     for (const to of targets) edges.push({ from: pkg.id, to });
   }
-  const losses: Loss[] = ['roots', 'direct', 'groups', 'licenses'];
-  if (edgeLoss) losses.push('edges');
-  if (resolutionLoss) losses.push('resolution');
-  return { format: 'carton', ecosystem: 'cpan', packages, edges, roots: [], losses };
+  return { edges, edgeLoss };
 }

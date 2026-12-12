@@ -89,10 +89,19 @@ function npmIntegrity(value: unknown): string | undefined {
   return /^[a-f\d]{40}$/.test(value) ? 'sha1-' + Buffer.from(value, 'hex').toString('base64') : value || undefined;
 }
 
-function readNpm(path: Path, raw: [string, unknown][], spans: ReadonlyMap<string, { line: number; endLine: number }>): DenoNpm[] {
-  return raw.map(([id, entry]): DenoNpm => {
-    const span = spans.get(pointer([...path, id]));
-    if (!isRecord(entry) || span === undefined) throw new Error(`Invalid Deno npm package ${JSON.stringify(id)}`);
+type Span = { line: number; endLine: number };
+type Spans = ReadonlyMap<string, Span>;
+
+/** A package entry with its position in the file. */
+function located(path: Path, id: string, entry: unknown, spans: Spans, section: string): [Record<string, unknown>, Span] {
+  const span = spans.get(pointer([...path, id]));
+  if (!isRecord(entry) || span === undefined) throw new Error(`Invalid Deno ${section} package ${JSON.stringify(id)}`);
+  return [entry, span];
+}
+
+function readNpm(path: Path, raw: [string, unknown][], spans: Spans): DenoNpm[] {
+  return raw.map(([id, value]): DenoNpm => {
+    const [entry, span] = located(path, id, value, spans, 'npm');
     const { name, version: full } = nameAndVersion(id, 'npm');
     const split = full.indexOf('_');
     const version = split < 0 ? full : full.slice(0, split);
@@ -106,24 +115,26 @@ function readNpm(path: Path, raw: [string, unknown][], spans: ReadonlyMap<string
   });
 }
 
-function readJsr(path: Path, raw: [string, unknown][], spans: ReadonlyMap<string, { line: number; endLine: number }>): DenoJsr[] {
-  return raw.map(([id, entry]): DenoJsr => {
-    const span = spans.get(pointer([...path, id]));
-    if (!isRecord(entry) || span === undefined) throw new Error(`Invalid Deno jsr package ${JSON.stringify(id)}`);
-    const integrity = typeof entry.integrity === 'string' && /^[a-f\d]{64}$/.test(entry.integrity) ? 'sha256:' + entry.integrity : undefined;
+function readJsr(path: Path, raw: [string, unknown][], spans: Spans): DenoJsr[] {
+  return raw.map(([id, value]): DenoJsr => {
+    const [entry, span] = located(path, id, value, spans, 'jsr');
+    const sha256 = typeof entry.integrity === 'string' && /^[a-f\d]{64}$/.test(entry.integrity);
     return { id, ...nameAndVersion(id, 'jsr'), ...span, dependencies: strings(entry.dependencies, 'jsr dependencies'),
-      ...integrity === undefined ? {} : { integrity } };
+      ...sha256 ? { integrity: 'sha256:' + entry.integrity } : {} };
   });
 }
 
 function workspaceSpecifiers(value: unknown): string[] | undefined {
   if (value === undefined) return undefined;
   if (!isRecord(value)) throw new Error('Deno lockfile workspace must be an object');
-  const own = (block: unknown): string[] => isRecord(block)
-    ? [...strings(block.dependencies, 'workspace dependencies'),
-      ...isRecord(block.packageJson) ? strings(block.packageJson.dependencies, 'workspace packageJson dependencies') : []]
-    : [];
-  return [...own(value), ...entries(value.members, 'workspace members').flatMap(([, member]) => own(member))];
+  return [...ownSpecifiers(value), ...entries(value.members, 'workspace members').flatMap(([, member]) => ownSpecifiers(member))];
+}
+
+function ownSpecifiers(block: unknown): string[] {
+  if (!isRecord(block)) return [];
+  const dependencies = strings(block.dependencies, 'workspace dependencies');
+  return isRecord(block.packageJson)
+    ? [...dependencies, ...strings(block.packageJson.dependencies, 'workspace packageJson dependencies')] : dependencies;
 }
 
 function populated(...sections: unknown[]): boolean {
@@ -135,31 +146,42 @@ function populated(...sections: unknown[]): boolean {
  * below it is ignored. The lowest populated layout wins, as in Deno.
  */
 function layoutOf(lock: Record<string, unknown>, declared: number): 2 | 3 | 4 {
-  const npm = isRecord(lock.npm) ? lock.npm : undefined;
-  const nested = isRecord(lock.packages) ? lock.packages : undefined;
-  if (declared <= 2 && npm && (isRecord(npm.packages) || isRecord(npm.specifiers)) && populated(npm.packages, npm.specifiers)) return 2;
-  if (declared <= 3 && nested && populated(nested.specifiers, nested.npm, nested.jsr)) return 3;
-  if (declared <= 2 && npm && (isRecord(npm.packages) || isRecord(npm.specifiers))) return 2;
-  return 4;
+  const npm: Record<string, unknown> = isRecord(lock.npm) ? lock.npm : {};
+  const nested: Record<string, unknown> = isRecord(lock.packages) ? lock.packages : {};
+  const legacy = declared <= 2 && (isRecord(npm.packages) || isRecord(npm.specifiers));
+  if (legacy && populated(npm.packages, npm.specifiers)) return 2;
+  if (declared <= 3 && populated(nested.specifiers, nested.npm, nested.jsr)) return 3;
+  return legacy ? 2 : 4;
+}
+
+/** Where the package sections of a layout live. */
+function sectionsOf(lock: Record<string, unknown>, layout: 2 | 3 | 4): { root: Path; container: unknown; npm: string } {
+  if (layout === 2) return { root: ['npm'], container: lock.npm, npm: 'packages' };
+  if (layout === 3) return { root: ['packages'], container: lock.packages, npm: 'npm' };
+  return { root: [], container: lock, npm: 'npm' };
+}
+
+function specifiersOf(value: unknown): Map<string, string> {
+  const specifiers = new Map<string, string>();
+  for (const [key, target] of entries(value, 'specifiers')) {
+    if (typeof target !== 'string') throw new Error('Deno lockfile specifiers must map to strings');
+    specifiers.set(key, target);
+  }
+  return specifiers;
 }
 
 export function readDenoLock(text: string): DenoLock {
   const lock = readJson(text);
   if (!isRecord(lock)) throw new Error('Deno lockfile must declare an object');
-  const declared = typeof lock.version === 'string' && /^[2-5]$/.test(lock.version) ? Number(lock.version) : undefined;
-  if (declared === undefined) throw new Error('Unsupported Deno lockfile version');
-  const layout = layoutOf(lock, declared);
-  const root: Path = layout === 2 ? ['npm'] : layout === 3 ? ['packages'] : [];
-  const container = layout === 2 ? lock.npm : layout === 3 ? lock.packages : lock;
+  if (typeof lock.version !== 'string' || !/^[2-5]$/.test(lock.version)) throw new Error('Unsupported Deno lockfile version');
+  const layout = layoutOf(lock, Number(lock.version));
+  const sections = sectionsOf(lock, layout);
+  const { root, container } = sections;
   if (!isRecord(container)) throw new Error('Deno lockfile sections must be objects');
-  const npmPath = layout === 2 ? [...root, 'packages'] : [...root, 'npm'];
-  const npm = entries(layout === 2 ? container.packages : container.npm, 'npm');
+  const npmPath = [...root, sections.npm];
+  const npm = entries(container[sections.npm], 'npm');
   const jsr = layout === 2 ? [] : entries(container.jsr, 'jsr');
-  const specifiers = new Map<string, string>();
-  for (const [key, value] of entries(container.specifiers, 'specifiers')) {
-    if (typeof value !== 'string') throw new Error('Deno lockfile specifiers must map to strings');
-    specifiers.set(key, value);
-  }
+  const specifiers = specifiersOf(container.specifiers);
   const wanted = new Set([...npm.map(([id]) => pointer([...npmPath, id])), ...jsr.map(([id]) => pointer([...root, 'jsr', id]))]);
   const spans = locateJsonSpans(text, wanted, 3);
   const workspace = workspaceSpecifiers(lock.workspace);

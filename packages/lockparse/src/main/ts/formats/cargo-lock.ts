@@ -27,51 +27,57 @@ const scalar = /(?:"(?:[^"\\\r\n]|\\.)*"|'[^'\r\n]*')/y;
 const blank = /^(?:[ \t]*(?:#.*)?$)/;
 const assignment = /^([A-Za-z0-9_-]+|"(?:[^"\\\r\n]|\\.)*"|'[^'\r\n]*')[ \t]*=[ \t]*/;
 
+const headerPattern = /^\[(\[)?([\w.]+)\](\])?[ \t]*(?:#.*)?$/;
+
+interface Reader {
+  readonly sections: SectionFields[];
+  readonly top: SectionFields;
+  readonly metadata: SectionFields;
+  root?: SectionFields;
+  current: SectionFields;
+  sawMetadata: boolean;
+}
+
 export function readCargoLock(text: string): CargoLock {
   const lines = readLines(text);
-  const sections: SectionFields[] = [];
   const top = section(1);
-  const metadata = section(1);
-  let root: SectionFields | undefined;
-  let current = top;
-  let sawMetadata = false;
-  for (const { text: row, offset } of lines) {
-    const line = row.trim();
-    if (blank.test(line)) continue;
-    const header = /^\[(\[)?([\w.]+)\](\])?[ \t]*(?:#.*)?$/.exec(line);
-    if (header) {
-      if (Boolean(header[1]) !== Boolean(header[3])) throw malformed(offset);
-      const kind = header[2];
-      if (kind === 'package' && header[1]) {
-        current = section(offset + 1);
-        sections.push(current);
-      } else if (kind === 'root' && !header[1] && root === undefined) {
-        root = current = section(offset + 1);
-      } else if (kind === 'metadata' && !header[1] && !sawMetadata) {
-        sawMetadata = true;
-        current = metadata;
-      } else if (kind === 'patch.unused' && header[1]) {
-        current = section(offset + 1);
-      } else throw malformed(offset);
-      continue;
-    }
-
-    const field = assignment.exec(line);
-    if (!field) throw malformed(offset);
-    const key = decodeKey(field[1]!);
-    if (current.fields.has(key)) throw malformed(offset);
-    const rest = line.slice(field[0].length);
-    const item = value(lines, rest, offset, current === top && key === 'version');
-    current.fields.set(key, item.data);
-    current.endLine = item.offset + 1;
-  }
-
+  const reader: Reader = { sections: [], top, metadata: section(1), current: top, sawMetadata: false };
+  for (const { text: row, offset } of lines) readRow(reader, lines, row.trim(), offset);
   const version = top.fields.get('version');
-  if (top.fields.size !== Number(version !== undefined) || (version !== undefined && (typeof version !== 'number' || version < 1 || version > 4))) {
-    throw new Error('Unsupported Cargo.lock version');
-  }
-  if (sections.length === 0 && root === undefined) throw new Error('Cargo.lock has no package records');
-  return { packages: sections, root, metadata: metadata.fields };
+  if (top.fields.size !== Number(version !== undefined) || !supportedVersion(version)) throw new Error('Unsupported Cargo.lock version');
+  if (reader.sections.length === 0 && reader.root === undefined) throw new Error('Cargo.lock has no package records');
+  return { packages: reader.sections, root: reader.root, metadata: reader.metadata.fields };
+}
+
+function supportedVersion(version: Value | undefined): boolean {
+  return version === undefined || (typeof version === 'number' && !(version < 1 || version > 4));
+}
+
+function readRow(reader: Reader, lines: Iterator<Line>, line: string, offset: number): void {
+  if (blank.test(line)) return;
+  const header = headerPattern.exec(line);
+  if (header) return openSection(reader, header, offset);
+  const field = assignment.exec(line);
+  if (!field) throw malformed(offset);
+  const key = decodeKey(field[1]!);
+  const current = reader.current;
+  if (current.fields.has(key)) throw malformed(offset);
+  const item = value(lines, line.slice(field[0].length), offset, current === reader.top && key === 'version');
+  current.fields.set(key, item.data);
+  current.endLine = item.offset + 1;
+}
+
+function openSection(reader: Reader, header: RegExpExecArray, offset: number): void {
+  const array = Boolean(header[1]);
+  if (array !== Boolean(header[3])) throw malformed(offset);
+  const kind = array ? '[' + header[2] + ']' : header[2];
+  if (kind === '[package]') reader.sections.push(reader.current = section(offset + 1));
+  else if (kind === '[patch.unused]') reader.current = section(offset + 1);
+  else if (kind === 'root' && reader.root === undefined) reader.root = reader.current = section(offset + 1);
+  else if (kind === 'metadata' && !reader.sawMetadata) {
+    reader.sawMetadata = true;
+    reader.current = reader.metadata;
+  } else throw malformed(offset);
 }
 
 function section(line: number): SectionFields {
@@ -107,30 +113,46 @@ function value(lines: Iterator<Line>, rest: string, offset: number, integer: boo
 }
 
 function stringList(lines: Iterator<Line>, first: string, start: number): { data: readonly string[]; offset: number } {
-  const data: string[] = [];
-  let expectItem = true;
+  const list: List = { data: [], expectItem: true };
   let current: IteratorResult<Line> = { done: false, value: { text: first, offset: start } };
   while (!current.done) {
     const { text, offset } = current.value;
-    let position = 0;
-    while (position < text.length) {
-      const token = text[position]!;
-      if (token === ' ' || token === '\t') { position++; continue; }
-      if (token === '#') break;
-      if (token === ']' && blank.test(text.slice(position + 1))) return { data, offset };
-      if (expectItem) {
-        scalar.lastIndex = position;
-        const item = scalar.exec(text);
-        if (!item) throw malformed(offset);
-        data.push(decodeString(item[0]));
-        position = scalar.lastIndex;
-      } else {
-        if (token !== ',') throw malformed(offset);
-        position++;
-      }
-      expectItem = !expectItem;
-    }
+    if (scanList(list, text, offset)) return { data: list.data, offset };
     current = lines.next();
   }
   throw malformed(start);
+}
+
+interface List {
+  readonly data: string[];
+  expectItem: boolean;
+}
+
+/** Read the items and commas of one line of a string list; true at its closing bracket. */
+function scanList(list: List, text: string, offset: number): boolean {
+  let position = 0;
+  while (position < text.length) {
+    const token = text[position]!;
+    if (token === ' ' || token === '\t') position++;
+    else if (token === '#') return false;
+    else if (token === ']' && blank.test(text.slice(position + 1))) return true;
+    else {
+      position = list.expectItem ? listItem(list.data, text, position, offset) : separator(token, position, offset);
+      list.expectItem = !list.expectItem;
+    }
+  }
+  return false;
+}
+
+function listItem(data: string[], text: string, position: number, offset: number): number {
+  scalar.lastIndex = position;
+  const item = scalar.exec(text);
+  if (!item) throw malformed(offset);
+  data.push(decodeString(item[0]));
+  return scalar.lastIndex;
+}
+
+function separator(token: string, position: number, offset: number): number {
+  if (token !== ',') throw malformed(offset);
+  return position + 1;
 }

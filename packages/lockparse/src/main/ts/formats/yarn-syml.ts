@@ -50,52 +50,65 @@ function keyValue(text: string, line: number): { readonly key: string; readonly 
   return value === '' ? { key } : { key, value: scalar(value, line) };
 }
 
+interface Reader {
+  readonly stack: { readonly map: Map<string, SymlNode>; readonly node?: SymlNode }[];
+  pendingKey?: { readonly key: string; readonly line: number; readonly depth: number };
+  opened: boolean;
+}
+
+function depthOf(reader: Reader, raw: string, body: string, line: number): number {
+  const indent = raw.length - body.length;
+  if (raw.slice(0, indent).includes('\t') || indent % 2 !== 0) throw new Error('Invalid indentation on line ' + line);
+  const depth = indent / 2;
+  if (depth >= depthLimit) throw new Error('Nesting is too deep on line ' + line);
+  const top = reader.stack.length - 1;
+  if (depth > top || (reader.opened && depth !== top)) throw new Error('Unexpected indentation on line ' + line);
+  return depth;
+}
+
+/** The key and value of a line; undefined for a `? key` line, whose value follows. */
+function entryOf(reader: Reader, body: string, line: number, depth: number): { readonly key: string; readonly value?: string } | undefined {
+  const pending = reader.pendingKey;
+  if (pending !== undefined) {
+    if (pending.depth !== depth || !(body === ':' || body.startsWith(': '))) throw new Error('Expected ":" on line ' + line);
+    const rest = body.slice(1).trim();
+    return rest === '' ? { key: pending.key } : { key: pending.key, value: scalar(rest, line) };
+  }
+  if (body !== '?' && !body.startsWith('? ')) return keyValue(body, line);
+  reader.pendingKey = { key: scalar(body.slice(1).trim(), line), line, depth };
+  return undefined;
+}
+
+function readLine(reader: Reader, raw: string, line: number): void {
+  const body = raw.trimStart();
+  if (body === '' || body.startsWith('#')) return;
+  const depth = depthOf(reader, raw, body, line);
+  const stack = reader.stack;
+  stack.length = depth + 1;
+  reader.opened = false;
+  for (const { node } of stack) if (node) node.endLine = line;
+  const entry = entryOf(reader, body, line, depth);
+  if (entry === undefined) return;
+  const start = reader.pendingKey?.line ?? line;
+  reader.pendingKey = undefined;
+  const map = stack[depth]!.map;
+  if (map.has(entry.key)) throw new Error('Duplicate key on line ' + line);
+  if (entry.value !== undefined) {
+    map.set(entry.key, { value: entry.value, line: start, endLine: line });
+    return;
+  }
+  const child = new Map<string, SymlNode>();
+  const node: SymlNode = { value: child, line: start, endLine: line };
+  map.set(entry.key, node);
+  stack.push({ map: child, node });
+  reader.opened = true;
+}
+
 /** Parse the two-space indented SYML that Yarn Berry writes, including `? key` explicit keys. */
 export function readSyml(text: string): ReadonlyMap<string, SymlNode> {
   const top = new Map<string, SymlNode>();
-  const stack: { readonly map: Map<string, SymlNode>; readonly node?: SymlNode }[] = [{ map: top }];
-  let pendingKey: { readonly key: string; readonly line: number; readonly depth: number } | undefined;
-  let opened = false;
-  for (const { text: raw, offset } of readLines(text)) {
-    const line = offset + 1;
-    const body = raw.trimStart();
-    if (body === '' || body.startsWith('#')) continue;
-    const indent = raw.length - body.length;
-    if (raw.slice(0, indent).includes('\t') || indent % 2 !== 0) throw new Error('Invalid indentation on line ' + line);
-    const depth = indent / 2;
-    if (depth >= depthLimit) throw new Error('Nesting is too deep on line ' + line);
-    if (depth > stack.length - 1 || (opened && depth !== stack.length - 1)) throw new Error('Unexpected indentation on line ' + line);
-    stack.length = depth + 1;
-    opened = false;
-    for (const { node } of stack) if (node) node.endLine = line;
-    let key: string;
-    let value: string | undefined;
-    if (pendingKey !== undefined) {
-      if (pendingKey.depth !== depth || !(body === ':' || body.startsWith(': '))) throw new Error('Expected ":" on line ' + line);
-      key = pendingKey.key;
-      const rest = body.slice(1).trim();
-      value = rest === '' ? undefined : scalar(rest, line);
-    } else if (body === '?' || body.startsWith('? ')) {
-      const rest = body.slice(1).trim();
-      pendingKey = { key: scalar(rest, line), line, depth };
-      continue;
-    } else {
-      ({ key, value } = keyValue(body, line));
-    }
-    const start = pendingKey?.line ?? line;
-    pendingKey = undefined;
-    const map = stack[depth]!.map;
-    if (map.has(key)) throw new Error('Duplicate key on line ' + line);
-    if (value === undefined) {
-      const child = new Map<string, SymlNode>();
-      const node: SymlNode = { value: child, line: start, endLine: line };
-      map.set(key, node);
-      stack.push({ map: child, node });
-      opened = true;
-    } else {
-      map.set(key, { value, line: start, endLine: line });
-    }
-  }
-  if (pendingKey !== undefined || opened) throw new Error('Unexpected end of input');
+  const reader: Reader = { stack: [{ map: top }], opened: false };
+  for (const { text: raw, offset } of readLines(text)) readLine(reader, raw, offset + 1);
+  if (reader.pendingKey !== undefined || reader.opened) throw new Error('Unexpected end of input');
   return top;
 }

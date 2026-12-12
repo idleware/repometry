@@ -14,38 +14,52 @@ function key(name: string, version?: string, sourceKey?: string): string {
   return JSON.stringify([name, version, sourceKey]);
 }
 
+/** Map a key to its value; a key claimed twice maps to null. */
+function claim(index: Map<string, UvEntry | null>, key: string, pkg: UvEntry): void {
+  index.set(key, index.has(key) ? null : pkg);
+}
+
 function indexPackages(packages: readonly UvEntry[]): PackageIndex {
   const index = new Map<string, UvEntry | null>();
   for (const pkg of packages) {
     const name = pythonName(pkg.name);
     const keys = new Set([key(name), key(name, pkg.version), key(name, undefined, pkg.source.key), key(name, pkg.version, pkg.source.key)]);
-    for (const id of keys) index.set(id, index.has(id) ? null : pkg);
+    for (const id of keys) claim(index, id, pkg);
   }
   return index;
 }
 
-function identifyRoots(packages: readonly UvEntry[], members: readonly string[], input: LockInput) {
-  const roots = new Set<string>();
+const projectPaths = new Set(['.', './']);
+
+/** Local packages by name, adding the project at the lock's own folder to the roots. */
+function localPackages(packages: readonly UvEntry[], roots: Set<string>): ReadonlyMap<string, UvEntry | null> {
   const byName = new Map<string, UvEntry | null>();
   for (const pkg of packages) {
     if (pkg.source.path === undefined) continue;
-    const name = pythonName(pkg.name);
-    byName.set(name, byName.has(name) ? null : pkg);
-    if (pkg.source.path === '.' || pkg.source.path === './') roots.add(pkg.id);
+    claim(byName, pythonName(pkg.name), pkg);
+    if (projectPaths.has(pkg.source.path)) roots.add(pkg.id);
   }
+  return byName;
+}
+
+function projectRoot(packages: readonly UvEntry[], input: LockInput): string | undefined {
+  const project = projectFor(input);
+  if (project?.id === undefined) return undefined;
+  const matches = packages.filter(pkg => pkg.source.path !== undefined && pypi(pkg.name, pkg.version) === project.id);
+  return matches.length === 1 ? matches[0]!.id : undefined;
+}
+
+function identifyRoots(packages: readonly UvEntry[], members: readonly string[], input: LockInput) {
+  const roots = new Set<string>();
+  const byName = localPackages(packages, roots);
   let complete = true;
   for (const name of members) {
     const member = byName.get(name);
     if (member) roots.add(member.id);
     else complete = false;
   }
-  if (roots.size === 0 && members.length === 0) {
-    const project = projectFor(input);
-    if (project?.id !== undefined) {
-      const matches = packages.filter(pkg => pkg.source.path !== undefined && pypi(pkg.name, pkg.version) === project.id);
-      if (matches.length === 1) roots.add(matches[0]!.id);
-    }
-  }
+  const project = roots.size === 0 && members.length === 0 ? projectRoot(packages, input) : undefined;
+  if (project !== undefined) roots.add(project);
   return { roots, complete: complete && roots.size > 0 };
 }
 

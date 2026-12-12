@@ -75,14 +75,14 @@ function segmentsOf(key: string): string[] {
   return segments;
 }
 
+/** Resolution patterns in the order they decide the kind: a URL to a tarball is a URL, not a path. */
+const kinds: readonly (readonly [RegExp, BunKind])[] = [[/^(?:file|link|portal):/, 'path'],
+  [/^(?:git\+|git:|github:|gitlab:|bitbucket:)/, 'git'], [/^https?:\/\//, 'url'], [/^(?:\.{0,2}\/|~\/)|\.t(?:ar\.)?gz$/, 'path']];
+
 function kindOf(resolution: string, registry: boolean): BunKind {
   if (resolution.startsWith('workspace:')) return 'workspace';
   if (resolution === 'root:') return 'root';
-  if (/^(?:file|link|portal):/.test(resolution)) return 'path';
-  if (/^(?:git\+|git:|github:|gitlab:|bitbucket:)/.test(resolution)) return 'git';
-  if (/^https?:\/\//.test(resolution)) return 'url';
-  if (/^(?:\.{0,2}\/|~\/)/.test(resolution) || /\.t(?:ar\.)?gz$/.test(resolution)) return 'path';
-  return registry ? 'registry' : 'unknown';
+  return kinds.find(([pattern]) => pattern.test(resolution))?.[1] ?? (registry ? 'registry' : 'unknown');
 }
 
 function readEntry(key: string, raw: unknown, span: { line: number; endLine: number } | undefined): BunEntry {

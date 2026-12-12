@@ -12,15 +12,11 @@ export function jsoncToJson(text: string): string {
   };
   while (index < text.length) {
     const char = text[index];
+    const comment = commentEnd(text, index);
     if (char === '"') {
       index = stringEnd(text, index) + 1;
-    } else if (char === '/' && text[index + 1] === '/') {
-      const end = text.indexOf('\n', index);
-      blank(index, end < 0 ? text.length : end);
-      index = from;
-    } else if (char === '/' && text[index + 1] === '*') {
-      const end = text.indexOf('*/', index + 2);
-      blank(index, end < 0 ? text.length : end + 2);
+    } else if (comment !== undefined) {
+      blank(index, comment < 0 ? text.length : comment);
       index = from;
     } else if (char === ',' && closesNext(text, index + 1)) {
       blank(index, index + 1);
@@ -37,18 +33,23 @@ export function jsoncToJson(text: string): string {
 function closesNext(text: string, index: number): boolean {
   while (index < text.length) {
     const char = text[index]!;
-    if (char === ' ' || char === '\t' || char === '\n' || char === '\r') index++;
-    else if (char === '/' && text[index + 1] === '/') {
-      const end = text.indexOf('\n', index);
-      if (end < 0) return false;
-      index = end;
-    } else if (char === '/' && text[index + 1] === '*') {
-      const end = text.indexOf('*/', index + 2);
-      if (end < 0) return false;
-      index = end + 2;
-    } else return char === '}' || char === ']';
+    const comment = commentEnd(text, index);
+    if (comment !== undefined) {
+      if (comment < 0) return false;
+      index = comment;
+    } else if (char === ' ' || char === '\t' || char === '\n' || char === '\r') index++;
+    else return char === '}' || char === ']';
   }
   return false;
+}
+
+/** Where a comment that starts here ends: -1 when it never closes, undefined when no comment starts here. */
+function commentEnd(text: string, index: number): number | undefined {
+  if (text[index] !== '/') return undefined;
+  if (text[index + 1] === '/') return text.indexOf('\n', index);
+  if (text[index + 1] !== '*') return undefined;
+  const end = text.indexOf('*/', index + 2);
+  return end < 0 ? end : end + 2;
 }
 
 function stringEnd(text: string, start: number): number {

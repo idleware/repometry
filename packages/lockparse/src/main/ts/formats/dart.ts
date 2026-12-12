@@ -76,6 +76,12 @@ class PackageTable {
   }
 }
 
+/** Check the top-level `packages` key; true when its entries follow on the next lines. */
+function openPackages(found: boolean, value: string): boolean {
+  if (found || (value !== '' && value !== '{}')) throw new Error('Invalid pubspec.lock package table');
+  return value === '';
+}
+
 function packageRows(text: string): Iterable<Row> {
   let found = false;
   let inPackages = false;
@@ -85,13 +91,9 @@ function packageRows(text: string): Iterable<Row> {
     if (value === '' || value.startsWith('#')) continue;
     const indent = row.length - row.trimStart().length;
     if (indent === 0) {
-      const [name, value] = pair(row.trimEnd());
-      inPackages = name === 'packages';
-      if (inPackages) {
-        if (found || (value !== '' && value !== '{}')) throw new Error('Invalid pubspec.lock package table');
-        found = true;
-        inPackages = value === '';
-      }
+      const [name, assigned] = pair(row.trimEnd());
+      inPackages = name === 'packages' && openPackages(found, assigned);
+      found ||= name === 'packages';
     } else if (inPackages) {
       if (row.startsWith('\t')) throw new Error('Invalid pubspec.lock indentation');
       const [name, assigned] = pair(value);

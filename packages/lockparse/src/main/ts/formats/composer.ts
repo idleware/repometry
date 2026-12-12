@@ -1,7 +1,10 @@
 import { configuredMirror } from './public-registry.js';
 import { locateJsonSpans, pointer } from '../json-spans.js';
 import { isRecord, readJson } from '../json.js';
-import type { LockEdge, LockFormat, LockGraph, LockInput, LockPackage, PackageSource } from '../model.js';
+import { composerEvidence } from './composer-evidence.js';
+import type { LockEdge, LockFormat, LockGraph, LockInput, LockPackage } from '../model.js';
+
+export { composerEvidence } from './composer-evidence.js';
 
 export const composer: LockFormat = { id: 'composer', ecosystem: 'composer', files: ['composer.lock'],
   edges: true, direct: true, licenses: true, integrity: true };
@@ -14,43 +17,6 @@ function packageUrl(name: string, version?: string): string {
 
 function requirements(value: unknown): string[] {
   return isRecord(value) ? Object.keys(value).filter(key => packageName.test(key)).map(key => key.toLowerCase()) : [];
-}
-
-function sourceOf(entry: Record<string, unknown>): PackageSource {
-  const source = entry.source;
-  const dist = entry.dist;
-  if (isRecord(dist)) {
-    if (dist.type === 'path') return 'path';
-    if (typeof dist.url === 'string' && dist.url.trim()) {
-      if (/^file:/i.test(dist.url)) return 'path';
-      // The notification URL is attached by Composer repositories, including Packagist.
-      const notify = entry['notification-url'];
-      const repository = typeof notify === 'string' && /^https?:\/\//i.test(notify)
-        || /^https?:\/\/(?:[^/?#:]+\.)?packagist\.org(?=[:/?#]|$)/i.test(dist.url);
-      return repository && /^https?:\/\//i.test(dist.url) ? 'registry' : 'url';
-    }
-  }
-  if (isRecord(source) && source.type === 'git') return 'git';
-  return 'unknown';
-}
-
-function licenseOf(value: unknown): string | undefined {
-  if (typeof value === 'string') {
-    const text = value.trim();
-    return /^\(([A-Za-z0-9.+-]+)\)$/.exec(text)?.[1] ?? (text || undefined);
-  }
-  if (isRecord(value) && typeof value.type === 'string') return licenseOf(value.type);
-  if (!Array.isArray(value) || value.length === 0) return undefined;
-  const choices = value.map(item => typeof item === 'string' || isRecord(item) ? licenseOf(item) : undefined);
-  return choices.every(choice => choice !== undefined) ? choices.join(' OR ') : undefined;
-}
-
-/** Composer evidence shared with the legacy reader for noncanonical package coordinates. */
-export function composerEvidence(entry: Record<string, unknown>): Pick<LockPackage, 'license' | 'source' | 'integrity'> {
-  const license = licenseOf(entry.license);
-  const integrity = isRecord(entry.dist) && typeof entry.dist.shasum === 'string' && /^[a-f0-9]{40}$/i.test(entry.dist.shasum)
-    ? 'sha1:' + entry.dist.shasum : undefined;
-  return { source: sourceOf(entry), ...(license === undefined ? {} : { license }), ...(integrity === undefined ? {} : { integrity }) };
 }
 
 function manifestFor({ path, manifests }: LockInput): Record<string, unknown> | undefined {
@@ -90,13 +56,7 @@ function entries(section: string, value: unknown, input: LockInput): Entry[] {
   });
 }
 
-export function readComposer(input: LockInput): LockGraph {
-  const lock = readJson(input.text);
-  if (!isRecord(lock)) throw new Error('Composer lockfile must declare an object');
-  const manifest = manifestFor(input);
-  const root = typeof manifest?.name === 'string' && packageName.test(manifest.name) ? packageUrl(manifest.name) : undefined;
-  const direct = new Set([...requirements(manifest?.require), ...requirements(manifest?.['require-dev'])]);
-  const raw = [...entries('packages', lock.packages, input), ...entries('packages-dev', lock['packages-dev'] ?? [], input)];
+function indexNames(raw: readonly Entry[]): Map<string, string | null> {
   const identical = new Set<string>();
   const byName = new Map<string, string | null>();
   for (const { locked } of raw) {
@@ -105,14 +65,10 @@ export function readComposer(input: LockInput): LockGraph {
     const name = locked.name.toLowerCase();
     byName.set(name, byName.has(name) ? null : locked.id);
   }
-  const directUnknown = manifest === undefined || [...direct].some(name => !byName.get(name));
-  const spans = locateJsonSpans(input.text, new Set(raw.map(({ path }) => path)), 2);
-  const packages = raw.map(({ path, locked }): LockPackage => {
-    const range = spans.get(path);
-    if (range === undefined) throw new Error('Missing Composer package source span');
-    return { ...locked, ...range,
-      direct: direct.has(locked.name.toLowerCase()) ? true : directUnknown ? 'unknown' : false };
-  });
+  return byName;
+}
+
+function readEdges(raw: readonly Entry[], root: string | undefined, direct: ReadonlySet<string>, byName: ReadonlyMap<string, string | null>) {
   const edges: LockEdge[] = [];
   let missingEdges = false;
   const link = (from: string, name: string) => {
@@ -126,6 +82,26 @@ export function readComposer(input: LockInput): LockGraph {
   if (root !== undefined) {
     for (const dependency of direct) link(root, dependency);
   }
+  return { edges, missingEdges };
+}
+
+export function readComposer(input: LockInput): LockGraph {
+  const lock = readJson(input.text);
+  if (!isRecord(lock)) throw new Error('Composer lockfile must declare an object');
+  const manifest = manifestFor(input);
+  const root = typeof manifest?.name === 'string' && packageName.test(manifest.name) ? packageUrl(manifest.name) : undefined;
+  const direct = new Set([...requirements(manifest?.require), ...requirements(manifest?.['require-dev'])]);
+  const raw = [...entries('packages', lock.packages, input), ...entries('packages-dev', lock['packages-dev'] ?? [], input)];
+  const byName = indexNames(raw);
+  const directUnknown = manifest === undefined || [...direct].some(name => !byName.get(name));
+  const spans = locateJsonSpans(input.text, new Set(raw.map(({ path }) => path)), 2);
+  const packages = raw.map(({ path, locked }): LockPackage => {
+    const range = spans.get(path);
+    if (range === undefined) throw new Error('Missing Composer package source span');
+    return { ...locked, ...range,
+      direct: direct.has(locked.name.toLowerCase()) ? true : directUnknown ? 'unknown' : false };
+  });
+  const { edges, missingEdges } = readEdges(raw, root, direct, byName);
   const losses: LockGraph['losses'][number][] = [];
   if (missingEdges || root === undefined) losses.push('edges');
   if (root === undefined) losses.push('roots');
