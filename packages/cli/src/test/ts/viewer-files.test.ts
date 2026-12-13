@@ -99,6 +99,11 @@ test('an open file names itself, its language and size, and waits for its source
   assert.equal(page.querySelector('.fx-breadcrumbs a')?.getAttribute('href'), '#metrics');
 });
 
+test('a one-line file says it has one line', () => {
+  const page = openFile({}, details({}, { files: [{ ...main, lines: 1 }, bare, notes] }));
+  assert.equal(page.querySelector('.fx-source-meta')?.textContent, 'TypeScript · 1 line');
+});
+
 test('the source shows numbered, highlighted lines with complexity, and the findings that mark them', async () => {
   const page = openFile({});
   await settle();

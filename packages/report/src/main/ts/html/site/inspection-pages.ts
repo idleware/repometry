@@ -96,6 +96,14 @@ export async function writePages(text: string, inspections: AsyncIterable<Inspec
     }
     const changes = !previous ? { set: records, drop: [] } : draft.changes?.base === previous.sha
       ? draft.changes : recordChanges(previous.records, records);
+    await updatePages(changes, records);
+    revisions.set(sha, [...pages.values()].map(page => [page, page.events.length]));
+    previous = { sha, records };
+  }
+  for (const page of pages.values()) await flush(page);
+  return writeRevisionRefs(revisions, index, write);
+
+  async function updatePages(changes: Parameters<typeof groupChanges>[0], records: InspectionRecords): Promise<void> {
     const reset = new Map<number, Record<string, unknown>>();
     for (const [n, change] of groupChanges(changes, group)) {
       const page = pages.get(n);
@@ -109,10 +117,10 @@ export async function writePages(text: string, inspections: AsyncIterable<Inspec
       }
     }
     if (reset.size) resetPages(pages, reset, records, group);
-    revisions.set(sha, [...pages.values()].map(page => [page, page.events.length]));
-    previous = { sha, records };
   }
-  for (const page of pages.values()) await flush(page);
+}
+
+async function writeRevisionRefs(revisions: ReadonlyMap<string, Cursor[]>, index: string, write: WriteViewerAsset) {
   const refs = new Map<string, string>();
   for (const [sha, cursors] of revisions) {
     const pages = cursors.map(([page, end]) => [page.id, end]);

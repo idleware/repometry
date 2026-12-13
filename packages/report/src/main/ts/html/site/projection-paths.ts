@@ -57,6 +57,28 @@ export function collectProjectedPaths(collector: InspectionPathCollector, paths:
   collector.merge({ files, directories });
 }
 
+export function internProjectionPaths(paths: ProjectedPaths, files: Map<string, ProjectedPaths[number]>,
+  directories: Map<string, ProjectedPaths[number]>): ProjectedPaths {
+  return paths.map(entry => {
+    const [path, directory] = entry;
+    const known = directory ? directories : files;
+    const knownPath = known.get(path);
+    if (knownPath !== undefined) return knownPath;
+    known.set(path, entry);
+    return entry;
+  });
+}
+
+export function sameProjectionPaths(left: ProjectedPaths, right: ProjectedPaths): boolean {
+  if (left.length !== right.length) return false;
+  for (let i = 0; i < left.length; i++) {
+    const a = left[i]!;
+    const b = right[i]!;
+    if (a[0] !== b[0] || a[1] !== b[1]) return false;
+  }
+  return true;
+}
+
 /** Convert a projection's local path numbers to the shared export index. */
 export function reindexInspectionRecords(records: InspectionRecords, positions: readonly number[]): InspectionRecords {
   const id = (value: number) => value === -1 ? value : positions[value]!;

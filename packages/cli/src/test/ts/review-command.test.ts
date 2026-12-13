@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdir, mkdtemp, readdir, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { test } from 'node:test';
@@ -10,6 +10,8 @@ import diffCoverageSchema from '@repometry/report/internal/schemas/diff-coverage
 import metricCatalog from '@repometry/report/internal/schemas/metric-catalog-v1.schema.json' with { type: 'json' };
 import reportSchema from '@repometry/report/internal/schemas/report-v2.schema.json' with { type: 'json' };
 import pullReviewSchema from '@repometry/report/internal/schemas/pull-review-v2.schema.json' with { type: 'json' };
+import { decodeViewerSummary } from '@repometry/report/internal/json/wire/viewer-summary.js';
+import type { ViewerSummary } from '@repometry/report/internal/json/wire/viewer-summary.js';
 
 const cli = resolve('target/main/ts/cli/main.js');
 const identity = { GIT_AUTHOR_NAME: 'Test', GIT_AUTHOR_EMAIL: 'test@example.com',
@@ -107,6 +109,27 @@ test('renaming a file and moving a function within a file add no new issues', as
   const result = review(root);
   assert.equal(result.status, 0, result.stderr);
   assert.deepEqual(result.review?.issues.filter(issue => issue.effect === 'new'), []);
+});
+
+test('a review export carries the head inspection\'s languages, then the base\'s it lacks, and each changed file\'s on both sides', async t => {
+  const root = await project(t, { 'src/run.ts': 'export const a = 1;\n', 'config/settings.json': '{\n  "name": "x",\n  "value": 1\n}\n',
+    'package-lock.json': '{ "lockfileVersion": 3 }\n', 'gone.yaml': 'a: 1\n', 'README.md': '# Read me\n' });
+  git(root, ['mv', 'config/settings.json', 'config/settings.yaml']);
+  git(root, ['rm', '-q', 'gone.yaml']);
+  await change(root, { 'src/run.ts': 'export const a = 2;\n', 'package-lock.json': '{ "lockfileVersion": 4 }\n' });
+  const html = join(root, 'export');
+  const result = review(root, ['main', '--html', html]);
+  assert.ok(result.status === 0 || result.status === 3, result.stderr);
+  const { change: bundle } = decodeViewerSummary(JSON.parse(await readFile(join(html, 'summary.json'), 'utf8'))) as ViewerSummary;
+  const ids = bundle!.languages!.map(language => language.id);
+  const named = (index: number | undefined) => index === undefined ? undefined : ids[index];
+  const sides = Object.fromEntries(bundle!.files.map(file => [file.path ?? file.previous, [named(file.language), named(file.previousLanguage)]]));
+  assert.deepEqual(sides, { 'src/run.ts': ['typescript', 'typescript'], 'config/settings.yaml': ['yaml', 'json'],
+    'package-lock.json': ['lockfile', 'lockfile'], 'gone.yaml': [undefined, 'yaml'] });
+  // The unchanged README's language is the head's too; JSON, read only from the renamed file's base side, comes last.
+  assert.deepEqual(ids.slice(0, -1).sort(), ['lockfile', 'markdown', 'typescript', 'yaml']);
+  assert.equal(ids.at(-1), 'json');
+  assert.ok(bundle!.languages!.find(language => language.id === 'typescript')?.syntax, 'the head inspection\'s syntax is carried');
 });
 
 test('editing the configuration adds a note', async t => {

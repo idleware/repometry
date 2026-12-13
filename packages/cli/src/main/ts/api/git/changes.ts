@@ -1,13 +1,12 @@
-import { posix } from 'node:path';
 import { gitText, gitUtf8 } from './git.js';
-import { fileTypesById } from '@repometry/report/internal/projections.js';
-import { physicalLines, utf8 } from '@repometry/core/internal/model/snapshot.js';
+import { physicalLines } from '@repometry/core/internal/model/snapshot.js';
+import { changedSource, lineRanges, patchHunks } from './change-lines.js';
 import type { SourceSnapshot } from '@repometry/core/internal/model/snapshot.js';
 
 import type { GitChanges, LineHunk, LineRange } from '@repometry/core/internal/model/changes.js';
 export type { GitChanges, LineRange } from '@repometry/core/internal/model/changes.js';
 
-const babelExtensions = new Set<string>(['javascript', 'typescript'].flatMap(id => fileTypesById.get(id)?.extensions ?? []));
+export { hasGitLineCoordinates, lineRanges, patchHunks } from './change-lines.js';
 
 export const oid = /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/;
 export const regularFile = /^100(?:644|755)$/;
@@ -47,17 +46,8 @@ export async function readChanges(repository: string, base: string, head: Source
     const before = change.previous && isSource(change.previous.path) && !excludes(change.previous.path)
       ? change.previous.oid : undefined;
     if (before === change.oid) continue;
-    let source: string;
-    try {
-      source = utf8(bytes);
-    } catch {
-      gaps.set(change.path, 'Changed source is not valid UTF-8');
-      continue;
-    }
-    if (!hasGitLineCoordinates(change.path, source)) {
-      gaps.set(change.path, 'Git and LCOV line coordinates may differ for this file');
-      continue;
-    }
+    const source = changedSource(change.path, bytes, gaps);
+    if (source === undefined) continue;
     const length = physicalLines(source);
     const ranges = before
       ? lineRanges((await diffBlobHunks(repository, before, change.oid)).map(hunk => hunk.head))
@@ -66,13 +56,6 @@ export async function readChanges(repository: string, base: string, head: Source
     if (ranges.length > 0) files.set(change.path, ranges);
   }
   return { files, gaps };
-}
-
-/** The JS/TS provider uses Git's LF offsets even when Babel recognizes Unicode separators. */
-export function hasGitLineCoordinates(path: string, text: string): boolean {
-  if (/\0|\r(?!\n)/.test(text)) return false;
-  if (!/[\u2028\u2029]/.test(text)) return true;
-  return babelExtensions.has(posix.extname(path));
 }
 
 interface RawChange {
@@ -95,7 +78,7 @@ export function rawChanges(text: string): readonly RawChange[] {
     const oldId = header?.[3];
     const newId = header?.[4];
     const mode = header?.[2];
-    if (!oldPath || !path || !mode || !oldId || !newId || !oid.test(oldId) || !oid.test(newId)) {
+    if (!oldPath || !path || !mode || !validOid(oldId) || !validOid(newId)) {
       throw new Error('Invalid Git raw diff entry');
     }
     const previous = status !== 'A' && status !== 'C' && regularFile.test(header![1]!)
@@ -105,27 +88,11 @@ export function rawChanges(text: string): readonly RawChange[] {
   return changes;
 }
 
+function validOid(value: string | undefined): value is string {
+  return value !== undefined && oid.test(value);
+}
+
 export async function diffBlobHunks(repository: string, before: string, after: string): Promise<readonly LineHunk[]> {
   if (before === after) return [];
   return patchHunks(await gitText(repository, ['diff', ...stableDiff, '--text', '--unified=0', '--inter-hunk-context=0', before, after, '--']));
-}
-
-export function patchHunks(patch: string): readonly LineHunk[] {
-  return patch.split('\n').flatMap(line => {
-    const match = /^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@(?: |$)/.exec(line);
-    return match ? [{ base: { first: Number(match[1]), count: Number(match[2] ?? 1) },
-      head: { first: Number(match[3]), count: Number(match[4] ?? 1) } }] : [];
-  });
-}
-
-/** The changed lines of one side of the hunks, which Git reports in order and without overlap. */
-export function lineRanges(sides: readonly { readonly first: number; readonly count: number }[]): readonly LineRange[] {
-  const ranges: LineRange[] = [];
-  for (const { first, count } of sides) {
-    if (count === 0) continue;
-    const last = first + count - 1;
-    if (first < 1 || !Number.isSafeInteger(last) || first <= (ranges.at(-1)?.last ?? 0)) throw new Error('Invalid Git diff hunk range');
-    ranges.push({ first, last });
-  }
-  return ranges;
 }

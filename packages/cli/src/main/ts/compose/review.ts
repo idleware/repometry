@@ -10,6 +10,7 @@ import type { Plugin } from '@repometry/core/internal/engine/plugin.js';
 import type { LineChanges } from '@repometry/core/internal/model/changes.js';
 import type { FindingIgnoreRule } from '@repometry/core/internal/model/ignore-rule.js';
 import type { PullReview } from '@repometry/core/internal/model/pull-review.js';
+import type { Report } from '@repometry/core/internal/model/report.js';
 import {
   checkOptions, projectReview, type ReviewOptions, type SourceLines,
 } from '@repometry/core/internal/review.js';
@@ -64,6 +65,7 @@ interface ResolvedReview {
   readonly report: PullReview;
   readonly changes: LineChanges;
   readonly coverage: readonly FileCoverage[];
+  readonly inspections: { readonly head: Report; readonly base: Report };
 }
 
 export async function reviewResolved(request: ReviewRequest, { head, mergeBase }: { head: string; mergeBase: string },
@@ -88,7 +90,7 @@ export async function reviewResolved(request: ReviewRequest, { head, mergeBase }
     && changes.files.some(file => file.path === request.profilePath || file.previous === request.profilePath);
   const report = projectReview(request, { requestedBase: request.base, base, head: withLicenseChanges(base, headReport, changes),
     changes, sources, coverage, settingsChanged, settingsFromMergeBase: request.profileFromMergeBase });
-  return { report, changes, coverage: coverage?.report.files ?? [] };
+  return { report, changes, coverage: coverage?.report.files ?? [], inspections: { head: headReport, base } };
 }
 
 /** The text of one side's changed files, which scope and matching read line by line. */

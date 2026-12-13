@@ -16,7 +16,7 @@ import { metricProjection } from '../../json/projections/metric-values.js';
 import type { ExportReportReader, Report, ReportReader } from '../../json/validation/report.js';
 import { hasCode } from '../../json/store/directory.js';
 import { loadDependencyAsset } from './dependency-assets.js';
-import { collectProjectedPaths, reindexInspectionRecords } from './projection-paths.js';
+import { internProjectionPaths, reindexInspectionRecords, sameProjectionPaths } from './projection-paths.js';
 import type { ProjectedPaths } from './projection-paths.js';
 import { shareSections } from './inspection-assets.js';
 import type { InspectionDraft, WriteViewerAsset } from './inspection-assets.js';
@@ -78,7 +78,9 @@ export async function prepareLocalSite(reader: ReportReader, session: ExportRepo
   session.releaseDecodedObjects();
   progress.phase('Reading the commit history.', 'reading the history');
   const rows = orderSummaries(await withCommitMetadata(summaries, options.readCommitMetadata));
-  const pathIndex = paths.text();
+  // A verified, unchanged export needs its summaries and receipt, but never writes an index.
+  let indexText: string | undefined;
+  const pathIndex = () => indexText ??= paths.text();
   const receipt = cache !== undefined && signatures.size === rows.length ? {
     cache, inputs: digest(JSON.stringify([rows, rows.map(row => signatures.get(row.sha)),
       options.sources, options.branch, options.change, options.title, options.repository])),
@@ -92,7 +94,7 @@ export async function prepareLocalSite(reader: ReportReader, session: ExportRepo
   if (parallel) {
     async function* drafts(): AsyncIterable<InspectionDraft> {
       const sections = await prepareRecordsInWorkers(rows.map(row => row.sha), {
-        pathIndex, staging, raw: spool, count: parallel!.length, progress, projected: cache !== undefined,
+        pathIndex: pathIndex(), staging, raw: spool, count: parallel!.length, progress, projected: cache !== undefined,
       });
       registerPrepared(sections.paths);
       for (let start = 0; start < rows.length; start += 24) {
@@ -128,6 +130,7 @@ export async function prepareLocalSite(reader: ReportReader, session: ExportRepo
   async function collectSerial(): Promise<void> {
     const knownPaths = new Map<string, ProjectedPaths[number]>();
     const knownDirectories = new Map<string, ProjectedPaths[number]>();
+    let previousPaths: ProjectedPaths | undefined;
     const memoryLimit = (cache === undefined ? 48 : 16) * 1024 * 1024;
     let inMemory = 0;
     let spilled = false;
@@ -153,6 +156,7 @@ export async function prepareLocalSite(reader: ReportReader, session: ExportRepo
       await writeFile(join(spool, subject.id), bytes);
       prepared.set(subject.id, { contents, paths: local, load, spooled: true });
     }
+    if (context !== undefined) paths.merge({ files: new Set(knownPaths.keys()), directories: new Set(knownDirectories.keys()) });
 
     function readProjection(subject: (typeof subjects)[number]) {
       return (context === undefined ? session.read(subject).then(async ({ report, revision, contents }) => {
@@ -162,16 +166,11 @@ export async function prepareLocalSite(reader: ReportReader, session: ExportRepo
         return { row: projectCommitSummary(report, revision, projection), contents, bytes: serialize(asset), paths: undefined, signature: undefined, load: undefined };
       }) : prepareProjection(subject, context).then(async projection => {
         for (const [name, bytes] of projection.dependencies ?? []) await write(name, bytes);
-        collectProjectedPaths(paths, projection.paths);
-        const local = projection.paths.map(entry => {
-          const [path, directory] = entry;
-          const known = directory ? knownDirectories : knownPaths;
-          const knownPath = known.get(path);
-          if (knownPath !== undefined) return knownPath;
-          known.set(path, entry);
-          return entry;
-        });
-        return { ...projection, paths: local };
+        // Adjacent revisions can have the same ordered index even when their measurements change.
+        if (previousPaths === undefined || !sameProjectionPaths(previousPaths, projection.paths)) {
+          previousPaths = internProjectionPaths(projection.paths, knownPaths, knownDirectories);
+        }
+        return { ...projection, paths: previousPaths };
       })).catch(error => {
         if (!hasCode(error, 'ENOENT')) throw error;
         return undefined;
@@ -196,7 +195,7 @@ export async function prepareLocalSite(reader: ReportReader, session: ExportRepo
     for await (const { bytes } of frames()) yield deserialize(bytes!) as InspectionAsset;
   }
   async function* drafts(): AsyncIterable<InspectionDraft> {
-    const index = new InspectionPaths(pathIndex);
+    const index = new InspectionPaths(pathIndex());
     const shared = new Set<string>();
     for await (const { sha, paths, bytes, load } of frames()) {
       const local = await load!(paths!, bytes);

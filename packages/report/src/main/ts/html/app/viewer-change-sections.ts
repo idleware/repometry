@@ -45,7 +45,7 @@ function debtValue({ added, removed }: ChangeFindingSummary['debt']): string {
 
 function coverageValue({ imported, percent, covered, total }: PullReview['coverage']): string {
   if (!imported) return 'Coverage not imported';
-  return percent === null ? 'No measured lines changed' : `${percent.toFixed(2)}% · ${count(covered)} of ${count(total)} lines`;
+  return percent === null ? 'No measured lines changed' : `${percent.toFixed(2)}% · ${count(covered)} of ${quantity(total, 'line')}`;
 }
 
 function dependencyValue(dependencies: Digest['dependencies'] | undefined): string {

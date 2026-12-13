@@ -1,10 +1,8 @@
-import { createHash, randomUUID } from 'node:crypto';
-import { lstat, mkdir, readFile, readdir, rename, rm, writeFile } from 'node:fs/promises';
-import { dirname, join, relative } from 'node:path';
+import { createHash } from 'node:crypto';
+import { readFile, readdir } from 'node:fs/promises';
+import { join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { promisify } from 'node:util';
 import { deserialize, serialize } from 'node:v8';
-import { gzip as zip, gunzip as unzip } from 'node:zlib';
 import { comparePaths, digest } from '@repometry/core/internal/model/snapshot.js';
 import type { LanguageLookup } from '@repometry/core/internal/model/language.js';
 import type { Subject } from '@repometry/core/internal/model/snapshot.js';
@@ -12,19 +10,18 @@ import { projectCommitSummary } from '../../json/projections/commit-summary.js';
 import { inspectionAsset, type InspectionOptions } from '../../json/projections/inspection-details.js';
 import { metricProjection } from '../../json/projections/metric-values.js';
 import type { ExportReportReader, ReportReader } from '../../json/validation/report.js';
-import {
-  inspectionRecords, isInspectionPathKey, isInspectionRecord, type InspectionRecords,
-} from '../../json/wire/inspection-records.js';
+import { inspectionRecords, type InspectionRecords } from '../../json/wire/inspection-records.js';
 import { type CommitSummary } from '../../json/wire/summary-model.js';
 import { type InspectionAsset } from '../../json/wire/inspection-details-model.js';
 import { projectionCacheDirectory } from '@repometry/core/internal/model/cache-root.js';
 import { dependencyAssetRoute, loadDependencyAsset } from './dependency-assets.js';
-import { mapInspectionRow, pathLookup, projectPaths } from './projection-paths.js';
+import { pathLookup, projectPaths } from './projection-paths.js';
 import type { ProjectedPaths } from './projection-paths.js';
 
-const gzip = promisify(zip);
-const gunzip = promisify(unzip);
-const entryLimit = 64 * 1024 * 1024;
+import { readFrame, saveFrame } from './projection-cache-file.js';
+import type { ProjectionBlocks, ProjectionBlockRows } from './projection-blocks.js';
+
+export { ProjectionBlocks } from './projection-blocks.js';
 
 interface LanguageInput {
   readonly kind: 'id' | 'syntax';
@@ -38,14 +35,7 @@ interface Projection {
   readonly dependencies: ReadonlyMap<string, Buffer> | undefined;
 }
 
-interface RecordBlock {
-  readonly id: string;
-  readonly positions: readonly number[];
-}
-
-interface CacheEntry extends Projection {
-  readonly base: InspectionRecords;
-  readonly blocks: readonly RecordBlock[];
+interface CacheEntry extends Projection, ProjectionBlockRows {
   readonly objects: readonly string[];
   readonly languages: readonly LanguageInput[];
 }
@@ -100,134 +90,6 @@ export async function projectionCache(root: string, options: InspectionOptions):
   }
 }
 
-async function readFrame(path: string): Promise<Buffer | undefined> {
-  try {
-    const stats = await lstat(path);
-    if (!stats.isFile() || stats.size <= 64 || stats.size > entryLimit) return undefined;
-    const frame = await readFile(path);
-    const bytes = frame.subarray(64);
-    if (frame.toString('ascii', 0, 64) !== digest(bytes)) return undefined;
-    return await gunzip(bytes, { maxOutputLength: entryLimit });
-  } catch {
-    return undefined;
-  }
-}
-
-async function saveFrame(path: string, frame: Buffer): Promise<void> {
-  const temporary = `${path}.${randomUUID()}.tmp`;
-  try {
-    if (frame.length > entryLimit) return;
-    const bytes = await gzip(frame, { level: 1 });
-    await mkdir(dirname(path), { recursive: true, mode: 0o700 });
-    await writeFile(temporary, Buffer.concat([Buffer.from(digest(bytes)), bytes]), { flag: 'wx', mode: 0o600 });
-    await rename(temporary, path);
-  } catch {
-    // The cache is disposable. Storage errors must not break report generation.
-  } finally {
-    await rm(temporary, { force: true }).catch(() => undefined);
-  }
-}
-
-/** Path rows without cross-row references keep the same cached bytes when the local index changes. */
-export class ProjectionBlocks {
-  private readonly slots = new Map<string, number>();
-  private readonly written = new Set<string>();
-  private readonly damaged = new Set<string>();
-  private readonly loaded = new Map<string, { rows: readonly unknown[]; size: number }>();
-  private loadedBytes = 0;
-
-  constructor(private readonly root: string) {}
-
-  async write(paths: ProjectedPaths, records: InspectionRecords): Promise<Pick<CacheEntry, 'base' | 'blocks'>> {
-    const base: Record<string, unknown> = {};
-    const buckets = new Map<number, { positions: number[]; rows: unknown[] }>();
-    for (const [key, value] of Object.entries(records)) {
-      const position = Number(key);
-      if (!isInspectionPathKey(key) || position < 0 || !isInspectionRecord(value)) {
-        base[key] = value;
-        continue;
-      }
-      const [path] = paths[position]!;
-      let slot = this.slots.get(path);
-      if (slot === undefined) {
-        slot = parseInt(digest(path).slice(0, 2), 16) % 64;
-        this.slots.set(path, slot);
-      }
-      const bucket = buckets.get(slot) ?? { positions: [], rows: [] };
-      bucket.positions.push(position);
-      bucket.rows.push(mapInspectionRow(value, id => id === -1 ? id : paths[id as number]![0]));
-      buckets.set(slot, bucket);
-    }
-    const blocks: RecordBlock[] = [];
-    const groups = [...buckets.values()];
-    // Compression and temporary writes can overlap while only one small group of buffers stays live.
-    for (let start = 0; start < groups.length; start += 8) {
-      blocks.push(...await Promise.all(groups.slice(start, start + 8).map(async ({ positions, rows }) => {
-        const bytes = serialize(rows);
-        const id = digest(bytes);
-        if (!this.written.has(id)) {
-          this.written.add(id);
-          const path = this.path(id);
-          if (this.damaged.delete(id) || !await lstat(path).then(stats => stats.isFile(), () => false)) await saveFrame(path, bytes);
-        }
-        return { id, positions };
-      })));
-    }
-    return { base, blocks };
-  }
-
-  async read(entry: Pick<CacheEntry, 'base' | 'blocks' | 'paths'>): Promise<InspectionRecords | undefined> {
-    const records = { ...entry.base };
-    let files: Map<string, number> | undefined;
-    function localId(value: number | string): number {
-      if (value === -1) return value;
-      if (files === undefined) {
-        files = new Map();
-        entry.paths.forEach(([path, directory], index) => {
-          if (!directory) files!.set(path, index);
-        });
-      }
-      const found = files.get(value as string);
-      if (found === undefined) throw new Error('Undefined path in cached inspection');
-      return found;
-    }
-    for (const { id, positions } of entry.blocks) {
-      if (!/^[a-f0-9]{64}$/.test(id)) return undefined;
-      let block = this.loaded.get(id);
-      if (block === undefined) block = this.cacheBlock(id, await readFrame(this.path(id)), positions.length);
-      if (block === undefined || block.rows.length !== positions.length) return undefined;
-      for (let i = 0; i < positions.length; i++) {
-        const row = block.rows[i];
-        if (!isInspectionRecord(row)) return undefined;
-        records[positions[i]!] = mapInspectionRow(row, localId);
-      }
-    }
-    return records;
-  }
-
-  private cacheBlock(id: string, bytes: Buffer | undefined, rowCount: number) {
-    const rows: unknown = bytes !== undefined && digest(bytes) === id ? deserialize(bytes) : undefined;
-    if (bytes === undefined || !Array.isArray(rows) || rows.length !== rowCount) {
-      this.written.delete(id);
-      this.damaged.add(id);
-      return undefined;
-    }
-    const block = { rows, size: bytes.length };
-    this.loaded.set(id, block);
-    this.loadedBytes += block.size;
-    for (const [oldest, cached] of this.loaded) {
-      if (this.loadedBytes <= 16 * 1024 * 1024) break;
-      this.loaded.delete(oldest);
-      this.loadedBytes -= cached.size;
-    }
-    return block;
-  }
-
-  private path(id: string): string {
-    return join(this.root, 'blocks', id.slice(0, 2), id + '.gz');
-  }
-}
-
 function lookup(languages: LanguageLookup, kind: LanguageInput['kind'], key: string) {
   return kind === 'id' ? languages.id(key) : languages.syntax?.(key);
 }
@@ -251,8 +113,8 @@ function cachedProjection(frame: Buffer | undefined, subject: Subject, languages
   try {
     const saved = deserialize(frame) as CacheEntry;
     if (saved?.row?.sha !== subject.id || !Array.isArray(saved.paths) || !Array.isArray(saved.blocks)
-      || !Array.isArray(saved.objects) || !Array.isArray(saved.languages)
-      || !saved.languages.every(({ kind, key, text }) => languages !== undefined && JSON.stringify(lookup(languages, kind, key)) === text)) return undefined;
+      || !Array.isArray(saved.objects) || !Array.isArray(saved.languages)) return undefined;
+    if (!saved.languages.every(({ kind, key, text }) => languages !== undefined && JSON.stringify(lookup(languages, kind, key)) === text)) return undefined;
     if (saved.dependencies !== undefined && (!(saved.dependencies instanceof Map) || [...saved.dependencies].some(([name, bytes]) =>
       !dependencyAssetRoute.test(name) || !Buffer.isBuffer(bytes) || name.slice(13, -4) !== digest(bytes)))) return undefined;
     return saved;

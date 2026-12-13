@@ -31,18 +31,22 @@ export async function gemPackageReader(project: string | undefined) {
     const key = row.name + '-' + row.version + (platform === null ? '' : '-' + platform);
     let result: PackageLicenseEvidence | undefined;
     for (const root of roots) {
-      const spec = key + '.gemspec';
-      const text = await packageText(join(root, 'specifications', spec)) ?? await packageText(join(root, 'specifications', 'default', spec));
-      const declaration = text === undefined ? undefined : gemspecMetadata(text, row.name, row.version);
-      if (declaration === undefined) continue;
-      if (row.integrity !== undefined && !await matchesPackageArchive(join(root, 'cache', key + '.gem'), row.integrity)) continue;
-      const found = await localPackageLicense(join(root, 'gems', key), declaration.license);
+      const found = await cachedGemLicense(root, key, row);
       if (found === undefined) continue;
       if (result !== undefined && (result.license !== found.license || result.licenseSource !== found.licenseSource)) return undefined;
       result = found;
     }
     return result;
   };
+}
+
+async function cachedGemLicense(root: string, key: string, row: LockPackage): Promise<PackageLicenseEvidence | undefined> {
+  const spec = key + '.gemspec';
+  const text = await packageText(join(root, 'specifications', spec)) ?? await packageText(join(root, 'specifications', 'default', spec));
+  const declaration = text === undefined ? undefined : gemspecMetadata(text, row.name, row.version!);
+  if (declaration === undefined) return undefined;
+  if (row.integrity !== undefined && !await matchesPackageArchive(join(root, 'cache', key + '.gem'), row.integrity)) return undefined;
+  return localPackageLicense(join(root, 'gems', key), declaration.license);
 }
 
 const literal = String.raw`(?:"([^"\\#\r\n]*)"|\'([^\'\\\r\n]*)\'|%q\{([^{}\\\r\n]*)\})(?:\.freeze)?`;

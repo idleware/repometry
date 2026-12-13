@@ -2,7 +2,7 @@ import type { FileMetricsReport } from '../../json/wire/file-metrics-model.js';
 import type { InspectionDetails } from '../../json/wire/inspection-details-model.js';
 import { renderSunburst } from './viewer-code-map.js';
 import { choice, pager } from './viewer-controls.js';
-import { basename, collator, count, element, inside, link, parentPath } from './viewer-dom.js';
+import { basename, collator, count, element, inside, link, parentPath, quantity } from './viewer-dom.js';
 import { fileHref, hotspotScore, scorePeak } from './viewer-file-figures.js';
 import type { BuiltinHotspot, HotspotMetric, Metrics, Navigation, Preferences } from './viewer-inspection.js';
 import { localValue, measured } from './viewer-inspection.js';
@@ -28,7 +28,7 @@ const hotspotChoices = [
  */
 function rankChoices(days: number | undefined): (readonly [HotspotMetric, string])[] {
   return [
-    ...hotspotChoices.map(([value, name]) => [value, value === 'churn' && days ? `Changes in ${count(days)} days` : name] as const),
+    ...hotspotChoices.map(([value, name]) => [value, value === 'churn' && days ? `Changes in ${quantity(days, 'day')}` : name] as const),
     ...pluginMetrics().filter(spec => spec.hotspot && measured(spec.descriptor)).map(spec => [spec.key as PluginMetric, spec.label] as const),
   ];
 }
@@ -37,7 +37,7 @@ function rankChoices(days: number | undefined): (readonly [HotspotMetric, string
 function churnCaveat(window: FileMetricsReport['churnWindow']): string {
   if (!window) return 'Git history is unavailable for this inspection.';
   return [window.shallow ? 'The checkout is shallow, so older changes are missing.' : '',
-    window.capReached ? `Only the latest ${count(window.maxCommits)} commits were scanned.` : ''].filter(Boolean).join(' ');
+    window.capReached ? `Only the latest ${quantity(window.maxCommits, 'commit')} were scanned.` : ''].filter(Boolean).join(' ');
 }
 
 /**

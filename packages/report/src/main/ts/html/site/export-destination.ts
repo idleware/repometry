@@ -20,8 +20,12 @@ const rootAssetName = /^[a-z0-9][a-z0-9.-]*\.(?:js|css|json|html|svg)$/;
 
 export function dataAsset(path: string): boolean {
   return /^(?:details\/(?:[a-f0-9]{40}|[a-f0-9]{64})-[a-f0-9]{64}\.json)$/.test(path)
-    || inspectionSectionsRoute.test(path) || inspectionStringsRoute.test(path) || inspectionPathRoute.test(path)
-    || packedIndexRoute.test(path) || inspectionPageRoute.test(path) || inspectionRowsRoute.test(path) || dependencyAssetRoute.test(path) || summaryBlockRoute.test(path);
+    || sharedInspectionAsset(path) || inspectionRowsRoute.test(path) || dependencyAssetRoute.test(path) || summaryBlockRoute.test(path);
+}
+
+function sharedInspectionAsset(path: string): boolean {
+  return inspectionSectionsRoute.test(path) || inspectionStringsRoute.test(path) || inspectionPathRoute.test(path)
+    || packedIndexRoute.test(path) || inspectionPageRoute.test(path);
 }
 
 export function exportManifest(paths: Iterable<string>): Buffer {
@@ -65,13 +69,7 @@ export async function readExportDestination(destination: string, viewerFiles: Re
     const { name } = entry;
     if (entry.isDirectory() && assetDirectories.has(name)) {
       directories.add(name);
-      for (const asset of await readdir(join(destination, name), { withFileTypes: true })) {
-        const path = name + '/' + asset.name;
-        if (!asset.isFile() || !dataAsset(path) || (owned !== undefined && !owned.has(path))) {
-          throw new Error(`The viewer ${name} directory contains files outside the export`);
-        }
-        files.add(path);
-      }
+      await readAssetDirectory(destination, name, owned, files);
       continue;
     }
     const allowed = owned === undefined ? viewerFiles.has(name) || legacyRootNames.has(name) || legacyModuleName.test(name) : owned.has(name);
@@ -79,4 +77,14 @@ export async function readExportDestination(destination: string, viewerFiles: Re
     files.add(name);
   }
   return { files, directories };
+}
+
+async function readAssetDirectory(destination: string, name: string, owned: ReadonlySet<string> | undefined, files: Set<string>) {
+  for (const asset of await readdir(join(destination, name), { withFileTypes: true })) {
+    const path = name + '/' + asset.name;
+    if (!asset.isFile() || !dataAsset(path) || (owned !== undefined && !owned.has(path))) {
+      throw new Error(`The viewer ${name} directory contains files outside the export`);
+    }
+    files.add(path);
+  }
 }

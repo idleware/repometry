@@ -19,7 +19,7 @@ function nameOf(language: Language): string {
 }
 
 /** Takes the languages of the inspection on screen: their names, and the colours the plugins and the catalog give them. */
-export function useLanguages(metrics: Pick<FileMetricsReport, 'languages' | 'files'>): void {
+export function useLanguages(metrics: Pick<FileMetricsReport, 'languages'> & { readonly files: readonly Pick<FileEntry, 'path' | 'language'>[] }): void {
   languages = metrics.languages ?? [];
   colors = new Map(languages.flatMap(language => language.color ? [[nameOf(language), language.color] as const] : []));
   ids = new Map(metrics.files.flatMap(file => file.language === undefined || !languages[file.language] ? []

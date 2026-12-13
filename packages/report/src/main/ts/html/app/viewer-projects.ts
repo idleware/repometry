@@ -19,7 +19,7 @@ try {
     const matches = data.projects.filter(project => project.name.toLowerCase().includes(query));
     matches.sort(compare);
     rows.replaceChildren(...matches.map(projectRow));
-    summary.textContent = matches.length === 0 ? 'No matching repos.' : `${matches.length} of ${data.projects.length} repos`;
+    summary.textContent = matches.length === 0 ? 'No matching repos.' : `${matches.length} of ${data.projects.length} repo${data.projects.length === 1 ? '' : 's'}`;
   };
   search.addEventListener('input', render);
   sort.addEventListener('change', render);

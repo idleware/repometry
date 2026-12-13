@@ -1,4 +1,4 @@
-import { collator, compareValues, count, parentPath, percent } from './viewer-dom.js';
+import { collator, compareValues, count, parentPath, percent, quantity } from './viewer-dom.js';
 import type { HotspotMetric, Metrics, Navigation } from './viewer-inspection.js';
 import { localValue } from './viewer-inspection.js';
 import { duration, pluginSpec } from './viewer-metrics.js';
@@ -16,7 +16,7 @@ export function coverageText(entry: Metrics): string {
 
 export function coverageContext(entry: Metrics): string | undefined {
   const value = entry.lineCoverage;
-  return value && value.total > 0 ? `${count(value.covered)} of ${count(value.total)} lines` : undefined;
+  return value && value.total > 0 ? `${count(value.covered)} of ${quantity(value.total, 'line')}` : undefined;
 }
 
 export function duplicationRatio(entry: Metrics): number | null {

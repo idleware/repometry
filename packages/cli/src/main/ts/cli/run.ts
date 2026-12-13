@@ -246,7 +246,8 @@ async function reviewChange(input: Invocation, progress: CommandProgress, distri
     await exportSite({ list: async () => [], read: async () => { throw new Error('A change export has no saved inspections'); } },
       await fileOption(input, root, directory, htmlPath, 'reports'), {
         repository: repositoryName(sources) ?? basename(root), sources: { provider: 'local', url: './sources/{revision}/{path}' },
-        change: viewerChange(report, reviewReason(report), comparison.changes, comparison.coverage),
+        change: viewerChange(report, reviewReason(report), comparison.changes, comparison.coverage,
+          { ...comparison.inspections, languages: displayLanguages(distribution) }),
       });
   }
   const markdown = pullReviewMarkdown(report, { github });

@@ -1,5 +1,5 @@
 import type { InspectionDetails } from '../../json/wire/inspection-details-model.js';
-import { count, inside, parentPath } from './viewer-dom.js';
+import { count, inside, parentPath, quantity } from './viewer-dom.js';
 import { compareEntries } from './viewer-file-figures.js';
 import type { Directory, Metrics } from './viewer-inspection.js';
 import { pageSize } from './viewer-inspection.js';
@@ -121,9 +121,9 @@ export function listSummary(group: Group, counts: ListCounts, filtering: boolean
   const [one, many] = nouns[group];
   const paged = counts.display > pageSize;
   const listsFiles = group === 'files' && counts.rows === counts.files;
-  const of = filtering && (paged || !listsFiles) ? ` · ${count(counts.files)} of ${count(counts.scope)} files selected` : '';
+  const of = filtering && (paged || !listsFiles) ? ` · ${count(counts.files)} of ${quantity(counts.scope, 'file')} selected` : '';
   const total = `${count(counts.rows)} ${many}${of}`;
   if (paged) return counts.range ? `${count(counts.range[0])}–${count(counts.range[1])} of ${total}` : total;
-  if (filtering && listsFiles) return `${count(counts.rows)} of ${count(counts.scope)} files`;
+  if (filtering && listsFiles) return `${count(counts.rows)} of ${quantity(counts.scope, 'file')}`;
   return `${count(counts.rows)} ${counts.rows === 1 ? one : many}${of}`;
 }

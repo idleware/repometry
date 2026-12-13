@@ -105,19 +105,7 @@ async function prepare(input: ExportWorkerInput): Promise<ExportWorkerResult> {
   };
   for (const subject of input.subjects) {
     if (context !== undefined) {
-      const current = await prepareProjection(subject, context).catch(error => {
-        if (!hasCode(error, 'ENOENT')) throw error;
-        return undefined;
-      });
-      if (current === undefined) continue;
-      const { row, paths: local, contents, signature, bytes, load } = current;
-      for (const [name, bytes] of current.dependencies ?? []) await writeDependency(name, bytes);
-      collectProjectedPaths(paths, local);
-      await writeFile(join(input.spool, subject.id), serialize({
-        sha: row.sha, paths: local, records: serialize(await load(local, bytes)),
-      }));
-      prepared.push({ row, contents, signature });
-      Atomics.add(input.done, 0, 1);
+      await spoolCachedProjection(subject, context);
       continue;
     }
     const snapshot = await session.read(subject).catch(error => {
@@ -128,6 +116,32 @@ async function prepare(input: ExportWorkerInput): Promise<ExportWorkerResult> {
     const { report, contents, revision } = snapshot;
     const projection = metricProjection(report);
     const row = projectCommitSummary(report, revision, projection);
+    const dependency = await writeDependencies(report);
+    const asset = inspectionAsset(report, options, dependency, projection);
+    paths.add(asset.inspection);
+    await writeFile(join(input.spool, subject.id), serialize(asset));
+    prepared.push({ row, contents });
+    Atomics.add(input.done, 0, 1);
+  }
+  return { prepared, paths: paths.snapshot(), dependencies: [...dependencies] };
+
+  async function spoolCachedProjection(subject: Subject, context: Parameters<typeof prepareProjection>[1]): Promise<void> {
+    const current = await prepareProjection(subject, context).catch(error => {
+      if (!hasCode(error, 'ENOENT')) throw error;
+      return undefined;
+    });
+    if (current === undefined) return;
+    const { row, paths: local, contents, signature, bytes, load } = current;
+    for (const [name, bytes] of current.dependencies ?? []) await writeDependency(name, bytes);
+    collectProjectedPaths(paths, local);
+    await writeFile(join(input.spool, subject.id), serialize({
+      sha: row.sha, paths: local, records: serialize(await load(local, bytes)),
+    }));
+    prepared.push({ row, contents, signature });
+    Atomics.add(input.done, 0, 1);
+  }
+
+  async function writeDependencies(report: Parameters<typeof loadDependencyAsset>[0]): Promise<string | undefined> {
     const products = report.pluginData?.products;
     const inventory = products?.[dependencyAdvisories.id] === undefined ? products?.[licenseDependencyInventory] : undefined;
     let dependency = inventory && unchangedInventories.get(inventory);
@@ -139,13 +153,8 @@ async function prepare(input: ExportWorkerInput): Promise<ExportWorkerResult> {
         if (inventory) unchangedInventories.set(inventory, dependency);
       }
     }
-    const asset = inspectionAsset(report, options, dependency, projection);
-    paths.add(asset.inspection);
-    await writeFile(join(input.spool, subject.id), serialize(asset));
-    prepared.push({ row, contents });
-    Atomics.add(input.done, 0, 1);
+    return dependency;
   }
-  return { prepared, paths: paths.snapshot(), dependencies: [...dependencies] };
 }
 
 const input = workerData as ExportWorkerInput;

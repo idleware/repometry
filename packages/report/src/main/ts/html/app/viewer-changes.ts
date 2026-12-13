@@ -5,6 +5,7 @@ import type { ViewerSummary } from '../../json/wire/viewer-summary.js';
 import { changeFacts, changeHref, fileSection, issueSection } from './viewer-change-sections.js';
 import type { Side } from './viewer-change-sections.js';
 import { byId, element, link, notice, quantity } from './viewer-dom.js';
+import { useLanguages } from './viewer-languages.js';
 import { loadSource, useSources } from './viewer-source.js';
 import { renderSource } from './viewer-source-view.js';
 
@@ -28,7 +29,7 @@ export async function showChange(): Promise<void> {
   }
 }
 
-export function changeView({ review, reason, files, findings }: ViewerChange): HTMLElement {
+export function changeView({ review, reason, files, findings, languages }: ViewerChange): HTMLElement {
   const page = element('div', 'change-page');
   const overview = element('div');
   const source = element('section', 'change-source');
@@ -90,6 +91,8 @@ export function changeView({ review, reason, files, findings }: ViewerChange): H
     const text = await loadSource(side === 'base' ? review.mergeBase : review.head, path);
     if (requested !== shown) return;
     if (text === null) { notice(body, 'Source is unavailable in this checkout.'); return; }
+    // Only the shown file is registered: a path on both sides of the change takes the language of the side on screen.
+    useLanguages({ languages, files: [{ path, language: side === 'base' ? file.previousLanguage : file.language }] });
     const notes = (fileIssues.get(file) ?? []).flatMap(({ finding, fixed }) => ((side === 'base') !== fixed || !finding.line) ? [] :
       [{ line: finding.line, level: finding.level, title: finding.rule, message: finding.message }]);
     renderSource(body, text, { path, line, notes, functions: [], changed: side === 'base' ? file.removed : file.added,

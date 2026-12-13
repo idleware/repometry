@@ -1,9 +1,12 @@
 import { resetDom } from './helpers/viewer-dom.js';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { changeSchema } from '@repometry/report/internal/json/wire/change-model.js';
+import type { TestContext } from 'node:test';
+import { changeSchema, validViewerChange } from '@repometry/report/internal/json/wire/change-model.js';
 import type { ViewerChange } from '@repometry/report/internal/json/wire/change-model.js';
 import { changeView } from '@repometry/report/internal/html/app/viewer-changes.js';
+import { viewerChange } from '@repometry/report/internal/json/projections/viewer-change.js';
+import type { Report } from '@repometry/core/internal/model/report.js';
 import { useSources } from '@repometry/report/internal/html/app/viewer-source.js';
 
 const path = 'src/change.ts';
@@ -52,6 +55,81 @@ test('the review identifies the verdict and links the affected file and lines', 
   assert.deepEqual(scroll.mock.calls.at(-1)?.arguments[0], { top: 240 });
 });
 
+
+/** A change that renames a JSON file to YAML, and edits a file the base inspection read as JSON and the head as TypeScript. */
+const renamed: ViewerChange = { ...result, review: { ...result.review, changedFiles: 2, issues: [] },
+  languages: [{ id: 'typescript', label: 'TypeScript', analysed: true, syntax: { keywords: ['const'] } },
+    { id: 'yaml', label: 'YAML', analysed: false }, { id: 'json', label: 'JSON', analysed: false }],
+  files: [{ ...result.files[0]!, path: 'src/view.ts', previous: 'src/view.ts', language: 0, previousLanguage: 2 },
+    { path: 'config/settings.yaml', previous: 'config/settings.json', added: [{ first: 1, last: 1 }], removed: [{ first: 1, last: 1 }],
+      whole: false, coverage: null, language: 1, previousLanguage: 2 }] };
+
+async function openSource(t: TestContext, change: ViewerChange, path: string, side: 'head' | 'base', text: string) {
+  resetDom('http://localhost/');
+  useSources({ provider: 'local', url: './sources/{revision}/{path}' });
+  t.mock.method(globalThis, 'fetch', async () => new Response(text));
+  t.mock.method(window, 'scrollTo', (_options: ScrollToOptions) => undefined);
+  const page = changeView(change);
+  document.body.append(page);
+  location.hash = `#changes?path=${encodeURIComponent(path)}&side=${side}`;
+  window.dispatchEvent(new Event('hashchange'));
+  await new Promise(resolve => setImmediate(resolve));
+  return [...page.querySelectorAll('.src-code > span')].map(node => [node.className, node.textContent]);
+}
+
+test('a changed file is coloured by the language its side of the change records', async t => {
+  assert.deepEqual(await openSource(t, renamed, 'src/view.ts', 'head', 'const a = 1;\n'), [['tok-k', 'const'], ['tok-n', '1']]);
+  assert.deepEqual(await openSource(t, renamed, 'src/view.ts', 'base', '{"a": 1}\n'), [['tok-p', '"a"'], ['tok-n', '1']]);
+  assert.deepEqual(await openSource(t, renamed, 'config/settings.json', 'base', '{"a": 1}\n'), [['tok-p', '"a"'], ['tok-n', '1']]);
+  assert.deepEqual(await openSource(t, renamed, 'config/settings.yaml', 'head', 'a: 1\n'), [['tok-p', 'a'], ['tok-n', '1']]);
+});
+
+test('code embedded in a changed file is coloured by a language of the inspection that no changed file is in', async t => {
+  const page: ViewerChange = { ...result, review: { ...result.review, issues: [] }, languages: [{ id: 'html', label: 'HTML', analysed: false },
+    { id: 'typescript', label: 'TypeScript', analysed: true, syntax: { keywords: ['const'] } }],
+    files: [{ ...result.files[0]!, path: 'web/index.html', previous: 'web/index.html', language: 0, previousLanguage: 0 }] };
+  const runs = await openSource(t, page, 'web/index.html', 'head', '<script lang="ts">\nconst a = 1;\n</script>\n');
+  assert.ok(runs.some(([kind, value]) => kind === 'tok-k' && value === 'const'), JSON.stringify(runs));
+});
+
+/** An inspection that read the given files in the given languages, and describes those languages as given. */
+function inspection(files: Readonly<Record<string, string>>, languages: readonly { id: string; label: string }[]): Report {
+  return { schema: 'urn:repometry:schema:report:2', subject: { kind: 'commit', id: head }, generatedAt: '2026-01-01T00:00:00.000Z',
+    appliedConfig: {}, definitions: {}, scope: { files: 1, parsed: 1 }, status: 'complete', measurements: [], diagnostics: [],
+    pluginData: { metrics: [], measured: [], rules: [], products: {}, languages,
+      inventory: Object.entries(files).map(([path, language]) => ({ path, language, lines: 1, analysed: true })) } } as Report;
+}
+
+test('a change lists the head inspection\'s languages, then those only the base has, each described once', () => {
+  const change = viewerChange({ ...result.review, changedFiles: 2 }, result.reason,
+    { files: [{ path: 'src/a.ts', previous: 'src/a.rb', added: [], removed: [], whole: false, hunks: [] },
+      { path: 'src/b.ts', previous: 'src/b.ts', added: [], removed: [], whole: false, hunks: [] }] }, [],
+    { head: inspection({ 'src/a.ts': 'typescript', 'src/b.ts': 'typescript', 'docs/x.md': 'markdown' },
+      [{ id: 'typescript', label: 'Head TypeScript' }, { id: 'markdown', label: 'Markdown' }]),
+    base: inspection({ 'src/a.rb': 'ruby', 'src/b.ts': 'typescript' }, [{ id: 'typescript', label: 'Base TypeScript' }, { id: 'ruby', label: 'Ruby' }]) });
+  assert.deepEqual(change.languages?.map(({ id, label }) => [id, label]),
+    [['typescript', 'Head TypeScript'], ['markdown', 'Markdown'], ['ruby', 'Ruby']]);
+  assert.deepEqual(change.files.map(({ language, previousLanguage }) => [language, previousLanguage]), [[0, 2], [0, 0]]);
+  assert.ok(validViewerChange(change));
+});
+
+test('a change without languages shows its sources as plain text', async t => {
+  const { languages: _languages, ...plain } = renamed;
+  assert.deepEqual(await openSource(t, { ...plain, files: plain.files.map(({ language: _l, previousLanguage: _p, ...file }) => file) },
+    'src/view.ts', 'head', 'const a = 1;\n'), []);
+});
+
+test('a change bundle is refused when its languages or their indexes are out of shape', () => {
+  assert.ok(validViewerChange(renamed));
+  const { languages: _languages, ...unlisted } = renamed;
+  const withFile = (patch: object) => ({ ...renamed, files: [renamed.files[0], { ...renamed.files[1], ...patch }] });
+  for (const invalid of [withFile({ language: 3 }), withFile({ language: -1 }), withFile({ language: 1.5 }), withFile({ language: '1' }),
+    withFile({ previousLanguage: 3 }), withFile({ previousLanguage: null }), unlisted, { ...renamed, languages: 'typescript' },
+    { ...renamed, languages: [...renamed.languages!, { id: '', analysed: true }] }, { ...renamed, languages: [...renamed.languages!, { id: 'c' }] },
+    { ...renamed, languages: [...renamed.languages!, 'c'] }]) {
+    assert.equal(validViewerChange(invalid), false, JSON.stringify(invalid));
+  }
+});
 
 test('the review omits per-file coverage without an import and names empty dependency changes once', () => {
   resetDom('http://localhost/');

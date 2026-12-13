@@ -4,7 +4,7 @@ import type { QualitySummary } from '../../json/wire/domain-types.js';
 import type { PublicHistoryEntry } from '../../json/wire/public-history-model.js';
 import type { MetricDescriptor } from '../../json/wire/summary-model.js';
 import { dependencyCounts } from './viewer-dependency-data.js';
-import { count } from './viewer-dom.js';
+import { count, quantity } from './viewer-dom.js';
 import * as metricFormat from './viewer-metric-format.js';
 import * as registry from './viewer-metric-registry.js';
 import type { Direction, MetricSpec, Valued } from './viewer-metric-registry.js';
@@ -190,7 +190,7 @@ const readers: Readonly<Record<BuiltinMetric, Reader>> = {
 /** Where the maintainability grade covers only some files, as in a repository some plugins cannot measure, it says so. */
 export function gradeScope(quality: QualitySummary | undefined): string | undefined {
   const scope = quality?.maintainability?.gradeCoverage;
-  return scope && scope.measuredFiles < scope.totalFiles ? `Graded on ${count(scope.measuredFiles)} of ${count(scope.totalFiles)} files` : undefined;
+  return scope && scope.measuredFiles < scope.totalFiles ? `Graded on ${count(scope.measuredFiles)} of ${quantity(scope.totalFiles, 'file')}` : undefined;
 }
 
 /** A metric's value at a commit; null where the commit has no such measurement. */

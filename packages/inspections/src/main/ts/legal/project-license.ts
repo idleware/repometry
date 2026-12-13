@@ -1,51 +1,18 @@
 import { posix } from 'node:path';
 import {
-  type AuthorFindingResult as FindingResult, type DataContract,
-  type FindingResult as StoredFindingResult, findingResult as storedFindings, isRecord,
+  type AuthorFindingResult as FindingResult,
   checkedProjectLicense, isLicenseDocument, isLicenseEvidenceDocument, licenseFileReference,
-  projectLicenseDeclaration, projectLicenseResultId, publicNpmRootWithoutLicense, referencedLicense,
+  projectLicenseDeclaration, publicNpmRootWithoutLicense, referencedLicense,
   evidenceDirectory, type SourceFile,
 } from '@repometry/core/internal/inspection-plugin.js';
 import { maxLicenseLength } from './dependencies.js';
 import { identifyLicenseText } from './license-fingerprint.js';
 import { isSpdxLicenseExpression, matchesLicenseExpression } from './policy.js';
+import type { DocumentEvidence, ProjectLicenseEvidence } from './project-license-result.js';
+
+export { projectLicenseResult, projectLicenseResultSchema } from './project-license-result.js';
 
 export const projectLicenseCheck = 'project-license';
-
-type DocumentEvidence = { readonly path: string; readonly kind: 'unknown' }
-  | { readonly path: string; readonly kind: 'identified'; readonly ids: readonly string[] };
-
-type ProjectLicenseEvidence = {
-  readonly evidence: readonly DocumentEvidence[];
-  readonly rootReferences?: readonly string[];
-};
-
-export const projectLicenseResultSchema = {
-  type: 'object', required: ['findings', 'measurements', 'evidence'],
-  properties: {
-    findings: { type: 'array' },
-    measurements: { type: 'array' },
-    rootReferences: { type: 'array', minItems: 1, uniqueItems: true, items: { type: 'string', minLength: 1 } },
-    evidence: { type: 'array', items: { type: 'object', required: ['path', 'kind'],
-      properties: {
-        path: { type: 'string', minLength: 1 },
-        kind: { enum: ['identified', 'unknown'] },
-        ids: { type: 'array', minItems: 1, items: { type: 'string', minLength: 1 } },
-      } } },
-  },
-} as const;
-
-export const projectLicenseResult: DataContract<StoredFindingResult & ProjectLicenseEvidence> = {
-  ...storedFindings, id: projectLicenseResultId,
-  accepts(value): value is StoredFindingResult & ProjectLicenseEvidence {
-    return storedFindings.accepts(value) && isRecord(value) && Array.isArray(value.evidence)
-      && (value.rootReferences === undefined || Array.isArray(value.rootReferences)
-        && value.rootReferences.every(path => typeof path === 'string' && path !== ''))
-      && value.evidence.every(item => isRecord(item) && typeof item.path === 'string'
-        && (item.kind === 'unknown' || item.kind === 'identified' && Array.isArray(item.ids)
-          && item.ids.length > 0 && item.ids.every(id => typeof id === 'string' && id !== '')));
-  },
-};
 
 export function checkProjectLicense(files: readonly SourceFile[]): FindingResult & ProjectLicenseEvidence {
   const declarations = projectDeclarations(files);

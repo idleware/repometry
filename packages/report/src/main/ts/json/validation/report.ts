@@ -2,16 +2,10 @@ import { Ajv2020 } from 'ajv/dist/2020.js';
 import metricCatalog from '../../../resources/report/json/metric-catalog-v1.schema.json' with { type: 'json' };
 import schemaV2 from '../../../resources/report/json/report-v2.schema.json' with { type: 'json' };
 import { isRecord } from '@repometry/core/internal/engine/plugin.js';
-import { isMetricDescriptor } from '@repometry/core/internal/engine/manifest.js';
-import { isFinding } from '@repometry/core/internal/model/finding.js';
-import { canonicalMetricId } from '@repometry/core/internal/model/measurement.js';
 import type { Measurement } from '@repometry/core/internal/model/measurement.js';
-import { dependencyAdvisoryRecords, reportAdvisories, reportAdvisoryRecords } from '@repometry/core/internal/model/dependency-advisory.js';
-import { isProjectMetadata } from '@repometry/core/internal/model/project-metadata.js';
-import { lcovLines } from '@repometry/core/internal/model/line-coverage.js';
-import { readLanguageSyntax, savedLanguageSyntax } from '@repometry/core/internal/model/saved-language-syntax.js';
 import { digest } from '@repometry/core/internal/model/snapshot.js';
 import type { Subject } from '@repometry/core/internal/model/source.js';
+import { readValidatedReport } from './validate-report-data.js';
 import { unpackJson } from '../wire/compact-json.js';
 import { legacyStoredReportSchema, rebuildReport, storedReportRevision, storedReportSchema, treeStoreSchema } from '../store/report-tree.js';
 import type { ObjectSource } from '../store/report-tree.js';
@@ -59,16 +53,14 @@ const storedRevisions = new WeakMap<Report, string>();
 export async function readStoredReport(text: string, subject: Subject, objects: ObjectSource,
   onRevision?: (revision: string) => void, verifiedMeasurements?: WeakMap<readonly unknown[], string>): Promise<Report> {
   const envelope: unknown = JSON.parse(text);
-  if (isRecord(envelope) && (envelope.schema === storedReportSchema || envelope.schema === treeStoreSchema)) {
-    const { schema: _schema, summary, ...body } = envelope;
-    const revision = storedReportRevision(JSON.stringify(body), envelope.schema);
+  const schema = isRecord(envelope) ? envelope.schema : undefined;
+  if (schema === storedReportSchema || schema === treeStoreSchema) {
+    const { schema: _schema, summary, ...body } = envelope as Record<string, unknown>;
+    const revision = storedReportRevision(JSON.stringify(body), schema);
     if (subject.kind === 'commit' && (!isRecord(summary) || summary.revision !== revision)) {
       throw new Error(`Report revision mismatch: ${subject.id}`);
     }
-    const groups: (readonly Readonly<Record<string, unknown>>[])[] | undefined = verifiedMeasurements && objects.rowsWithPath ? [] : undefined;
-    const restored = await rebuildReport(body, objects, true, groups);
-    const report = checkedSubject(restored, subject, groups && Array.isArray(restored.measurements) && isRecord(restored.definitions)
-      ? { groups, verified: verifiedMeasurements! } : undefined);
+    const report = await readStoredBody(body, subject, objects, verifiedMeasurements);
     storedRevisions.set(report, revision);
     onRevision?.(revision);
     return report;
@@ -82,6 +74,14 @@ export async function readStoredReport(text: string, subject: Subject, objects: 
     onRevision?.(revision);
   }
   return report;
+}
+
+async function readStoredBody(body: Record<string, unknown>, subject: Subject, objects: ObjectSource,
+  verified: WeakMap<readonly unknown[], string> | undefined): Promise<Report> {
+  const groups: (readonly Readonly<Record<string, unknown>>[])[] | undefined = verified && objects.rowsWithPath ? [] : undefined;
+  const value = await rebuildReport(body, objects, true, groups);
+  return checkedSubject(value, subject, groups && Array.isArray(value.measurements) && isRecord(value.definitions)
+    ? { groups, verified: verified! } : undefined);
 }
 
 function checkedSubject(value: unknown, subject: Subject, measurements?: {
@@ -112,9 +112,16 @@ export function compareReports(a: Report, b: Report): number {
   return b.generatedAt.localeCompare(a.generatedAt) || a.subject.id.localeCompare(b.subject.id);
 }
 
-const ajv = new Ajv2020({ schemas: [metricCatalog] });
-const validate = ajv.compile<Report>(schemaV2);
-const validateMeasurementRows = ajv.compile<readonly Measurement[]>({ type: 'array', items: { $ref: `${schemaV2.$id}#/$defs/measurement` } });
+let validators: ReturnType<typeof reportValidators> | undefined;
+
+function reportValidators() {
+  const ajv = new Ajv2020({ schemas: [metricCatalog] });
+  const validate = ajv.compile<Report>(schemaV2);
+  const validateMeasurementRows = ajv.compile<readonly Measurement[]>({
+    type: 'array', items: { $ref: `${schemaV2.$id}#/$defs/measurement` },
+  });
+  return { ajv, validate, validateMeasurementRows };
+}
 
 export function readReport(value: unknown): Report {
   return validatedReport(value);
@@ -129,6 +136,7 @@ function validatedReport(value: unknown, unchecked?: readonly (readonly Measurem
   if (!isRecord(value) || value.schema !== reportSchema) {
     throw new Error('Unsupported or missing report schema');
   }
+  const { ajv, validate, validateMeasurementRows } = validators ??= reportValidators();
   if (unchecked === undefined) {
     if (!validate(value)) throw new Error(`Invalid report: ${ajv.errorsText(validate.errors)}`);
   } else {
@@ -141,68 +149,4 @@ function validatedReport(value: unknown, unchecked?: readonly (readonly Measurem
   }
   // The optional path verifies the rest of the report and its unchecked measurement groups separately.
   return readValidatedReport(value as unknown as Report, unchecked);
-}
-
-function readValidatedReport(value: Report, unchecked?: readonly (readonly Measurement[])[]): Report {
-  if (value.project !== undefined && !isProjectMetadata(value.project)) throw new Error('Invalid report: invalid project metadata');
-  const definitionIds = Object.keys(value.definitions);
-  if (new Set(definitionIds.map(canonicalMetricId)).size !== definitionIds.length) {
-    throw new Error('Invalid report: the same measurement uses multiple IDs');
-  }
-  if (value.pluginData) {
-    validateMetricCatalog(value.pluginData);
-    validateProducts(value.pluginData.products);
-  }
-  validateScope(value.scope);
-  validateFindings(value);
-  for (const group of unchecked ?? [value.measurements]) validateMeasurements(value.definitions, group);
-  return value;
-}
-
-type ReportPluginData = NonNullable<Report['pluginData']>;
-
-function validateMetricCatalog({ metrics, measured, privateMetrics }: ReportPluginData): void {
-  const ids = new Set(metrics.map(metric => metric.id));
-  if (new Set([...ids].map(canonicalMetricId)).size !== metrics.length || !metrics.every(isMetricDescriptor)
-    || [...measured, ...privateMetrics ?? []].some(id => !ids.has(id))) throw new Error('Invalid report: inconsistent metric catalog');
-}
-
-function validateProducts(products: ReportPluginData['products']): void {
-  if (dependencyAdvisoryRecords.id in products) validateAdvisoryRecords(products);
-  if (savedLanguageSyntax in products && !readLanguageSyntax(products)) {
-    throw new Error('Invalid report: invalid language syntax');
-  }
-  const lines = products[lcovLines.id];
-  if (lines && !lcovLines.accepts(lines[0]?.value)) throw new Error('Invalid report: LCOV line ranges must be sorted and merged');
-}
-
-function validateAdvisoryRecords(products: ReportPluginData['products']): void {
-  const records = reportAdvisoryRecords(products);
-  const scan = reportAdvisories(products);
-  const linked = new Set(scan?.state === 'checked' ? scan.links.flatMap(({ ids }) => ids) : []);
-  if (!records || !scan || records.length !== linked.size || records.some(record => !linked.has(record.id) || record.withdrawn)) {
-    throw new Error('Invalid report: inconsistent advisory records');
-  }
-}
-
-function validateFindings({ findings, ignoredFindings, appliedConfig }: Report): void {
-  if (findings?.some(finding => !isFinding(finding))) throw new Error('Invalid report: inconsistent finding location');
-  const ignore = appliedConfig.findingIgnore;
-  if (ignoredFindings?.some(({ finding, matchedRule, reason }) => !isFinding(finding)
-    || (matchedRule === undefined ? !reason?.trim() : !Array.isArray(ignore) || matchedRule >= ignore.length))) throw new Error('Invalid report: inconsistent ignored finding');
-}
-
-function validateMeasurements(definitions: Report['definitions'], group: readonly Measurement[]): void {
-  for (const item of group) {
-    if (!Object.hasOwn(definitions, item.definition)) throw new Error(`Unknown measurement definition: ${item.definition}`);
-    if (item.covered === undefined || item.total === undefined) continue;
-    if (item.covered > item.total || item.value !== (item.total === 0 ? null : item.covered / item.total)) {
-      throw new Error('Invalid report: inconsistent coverage counts');
-    }
-  }
-}
-
-function validateScope({ files, parsed, recovered = 0 }: Report['scope']): void {
-  if (parsed > files) throw new Error('Invalid report: parsed count exceeds source count');
-  if (recovered > parsed) throw new Error('Invalid report: recovered count exceeds parsed count');
 }

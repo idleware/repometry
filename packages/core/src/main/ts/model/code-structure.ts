@@ -76,8 +76,8 @@ function isPosition(value: unknown): value is number | undefined {
 }
 
 function isFunctionComplexity(value: unknown): value is FunctionComplexity {
-  return isRecord(value) && (value.name === undefined || typeof value.name === 'string') && isCount(value.value)
-    && isPosition(value.line) && isPosition(value.column);
+  if (!isRecord(value) || (value.name !== undefined && typeof value.name !== 'string')) return false;
+  return isCount(value.value) && isPosition(value.line) && isPosition(value.column);
 }
 
 function isObservation(value: unknown): value is StructuralObservation {
@@ -95,16 +95,27 @@ function optionalName(value: unknown): boolean {
 
 export const codeStructure: DataContract<CodeStructure> = {
   id: 'repometry.code-structure/v1',
-  accepts: (value): value is CodeStructure => isRecord(value)
-    && typeof value.path === 'string' && isCount(value.lines)
-    && [value.functions, value.classes, value.declarations, value.cognitiveComplexity, value.commentLines].every(count => count === undefined || isCount(count))
-    && (value.cyclomaticFunctions === undefined || Array.isArray(value.cyclomaticFunctions) && value.cyclomaticFunctions.every(isFunctionComplexity))
-    && (value.cognitiveFunctions === undefined || Array.isArray(value.cognitiveFunctions) && value.cognitiveFunctions.every(isFunctionComplexity))
-    && (value.functionBodies === undefined || isMergedLineRanges(value.functionBodies) && (value.functionBodies.at(-1)?.[1] ?? 0) <= value.lines)
-    && (value.observations === undefined || Array.isArray(value.observations) && value.observations.every(isObservation))
-    && (value.codeLines === undefined || Array.isArray(value.codeLines) && isCodeLines(value.codeLines, value.lines))
-    && (value.clones === undefined || isCloneSource(value.clones) && value.clones.path === value.path),
+  accepts: isCodeStructure,
 };
+
+function isCodeStructure(value: unknown): value is CodeStructure {
+  if (!isRecord(value) || typeof value.path !== 'string' || !isCount(value.lines)) return false;
+  const counts = [value.functions, value.classes, value.declarations, value.cognitiveComplexity, value.commentLines];
+  if (!counts.every(count => count === undefined || isCount(count))) return false;
+  if (!optionalComplexities(value.cyclomaticFunctions) || !optionalComplexities(value.cognitiveFunctions)) return false;
+  return isSourceDetail(value, value.path, value.lines);
+}
+
+function optionalComplexities(value: unknown): boolean {
+  return value === undefined || (Array.isArray(value) && value.every(isFunctionComplexity));
+}
+
+function isSourceDetail(value: Readonly<Record<string, unknown>>, path: string, lines: number): boolean {
+  if (value.functionBodies !== undefined && (!isMergedLineRanges(value.functionBodies) || (value.functionBodies.at(-1)?.[1] ?? 0) > lines)) return false;
+  if (value.observations !== undefined && (!Array.isArray(value.observations) || !value.observations.every(isObservation))) return false;
+  if (value.codeLines !== undefined && (!Array.isArray(value.codeLines) || !isCodeLines(value.codeLines, lines))) return false;
+  return value.clones === undefined || (isCloneSource(value.clones) && value.clones.path === path);
+}
 
 function isCodeLines(lines: readonly unknown[], lastLine: number): boolean {
   let previous = 0;

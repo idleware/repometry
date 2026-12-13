@@ -1,7 +1,7 @@
 import type { InspectionDetails } from '../../json/wire/inspection-details-model.js';
 import { columnMenu, tableColumns } from './viewer-columns.js';
 import { pager, pressSegment, segmented } from './viewer-controls.js';
-import { count, element, inside, scrollableTable } from './viewer-dom.js';
+import { count, element, inside, quantity, scrollableTable } from './viewer-dom.js';
 import { directorySummary, fileDetails } from './viewer-file-aside.js';
 import { formatQuery, matches, parseQuery } from './viewer-filter.js';
 import type { Clause, FileFacts } from './viewer-filter.js';
@@ -118,7 +118,7 @@ export function metricsView(details: InspectionDetails, navigation: Navigation, 
   function sidePanel(files: readonly Metrics[], filtering: boolean): HTMLElement {
     return selectedFile
       ? fileDetails(details, selectedFile, { ...navigation, href: (target, options) => target === 'metrics' ? linkTo(options) : navigation.href(target, options) })
-      : directorySummary(aggregate(directory, files), files, filtering ? `${count(files.length)} of ${count(scopeFiles.length)} files selected` : undefined);
+      : directorySummary(aggregate(directory, files), files, filtering ? `${count(files.length)} of ${quantity(scopeFiles.length, 'file')} selected` : undefined);
   }
 
   function refresh(): void {

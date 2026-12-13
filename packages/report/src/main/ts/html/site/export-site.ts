@@ -176,7 +176,7 @@ export async function exportSite(reader: ReportReader, destination: string, opti
       await writeFile(join(staging, name), bytes, { mode: 0o644 });
       staged.add(name);
     };
-    const indexed = session === undefined ? { ...collected!, inspections: readInspections(collected!.rows, options,
+    const indexed = session === undefined ? { rows: collected!.rows, pathIndex: () => collected!.pathIndex, inspections: readInspections(collected!.rows, options,
       id => reader.read({ kind: 'commit', id }), stage, reader.readAdvisory?.bind(reader)), drafts: undefined, receipt: undefined }
       : await prepareLocalSite(reader, session, options, {
         staging,
@@ -196,7 +196,7 @@ export async function exportSite(reader: ReportReader, destination: string, opti
       return;
     }
     if (session !== undefined) writeBadges(files, rows[0]);
-    const details = await writePages(pathIndex, inspections, drafts, stage, (name, content) =>
+    const details = await writePages(pathIndex(), inspections, drafts, stage, (name, content) =>
       staged.has(name) || previous.files.has(name) && existingPageMatches(join(destination, name), content));
     files.set('summary.json', await writeSiteHistory(rows, options, row => details.get(row.sha), async (name, bytes) => {
       const existing = previous.files.has(name) ? await readFile(join(destination, name)).catch(() => undefined) : undefined;

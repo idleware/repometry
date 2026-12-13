@@ -76,7 +76,7 @@ export function renderInspection(report: PublicHistoryEntry): void {
   const lines = report.lineCoverage;
   const coverage = lines && lines.total > 0 ? lines.covered / lines.total : null;
   if (coverage === null) detailText('coverage-detail', 'No coverage report');
-  else detailText('coverage-detail', `${percent(coverage)} of ${count(lines!.total)} lines`, coverage < 1 ? uncoveredLink(report.sha) : undefined);
+  else detailText('coverage-detail', `${percent(coverage)} of ${quantity(lines!.total, 'line')}`, coverage < 1 ? uncoveredLink(report.sha) : undefined);
   const mark = byId('coverage-mark');
   mark.replaceChildren(coverage === null ? '–' : ring(coverage));
   mark.dataset.grade = coverage === null ? 'none' : coverageGrade(coverage);

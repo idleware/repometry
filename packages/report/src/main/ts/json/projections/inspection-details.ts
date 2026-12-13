@@ -22,6 +22,7 @@ const javascriptType = fileTypesById.get('javascript')!;
 const typescriptType = fileTypesById.get('typescript')!;
 
 import type { InspectionAsset, InspectionDetails, ProfileLanguage, ProfileSettings } from '../wire/inspection-details-model.js';
+import type { FileMetricsReport } from '../wire/file-metrics-model.js';
 
 export interface InspectionOptions {
   readonly components?: readonly Component[];
@@ -37,13 +38,7 @@ export function inspectionAsset(report: Report, options?: InspectionOptions, dep
 
 export function inspectionDetails(report: Report, { components = [], languages }: InspectionOptions = {},
   projection?: ReturnType<typeof metricProjection>): InspectionDetails {
-  const files = fileMetrics(report, languages, projection);
-  const savedSyntax = readLanguageSyntax(report.pluginData?.products);
-  const display = files.languages?.map(item => {
-    const syntax = savedSyntax?.get(item.id) ?? languages?.syntax?.(item.id);
-    return syntax === undefined ? item : { ...item, syntax };
-  });
-  const metrics = display === undefined ? files : { ...files, languages: display };
+  const metrics = viewerFileMetrics(report, languages, projection);
   const lineCoverage = report.pluginData?.products[lcovLines.id]?.[0]?.value;
   const licenseInputs = licenseInputSummaries(report.pluginData?.products);
   const projectLicense = rootProjectLicense(report.pluginData?.products);
@@ -60,6 +55,17 @@ export function inspectionDetails(report: Report, { components = [], languages }
     components: components.length ? componentFiles(components, metrics) : undefined,
     ...(lcovLines.accepts(lineCoverage) ? { lineCoverage } : {}),
     ...(profile ? { profile: { ...profile, ...(ruleCatalog?.length ? { ruleCatalog } : {}) } } : {}) };
+}
+
+/** A report's file metrics with the syntax each language is coloured by: what the viewer reads files' languages from. */
+export function viewerFileMetrics(report: Report, languages?: LanguageLookup, projection?: ReturnType<typeof metricProjection>): FileMetricsReport {
+  const files = fileMetrics(report, languages, projection);
+  const savedSyntax = readLanguageSyntax(report.pluginData?.products);
+  const display = files.languages?.map(item => {
+    const syntax = savedSyntax?.get(item.id) ?? languages?.syntax?.(item.id);
+    return syntax === undefined ? item : { ...item, syntax };
+  });
+  return display === undefined ? files : { ...files, languages: display };
 }
 
 /** The applied configuration, field by field; whatever is missing or malformed is left out rather than guessed. */

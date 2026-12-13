@@ -1,20 +1,20 @@
-import { lstat, mkdir, open, readFile, readdir } from 'node:fs/promises';
+import { lstat, mkdir, readFile, readdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
 import { digest } from '@repometry/core/internal/model/snapshot.js';
 import type { Subject } from '@repometry/core/internal/model/snapshot.js';
 import { isRecord } from '@repometry/core/internal/engine/plugin.js';
 import { dependencyCounts, needsDependencyCountRefresh } from '../projections/dependencies.js';
-import { commitSummary, needsMaintainabilityRefresh, orderSummaries, repositorySummary } from '../projections/commit-summary.js';
+import { commitSummary, orderSummaries, repositorySummary } from '../projections/commit-summary.js';
 import { summarySchema } from '../wire/summary-model.js';
 import type { CommitSummary, DependencyCounts } from '../wire/summary-model.js';
 import { compactJsonSchema } from '../wire/compact-json.js';
 import { compareReports, readReport, readStoredReport, reportRevision, reportSchema, validSubjectId } from '../validation/report.js';
 import type { ExportReportReader, Report, ReportStore } from '../validation/report.js';
 import { metaManifest } from '../validation/metabranch.js';
-import { validateSummaryRow } from '../validation/summary-validation.js';
 import { checkDirectory, ensureDirectory, hasCode } from './directory.js';
 import { localExportReader } from './local-export-reader.js';
+import { readSummaryHeader } from './local-summary-header.js';
 import { LocalObjectStore } from './object-store.js';
 import { replaceFile } from './replace-file.js';
 import { readLocalAdvisory, writeLocalAdvisory } from './advisory-files.js';
@@ -22,16 +22,15 @@ import { writeLocalRegistryRecord } from './registry-files.js';
 import { reportRegistryRecords } from '@repometry/core/internal/model/dependency-registry.js';
 import { reportAdvisoryRecords } from '@repometry/core/internal/model/dependency-advisory.js';
 import type { AdvisoryRecord } from '@repometry/core/internal/model/dependency-advisory.js';
-import { ObjectCache, objectBucket, legacyStoredReportSchema, storedReportSchema, treeStoreSchema } from './report-tree.js';
+import { ObjectCache, objectBucket, storedReportSchema, treeStoreSchema } from './report-tree.js';
 import type { ObjectSource } from './report-tree.js';
 import { checkedCommitSummary, checkedReportObjects, prepareMeasurements } from './report-verification.js';
 import { missingObjects, objectBuckets, savingRange } from './range-save-session.js';
 
+export { headerSummary } from './local-summary-header.js';
 export { rangeSaveSession } from './range-save-session.js';
 
 const headerStart = `{"schema":"${storedReportSchema}"`;
-// Reports saved before objects carried the same summary header under the compact JSON schema.
-const summaryHeaders = [storedReportSchema, treeStoreSchema, legacyStoredReportSchema, compactJsonSchema].map(schema => `{"schema":"${schema}","summary":`);
 
 export class LocalReportStore implements ReportStore {
   readonly objects: LocalObjectStore;
@@ -225,29 +224,6 @@ export class LocalReportStore implements ReportStore {
     if (!validSubjectId(subject.kind, subject.id)) throw new Error(`Invalid ${subject.kind} ID: ${subject.id}`);
     return join(this.directory, subjectFolder(subject.kind), subject.id);
   }
-}
-
-async function readSummaryHeader(path: string, sha: string): Promise<CommitSummary | undefined> {
-  const file = await open(path, 'r');
-  try {
-    const buffer = Buffer.alloc(64 * 1024);
-    const { bytesRead } = await file.read(buffer, 0, buffer.length, 0);
-    return headerSummary(buffer.toString('utf8', 0, bytesRead), sha);
-  } finally {
-    await file.close();
-  }
-}
-
-/** The summary row a saved report keeps on its first line, unless it has none or it needs recalculating. */
-export function headerSummary(text: string, sha: string): CommitSummary | undefined {
-  const end = text.indexOf('\n');
-  if (end < 0) return undefined;
-  const first = text.slice(0, end);
-  if (!summaryHeaders.some(start => first.startsWith(start)) || !first.endsWith(',')) return undefined;
-  const envelope: unknown = JSON.parse(first.slice(0, -1) + '}');
-  if (!isRecord(envelope) || !validateSummaryRow(envelope.summary) || envelope.summary.sha !== sha
-    || !envelope.summary.revision || envelope.summary.detail !== undefined) throw new Error(`Invalid report summary: ${sha}`);
-  return needsMaintainabilityRefresh(envelope.summary) ? undefined : envelope.summary;
 }
 
 function subjectFolder(kind: Subject['kind']): string {

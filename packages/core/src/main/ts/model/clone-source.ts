@@ -20,9 +20,9 @@ export interface CloneSource {
 }
 
 function isCandidate(value: unknown): value is Candidate {
-  return isRecord(value) && isCount(value.start) && isCount(value.end) && value.start < value.end
-    && isCount(value.line) && value.line > 0 && isCount(value.endLine) && value.endLine >= value.line
-    && isCount(value.codeLines) && isCount(value.nodes) && typeof value.exact === 'string' && typeof value.similar === 'string';
+  if (!isRecord(value) || !isCount(value.start) || !isCount(value.end) || value.start >= value.end) return false;
+  if (!isCount(value.line) || value.line === 0 || !isCount(value.endLine) || value.endLine < value.line) return false;
+  return isCount(value.codeLines) && isCount(value.nodes) && typeof value.exact === 'string' && typeof value.similar === 'string';
 }
 
 function isCount(value: unknown): value is number {
@@ -30,9 +30,9 @@ function isCount(value: unknown): value is number {
 }
 
 export function isCloneSource(value: unknown): value is CloneSource {
-  return isRecord(value) && typeof value.path === 'string' && Array.isArray(value.codeLines)
-    && (value.scheme === undefined || typeof value.scheme === 'string' && value.scheme.length > 0)
-    && value.codeLines.every((line: unknown, index, lines) => isCount(line) && line > (lines[index - 1] ?? 0))
+  if (!isRecord(value) || typeof value.path !== 'string' || !Array.isArray(value.codeLines)) return false;
+  if (value.scheme !== undefined && (typeof value.scheme !== 'string' || !value.scheme.length)) return false;
+  return value.codeLines.every((line: unknown, index, lines) => isCount(line) && line > (lines[index - 1] ?? 0))
     && Array.isArray(value.candidates) && value.candidates.every(isCandidate);
 }
 

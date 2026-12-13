@@ -3,7 +3,7 @@
 import type { InspectionContext } from '../../json/wire/inspection-context-model.js';
 import type { InspectionDetails, ProfileSettings } from '../../json/wire/inspection-details-model.js';
 import type { PublicHistoryEntry } from '../../json/wire/public-history-model.js';
-import { count, element } from './viewer-dom.js';
+import { count, element, quantity } from './viewer-dom.js';
 import { splitter } from './viewer-layout.js';
 import { duration } from './viewer-metrics.js';
 import { badges } from './viewer-profile-badges.js';
@@ -60,7 +60,7 @@ function identity(profile: ProfileSettings): HTMLElement {
     }))));
   }
   if (profile.churn) {
-    facts.append(row('Change window', element('span', '', `${count(profile.churn.lookbackDays)} days, at most ${count(profile.churn.maxCommits)} commits`)));
+    facts.append(row('Change window', element('span', '', `${quantity(profile.churn.lookbackDays, 'day')}, at most ${quantity(profile.churn.maxCommits, 'commit')}`)));
   }
   section.append(facts);
   return section;
@@ -110,7 +110,7 @@ function rules(profile: ProfileSettings): HTMLElement {
   const duplication = profile.duplication;
   if (duplication) {
     rows.push({ plugin: 'duplication', rule: 'identical-code', measure: 'Repeated code', limit: duplication.minCodeLines,
-      limitText: `${count(duplication.minCodeLines)} lines, ${count(duplication.minNodes)} nodes`,
+      limitText: `${quantity(duplication.minCodeLines, 'line')}, ${quantity(duplication.minNodes, 'node')}`,
       minutes: duplication.minutesPerRepeatedLine, cost: `${duration(duplication.minutesPerRepeatedLine)} per repeated line` });
   }
   rows.sort((a, b) => a.plugin.localeCompare(b.plugin) || order(a.rule) - order(b.rule) || a.rule.localeCompare(b.rule));

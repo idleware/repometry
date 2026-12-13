@@ -2,13 +2,13 @@ import { createHash } from 'node:crypto';
 import {
   dependencyFacts, licenseLockKind, type LicenseEvidenceFile,
 } from '@repometry/core/internal/inspection-plugin.js';
-import type { LockFormat, LockGraph, LockPackage } from '@repometry/lockparse';
+import type { LockError, LockFormat, LockGraph, LockPackage, composerEvidence } from '@repometry/lockparse';
 import { readComposerLock } from './composer-lock.js';
 import type { Dependency, RawDependencySource } from './dependencies.js';
 import { missingPackageLicense, packageStoreHint, packageStoreLicenses } from './package-store-licenses.js';
 import { listsDependencies } from './unverified-lock.js';
+import { npmInventory, withRegistryLicenses } from './npm-lock-inventory.js';
 
-const npmFacts = ['direct', 'integrity', 'installScripts', 'deprecated', 'edges', 'license'] as const;
 const utf8 = new TextDecoder('utf-8', { fatal: true });
 
 /** Reads a lockfile's dependencies. Registry licenses, by row ID, fill rows that neither the lockfile nor a local store license. */
@@ -24,43 +24,25 @@ export async function readLockfile({ path, companions, unavailableCompanions, re
   const manifests = companions && Object.fromEntries(companions.map(file => [file.path, utf8.decode(file.bytes)]));
   const graph = parse({ path, text, manifests, unavailableManifests: unavailableCompanions, detectPublicRegistry: npm || name === 'yarn.lock' || name === 'pubspec.lock',
     recordLocalPackageEvidence: name === 'Package.resolved' || name === 'mix.lock' });
-  if ('error' in graph) {
-    if (npm) {
-      if (graph.error.code === 'unsupported-version') return [{ path, packages: [], unverified: true }];
-      throw new Error(graph.error.message);
-    }
-    // Preserve historically accepted Composer entries that predate coordinate validation.
-    if (kind === 'composer') return [{ path, packages: readComposerLock(text, composerEvidence) }];
-    // Earlier versions recognised several lockfiles before their full formats were supported.
-    const fallback = unverified(path, name, text);
-    if (fallback.length) return fallback;
-    throw new Error('Could not parse ' + name + ' (' + graph.error.code + ')');
-  }
+  if ('error' in graph) return recoverLockfile(path, text, graph.error, npm, kind === 'composer' ? composerEvidence : undefined);
   if (graph.format === 'npm') return [npmInventory(path, graph, registry)];
   const reader = formats.find(({ id }) => id === graph.format)!;
   return parsedLockfile(path, graph, reader, repositoryRoot, registry);
 }
 
-function npmInventory(path: string, graph: LockGraph, registry: ReadonlyMap<string, string>): RawDependencySource {
-  const { formatVersion, packages: locked, roots, edges, losses } = graph;
-  const legacy = formatVersion === 1;
-  const rootIds = new Set(roots);
-  // These ordinals are the persisted IDs, including the gaps left by workspace roots.
-  const ids = new Map(locked.map(({ id }, index) => [id, index.toString(36)]));
-  const packages = withRegistryLicenses(locked.filter(({ id }) => !rootIds.has(id)), registry).map(row => {
-    const { name, version, license, groups, id, source, publicRegistry, hasIntegrity, installScripts, deprecated, direct, line, endLine, licenseSource } = row;
-    return { name, ...(version === undefined ? {} : { version }), ...(license === undefined ? {} : { license }), groups,
-      ...(source === 'unknown' || (legacy && source === 'registry' && !publicRegistry) ? {} : { source }),
-      ...(hasIntegrity === undefined ? {} : { hasIntegrity }), ...(installScripts === undefined ? {} : { installScripts }),
-      ...(deprecated === undefined ? {} : { deprecated }), id: ids.get(id)!, direct, line, endLine,
-      ...(licenseSource === undefined ? {} : { licenseSource }) };
-  });
-  const facts = legacy ? npmFacts.filter(fact => fact === 'license' ? packages.some(row => row.license !== undefined)
-    : !losses.some(loss => loss === fact)) : npmFacts;
-  return { path, packages, facts, lockfile: { format: 'npm-' + formatVersion, ecosystem: graph.ecosystem,
-    roots: roots.map(id => ids.get(id)!), edges: edges.map(({ from, to }) => ({ from: ids.get(from)!, to: ids.get(to)! })),
-    losses: legacy ? losses : losses.filter(loss => loss === 'edges') },
-    ...(legacy && packages.some(missingPackageLicense) ? { unverified: true } : {}) };
+function recoverLockfile(path: string, text: string, error: LockError['error'], npm: boolean,
+  composer: typeof composerEvidence | undefined): RawDependencySource[] {
+  if (npm) {
+    if (error.code === 'unsupported-version') return [{ path, packages: [], unverified: true }];
+    throw new Error(error.message);
+  }
+  // Preserve historically accepted Composer entries that predate coordinate validation.
+  if (composer !== undefined) return [{ path, packages: readComposerLock(text, composer) }];
+  // Earlier versions recognised several lockfiles before their full formats were supported.
+  const name = path.slice(path.lastIndexOf('/') + 1);
+  const fallback = unverified(path, name, text);
+  if (fallback.length) return fallback;
+  throw new Error('Could not parse ' + name + ' (' + error.code + ')');
 }
 
 function unverified(path: string, name: string, text: string): RawDependencySource[] {
@@ -74,8 +56,8 @@ async function parsedLockfile(path: string, { packages: locked, ...graph }: Lock
   const dependencies = locked.filter(row => !roots.has(row.id));
   const packages = withRegistryLicenses(await packageStoreLicenses(format, path, repositoryRoot, dependencies), registry);
   const hasLocalStore = packageStoreHint(format) !== undefined;
-  if (format === 'cargo' && packages.length === 1 && packages[0]?.source === 'path'
-    && !roots.size && !edges.length && losses.includes('roots')) return [];
+  const singleCargoPath = format === 'cargo' && packages.length === 1 && packages[0]?.source === 'path';
+  if (singleCargoPath && !roots.size && !edges.length && losses.includes('roots')) return [];
   if (format === 'uv' && roots.size && !packages.length) return [];
 
   if (format === 'composer' && !roots.size && !edges.length) {
@@ -102,15 +84,6 @@ async function parsedLockfile(path: string, { packages: locked, ...graph }: Lock
     ...(row.registryOrigin === undefined ? {} : { registryOrigin: row.registryOrigin }) })),
     lockfile: { ...graph, roots: graph.roots.map(replaceId), edges: edges.map(({ from, to }) => ({ from: replaceId(from), to: replaceId(to) })) },
     ...(unverified ? { unverified: true } : {}) }];
-}
-
-function withRegistryLicenses<T extends LockPackage & Pick<Dependency, 'licenseSource'>>(packages: readonly T[],
-  registry: ReadonlyMap<string, string>): readonly (T & Pick<Dependency, 'licenseSource'>)[] {
-  if (!registry.size) return packages;
-  return packages.map(row => {
-    const license = row.license === undefined ? registry.get(row.id) : undefined;
-    return license === undefined ? row : { ...row, license, licenseSource: 'registry' as const };
-  });
 }
 
 function legacyDependency({ name, version, license, groups, line, endLine }: Pick<LockPackage, 'name' | 'version' | 'license' | 'groups' | 'line' | 'endLine'>): Dependency {

@@ -1,6 +1,6 @@
 // The Trends page's sidebar: the series in their groups, each with its value at the selected commit, and the period.
 import type { PublicHistoryEntry } from '../../json/wire/public-history-model.js';
-import { element, link } from './viewer-dom.js';
+import { element, link, quantity } from './viewer-dom.js';
 import { coverageGrade, findingGrade, formatMetric, gradeScope } from './viewer-metrics.js';
 import { groups, trendValue, viewLabel, viewMetric } from './viewer-trend-data.js';
 import type { Period, TrendData, TrendView } from './viewer-trend-data.js';
@@ -95,7 +95,7 @@ export function periodControl(data: TrendData, sha: string, view: TrendView, per
   for (const option of ['30', '100'] as const) {
     if (Number(option) < total) select.append(new Option(`Last ${option} inspections`, option, false, option === period));
   }
-  select.append(new Option(`All ${total} inspections`, 'all', false, period === 'all' || Number(period) >= total));
+  select.append(new Option(`All ${quantity(total, 'inspection')}`, 'all', false, period === 'all' || Number(period) >= total));
   select.addEventListener('change', () => { location.hash = data.link(sha, view, select.value as Period); });
   label.append(select);
   return label;
