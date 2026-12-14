@@ -18,7 +18,7 @@
       <div class="topbar-inner">
         <div class="topbar-row">
           <a class="brand" href="#overview" title="Repometry"><svg class="brand-mark" viewBox="0 0 32 32" aria-hidden="true" focusable="false"><path class="brand-flag" d="M3 4 29 3 3 15z"/><path d="M3 19 9 16.23V29H3zM13 14.38l6-2.77V29h-6zM23 9.77 29 7v22h-6z"/></svg><span class="visually-hidden">Repometry</span></a>
-          <h1 id="project-name">Repository report</h1>
+          <div class="topbar-title"><h1 id="project-name">Repository report</h1><a id="repo-link" class="repo-link" hidden><svg viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M6 3.5h6.5V10M12.5 3.5 4 12"/></svg></a></div>
           <div id="commit-control" class="commit-control" hidden></div>
         </div>
         <nav id="navigation" class="tabs" aria-label="Report">
@@ -46,7 +46,7 @@
               <div class="verdicts" role="tablist" aria-label="Quality area">
                 <div class="verdict" id="digest-verdict">
                   <span id="digest-mark" class="mark mark-neutral" aria-hidden="true"><svg viewBox="0 0 20 20" focusable="false"><path d="M5 3.5h8.5L16 6v10.5H5z"/><path d="M8 8h5M8 11h5M8 14h3"/></svg></span>
-                  <span class="verdict-text"><button type="button" role="tab" class="verdict-tab" data-metric="code-lines" aria-controls="trend" aria-describedby="digest-detail"><span id="digest-title">Repo</span></button><a id="digest-link" class="digest-link" hidden><svg viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M6 3.5h6.5V10M12.5 3.5 4 12"/></svg></a><span id="digest-detail" class="verdict-detail">Not measured</span></span>
+                  <span class="verdict-text"><button type="button" role="tab" class="verdict-tab" data-metric="code-lines" aria-controls="trend" aria-describedby="digest-detail"><span id="digest-title">Repo</span></button><span id="digest-detail" class="verdict-detail">Not measured</span></span>
                 </div>
                 <div class="verdict" id="dependencies-verdict">
                   <span class="mark mark-neutral" aria-hidden="true"><svg viewBox="0 0 20 20" focusable="false"><path d="M10 2.5 16.5 6v8L10 17.5 3.5 14V6z"/><path d="M3.5 6 10 9.5 16.5 6M10 9.5v8"/></svg></span>

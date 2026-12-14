@@ -137,19 +137,33 @@ test('a companion series is drawn in grey on its own scale, labelled at the righ
   assert.ok(right.slice(1).every(label => /^\d+ min$/.test(label) && Number.parseInt(label) % 60 === 0));
 });
 
-test('a companion of the same unit shares the main scale, which fits both lines', () => {
+test('a companion of the same unit is drawn in a middle tone on the main scale, which fits both lines', () => {
   resetDom();
   const container = chart();
-  renderLineChart(container, series([100, 120, 150]), { format: plain, ratio: false, compact: false,
-    secondary: { values: [null, 900, 1000], format: plain, shared: true } });
-  assert.equal(container.querySelectorAll('path.tc-line-secondary').length, 1);
+  renderLineChart(container, series([100, 120, 150]), { format: plain, ratio: false, compact: false, shared: [null, 900, 1000] });
+  assert.equal(container.querySelectorAll('path.tc-line-shared').length, 1);
+  assert.equal(container.querySelectorAll('path.tc-line-secondary').length, 0);
   assert.equal(container.querySelectorAll('text.tc-tick-secondary').length, 0);
   const left = texts(container, 'text.tc-tick:not(.tc-tick-secondary)').map(Number);
   assert.ok(left[0]! <= 100 && left.at(-1)! >= 1000, left.join());
   // The grey line stays under the top grid line.
   const top = (path: string) => Math.min(...[...path.matchAll(/[MV](?:[\d.]+,)?([\d.]+)/g)].map(match => Number(match[1])));
   const grid = Math.min(...[...container.querySelectorAll('line.tc-grid, line.tc-base')].map(line => Number(line.getAttribute('y1'))));
-  assert.ok(top(container.querySelector('path.tc-line-secondary')!.getAttribute('d')!) >= grid);
+  assert.ok(top(container.querySelector('path.tc-line-shared')!.getAttribute('d')!) >= grid);
+});
+
+test('a companion on the main scale and one on its own scale are drawn together, each scale fitting its lines', () => {
+  resetDom();
+  const container = chart();
+  renderLineChart(container, series([100, 120, 150]), { format: plain, ratio: false, compact: false, shared: [800, 900, 1000],
+    secondary: { values: [10, 20, 30], format: plain } });
+  assert.deepEqual([...container.querySelectorAll('path.tc-line')].map(path => path.getAttribute('class')),
+    ['tc-line tc-line-secondary', 'tc-line tc-line-shared', 'tc-line']);
+  const left = texts(container, 'text.tc-tick:not(.tc-tick-secondary)').map(Number);
+  assert.ok(left[0]! <= 100 && left.at(-1)! >= 1000, left.join());
+  const right = texts(container, 'text.tc-tick-secondary').map(Number);
+  assert.equal(right.length, left.length);
+  assert.ok(right[0] === 0 && right.at(-1)! >= 30 && right.at(-1)! < 100, right.join());
 });
 
 test('a companion without measurements adds neither a line nor a scale', () => {

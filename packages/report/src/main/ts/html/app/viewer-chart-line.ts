@@ -18,8 +18,10 @@ export interface ChartOptions {
   readonly labelCurrent?: boolean;
   /** Overall height in pixels, where the layout needs the chart to fill a given space. */
   readonly height?: number | undefined;
-  /** A second series drawn as a grey line behind the first, on its own scale labelled at the right edge unless shared. */
+  /** A second series drawn as a grey line behind the first, on its own scale labelled at the right edge. */
   readonly secondary?: SecondarySeries | undefined;
+  /** A series counted in the first one's unit, drawn behind it in a middle tone on its scale. */
+  readonly shared?: readonly (number | null)[] | undefined;
   /** Draw a dashed line where the inspection profile changed; off unless asked for. */
   readonly boundaries?: boolean;
 }
@@ -30,8 +32,6 @@ interface SecondarySeries {
   readonly format: (value: number) => string;
   /** Ticks fall on whole multiples of this unit, as for the main series. */
   readonly tickUnit?: number;
-  /** Counted in the main series' unit, so drawn on its scale rather than on one of its own. */
-  readonly shared?: boolean;
 }
 
 /**
@@ -51,10 +51,11 @@ function secondScale(secondary: SecondarySeries) {
   return scale;
 }
 
-function drawSecondary(svg: SVGSVGElement, secondary: SecondarySeries, x: (index: number) => number, y: (value: number) => number): void {
-  for (const segment of segments(secondary.values)) {
-    const path = svgNode('path', 'tc-line tc-line-secondary');
-    path.setAttribute('d', stepPath(segment, index => secondary.values[index]!, x, y));
+function drawCompanion(svg: SVGSVGElement, values: readonly (number | null)[], kind: string, x: (index: number) => number,
+  y: (value: number) => number): void {
+  for (const segment of segments(values)) {
+    const path = svgNode('path', `tc-line tc-line-${kind}`);
+    path.setAttribute('d', stepPath(segment, index => values[index]!, x, y));
     svg.append(path);
   }
 }
@@ -99,18 +100,17 @@ function drawMarks(svg: SVGSVGElement, layout: Layout, points: readonly ChartPoi
 }
 
 export function lineChart(svg: SVGSVGElement, layout: Layout, points: readonly ChartPoint[],
-  { format, ratio, compact, tickUnit = 1, labelCurrent = true, secondary, boundaries = false }: ChartOptions): void {
-  const shared = secondary?.shared ? secondary.values : [];
-  const second = secondary && !secondary.shared ? secondScale(secondary) : undefined;
+  { format, ratio, compact, tickUnit = 1, labelCurrent = true, secondary, shared = [], boundaries = false }: ChartOptions): void {
+  const second = secondary && secondScale(secondary);
   const y = yAxis(svg, layout, { values: measuredValues([...points.map(point => point.value), ...shared]), ratio, count: compact ? 3 : 4,
     format, tickUnit, zero: false, rightLabels: second?.labels });
   placeX(svg, layout, points);
   const x = (index: number) => layout.xs[index]!;
   if (boundaries) markBoundaries(svg, layout, points);
-  if (secondary?.shared) drawSecondary(svg, secondary, x, y);
-  else if (secondary && second!.high > 0) {
-    drawSecondary(svg, secondary, x, value => layout.top + layout.plotHeight - value / second!.high * layout.plotHeight);
+  if (secondary && second!.high > 0) {
+    drawCompanion(svg, secondary.values, 'secondary', x, value => layout.top + layout.plotHeight - value / second!.high * layout.plotHeight);
   }
+  drawCompanion(svg, shared, 'shared', x, y);
   for (const segment of segments(points.map(point => point.value))) {
     const path = svgNode('path', 'tc-line');
     path.setAttribute('d', stepPath(segment, index => points[index]!.value!, x, y));

@@ -36,6 +36,7 @@
   --notice-bg: #fdf3dc;
   --series: #3a4654;
   --series-2: #c9ced5;
+  --series-3: #8a94a1;
   --event: #b4691d;
   --heat-0: #f7e08a;
   --heat-1: #f5c84a;
@@ -119,6 +120,7 @@
     --notice-bg: #2e2412;
     --series: #c3ccd5;
     --series-2: #3a4552;
+    --series-3: #7c8794;
     --code-keyword: #e48fc4;
     --code-string: #5fd0a6;
     --code-number: #e5a45a;
@@ -180,7 +182,12 @@ label select, label input { color: var(--ink); font-weight: 400; font-size: .875
 .topbar-inner { max-width: var(--content); margin: 0 auto; padding: 0 clamp(1rem, 3vw, 2.5rem); }
 .topbar-row { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem .875rem; padding: .875rem 0 .375rem; }
 /* The name takes the room beside the mark and wraps inside it, so a long one never moves the rest of the row. */
-.topbar-row h1 { flex: 1 1 0; min-width: 8rem; line-height: 1.875rem; }
+.topbar-row h1, .topbar-title { flex: 1 1 0; min-width: 8rem; line-height: 1.875rem; }
+/* The repo's forge page is an arrow right after its name. */
+.topbar-title h1 { display: inline; }
+.repo-link { display: inline-grid; place-items: center; width: 1.5rem; height: 1.5rem; margin-left: .25rem; vertical-align: -.125rem; border-radius: 4px; color: var(--muted); }
+.repo-link:hover { color: var(--accent-strong); background: var(--surface-2); }
+.repo-link svg { width: 1rem; height: 1rem; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; }
 .topbar-slash { margin: 0 .22em; font-weight: 300; color: var(--muted); }
 /* The mark: a deep green flag (the r of repo) over three lighter green stems (the m of metrics). Its greens are its
    own; the chart flags keep --flag-good. */
@@ -284,14 +291,9 @@ main:focus { outline: none; }
   .verdicts > .verdict:nth-child(odd) { border-left: 0; }
   .verdicts > .verdict:nth-child(n + 3) { border-top: 1px solid var(--rule); }
 }
-/* The Digest card: the forge's mark, and a link to the repository beside the name, above the tab's stretched hit area. */
+/* The Digest card: the forge's mark. */
 .mark.mark-neutral .mark-forge { width: 1.375rem; height: 1.375rem; fill: currentColor; stroke: none; }
 #digest-mark:has(.mark-forge) { color: var(--ink); }
-#digest-verdict .verdict-text > button { display: inline; }
-.digest-link { position: relative; z-index: 1; display: inline-grid; place-items: center; width: 1.25rem; height: 1.25rem; margin-left: .25rem; vertical-align: -.125rem; border-radius: 4px; color: var(--secondary); }
-.digest-link:hover { color: var(--accent-strong); background: var(--surface-2); }
-.digest-link svg { width: .875rem; height: .875rem; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; }
-#digest-verdict .verdict-text { grid-template-columns: auto auto; justify-content: start; align-items: center; }
 #digest-verdict .verdict-detail { grid-column: 1 / -1; }
 .mark { flex: none; display: inline-grid; place-items: center; width: 2.5rem; height: 2.5rem; border-radius: 8px; font-size: 1.25rem; font-weight: 650; color: #fff; font-variant-numeric: tabular-nums; }
 .grade, .severity { background: var(--grade-none); }
@@ -312,7 +314,11 @@ main:focus { outline: none; }
 .ring[data-grade="D"] .ring-arc { stroke: var(--grade-d); }
 .ring[data-grade="F"] .ring-arc { stroke: var(--grade-f); }
 .severity { font-size: 1.125rem; }
-@media (prefers-color-scheme: dark) { .mark:not(.ring) { color: #0d1117; } }
+/* White letters sit a pixel above a faint dark copy, as on the README badges; the dark theme's dark letters need none. */
+.mark:not(.ring) { text-shadow: 0 1px 0 rgb(1 1 1 / .22); }
+/* Continuous corners, as on iOS icons, where the browser draws them; elsewhere the plain radius stays. */
+@supports (corner-shape: squircle) { .mark:not(.ring) { border-radius: 36%; corner-shape: squircle; } }
+@media (prefers-color-scheme: dark) { .mark:not(.ring) { color: #0d1117; text-shadow: none; } }
 .grade[data-grade="none"], .severity[data-severity="none"] { color: var(--ink); }
 
 .trend { padding: 1rem 1.25rem .5rem; }
@@ -371,8 +377,9 @@ main:focus { outline: none; }
 .tc-base, .tc-xtick { stroke: var(--rule-strong); stroke-width: 1; }
 .tc-tick, .tc-label { fill: var(--muted); font-size: 13px; }
 .tc-line { fill: none; stroke: var(--series); stroke-width: 2.5; stroke-linejoin: round; stroke-linecap: round; }
-/* With its companion alone, the line keeps the companion's grey. */
+/* With a companion alone, the line keeps the companion's tone. */
 .tc-line-secondary, .chart-companion-only .tc-line { stroke: var(--series-2); stroke-width: 2; }
+.tc-line-shared, .chart-shared-only .tc-line { stroke: var(--series-3); stroke-width: 2; }
 .trend-key { display: flex; flex-wrap: wrap; justify-content: center; gap: .25rem 1.25rem; margin: 0; font-size: .75rem; color: var(--secondary); }
 .trend-key-item { display: inline-flex; align-items: center; gap: .4rem; }
 /* Each key entry switches its line: struck through and faded when off; the last line left cannot be switched off. */
@@ -383,6 +390,7 @@ button.trend-key-item[aria-pressed="false"] { color: var(--muted); text-decorati
 button.trend-key-item[aria-pressed="false"]::before { opacity: .35; }
 .trend-key-item::before { content: ""; width: 1rem; height: 2.5px; border-radius: 2px; background: var(--series); }
 .trend-key-second::before { height: 2px; background: var(--series-2); }
+.trend-key-shared::before { height: 2px; background: var(--series-3); }
 .tc-dot { fill: var(--surface); stroke: var(--series); stroke-width: 2; }
 .tc-dot-current { fill: var(--series); stroke: var(--surface); stroke-width: 2.5; }
 .tc-dot-partial { fill: var(--surface); stroke-dasharray: 2 2; }

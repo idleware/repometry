@@ -111,36 +111,96 @@ test('a companion measured fewer than twice gets no line and no key', () => {
   assert.equal(debt.chart.querySelectorAll('path.tc-line-secondary').length, 0);
 });
 
-test('code lines pair with all lines on one scale, drawn over the inspections that recorded them', () => {
+/** Code lines of 800, with all lines and commit counts where given, newest first. */
+function codeLines(extras: readonly Partial<PublicHistoryEntry>[]) {
+  const reports = extras.map((extra, index) => entry(index, null, extra));
+  return view(trend(reports, Object.fromEntries(reports.map(report => [report.sha, maintainability(null)]))), 'code-lines');
+}
+
+const lineClasses = (chart: HTMLElement) => [...chart.querySelectorAll('path.tc-line')].map(path => path.getAttribute('class'));
+const leftTicks = (chart: HTMLElement) => [...chart.querySelectorAll('text.tc-tick:not(.tc-tick-secondary)')].map(node => node.textContent);
+
+test('code lines draw all lines on their scale and commits on a scale of their own, drawn over the inspections that recorded them', () => {
   resetDom();
-  assert.equal(companions['code-lines'], 'all-lines');
-  // The oldest inspection was saved before all lines were recorded; commit counts no longer pair with code lines.
-  const reports = [entry(0, null, { allLines: 5000, commitCount: 30 }), entry(1, null, { allLines: 4800, commitCount: 25 }),
-    entry(2, null, { commitCount: 20 })];
-  const quality = { [sha(0)]: maintainability(null), [sha(1)]: maintainability(null), [sha(2)]: maintainability(null) };
-  const target = view(trend(reports, quality), 'code-lines');
+  assert.equal(companions['code-lines'], 'commits');
+  // The oldest inspection was saved before all lines were recorded.
+  const target = codeLines([{ allLines: 5000, commitCount: 30 }, { allLines: 4800, commitCount: 25 }, { commitCount: 20 }]);
   assert.equal(renderSeries(target, { compact: false }), true);
-  assert.deepEqual(keyItems(target.key), ['Code lines:true', 'All lines:true']);
-  const grey = target.chart.querySelectorAll('path.tc-line-secondary');
-  assert.equal(grey.length, 1);
-  assert.equal(target.chart.querySelectorAll('text.tc-tick-secondary').length, 0);
-  // The grey line begins at the second inspection, the first that recorded all lines.
+  assert.deepEqual(keyItems(target.key), ['Code lines:true', 'All lines:true', 'Commits:true']);
+  assert.deepEqual([...target.key.children].map(item => item.className.split(' ').at(-1)), ['trend-key-main', 'trend-key-shared', 'trend-key-second']);
+  assert.deepEqual(lineClasses(target.chart), ['tc-line tc-line-secondary', 'tc-line tc-line-shared', 'tc-line']);
+  assert.ok(Number(leftTicks(target.chart).at(-1)!.replace(/\D/g, '')) >= 5000);
+  assert.ok(target.chart.querySelectorAll('text.tc-tick-secondary').length > 0);
+  // The all lines begin at the second inspection, the first that recorded them; commits at the first.
   const xs = [...target.chart.querySelectorAll<SVGPathElement>('path.tc-line')].map(path => Number(/^M([\d.]+)/.exec(path.getAttribute('d')!)![1]));
-  assert.ok(xs[0]! > xs[1]!, xs.join());
+  assert.ok(xs[1]! > xs[0]! && xs[0] === xs[2], xs.join());
   target.chart.querySelector('svg')!.dispatchEvent(new FocusEvent('focus'));
-  assert.deepEqual([...target.chart.querySelectorAll('.tc-tip-note')].map(node => node.textContent), [`All lines: ${(5000).toLocaleString()}`]);
+  assert.deepEqual([...target.chart.querySelectorAll('.tc-tip-note')].map(node => node.textContent),
+    [`All lines: ${(5000).toLocaleString()}`, 'Commits: 30']);
 });
 
-test('code lines without all lines in any shown inspection draw no companion and no key entry for it', () => {
+test('each of the three lines switches on its own, the last one left stays, and a scale goes with its line', () => {
   resetDom();
-  const reports = [entry(0, null, { commitCount: 30 }), entry(1, null, { commitCount: 25 }), entry(2, null)];
-  const quality = { [sha(0)]: maintainability(null), [sha(1)]: maintainability(null), [sha(2)]: maintainability(null) };
-  const target = view(trend(reports, quality), 'code-lines');
-  assert.equal(renderSeries(target, { compact: false }), true);
-  assert.equal(target.key.hidden, true);
-  assert.equal(target.key.children.length, 0);
-  assert.equal(target.chart.querySelectorAll('path.tc-line-secondary').length, 0);
+  const target = codeLines([{ allLines: 5000, commitCount: 30 }, { allLines: 4800, commitCount: 25 }, { allLines: 4700, commitCount: 20 }]);
+  renderSeries(target, { compact: false });
+  const click = (kind: string) => target.key.querySelector<HTMLButtonElement>(`.trend-key-${kind}`)!.click();
+  // Without all lines the left scale fits code lines alone; commits keep their scale.
+  click('shared');
+  assert.deepEqual(keyItems(target.key), ['Code lines:true', 'All lines:false', 'Commits:true']);
+  assert.equal(document.activeElement, target.key.querySelector('.trend-key-shared'));
+  assert.deepEqual(lineClasses(target.chart), ['tc-line tc-line-secondary', 'tc-line']);
+  assert.ok(leftTicks(target.chart).every(tick => Number(tick!.replace(/\D/g, '')) < 5000), leftTicks(target.chart).join());
+  assert.ok(target.chart.querySelectorAll('text.tc-tick-secondary').length > 0);
+  // Without commits the right scale goes too.
+  click('second');
+  assert.deepEqual(keyItems(target.key), ['Code lines:true:disabled', 'All lines:false', 'Commits:false']);
+  assert.deepEqual(lineClasses(target.chart), ['tc-line']);
   assert.equal(target.chart.querySelectorAll('text.tc-tick-secondary').length, 0);
+  // All lines take the left scale in their own tone once code lines are off; commits keep theirs.
+  click('shared');
+  click('second');
+  click('main');
+  assert.deepEqual(keyItems(target.key), ['Code lines:false', 'All lines:true', 'Commits:true']);
+  assert.ok(target.chart.classList.contains('chart-shared-only'));
+  assert.equal(target.chart.classList.contains('chart-companion-only'), false);
+  assert.deepEqual(lineClasses(target.chart), ['tc-line tc-line-secondary', 'tc-line']);
+  assert.equal(target.chart.querySelector('text.tc-value-current')!.textContent, (5000).toLocaleString());
+  assert.ok(target.chart.querySelectorAll('text.tc-tick-secondary').length > 0);
+  // Commits alone take the left scale in the companion grey.
+  click('shared');
+  assert.deepEqual(keyItems(target.key), ['Code lines:false', 'All lines:false', 'Commits:true:disabled']);
+  assert.ok(target.chart.classList.contains('chart-companion-only'));
+  assert.equal(target.chart.classList.contains('chart-shared-only'), false);
+  assert.equal(target.chart.querySelector('text.tc-value-current')!.textContent, '30');
+  assert.equal(target.chart.querySelectorAll('text.tc-tick-secondary').length, 0);
+  assert.deepEqual(JSON.parse(localStorage.getItem('repometry.hidden-series')!).sort(), ['all-lines', 'code-lines']);
+  // Another chart of the series opens with the same choice.
+  const again = codeLines([{ allLines: 5000, commitCount: 30 }, { allLines: 4800, commitCount: 25 }]);
+  renderSeries(again, { compact: false });
+  assert.deepEqual(keyItems(again.key), ['Code lines:false', 'All lines:false', 'Commits:true:disabled']);
+  again.key.querySelector<HTMLButtonElement>('.trend-key-main')!.click();
+  again.key.querySelector<HTMLButtonElement>('.trend-key-shared')!.click();
+  assert.deepEqual(keyItems(again.key), ['Code lines:true', 'All lines:true', 'Commits:true']);
+});
+
+test('code lines draw only the companions the shown inspections recorded, each on its own scale rule', () => {
+  resetDom();
+  const commitsOnly = codeLines([{ commitCount: 30 }, { commitCount: 25 }, {}]);
+  assert.equal(renderSeries(commitsOnly, { compact: false }), true);
+  assert.deepEqual(keyItems(commitsOnly.key), ['Code lines:true', 'Commits:true']);
+  assert.deepEqual(lineClasses(commitsOnly.chart), ['tc-line tc-line-secondary', 'tc-line']);
+  assert.ok(commitsOnly.chart.querySelectorAll('text.tc-tick-secondary').length > 0);
+  const allOnly = codeLines([{ allLines: 5000 }, { allLines: 4800 }, {}]);
+  renderSeries(allOnly, { compact: false });
+  assert.deepEqual(keyItems(allOnly.key), ['Code lines:true', 'All lines:true']);
+  assert.deepEqual(lineClasses(allOnly.chart), ['tc-line tc-line-shared', 'tc-line']);
+  assert.equal(allOnly.chart.querySelectorAll('text.tc-tick-secondary').length, 0);
+  const neither = codeLines([{ commitCount: 30 }, {}, {}]);
+  renderSeries(neither, { compact: false });
+  assert.equal(neither.key.hidden, true);
+  assert.equal(neither.key.children.length, 0);
+  assert.deepEqual(lineClasses(neither.chart), ['tc-line']);
+  assert.equal(neither.chart.querySelectorAll('text.tc-tick-secondary').length, 0);
 });
 
 test('a series nothing measured draws nothing and hides its key', () => {
@@ -154,14 +214,16 @@ test('a series nothing measured draws nothing and hides its key', () => {
 
 test('a series with only its companion measured says so, and the key can switch to the companion', () => {
   resetDom();
-  // Code lines pair with the lines of all files in scope; no inspection measured code lines.
-  const reports = [entry(0, null, { allLines: 30 }), entry(1, null, { allLines: 25 }), entry(2, null, { allLines: 20 })];
+  // Code lines pair with all lines and commit counts; no inspection measured code lines.
+  const reports = [entry(0, null, { allLines: 30, commitCount: 9 }), entry(1, null, { allLines: 25, commitCount: 8 }),
+    entry(2, null, { allLines: 20, commitCount: 7 })];
   const target = view(trend(reports), 'code-lines');
   assert.equal(renderSeries(target, { compact: false, height: 150, labelCurrent: false }), true);
   assert.equal(target.chart.querySelector('.empty')!.textContent, 'No measurements for this series in the shown inspections.');
+  assert.deepEqual(keyItems(target.key), ['Code lines:true', 'All lines:true', 'Commits:true']);
   target.key.querySelector<HTMLButtonElement>('.trend-key-main')!.click();
   assert.equal(target.chart.querySelector('svg')!.getAttribute('height'), '150');
-  assert.equal(target.chart.querySelectorAll('path.tc-line').length, 1);
+  assert.deepEqual(lineClasses(target.chart), ['tc-line tc-line-secondary', 'tc-line']);
   target.key.querySelector<HTMLButtonElement>('.trend-key-main')!.click();
 });
 

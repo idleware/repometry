@@ -169,12 +169,12 @@ export function repositoryHome(web: string | undefined): string | undefined {
 }
 
 /**
- * The Digest card's repository: a link beside the name and the forge's mark where the export names a forge page.
- * Without one (a local view, a private remote) the card keeps the plain mark and no link.
+ * The repo's forge page, where the export names one: an arrow after the repo's name in the header, and the forge's mark
+ * on the Digest card. Without one (a local view, a private remote) there is no arrow and the card keeps the plain mark.
  */
 export function renderRepository(sources: { readonly provider: string; readonly web?: string } | undefined): void {
   const home = repositoryHome(sources?.web);
-  const anchor = byId('digest-link') as HTMLAnchorElement;
+  const anchor = byId('repo-link') as HTMLAnchorElement;
   anchor.hidden = home === undefined;
   if (home === undefined) return;
   anchor.href = home;

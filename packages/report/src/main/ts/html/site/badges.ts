@@ -42,6 +42,10 @@ function badge(name: string, value: string, grade: Grade | null): Buffer {
   const clipId = `${name}-clip`;
   const labelId = `${name}-label`;
   const valueId = `${name}-value`;
+  // The letters are drawn twice: a dark copy a pixel lower is their shadow, as on the badges a README sets them beside.
+  const texts = (y: number) => `
+    <text x="${padding}" y="${y}" font-weight="400" textLength="${labelTextWidth}" lengthAdjust="spacingAndGlyphs">${name}</text>
+    <text x="${labelWidth + padding}" y="${y}" font-weight="700" textLength="${valueTextWidth}" lengthAdjust="spacingAndGlyphs">${value}</text>\n    `;
   return Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="20" viewBox="0 0 ${width} 20" role="img" aria-label="${name}: ${value}">
   <defs>
     <clipPath id="${clipId}"><rect width="${width}" height="20" rx="3"/></clipPath>
@@ -59,9 +63,9 @@ function badge(name: string, value: string, grade: Grade | null): Buffer {
     <rect x="${labelWidth}" width="${valueWidth}" height="20" fill="${fill}"/>
     <rect x="${labelWidth}" width="${valueWidth}" height="20" fill="url(#${valueId})"/>
   </g>
-  <g aria-hidden="true" fill="#fff" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI','Noto Sans',Helvetica,Arial,sans-serif" font-size="11">
-    <text x="${padding}" y="14" font-weight="400" textLength="${labelTextWidth}" lengthAdjust="spacingAndGlyphs">${name}</text>
-    <text x="${labelWidth + padding}" y="14" font-weight="700" textLength="${valueTextWidth}" lengthAdjust="spacingAndGlyphs">${value}</text>
+  <g aria-hidden="true" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI','Noto Sans',Helvetica,Arial,sans-serif" font-size="11">
+    <g fill="#010101" fill-opacity=".22">${texts(15)}</g>
+    <g fill="#fff">${texts(14)}</g>
   </g>
 </svg>\n`);
 }

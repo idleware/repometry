@@ -189,27 +189,35 @@ test('the repository home is read from the forge file-page template, and anythin
   assert.equal(repositoryHome(''), undefined);
 });
 
-test('the Digest card links a GitHub repository with its mark, labelled with the host and path', () => {
+test('a GitHub repo gets an arrow to its page after its name, labelled with the host and path, and its mark on the Digest card', () => {
   renderRepository({ provider: 'github', web: 'https://github.com/acme/tool/blob/{sha}/{path}' });
-  const anchor = byId('digest-link') as HTMLAnchorElement;
+  const anchor = byId('repo-link') as HTMLAnchorElement;
   assert.equal(anchor.hidden, false);
   assert.equal(anchor.getAttribute('href'), 'https://github.com/acme/tool');
   assert.equal(anchor.rel, 'noopener');
   assert.equal(anchor.title, 'github.com/acme/tool');
   assert.equal(anchor.getAttribute('aria-label'), 'Open github.com/acme/tool');
+  // The arrow follows the name in the header, outside the heading, whose name stays the repo's alone.
+  assert.equal(anchor.parentElement?.className, 'topbar-title');
+  assert.equal(anchor.previousElementSibling?.id, 'project-name');
+  assert.equal(byId('digest-verdict').querySelector('a'), null);
+  // The arrow follows the name in the header, outside the heading, whose name stays the repo's alone.
+  assert.equal(anchor.parentElement?.className, 'topbar-title');
+  assert.equal(anchor.previousElementSibling?.id, 'project-name');
+  assert.equal(byId('digest-verdict').querySelector('a'), null);
   const mark = byId('digest-mark').querySelector('svg')!;
   assert.ok(mark.classList.contains('mark-forge'));
   assert.equal(mark.getAttribute('focusable'), 'false');
 });
 
-test('another forge gets the link but keeps the plain mark, and a view without a forge page has no link', () => {
+test('another forge gets the arrow but keeps the plain mark, and a view without a forge page has no arrow', () => {
   const before = byId('digest-mark').innerHTML;
   renderRepository({ provider: 'gitlab', web: 'https://gitlab.com/acme/tool/-/blob/{sha}/{path}' });
-  assert.equal(byId('digest-link').hidden, false);
-  assert.equal(byId('digest-link').getAttribute('href'), 'https://gitlab.com/acme/tool');
+  assert.equal(byId('repo-link').hidden, false);
+  assert.equal(byId('repo-link').getAttribute('href'), 'https://gitlab.com/acme/tool');
   assert.equal(byId('digest-mark').innerHTML, before);
   renderRepository({ provider: 'local' });
-  assert.equal(byId('digest-link').hidden, true);
+  assert.equal(byId('repo-link').hidden, true);
   renderRepository(undefined);
-  assert.equal(byId('digest-link').hidden, true);
+  assert.equal(byId('repo-link').hidden, true);
 });

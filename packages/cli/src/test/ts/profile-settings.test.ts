@@ -62,7 +62,10 @@ test('flat coverage badges floor the displayed percentage and keep their grade c
   assert.match(fullCoverage, /<text x="7"[^>]*font-weight="400"[^>]*>coverage<\/text>/);
   assert.match(fullCoverage, /font-weight="700" textLength="30"[^>]*>100%<\/text>/);
   assert.doesNotMatch(fullCoverage, /<path\b/);
-  assert.equal(fullCoverage.match(/lengthAdjust="spacingAndGlyphs"/g)?.length, 2);
+  // Each line of text is drawn twice: its 1 px shadow, then the white letters.
+  assert.equal(fullCoverage.match(/lengthAdjust="spacingAndGlyphs"/g)?.length, 4);
+  assert.match(fullCoverage, /<g fill="#010101" fill-opacity="\.22">\s*<text x="7" y="15"[^>]*>coverage<\/text>/);
+  assert.match(fullCoverage, /<g fill="#fff">\s*<text x="7" y="14"[^>]*>coverage<\/text>/);
 });
 
 test('the five badges can be inlined together without sharing SVG IDs', () => {
