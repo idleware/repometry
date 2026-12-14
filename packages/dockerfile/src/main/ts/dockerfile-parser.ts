@@ -1,3 +1,7 @@
+import { rawWords } from './dockerfile-arguments.js';
+
+export { jsonArray, rawWords, words } from './dockerfile-arguments.js';
+
 export interface Instruction {
   /** Upper-cased instruction name. */
   readonly keyword: string;
@@ -91,68 +95,4 @@ function heredocMarkers(args: string): { readonly name: string; readonly chomp: 
     const name = match?.[2]!.replace(/["'\\]/g, '');
     return match && name ? [{ name, chomp: match[1] === '-' }] : [];
   });
-}
-
-/** Split on unquoted whitespace and keep quotes and escapes as written. */
-export function rawWords(text: string): string[] {
-  const result: string[] = [];
-  let word = '';
-  let quote = '';
-  for (let index = 0; index < text.length; index++) {
-    const char = text[index]!;
-    if (quote === '' && /\s/.test(char)) {
-      if (word !== '') result.push(word);
-      word = '';
-      continue;
-    }
-    word += char;
-    if (quote === '' && (char === '"' || char === "'")) quote = char;
-    else if (char === quote) quote = '';
-    else if (char === '\\' && quote !== "'" && index + 1 < text.length) word += text[++index];
-  }
-  if (word !== '') result.push(word);
-  return result;
-}
-
-/** Split Dockerfile arguments into words with quotes removed and the escape character applied. */
-export function words(text: string, escape: string): string[] {
-  const result: string[] = [];
-  let word = '';
-  let quote = '';
-  let started = false;
-  for (let index = 0; index < text.length; index++) {
-    const char = text[index]!;
-    if (quote !== '') {
-      index = quotedWord(index, char);
-      continue;
-    }
-    if (/\s/.test(char)) {
-      if (started) result.push(word);
-      word = '';
-      started = false;
-      continue;
-    }
-    started = true;
-    if (char === '"' || char === "'") quote = char;
-    else if (char === escape && index + 1 < text.length) word += text[++index];
-    else word += char;
-  }
-  if (started) result.push(word);
-  return result;
-
-  function quotedWord(index: number, char: string): number {
-    if (char === quote) quote = '';
-    else if (quote === '"' && char === escape && ['"', '$', escape].includes(text[index + 1] ?? '')) word += text[++index];
-    else word += char;
-    return index;
-  }
-}
-
-export function jsonArray(text: string): string[] | undefined {
-  try {
-    const value: unknown = JSON.parse(text);
-    return Array.isArray(value) && value.every((item): item is string => typeof item === 'string') ? value : undefined;
-  } catch {
-    return undefined;
-  }
 }

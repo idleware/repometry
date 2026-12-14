@@ -39,9 +39,12 @@ function order(a: Event, b: Event): number {
 
 /** Whether a version is affected after one introduced, fixed or last_affected event, given its relation to the bound. */
 function affectedAfter(affected: boolean, kind: Event['kind'], relation: number): boolean {
-  if (kind === 'introduced') return relation >= 0 || affected;
-  if (kind === 'fixed') return relation < 0 && affected;
-  return kind === 'last_affected' ? relation <= 0 && affected : affected;
+  switch (kind) {
+    case 'introduced': return relation >= 0 || affected;
+    case 'fixed': return relation < 0 && affected;
+    case 'last_affected': return relation <= 0 && affected;
+    case 'limit': return affected;
+  }
 }
 
 /** The sign of version minus bound: every version is above zero and below any. */
@@ -55,18 +58,20 @@ function inRange(version: Version, value: unknown): boolean | undefined {
   const list = events(value)?.sort(order);
   if (list === undefined) return undefined;
   let affected = false;
-  const limits: number[] = [];
+  let limited = false;
+  let belowLimit = false;
   for (const { kind, at } of list) {
     const relation = relationTo(version, at);
-    if (kind === 'limit') limits.push(relation);
-    else affected = affectedAfter(affected, kind, relation);
+    if (kind === 'limit') {
+      limited = true;
+      belowLimit ||= relation < 0;
+    } else affected = affectedAfter(affected, kind, relation);
   }
-  return affected && (limits.length === 0 || limits.some(relation => relation < 0));
+  return affected && (!limited || belowLimit);
 }
 
-/** An array as given, an empty one when absent, and undefined for any other value. */
-function listOrEmpty(value: unknown): unknown[] | undefined {
-  return Array.isArray(value) ? value : value === undefined ? [] : undefined;
+function optionalList(value: unknown): value is readonly unknown[] | undefined {
+  return value === undefined || Array.isArray(value);
 }
 
 /**
@@ -75,21 +80,21 @@ function listOrEmpty(value: unknown): unknown[] | undefined {
  */
 export function affects(row: Record<string, unknown>, version: string): boolean | undefined {
   const parsed = parseVersion(version);
-  const versions = listOrEmpty(row.versions);
-  const ranges = listOrEmpty(row.ranges);
-  if (parsed === undefined || versions === undefined || ranges === undefined) return undefined;
-  if (versions.includes(version)) return true;
-  if (ranges.length === 0) return versions.length > 0 ? false : undefined;
-  return rangesAffect(parsed, ranges);
+  const { versions, ranges } = row;
+  if (parsed === undefined || !optionalList(versions) || !optionalList(ranges)) return undefined;
+  if (versions?.includes(version)) return true;
+  if (ranges?.length) return rangesAffect(parsed, ranges);
+  return versions?.length ? false : undefined;
 }
 
 function rangesAffect(version: Version, ranges: readonly unknown[]): boolean | undefined {
   let decided = true;
   for (const range of ranges) {
     if (!isKnownRange(range)) return undefined;
-    const result = inRange(version, range.events);
-    if (result === true) return true;
-    if (result === undefined) decided = false;
+    switch (inRange(version, range.events)) {
+      case true: return true;
+      case undefined: decided = false; break;
+    }
   }
   return decided ? false : undefined;
 }

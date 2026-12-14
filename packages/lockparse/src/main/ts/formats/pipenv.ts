@@ -1,25 +1,23 @@
 import { isRecord, readJson } from '../json.js';
 import { locateJsonSpans, pointer } from '../json-spans.js';
-import { exactPythonVersion, pypi, pypiIds, pythonName, tableField } from './python-package.js';
-import { readTomlDocument } from './toml-document.js';
-import { textField } from './toml-values.js';
-import type { TomlValue } from './toml-values.js';
+import { pypi, pypiIds, pythonName } from './python-package.js';
+import { directPackages } from './pipenv-manifest.js';
 import type { LockFormat, LockGraph, LockInput, LockPackage, Loss, PackageSource } from '../model.js';
 
 export const pipenv: LockFormat = { id: 'pipenv', ecosystem: 'pypi', files: ['Pipfile.lock'],
   edges: false, direct: true, licenses: false, integrity: true };
 
-const nativeSections = new Map([['default', 'packages'], ['develop', 'dev-packages']]);
 const locatorKinds = new Map<string, PackageSource>([
   ['git', 'git'], ['hg', 'unknown'], ['svn', 'unknown'], ['bzr', 'unknown'], ['path', 'path'], ['file', 'url'],
 ]);
 
-type CategoryLookup = ReadonlyMap<string, Map<string, Entry>>;
+const manifestLocators = [...locatorKinds.keys(), 'index'];
+
 interface Identity {
   readonly kind: PackageSource;
   readonly key: readonly (string | undefined)[];
 }
-interface Entry {
+export interface Entry {
   readonly name: string;
   readonly version?: string;
   readonly coordinate: Identity;
@@ -91,53 +89,6 @@ function recordHashes(hashes: Set<string>, value: unknown): void {
   }
 }
 
-function getManifest({ path, manifests }: LockInput) {
-  const file = path.slice(0, path.lastIndexOf('/') + 1) + 'Pipfile';
-  if (!manifests || !Object.hasOwn(manifests, file)) return undefined;
-  try {
-    return readTomlDocument(manifests[file]!).root;
-  } catch {
-    // Unreadable companion data cannot establish directness.
-    return undefined;
-  }
-}
-
-function directPackages(input: LockInput, categories: CategoryLookup) {
-  const direct = new Set<Entry>();
-  const manifest = getManifest(input);
-  if (manifest === undefined) return { direct, complete: false };
-  let complete = true;
-  for (const [group, packages] of categories) {
-    const declarations = tableField(manifest, nativeSections.get(group) ?? group);
-    if (declarations === undefined && packages.size) complete = false;
-    complete = addDeclared(direct, packages, declarations ?? []) && complete;
-  }
-  return { direct, complete };
-}
-
-/** Add the locked packages the declarations name; false when one names no matching package. */
-function addDeclared(direct: Set<Entry>, packages: ReadonlyMap<string, Entry>, declarations: Iterable<[string, TomlValue]>): boolean {
-  let complete = true;
-  for (const [name, spec] of declarations) {
-    const locked = packages.get(pythonName(name));
-    if (locked === undefined || !matchesManifest(locked, spec)) complete = false;
-    else direct.add(locked);
-  }
-  return complete;
-}
-
-function matchesManifest(locked: Entry, spec: TomlValue): boolean {
-  const exact = exactPythonVersion(typeof spec === 'string' ? spec : textField(spec, 'version'));
-  if (exact !== undefined && exact !== locked.version) return false;
-  const [locator, address, revision] = locked.coordinate.key;
-  for (const field of [...locatorKinds.keys(), 'index']) {
-    const expected = textField(spec, field);
-    if (expected !== undefined && (locator !== field || address !== expected)) return false;
-  }
-  const reference = textField(spec, 'ref');
-  return reference === undefined || !/^[a-f0-9]{40,64}$/i.test(reference) || revision === reference;
-}
-
 function supportedSpec(spec: unknown): boolean {
   return typeof spec === 'number' && Number.isInteger(spec) && spec >= 1 && spec <= 6;
 }
@@ -151,7 +102,7 @@ export function readPipenv(input: LockInput): LockGraph {
   const { byGroup, packages: raw } = categories(lock, defaultIndex);
   const spans = locateJsonSpans(input.text, new Set(raw.map(pkg => pkg.at)), 2);
   const ids = pypiIds(raw, pkg => pypi(pkg.name, pkg.version), pkg => pkg.coordinate.key);
-  const { direct, complete } = directPackages(input, byGroup);
+  const { direct, complete } = directPackages(input, byGroup, manifestLocators);
   const packages = raw.map((pkg, index): LockPackage => {
     const span = spans.get(pkg.at);
     if (span === undefined) throw new Error('Missing Pipenv package provenance');

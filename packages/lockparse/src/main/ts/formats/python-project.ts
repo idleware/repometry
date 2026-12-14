@@ -30,19 +30,7 @@ export function projectFor(
     if (configuration === undefined) return undefined;
     const projectName = textField(configuration, 'name');
     const id = projectName === undefined ? undefined : pypi(projectName, textField(configuration, 'version'));
-    const declared = [...requirementList(project?.get('dependencies'), kind === 'pdm' ? 'default' : 'main'),
-      ...poetryTable(poetry?.get('dependencies'), 'main'), ...poetryTable(poetry?.get('dev-dependencies'), 'dev')];
-    for (const [group, config] of tableField(poetry, 'group') ?? []) {
-      declared.push(...poetryTable(tableField(config, 'dependencies'), group));
-    }
-    for (const [group, items] of tableField(project, 'optional-dependencies') ?? []) {
-      declared.push(...requirementList(items, kind === 'pdm' ? group : undefined));
-    }
-    if (kind === 'pdm') {
-      for (const [group, items] of tableField(root, 'tool', 'pdm', 'dev-dependencies') ?? []) {
-        declared.push(...requirementList(items, group));
-      }
-    }
+    const declared = namedRequirements(root, project, poetry, kind);
     const groups = dependencyGroups(tableField(root, 'dependency-groups'));
     const dynamic = project?.get('dynamic');
     const complete = groups.complete && (!Array.isArray(dynamic)
@@ -53,6 +41,24 @@ export function projectFor(
   } catch {
     return undefined;
   }
+}
+
+function namedRequirements(root: TomlValue, project: Map<string, TomlValue> | undefined,
+  poetry: Map<string, TomlValue> | undefined, kind: 'poetry' | 'pdm'): DeclaredRequirement[] {
+  const declared = [...requirementList(project?.get('dependencies'), kind === 'pdm' ? 'default' : 'main'),
+    ...poetryTable(poetry?.get('dependencies'), 'main'), ...poetryTable(poetry?.get('dev-dependencies'), 'dev')];
+  for (const [group, config] of tableField(poetry, 'group') ?? []) {
+    declared.push(...poetryTable(tableField(config, 'dependencies'), group));
+  }
+  for (const [group, items] of tableField(project, 'optional-dependencies') ?? []) {
+    declared.push(...requirementList(items, kind === 'pdm' ? group : undefined));
+  }
+  if (kind === 'pdm') {
+    for (const [group, items] of tableField(root, 'tool', 'pdm', 'dev-dependencies') ?? []) {
+      declared.push(...requirementList(items, group));
+    }
+  }
+  return declared;
 }
 
 function requirementList(value: TomlValue | undefined, group?: string): DeclaredRequirement[] {

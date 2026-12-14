@@ -21,11 +21,19 @@ function severity(value: unknown): Score | undefined {
     if (!isRecord(entry) || typeof entry.score !== 'string' || entry.score.length > 512) continue;
     const vector = entry.score.trim();
     const score = cvssScore(vector, entry.type);
-    if (score !== undefined && Number.isFinite(score) && score >= 0 && score <= 10 && (!highest || score > highest.score)) {
-      highest = { vector, score };
-    }
+    if (!validScore(score)) continue;
+    if (highest === undefined || score > highest.score) highest = { vector, score };
   }
   return highest;
+}
+
+function validScore(score: number | undefined): score is number {
+  return score !== undefined && Number.isFinite(score) && score >= 0 && score <= 10;
+}
+
+function higherScore(previous: Score | undefined, candidate: Score | undefined): Score | undefined {
+  if (candidate === undefined || (previous !== undefined && candidate.score <= previous.score)) return previous;
+  return candidate;
 }
 
 function fixedVersions(ranges: unknown): readonly string[] {
@@ -47,8 +55,7 @@ function affectedPackages(affected: unknown): AffectedPackage[] {
     const purl = osvPackageUrl(ecosystem, name);
     if (purl === undefined) continue;
     const previous = packages.get(purl);
-    const score = severity(row.severity);
-    const cvss = score && (!previous?.cvss || score.score > previous.cvss.score) ? score : previous?.cvss;
+    const cvss = higherScore(previous?.cvss, severity(row.severity));
     const fixed = [...new Set([...previous?.fixed ?? [], ...fixedVersions(row.ranges)])];
     packages.set(purl, { purl, fixed, ...(cvss === undefined ? {} : { cvss }) });
   }
@@ -72,8 +79,7 @@ export function trimAdvisory(id: string, value: unknown): AdvisoryRecord {
   const aliases = Array.isArray(value.aliases) ? [...new Set(value.aliases.filter(advisoryId))].sort() : [];
   const summary = typeof value.summary === 'string' ? value.summary.trim().replace(/\s+/g, ' ').slice(0, 1024) : '';
   const affected = affectedPackages(value.affected);
-  const cvss = severity(value.severity) ?? affected.reduce<Score | undefined>((highest, item) =>
-    item.cvss && (!highest || item.cvss.score > highest.score) ? item.cvss : highest, undefined);
+  const cvss = severity(value.severity) ?? affected.reduce<Score | undefined>((highest, item) => higherScore(highest, item.cvss), undefined);
   return {
     id, aliases, ...(advisoryDate(value.published) ? { published: value.published } : {}), modified: value.modified,
     summary: summary || 'Known vulnerability', reference: advisoryReference(value.references) ?? `https://osv.dev/vulnerability/${id}`,

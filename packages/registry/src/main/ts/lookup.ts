@@ -60,31 +60,38 @@ export async function fetchMetadata(resolver: Resolver, coordinate: Coordinate, 
   if (official === undefined) throw new Error('The registry cannot name ' + coordinate.name);
   const url = mirror === undefined ? official : new URL(new URL(official).pathname.slice(1), mirror).href;
   const host = new URL(url).host;
-  const malformed = () => new Error(host + ' returned malformed data');
   const first = await get(url, resolver.text ? 'text' : 'json');
   if (first === undefined) return undefined;
   let body: unknown = resolver.text ? { text: first } : first;
-  if (!isRecord(body)) throw malformed();
+  if (!isRecord(body)) throw malformed(host);
   const next = resolver.follow?.(body);
   if (next !== undefined) {
-    if (!sameOrigin(next, url)) throw malformed();
+    if (!sameOrigin(next, url)) throw malformed(host);
     body = await get(next, 'json');
     if (body === undefined) return undefined;
-    if (!isRecord(body)) throw malformed();
+    if (!isRecord(body)) throw malformed(host);
   }
+  return extractMetadata(resolver, coordinate, body, host);
+}
+
+function extractMetadata(resolver: Resolver, coordinate: Coordinate, body: Record<string, unknown>, host: string): RegistryMetadata | undefined {
   let metadata: RegistryMetadata | undefined;
   try {
     metadata = resolver.extract(body, coordinate);
   } catch {
-    throw malformed();
+    throw malformed(host);
   }
   if (metadata === undefined) return undefined;
   // Keep the order of fields stable, so equal records serialize equally.
   const { license, authors, publishedAt } = metadata;
   const clean = { ...license === undefined ? {} : { license }, ...authors === undefined ? {} : { authors },
     ...publishedAt === undefined ? {} : { publishedAt } };
-  if (!isRegistryMetadata(clean)) throw malformed();
+  if (!isRegistryMetadata(clean)) throw malformed(host);
   return clean;
+}
+
+function malformed(host: string): Error {
+  return new Error(host + ' returned malformed data');
 }
 
 function sameOrigin(url: string, base: string): boolean {

@@ -33,16 +33,18 @@ function name(node: Node): string | undefined {
   const scopes = [simple];
   for (let parent = node.parent; parent; parent = parent.parent) {
     if (classTypes.includes(parent.type) || functionTypes.includes(parent.type)) break;
-    if (parent.type === 'mod_item') {
-      const module = parent.childForFieldName('name')?.text;
-      if (module) scopes.unshift(module);
-    } else if (parent.type === 'impl_item') {
-      const type = parent.childForFieldName('type')?.text;
-      const trait = parent.childForFieldName('trait')?.text;
-      if (type) scopes.unshift(trait ? `<${type} as ${trait}>` : type);
-    }
+    const scope = enclosingScope(parent);
+    if (scope) scopes.unshift(scope);
   }
   return scopes.join('.');
+}
+
+function enclosingScope(node: Node): string | undefined {
+  if (node.type === 'mod_item') return node.childForFieldName('name')?.text;
+  if (node.type !== 'impl_item') return undefined;
+  const type = node.childForFieldName('type')?.text;
+  const trait = node.childForFieldName('trait')?.text;
+  return type && trait ? `<${type} as ${trait}>` : type;
 }
 
 function parameters(node: Node): number {

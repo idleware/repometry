@@ -1,6 +1,7 @@
 import { findingResult, pluginManifestSchema, sourceFile } from '@repometry/core';
 import type { Finding, FindingResult, PluginManifest } from '@repometry/core';
-import { jsonArray, parseDockerfile, rawWords, words } from './dockerfile-parser.js';
+import { parseDockerfile, words } from './dockerfile-parser.js';
+import { isRemoteAdd, variables } from './dockerfile-arguments.js';
 import type { Instruction } from './dockerfile-parser.js';
 import { pipelines, pipesDownloadToShell, runsSudo, runScript, upgradesAllPackages } from './dockerfile-shell.js';
 
@@ -145,18 +146,6 @@ function checkFinalStage(stages: readonly Stage[], escape: string, report: Repor
     'The final stage runs as root because its last USER is root; switch to an unprivileged user.');
 }
 
-function variables(instruction: Instruction, escape: string): { readonly name: string; readonly value: string | undefined }[] {
-  const items = words(instruction.args, escape);
-  if (instruction.keyword === 'ENV' && items[0] !== undefined && !items[0].includes('=')) {
-    const rest = instruction.args.replace(/^\S+\s*/, '');
-    return [{ name: items[0], value: rest === '' ? undefined : words(rest, escape).join(' ') }];
-  }
-  return items.map(item => {
-    const at = item.indexOf('=');
-    return at < 0 ? { name: item, value: undefined } : { name: item.slice(0, at), value: item.slice(at + 1) };
-  });
-}
-
 function isSecretName(name: string): boolean {
   const normalized = name.replace(/([a-z0-9])([A-Z])/g, '$1_$2').replace(/[^A-Za-z0-9]+/g, '_').toUpperCase();
   const last = normalized.slice(normalized.lastIndexOf('_') + 1);
@@ -212,13 +201,4 @@ function effectiveUser(stages: readonly Stage[], index: number): { readonly user
   if (user !== undefined) return { user };
   if (stage.parent !== undefined) return effectiveUser(stages, stage.parent);
   return stage.image === undefined ? {} : { image: stage.image };
-}
-
-function isRemoteAdd(args: string, escape: string): boolean {
-  const flags = rawWords(args);
-  const firstSource = flags.findIndex(word => !word.startsWith('--'));
-  if (flags.slice(0, firstSource < 0 ? flags.length : firstSource).some(flag => flag.startsWith('--checksum'))) return false;
-  const rest = args.replace(/^(?:--\S+\s+)*/, '');
-  const items = (rest.startsWith('[') ? jsonArray(rest) : undefined) ?? words(rest, escape);
-  return items.slice(0, -1).some(source => /^https?:\/\//i.test(source));
 }

@@ -34,18 +34,19 @@ async function localProject(path: string, root: string | undefined): Promise<str
   return canonical === undefined ? undefined : join(canonical, dirname(path));
 }
 
+const globalReaders = new Map([
+  ['cargo', cargoPackageReader], ['nuget', nugetPackageReader], ['gradle', mavenPackageReader], ['dart', pubPackageReader],
+]);
+const localReaders = new Map([
+  ['bundler', gemPackageReader], ['mix', hexPackageReader], ['swift', swiftPackageReader],
+  ['poetry', pythonPackageReader], ['pipenv', pythonPackageReader], ['uv', pythonPackageReader], ['pdm', pythonPackageReader],
+]);
+
 async function packageReader(format: string, path: string, root: string | undefined): Promise<PackageReader | undefined> {
-  switch (format) {
-    case 'cargo': return cargoPackageReader();
-    case 'nuget': return nugetPackageReader();
-    case 'gradle': return mavenPackageReader();
-    case 'dart': return pubPackageReader();
-    case 'bundler': return gemPackageReader(await localProject(path, root));
-    case 'mix': return hexPackageReader(await localProject(path, root));
-    case 'swift': return swiftPackageReader(await localProject(path, root));
-    case 'poetry': case 'pipenv': case 'uv': case 'pdm': return pythonPackageReader(await localProject(path, root));
-    default: return undefined;
-  }
+  const global = globalReaders.get(format);
+  if (global !== undefined) return global();
+  const local = localReaders.get(format);
+  return local === undefined ? undefined : local(await localProject(path, root));
 }
 
 export async function packageStoreLicenses(format: string, path: string, root: string | undefined,

@@ -18,9 +18,12 @@ export function runScript({ args: raw, heredocs }: Instruction): string {
     }
   }
   const items = rawWords(args);
-  const isMarker = (word: string | undefined): boolean => word !== undefined && /^\d*<<-?[^<]+$/.test(word);
   const feedsShell = isMarker(items[0]) || (shells.has(basename(items[0] ?? '')) && items.some(isMarker));
   return feedsShell ? [args, ...heredocs].join('\n') : args;
+}
+
+function isMarker(word: string | undefined): boolean {
+  return word !== undefined && /^\d*<<-?[^<]+$/.test(word);
 }
 
 /** Split a shell script into pipelines of commands, each a list of unquoted words; comments are dropped. */
@@ -77,20 +80,27 @@ class PipelineReader {
     const { script } = this;
     const char = script[index]!;
     const next = script[index + 1];
-    if (char === '\\') return this.escaped(index);
-    if (char === '"' || char === "'") {
-      this.quote = char;
-      this.started = true;
-    } else if (char === '#' && !this.started) {
-      const end = script.indexOf('\n', index + 1);
-      return (end === -1 ? script.length : end) - 1;
-    } else if (char === '\n' || char === ';') {
-      this.endPipeline();
-    } else if (isControlOperator(char, script[index - 1], next)) {
-      return this.operator(char, next, index);
-    } else if (/\s|[()]/.test(char)) {
-      this.endWord();
-    } else {
+    switch (char) {
+      case '\\': return this.escaped(index);
+      case '"':
+      case "'":
+        this.quote = char;
+        this.started = true;
+        return index;
+      case '#':
+        if (!this.started) return commentEnd(script, index);
+        break;
+      case '\n':
+      case ';':
+        this.endPipeline();
+        return index;
+      case '&':
+      case '|':
+        if (isPipelineBoundary(script[index - 1], next)) return this.operator(char, next, index);
+        break;
+    }
+    if (/\s|[()]/.test(char)) this.endWord();
+    else {
       this.word += char;
       this.started = true;
     }
@@ -117,8 +127,13 @@ class PipelineReader {
   }
 }
 
-function isControlOperator(char: string, previous: string | undefined, next: string | undefined): boolean {
-  return (char === '&' || char === '|') && previous !== '>' && previous !== '<' && next !== '>';
+function commentEnd(script: string, index: number): number {
+  const end = script.indexOf('\n', index + 1);
+  return (end === -1 ? script.length : end) - 1;
+}
+
+function isPipelineBoundary(previous: string | undefined, next: string | undefined): boolean {
+  return previous !== '>' && previous !== '<' && next !== '>';
 }
 
 /** Resolve the executed program, skipping variable assignments and wrappers such as sudo or env with their options. */
@@ -134,12 +149,16 @@ function command(items: readonly string[]): { readonly name: string | undefined;
     const name = basename(word);
     if (!prefixes.has(name)) return { name, args: items.slice(index + 1), sudo };
     if (name === 'sudo') sudo = true;
-    index++;
-    while (index < items.length && items[index]!.startsWith('-') && items[index] !== '-') {
-      index += prefixOptionsWithValues.has(items[index]!) ? 2 : 1;
-    }
+    index = skipPrefixOptions(items, index + 1);
   }
   return { name: undefined, args: [], sudo };
+}
+
+function skipPrefixOptions(items: readonly string[], index: number): number {
+  while (index < items.length && items[index]!.startsWith('-') && items[index] !== '-') {
+    index += prefixOptionsWithValues.has(items[index]!) ? 2 : 1;
+  }
+  return index;
 }
 
 export function pipesDownloadToShell(pipeline: readonly string[][]): boolean {

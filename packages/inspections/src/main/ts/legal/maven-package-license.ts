@@ -54,7 +54,7 @@ function pomLicense(text: string, group: string, name: string, version: string):
         const field = parents.at(-1);
         if (parents.length === 4 && parents[1] === 'licenses' && parents[2] === 'license' && (field === 'name' || field === 'url')) {
           licenses.at(-1)![field] += value;
-        } else if ((parents.length === 2 || parents.length === 3 && parents[1] === 'parent')
+        } else if (isCoordinateContext(parents)
           && (field === 'groupId' || field === 'artifactId' || field === 'version')) {
           const key = parents.length === 2 ? field : 'parent:' + field;
           coordinates.set(key, (coordinates.get(key) ?? '') + value);
@@ -70,4 +70,8 @@ function pomLicense(text: string, group: string, name: string, version: string):
   const ids = licenses.map(({ name, url }) => spdxFromPomLicense(name, url));
   if (!ids.every(id => id !== undefined)) return undefined;
   return [...new Set(ids)].sort().join(' OR ') || undefined;
+}
+
+function isCoordinateContext(parents: readonly string[]): boolean {
+  return parents.length === 2 || (parents.length === 3 && parents[1] === 'parent');
 }

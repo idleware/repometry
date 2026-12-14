@@ -1,10 +1,9 @@
-import { randomUUID } from 'node:crypto';
-import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { cacheRoot, advisoryDate, advisoryId, repometryUserAgent } from '@repometry/core/internal/dependencies.js';
 import type { AdvisoryRecord } from '@repometry/core/internal/dependencies.js';
 import { isRecord, digest } from '@repometry/core/internal/inputs.js';
 import { affects } from './go-versions.js';
+import { readCopy, writeCopy, type Copy, type Meta } from './go-cache.js';
 import { boundedBytes, ResponseTooLarge } from './osv.js';
 import { trimAdvisory } from './record.js';
 import { zipEntries } from './zip.js';
@@ -27,18 +26,6 @@ export interface GoDatabaseOptions {
   readonly now?: () => number;
   /** Receives the line that announces a full download. */
   readonly notify?: (message: string) => void;
-}
-
-interface Meta {
-  readonly digest: string;
-  readonly fetchedAt: string;
-  readonly etag?: string;
-  readonly lastModified?: string;
-}
-
-interface Copy {
-  readonly meta: Meta;
-  readonly bytes: Buffer;
 }
 
 interface Advisory {
@@ -182,55 +169,23 @@ function databaseUrl(value: string): URL {
   } catch {
     throw new Error('Expected an HTTPS URL for OSV\'s Go database');
   }
-  const loopback = ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname);
-  if ((url.protocol !== 'https:' && !(url.protocol === 'http:' && loopback))
-    || url.username || url.password || url.href.includes('?') || url.href.includes('#')) {
+  if (!databaseProtocol(url) || url.username || url.password || hasUrlSuffix(url)) {
     throw new Error('Expected an HTTPS URL for OSV\'s Go database without credentials, query or fragment');
   }
   return url;
+}
+
+function databaseProtocol(url: URL): boolean {
+  if (url.protocol === 'https:') return true;
+  return url.protocol === 'http:' && ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname);
+}
+
+function hasUrlSuffix(url: URL): boolean {
+  return url.href.includes('?') || url.href.includes('#');
 }
 
 function validators(headers: Headers): { etag?: string; lastModified?: string } {
   const etag = headers.get('etag');
   const lastModified = headers.get('last-modified');
   return { ...etag === null ? {} : { etag }, ...lastModified === null ? {} : { lastModified } };
-}
-
-function isMeta(value: unknown): value is Meta {
-  return isRecord(value) && typeof value.digest === 'string' && advisoryDate(value.fetchedAt)
-    && (value.etag === undefined || typeof value.etag === 'string')
-    && (value.lastModified === undefined || typeof value.lastModified === 'string');
-}
-
-/** The cached copy, or undefined when it is missing or its bytes are not the ones its metadata names. */
-async function readCopy(directory: string): Promise<Copy | undefined> {
-  try {
-    const meta: unknown = JSON.parse(await readFile(join(directory, 'all.json'), 'utf8'));
-    if (!isMeta(meta)) return undefined;
-    const bytes = await readFile(join(directory, 'all.zip'));
-    return digest(bytes) === meta.digest ? { meta, bytes } : undefined;
-  } catch {
-    return undefined;
-  }
-}
-
-async function writeCopy(directory: string, { meta, bytes }: Copy, changed: boolean): Promise<void> {
-  try {
-    await mkdir(directory, { recursive: true });
-    if (changed) await writeAtomic(join(directory, 'all.zip'), bytes);
-    await writeAtomic(join(directory, 'all.json'), JSON.stringify(meta) + '\n');
-  } catch {
-    // The cache only saves downloads. A run that cannot write it still has the export it read.
-  }
-}
-
-async function writeAtomic(path: string, data: Buffer | string): Promise<void> {
-  const temporary = `${path}.${randomUUID()}.tmp`;
-  try {
-    await writeFile(temporary, data, { flag: 'wx' });
-    await rename(temporary, path);
-  } catch (error) {
-    await rm(temporary, { force: true }).catch(() => {});
-    throw error;
-  }
 }

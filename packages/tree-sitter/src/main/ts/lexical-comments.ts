@@ -7,6 +7,45 @@ type Form = Literal | Comment;
 type Frame = { readonly form: Literal; readonly dollars: number } | { depth: number };
 
 export function lexicalComments(text: string, syntax: LanguageSyntax, shebang: boolean): Span[] {
+  const byStart = indexForms(syntax);
+  const frames: Frame[] = [];
+  const comments: Span[] = [];
+  const first = text.charCodeAt(0) === 0xfeff ? 1 : 0;
+  let index = first;
+  if (shebang && text.startsWith('#!', first)) {
+    index = lineEnd(text, first + 2);
+    comments.push({ start: first, end: index });
+  }
+
+  while (index < text.length) {
+    const frame = frames.at(-1);
+    if (frame !== undefined && 'form' in frame) {
+      index = readLiteral(text, index, frame, frames);
+      continue;
+    }
+    const char = text[index]!;
+    const start = index;
+    const form = byStart.get(char)?.find(value => text.startsWith(value.quote, start));
+    switch (form?.kind) {
+      case 'comment':
+        index = readComment(form, text, index, comments, syntax.nestedBlockComments);
+        continue;
+      case 'string':
+        frames.push({ form, dollars: 1 });
+        index += form.quote.length;
+        continue;
+    }
+    if (char === '$') {
+      index = readDollarPrefix(text, index, byStart, frames);
+      continue;
+    }
+    if (frame !== undefined) readBrace(frame, char, frames);
+    index++;
+  }
+  return comments;
+}
+
+function indexForms(syntax: LanguageSyntax): ReadonlyMap<string, Form[]> {
   const forms: Form[] = [
     ...(syntax.lineComments ?? []).map(quote => ({ kind: 'comment' as const, quote })),
     ...(syntax.blockComments ?? []).map(([quote, end]) => ({ kind: 'comment' as const, quote, end })),
@@ -20,47 +59,33 @@ export function lexicalComments(text: string, syntax: LanguageSyntax, shebang: b
     matches.push(form);
     byStart.set(start, matches);
   }
-  const frames: Frame[] = [];
-  const comments: Span[] = [];
-  const first = text.charCodeAt(0) === 0xfeff ? 1 : 0;
-  let index = first;
-  if (shebang && text.startsWith('#!', first)) {
-    index = lineEnd(text, first + 2);
-    comments.push({ start: first, end: index });
-  }
+  return byStart;
+}
 
-  while (index < text.length) {
-    const frame = frames.at(-1);
-    if (frame && 'form' in frame) {
-      index = readLiteral(text, index, frame, frames);
-      continue;
-    }
+function readComment(form: Comment, text: string, start: number, comments: Span[], nested?: boolean): number {
+  const body = start + form.quote.length;
+  const end = form.end === undefined ? lineEnd(text, body) : blockEnd(text, body, form.quote, form.end, nested);
+  comments.push({ start, end });
+  return end;
+}
 
-    const start = index;
-    const char = text[start]!;
-    const form = byStart.get(char)?.find(value => text.startsWith(value.quote, start));
-    if (form?.kind === 'comment') {
-      const body = start + form.quote.length;
-      index = form.end === undefined ? lineEnd(text, body) : blockEnd(text, body, form.quote, form.end, syntax.nestedBlockComments);
-      comments.push({ start, end: index });
-    } else if (form?.kind === 'string') {
-      frames.push({ form, dollars: 1 });
-      index += form.quote.length;
-    } else if (char === '$') {
-      index = runEnd(text, start, char);
-      const prefixed = byStart.get(text[index]!)?.find(value => value.kind === 'string' && value.dollarInterpolation
-        && text.startsWith(value.quote, index));
-      if (prefixed?.kind === 'string' && index - start > 1) {
-        frames.push({ form: prefixed, dollars: index - start });
-        index += prefixed.quote.length;
-      }
-    } else {
-      if (frame && char === '{') frame.depth++;
-      if (frame && char === '}' && --frame.depth === 0) frames.pop();
-      index++;
-    }
+function readDollarPrefix(text: string, start: number, byStart: ReadonlyMap<string, Form[]>, frames: Frame[]): number {
+  const index = runEnd(text, start, '$');
+  const dollars = index - start;
+  if (dollars <= 1) return index;
+  const forms = byStart.get(text[index]!);
+  if (forms === undefined) return index;
+  for (const form of forms) {
+    if (form.kind !== 'string' || !form.dollarInterpolation || !text.startsWith(form.quote, index)) continue;
+    frames.push({ form, dollars });
+    return index + form.quote.length;
   }
-  return comments;
+  return index;
+}
+
+function readBrace(frame: { depth: number }, char: string, frames: Frame[]): void {
+  if (char === '{') frame.depth++;
+  if (char === '}' && --frame.depth === 0) frames.pop();
 }
 
 function readLiteral(text: string, index: number, { form, dollars }: Extract<Frame, { form: Literal }>, frames: Frame[]): number {
@@ -71,21 +96,22 @@ function readLiteral(text: string, index: number, { form, dollars }: Extract<Fra
   }
   if (!form.raw && char === '\\' && (form.multiline || !isLineEnd(text[index + 1]))) return index + 2;
   const end = form.end ?? form.quote;
-  if (text.startsWith(end, index)) {
-    const next = index + end.length;
-    if (form.doubleEnd && text.startsWith(end, next)) return next + end.length;
-    frames.pop();
-    return form.dollarInterpolation && form.raw && end === '"""' ? runEnd(text, index, '"') : next;
-  }
-  if (form.dollarInterpolation && char === '$') {
-    const after = runEnd(text, index, '$');
-    if (after - index >= dollars && text[after] === '{') {
-      frames.push({ depth: 1 });
-      return after + 1;
-    }
-    return after;
-  }
-  return index + 1;
+  if (text.startsWith(end, index)) return closeLiteral(form, text, index, end, frames);
+  return form.dollarInterpolation && char === '$' ? interpolate(text, index, dollars, frames) : index + 1;
+}
+
+function closeLiteral(form: Literal, text: string, index: number, end: string, frames: Frame[]): number {
+  const next = index + end.length;
+  if (form.doubleEnd && text.startsWith(end, next)) return next + end.length;
+  frames.pop();
+  return form.dollarInterpolation && form.raw && end === '"""' ? runEnd(text, index, '"') : next;
+}
+
+function interpolate(text: string, index: number, dollars: number, frames: Frame[]): number {
+  const after = runEnd(text, index, '$');
+  if (after - index < dollars || text[after] !== '{') return after;
+  frames.push({ depth: 1 });
+  return after + 1;
 }
 
 function runEnd(text: string, index: number, char: string): number {

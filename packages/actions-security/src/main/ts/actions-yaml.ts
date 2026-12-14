@@ -2,9 +2,9 @@
 // plain, quoted and block scalars, single-line or multi-line flow collections, comments, anchors and aliases.
 // Every node keeps the line it starts on, and scalars keep their source lines so expressions can be located.
 
-import { FlowReader } from './actions-yaml-flow.js';
-import { balanced, closing, cook, unescape } from './actions-yaml-scalar.js';
-import { scalar, type Entry, type Fragment, type Mapping, type Scalar, type Sequence, type YamlNode } from './actions-yaml-node.js';
+import { unescape } from './actions-yaml-scalar.js';
+import { indentOf, YamlScalarReader } from './actions-yaml-multiline.js';
+import { scalar, type Entry, type Mapping, type Sequence, type YamlNode } from './actions-yaml-node.js';
 
 export { entriesOf, entryOf, itemsOf, textOf, valueOf } from './actions-yaml-node.js';
 export type { Entry, Scalar, YamlNode } from './actions-yaml-node.js';
@@ -22,18 +22,8 @@ function isItem(text: string): boolean {
   return /^-(?:\s|$)/.test(text);
 }
 
-function indentOf(raw: string): number {
-  return raw.length - raw.trimStart().length;
-}
-
-class YamlReader {
-  private position = 0;
+class YamlReader extends YamlScalarReader {
   private readonly anchors = new Map<string, YamlNode>();
-  private readonly lines: string[];
-
-  constructor(text: string) {
-    this.lines = text.split(/\r\n|\r|\n/);
-  }
 
   read(): YamlNode {
     return this.node(-1) ?? scalar('', 1);
@@ -121,74 +111,6 @@ class YamlReader {
     if (mapValue && next !== undefined && next.indent === owner && isItem(next.text)) return this.sequence(owner, next.line);
     return scalar('', line);
   }
-
-  private block(header: string, owner: number, line: number): Scalar {
-    const explicit = Number(/[1-9]/.exec(header)?.[0] ?? 0);
-    let indent = explicit > 0 ? Math.max(owner, 0) + explicit : undefined;
-    const fragments: Fragment[] = [];
-    let last = -1;
-    for (let index = this.position; index < this.lines.length; index++) {
-      const raw = this.lines[index]!;
-      if (raw.trim() === '') continue;
-      const depth = indentOf(raw);
-      if (indent === undefined && depth > owner) indent = depth;
-      if (indent === undefined || depth < indent) break;
-      if (last >= 0) for (let blank = last + 1; blank < index; blank++) fragments.push({ text: '', line: blank + 1 });
-      fragments.push({ text: raw.slice(indent), line: index + 1 });
-      last = index;
-    }
-    if (last >= 0) this.position = last + 1;
-    const joined = fragments.map(fragment => fragment.text).join('\n');
-    return scalar(header.startsWith('|') ? joined : joined.replace(/([^\n])\n(?=\S)/g, '$1 '), line, fragments);
-  }
-
-  private plain(text: string, owner: number, line: number): Scalar {
-    const first = uncomment(text);
-    const fragments: Fragment[] = [{ text: first.text, line }];
-    for (let ended = first.commented; !ended;) {
-      let index = this.position;
-      while (index < this.lines.length && this.lines[index]!.trim() === '') index++;
-      const raw = this.lines[index];
-      if (raw === undefined || indentOf(raw) <= owner || raw.trim().startsWith('#')) break;
-      const next = uncomment(raw.trim());
-      fragments.push({ text: next.text, line: index + 1 });
-      this.position = index + 1;
-      ended = next.commented;
-    }
-    return scalar(fragments.map(fragment => fragment.text).join(' '), line, fragments);
-  }
-
-  private quoted(text: string, owner: number, line: number): Scalar {
-    const quote = text[0]!;
-    const fragments: Fragment[] = [{ text, line }];
-    let source = text.slice(1);
-    let close = closing(source, quote);
-    while (close < 0 && this.position < this.lines.length) {
-      const raw = this.lines[this.position]!;
-      if (raw.trim() !== '' && indentOf(raw) <= owner) break;
-      this.position++;
-      fragments.push({ text: raw.trim(), line: this.position });
-      source += `\n${raw.trim()}`;
-      close = closing(source, quote);
-    }
-    return scalar(cook(close < 0 ? source : source.slice(0, close), quote), line, fragments);
-  }
-
-  private flow(text: string, owner: number, line: number): YamlNode {
-    let source = text;
-    while (!balanced(source) && this.position < this.lines.length) {
-      const raw = this.lines[this.position]!;
-      if (raw.trim() !== '' && indentOf(raw) <= owner) break;
-      source += `\n${raw}`;
-      this.position++;
-    }
-    return new FlowReader(source, line).read();
-  }
-}
-
-function uncomment(text: string): { readonly text: string; readonly commented: boolean } {
-  const comment = /(?:^|[ \t])#/.exec(text);
-  return comment ? { text: text.slice(0, comment.index).trimEnd(), commented: true } : { text: text.trimEnd(), commented: false };
 }
 
 export function readYaml(text: string): YamlNode {

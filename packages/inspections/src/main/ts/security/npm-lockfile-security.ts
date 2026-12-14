@@ -39,17 +39,25 @@ export function yarnLockHits(text: string): Hit[] {
   for (const [index, line] of text.split(/\r?\n/).entries()) {
     if (line.trim() === '' || line.startsWith('#')) continue;
     if (!/^\s/.test(line)) {
-      name = line.endsWith(':') && !line.startsWith('__metadata') ? selectorName(line.slice(0, -1)) : undefined;
+      name = yarnHeader(line);
       continue;
     }
-    const field = name === undefined ? null : /^ {2}(?:resolved|resolution:)\s+(.+?)\s*$/.exec(line);
-    const url = field ? urlIn(unquote(field[1]!)) : undefined;
-    if (url === undefined) continue;
-    for (const { rule, level, says } of registryIssues(url)) {
-      hits.push({ rule, level, message: `Package ${name} ${says}.`, line: index + 1 });
-    }
+    if (name !== undefined) addYarnEntryHits(hits, name, line, index + 1);
   }
   return hits;
+}
+
+function yarnHeader(line: string): string | undefined {
+  return line.endsWith(':') && !line.startsWith('__metadata') ? selectorName(line.slice(0, -1)) : undefined;
+}
+
+function addYarnEntryHits(hits: Hit[], name: string, line: string, number: number): void {
+  const field = /^ {2}(?:resolved|resolution:)\s+(.+?)\s*$/.exec(line);
+  const url = field ? urlIn(unquote(field[1]!)) : undefined;
+  if (url === undefined) return;
+  for (const { rule, level, says } of registryIssues(url)) {
+    hits.push({ rule, level, message: `Package ${name} ${says}.`, line: number });
+  }
 }
 
 /** The package name of a yarn.lock entry header such as `"@scope/name@^1.0.0", "@scope/name@^1.1.0"`. */
@@ -69,7 +77,7 @@ export function pnpmLockHits(text: string): Hit[] {
   for (const [index, line] of text.split(/\r?\n/).entries()) {
     if (line.trim() === '' || line.trimStart().startsWith('#')) continue;
     if (!/^\s/.test(line)) {
-      hits.push(...pnpmEntryHits(entry));
+      addPnpmEntryHits(hits, entry);
       entry = undefined;
       section = line.slice(0, Math.max(0, line.indexOf(':')));
       continue;
@@ -77,22 +85,22 @@ export function pnpmLockHits(text: string): Hit[] {
     if (section !== 'packages') continue;
     const header = /^ {2}(\S.*?):\s*$/.exec(line);
     if (header) {
-      hits.push(...pnpmEntryHits(entry));
+      addPnpmEntryHits(hits, entry);
       entry = { name: pnpmName(unquote(header[1]!)), issues: [] };
       block = false;
       continue;
     }
     block = pnpmEntryLine(entry, line, index + 1, block);
   }
-  hits.push(...pnpmEntryHits(entry));
+  addPnpmEntryHits(hits, entry);
   return hits;
 }
 
-function pnpmEntryHits(entry: PnpmEntry | undefined): Hit[] {
-  if (!entry) return [];
-  return entry.issues.map(({ rule, level, says, line }) => ({
-    rule, level, message: `Package ${entry.name} ${says}.`, line,
-  }));
+function addPnpmEntryHits(hits: Hit[], entry: PnpmEntry | undefined): void {
+  if (entry === undefined) return;
+  for (const { rule, level, says, line } of entry.issues) {
+    hits.push({ rule, level, message: `Package ${entry.name} ${says}.`, line });
+  }
 }
 
 function pnpmEntryLine(entry: PnpmEntry | undefined, line: string, lineNumber: number, block: boolean): boolean {

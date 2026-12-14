@@ -57,10 +57,7 @@ export const npmSupplyChain = {
           if (path.split('/').includes('node_modules')) return { measurements: [], findings: [] };
           const name = path.slice(path.lastIndexOf('/') + 1);
           const text = new TextDecoder().decode(bytes);
-          const hits = name === 'package.json' ? jsonHits(name, text, manifestHits)
-            : name === 'package-lock.json' || name === 'npm-shrinkwrap.json' ? jsonHits(name, text, packageLockHits)
-              : name === 'yarn.lock' ? yarnLockHits(text)
-                : name === 'pnpm-lock.yaml' ? pnpmLockHits(text) : [];
+          const hits = hitsInFile(name, text);
           return { measurements: [], findings: capped(path, name, hits) };
         },
       }],
@@ -68,6 +65,17 @@ export const npmSupplyChain = {
   }, { tool: tool, category: 'dependency' }),
   claims: { globs: paths },
 };
+
+function hitsInFile(name: string, text: string): Hit[] {
+  switch (name) {
+    case 'package.json': return jsonHits(name, text, manifestHits);
+    case 'package-lock.json':
+    case 'npm-shrinkwrap.json': return jsonHits(name, text, packageLockHits);
+    case 'yarn.lock': return yarnLockHits(text);
+    case 'pnpm-lock.yaml': return pnpmLockHits(text);
+    default: return [];
+  }
+}
 
 function capped(path: string, name: string, hits: readonly Hit[]): Finding[] {
   const byLine = [...hits].sort((left, right) => (left.line ?? 0) - (right.line ?? 0));
@@ -144,15 +152,14 @@ function specHit(name: string, spec: string): Omit<JsonHit, 'at'> | undefined {
 
 function remoteSpecHit(name: string, spec: string, shown: string, protocol: string | undefined): Omit<JsonHit, 'at'> | undefined {
   const git = isGitSpec(spec, protocol);
-  const tarball = !git && protocol === 'https';
-  if (!git && !tarball) return undefined;
+  if (!git && protocol !== 'https') return undefined;
   const commit = /#([0-9a-f]{40})$/i.exec(spec)?.[1]
-    ?? (tarball ? /^[^?#]*\/([0-9a-f]{40})(?:\.(?:tar\.gz|tgz|zip))?(?:[/?#]|$)/i.exec(spec)?.[1] : undefined);
+    ?? (!git ? /^[^?#]*\/([0-9a-f]{40})(?:\.(?:tar\.gz|tgz|zip))?(?:[/?#]|$)/i.exec(spec)?.[1] : undefined);
   if (commit) {
     return { rule: 'dependency-from-url', level: 'low',
       message: `Dependency ${name} bypasses the registry but is pinned to commit ${commit.slice(0, 12)} of ${shown}.` };
   }
-  if (tarball && registryHosts.has(host(spec))) {
+  if (!git && registryHosts.has(host(spec))) {
     return { rule: 'dependency-from-url', level: 'low',
       message: `Dependency ${name} names a registry tarball URL instead of a version range: ${shown}.` };
   }
@@ -161,9 +168,9 @@ function remoteSpecHit(name: string, spec: string, shown: string, protocol: stri
 }
 
 function isGitSpec(spec: string, protocol: string | undefined): boolean {
-  return Boolean(protocol?.startsWith('git+') || /^(?:github|gitlab|bitbucket|gist):/i.test(spec)
-    || /^[\w.-]+@[\w.-]+:(?!\/\/)/.test(spec) || isGitHubShorthand(spec)
-    || (protocol === 'https' && (/\.git(?:#|$)/i.test(spec) || hostedRepository.test(spec))));
+  if (protocol?.startsWith('git+') || /^(?:github|gitlab|bitbucket|gist):/i.test(spec)) return true;
+  if (/^[\w.-]+@[\w.-]+:(?!\/\/)/.test(spec) || isGitHubShorthand(spec)) return true;
+  return protocol === 'https' && (/\.git(?:#|$)/i.test(spec) || hostedRepository.test(spec));
 }
 
 /** npm reads `owner/repo` and `owner/repo#ref` as GitHub repositories; paths start with `.`, `/` or `~/`. */

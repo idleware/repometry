@@ -15,10 +15,10 @@ function escapeGoPath(value: string): string {
 }
 
 function eligible({ name, version, source, integrity, license }: LockPackage): boolean {
-  return source !== 'path' && license === undefined && version !== undefined
-    && /^v\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?(?:\+incompatible)?$/.test(version)
-    && integrity !== undefined && /^h1:[A-Za-z0-9+/]{43}=$/.test(integrity)
-    && name.split('/').every(part => part !== '.' && part !== '..' && /^[A-Za-z0-9._~-]+$/.test(part));
+  if (source === 'path' || license !== undefined || version === undefined) return false;
+  if (!/^v\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?(?:\+incompatible)?$/.test(version)) return false;
+  if (integrity === undefined || !/^h1:[A-Za-z0-9+/]{43}=$/.test(integrity)) return false;
+  return name.split('/').every(part => part !== '.' && part !== '..' && /^[A-Za-z0-9._~-]+$/.test(part));
 }
 
 async function moduleCache(): Promise<string | undefined> {
