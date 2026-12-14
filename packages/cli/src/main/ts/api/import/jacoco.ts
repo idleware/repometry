@@ -70,26 +70,29 @@ export function jacocoToLcov(text: string, input: string, { snapshot }: Coverage
       branches: total ? { covered: coveredBranches, total } : undefined });
   }
 
+  function readClass(attributes: ReadonlyMap<string, string>, line: number) {
+    const name = methodPart(attributes.get('name'), 'class name', line, invalid);
+    const filename = attributes.get('sourcefilename');
+    return { name, source: filename === undefined ? undefined : source(filename, line) };
+  }
+
+  function readMethod(ownerName: string, attributes: ReadonlyMap<string, string>, line: number) {
+    const key = ownerName + '.' + methodPart(attributes.get('name'), 'method name', line, invalid)
+      + methodPart(attributes.get('desc'), 'method descriptor', line, invalid);
+    return { key, number: count(attributes, 'line', line, invalid) };
+  }
+
   readXml(text, 'report', invalid, {
     open(name, attributes, parents, line) {
       const parent = parents.at(-1);
-      if (name === 'package' && (parent === 'report' || parent === 'group') && parents.slice(1).every(tag => tag === 'group')) {
-        const path = attributes.get('name');
-        if (path === undefined || path !== '' && !path.split('/').every(pathComponent)) invalid(line, 'invalid package path');
-        directory = path;
+      if (name === 'package') {
+        directory = packageDirectory(attributes, parents, line, invalid) ?? directory;
+        return;
       }
       if (directory === undefined) return;
       if (name === 'sourcefile' && parent === 'package') sourceFile = source(attributes.get('name'), line);
-      if (name === 'class' && parent === 'package') {
-        const className = methodPart(attributes.get('name'), 'class name', line, invalid);
-        const filename = attributes.get('sourcefilename');
-        owner = { name: className, source: filename === undefined ? undefined : source(filename, line) };
-      }
-      if (name === 'method' && parent === 'class' && owner?.source) {
-        const key = owner.name + '.' + methodPart(attributes.get('name'), 'method name', line, invalid)
-          + methodPart(attributes.get('desc'), 'method descriptor', line, invalid);
-        method = { key, number: count(attributes, 'line', line, invalid) };
-      }
+      if (name === 'class' && parent === 'package') owner = readClass(attributes, line);
+      if (name === 'method' && parent === 'class' && owner?.source) method = readMethod(owner.name, attributes, line);
       if (name === 'counter' && parent === 'method' && attributes.get('type') === 'METHOD' && owner?.source && method?.number) {
         const { key, number } = method;
         recordMethod(owner.source, key, number, attributes, line);
@@ -107,6 +110,15 @@ export function jacocoToLcov(text: string, input: string, { snapshot }: Coverage
     text() {},
   });
   return renderCoverage(files);
+}
+
+function packageDirectory(attributes: ReadonlyMap<string, string>, parents: readonly string[], line: number, invalid: Invalid) {
+  const parent = parents.at(-1);
+  if (parent !== 'report' && parent !== 'group') return undefined;
+  if (!parents.slice(1).every(tag => tag === 'group')) return undefined;
+  const path = attributes.get('name');
+  if (path === undefined || path !== '' && !path.split('/').every(pathComponent)) invalid(line, 'invalid package path');
+  return path;
 }
 
 function pathComponent(value: string): boolean {

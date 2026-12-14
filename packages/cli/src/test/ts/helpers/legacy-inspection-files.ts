@@ -48,35 +48,19 @@ async function writeInspectionDrafts(text: string, newestFirst: AsyncIterable<In
   const references = new Map<string, string>();
   const index = `details/paths-${digest(text)}.txt`;
   const written = new Set<string>();
-  // An anchor's records are compared with up to eight later ones.
-  const serialized = new WeakMap<object, string>();
-  const stringify = (value: unknown): string | undefined => {
-    if (typeof value !== 'object' || value === null) return JSON.stringify(value);
-    let json = serialized.get(value);
-    if (json === undefined) {
-      json = JSON.stringify(value);
-      serialized.set(value, json);
-    }
-    return json;
-  };
+  const stringify = cachedStringify();
   let positions: number | undefined;
   let span: number | undefined;
-  let previous: InspectionRecords | undefined;
+  let first = true;
   let anchor: Anchor | undefined;
   let offset = 0;
   let frameBytes = 0;
   for await (const { sha, records } of newestFirst) {
-    if (previous === undefined) await write(index, Buffer.from(text));
-    let bytes: Buffer | undefined;
+    if (first) await write(index, Buffer.from(text));
+    first = false;
     const anchored = (offset + 1) % anchorSpacing === 0;
-    if (anchor !== undefined && (!anchored || anchor.chain.length < maxInspectionLinks)) {
-      const { set, drop } = recordChanges(anchor.records, records, stringify);
-      const packed = packedInspectionFile(sha, index, set, { chain: [...anchor.chain], drop });
-      const change = Buffer.from(JSON.stringify(packed) + '\n');
-      if (anchor.bytes + change.length <= frameBytes) {
-        bytes = change;
-      }
-    }
+    let bytes = anchor && (!anchored || anchor.chain.length < maxInspectionLinks)
+      ? changeFile(anchor, { sha, records }, index, stringify, frameBytes) : undefined;
     const path = (data: Buffer) => `details/${sha}-${digest(data)}.json`;
     if (bytes !== undefined) {
       offset++;
@@ -86,31 +70,59 @@ async function writeInspectionDrafts(text: string, newestFirst: AsyncIterable<In
     } else {
       positions ??= new InspectionPaths(text).size;
       span ??= inspectionPartSpan(positions, records);
-      const { rest, parts } = splitInspectionRows(records, span);
-      const routes: string[] = [];
-      frameBytes = 0;
-      for (const rows of parts) {
-        const packedRows = packJson({ schema: inspectionRowsSchema, rows });
-        const part = Buffer.from(JSON.stringify(packedRows) + '\n');
-        const route = `details/rows-${digest(part)}.json`;
-        if (!written.has(route)) {
-          await write(route, part);
-          written.add(route);
-        }
-        routes.push(route);
-        frameBytes += part.length;
-      }
-      const packed = packedInspectionFile(sha, index, rest, undefined, routes.length ? routes : undefined);
-      bytes = Buffer.from(JSON.stringify(packed) + '\n');
-      frameBytes += bytes.length;
+      const frame = await keyframeFile({ sha, records }, index, span, write, written);
+      ({ bytes, frameBytes } = frame);
       offset = 0;
       anchor = { records, chain: [path(bytes)], bytes: 0 };
     }
     await write(path(bytes), bytes);
     references.set(sha, path(bytes));
-    previous = records;
   }
   return references;
+}
+
+/** JSON of a value, remembered per object: an anchor's records are compared with up to eight later ones. */
+function cachedStringify(): (value: unknown) => string | undefined {
+  const serialized = new WeakMap<object, string>();
+  return value => {
+    if (typeof value !== 'object' || value === null) return JSON.stringify(value);
+    let json = serialized.get(value);
+    if (json === undefined) {
+      json = JSON.stringify(value);
+      serialized.set(value, json);
+    }
+    return json;
+  };
+}
+
+/** The change of these records against the anchor, unless it would not be smaller than the keyframe it replaces. */
+function changeFile(anchor: Anchor, { sha, records }: InspectionDraft, index: string,
+  stringify: (value: unknown) => string | undefined, frameBytes: number): Buffer | undefined {
+  const { set, drop } = recordChanges(anchor.records, records, stringify);
+  const packed = packedInspectionFile(sha, index, set, { chain: [...anchor.chain], drop });
+  const change = Buffer.from(JSON.stringify(packed) + '\n');
+  return anchor.bytes + change.length <= frameBytes ? change : undefined;
+}
+
+/** Writes the parts of a keyframe that are new; returns the keyframe and what a reader fetches for it. */
+async function keyframeFile({ sha, records }: InspectionDraft, index: string, span: number, write: WriteViewerAsset,
+  written: Set<string>): Promise<{ bytes: Buffer; frameBytes: number }> {
+  const { rest, parts } = splitInspectionRows(records, span);
+  const routes: string[] = [];
+  let frameBytes = 0;
+  for (const rows of parts) {
+    const part = Buffer.from(JSON.stringify(packJson({ schema: inspectionRowsSchema, rows })) + '\n');
+    const route = `details/rows-${digest(part)}.json`;
+    if (!written.has(route)) {
+      await write(route, part);
+      written.add(route);
+    }
+    routes.push(route);
+    frameBytes += part.length;
+  }
+  const packed = packedInspectionFile(sha, index, rest, undefined, routes.length ? routes : undefined);
+  const bytes = Buffer.from(JSON.stringify(packed) + '\n');
+  return { bytes, frameBytes: frameBytes + bytes.length };
 }
 
 type ChangeReference = { readonly chain: readonly string[]; readonly drop: readonly string[] };

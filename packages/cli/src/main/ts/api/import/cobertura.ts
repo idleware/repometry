@@ -34,6 +34,19 @@ function parse(input: string, invalid: Invalid) {
   let current: Class | undefined;
   let method: Method | undefined;
   let sourceText: string[] | undefined;
+  function recordLine(owner: Class, path: string, attributes: ReadonlyMap<string, string>, line: number): void {
+    if (path === classesPath + '/class/lines') {
+      const entry = readLine(attributes, line, invalid, true);
+      branches += entry.branches?.total ?? 0;
+      if (branches > maxBranches) invalid(line, 'too many branches');
+      mergeLine(owner, entry);
+    }
+    if (method && path === methodsPath + '/method/lines') {
+      const entry = readLine(attributes, line, invalid, false);
+      if (!method.first || entry.number < method.first.number) method.first = entry;
+    }
+  }
+
   readXml(input, 'coverage', invalid, {
     open(name, attributes, parents, line) {
       const path = parents.join('/');
@@ -52,16 +65,7 @@ function parse(input: string, invalid: Invalid) {
         current.methods.push(method);
       }
       if (name !== 'line') return;
-      if (path === classesPath + '/class/lines') {
-        const entry = readLine(attributes, line, invalid, true);
-        branches += entry.branches?.total ?? 0;
-        if (branches > maxBranches) invalid(line, 'too many branches');
-        mergeLine(current, entry);
-      }
-      if (method && path === methodsPath + '/method/lines') {
-        const entry = readLine(attributes, line, invalid, false);
-        if (!method.first || entry.number < method.first.number) method.first = entry;
-      }
+      recordLine(current, path, attributes, line);
     },
     close(name, parents) {
       const path = parents.join('/');

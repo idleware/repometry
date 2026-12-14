@@ -128,15 +128,20 @@ export type LicenseEvidenceFile = SourceFile & {
 
 export const licenseFiles: DataContract<readonly LicenseEvidenceFile[]> = {
   id: 'repometry.license-files/v1',
-  accepts: (value): value is readonly LicenseEvidenceFile[] => sourceFiles.accepts(value)
-    && value.every(file => file.bytes.byteLength <= maxLicenseFileBytes
-      && (!('repositoryRoot' in file) || typeof file.repositoryRoot === 'string')
-      && (!('format' in file) || licenseImportFormats.some(format => format === file.format))
-      && (!('companions' in file) || (sourceFiles.accepts(file.companions)
-        && file.companions.every(manifest => manifest.bytes.byteLength <= maxLicenseFileBytes)))
-      && (!('unavailableCompanions' in file) || Array.isArray(file.unavailableCompanions)
-        && file.unavailableCompanions.every(path => typeof path === 'string'))),
+  accepts: (value): value is readonly LicenseEvidenceFile[] => sourceFiles.accepts(value) && value.every(isBoundedLicenseFile),
 };
+
+function isBoundedLicenseFile(file: SourceFile): boolean {
+  if (!(file.bytes.byteLength <= maxLicenseFileBytes)) return false;
+  if ('repositoryRoot' in file && typeof file.repositoryRoot !== 'string') return false;
+  if ('format' in file && !licenseImportFormats.some(format => format === file.format)) return false;
+  if ('companions' in file) {
+    if (!sourceFiles.accepts(file.companions)) return false;
+    if (!file.companions.every(manifest => manifest.bytes.byteLength <= maxLicenseFileBytes)) return false;
+  }
+  return !('unavailableCompanions' in file) || (Array.isArray(file.unavailableCompanions)
+    && file.unavailableCompanions.every(path => typeof path === 'string'));
+}
 
 export function declaredLicense(value: unknown): string | undefined {
   if (typeof value === 'string') return value.trim() || undefined;

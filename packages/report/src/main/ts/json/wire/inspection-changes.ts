@@ -16,18 +16,23 @@ export function recordChanges(previous: InspectionRecords, current: InspectionRe
     if (candidates !== undefined && !candidates.has(key)) continue;
     const before = previous[key];
     if (isInspectionPathKey(key) && isInspectionRecord(value) && isInspectionRecord(before)) {
-      const fields: Record<string, unknown> = {};
-      for (const [field, next] of Object.entries(value)) {
-        if (changed(before[field], next, stringify)) fields[field] = next;
-      }
-      for (const field of Object.keys(before)) if (!Object.hasOwn(value, field)) fields[field] = null;
-      if (Object.keys(fields).length) set[key] = fields;
+      const fields = fieldChanges(before, value, stringify);
+      if (fields) set[key] = fields;
     } else if (changed(before, value, stringify)) {
       set[key] = value;
     }
   }
   const drop = Object.keys(previous).filter(key => (candidates === undefined || candidates.has(key)) && !Object.hasOwn(current, key));
   return { set, drop };
+}
+
+/** The fields of a path record that differ, with null for each one removed; undefined when none does. */
+function fieldChanges(before: Record<string, unknown>, after: Record<string, unknown>,
+  stringify: (value: unknown) => string | undefined): Record<string, unknown> | undefined {
+  const fields: Record<string, unknown> = {};
+  for (const [field, next] of Object.entries(after)) if (changed(before[field], next, stringify)) fields[field] = next;
+  for (const field of Object.keys(before)) if (!Object.hasOwn(after, field)) fields[field] = null;
+  return Object.keys(fields).length ? fields : undefined;
 }
 
 function changed(before: unknown, after: unknown, stringify: (value: unknown) => string | undefined): boolean {

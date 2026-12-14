@@ -87,24 +87,17 @@ interface MetricRollup {
   sawNull: boolean;
 }
 
+type Ancestor = { directory: DirectoryMetrics; rollup: Map<number, MetricRollup> };
+
 /** Rebuild the values that follow from file rows. The wire retains exceptions from the original projection. */
 export function reconstructDirectories(files: readonly Metrics[], catalog: readonly MetricDescriptor[] = []): Map<string, DirectoryMetrics> {
   const directories = new Map<string, DirectoryMetrics>();
   const rollups = new Map<string, Map<number, MetricRollup>>();
-  type Ancestor = { directory: DirectoryMetrics; rollup: Map<number, MetricRollup> };
   const ancestors = new Map<string, Ancestor[]>();
   for (const file of files) {
     const parent = file.path.slice(0, Math.max(0, file.path.lastIndexOf('/')));
     let chain = ancestors.get(parent);
-    if (!chain) {
-      chain = [];
-      for (const path of parentDirectories(file.path)) {
-        let rollup = rollups.get(path);
-        if (!rollup) rollups.set(path, rollup = new Map());
-        chain.push({ directory: entry(directories, path, emptyDirectory), rollup });
-      }
-      ancestors.set(parent, chain);
-    }
+    if (!chain) ancestors.set(parent, chain = ancestorChain(file.path, directories, rollups));
     const values = file.values && Object.entries(file.values);
     for (const { directory, rollup } of chain) {
       addToDirectory(directory, file);
@@ -117,6 +110,20 @@ export function reconstructDirectories(files: readonly Metrics[], catalog: reado
     if (Object.keys(values).length) directory.values = values;
   }
   return directories;
+}
+
+/** The directories above a file, nearest first, each with the rollup of its values. */
+function ancestorChain(path: string, directories: Map<string, DirectoryMetrics>,
+  rollups: Map<string, Map<number, MetricRollup>>): Ancestor[] {
+  const chain: Ancestor[] = [];
+  for (const directory of parentDirectories(path)) {
+    chain.push({ directory: entry(directories, directory, emptyDirectory), rollup: entry(rollups, directory, emptyRollup) });
+  }
+  return chain;
+}
+
+function emptyRollup(): Map<number, MetricRollup> {
+  return new Map();
 }
 
 function addFileValues(metrics: Map<number, MetricRollup>, values: readonly [string, number | null][]): void {
@@ -137,16 +144,21 @@ function directoryValues(catalog: readonly MetricDescriptor[], indexes: Readonly
   const values: Record<number, number | null> = {};
   for (const [index, metric] of catalog.entries()) {
     if (metric.scope === 'repository') continue;
-    let value: number | null;
-    if (metric.ratio) {
-      const numerator = sumMetric(rollups?.get(indexes.get(metric.ratio.of) ?? -1));
-      const denominator = sumMetric(rollups?.get(indexes.get(metric.ratio.over) ?? -1));
-      value = denominator && numerator !== null ? numerator / denominator : null;
-    } else if (metric.aggregate === 'sum') value = sumMetric(rollups?.get(index));
-    else value = metric.aggregate === 'max' ? rollups?.get(index)?.max ?? null : null;
+    const value = directoryValue(metric, index, indexes, rollups);
     if (value !== 0) values[index] = value;
   }
   return values;
+}
+
+function directoryValue(metric: MetricDescriptor, index: number, indexes: ReadonlyMap<string, number>,
+  rollups: ReadonlyMap<number, MetricRollup> | undefined): number | null {
+  if (metric.ratio) {
+    const numerator = sumMetric(rollups?.get(indexes.get(metric.ratio.of) ?? -1));
+    const denominator = sumMetric(rollups?.get(indexes.get(metric.ratio.over) ?? -1));
+    return denominator && numerator !== null ? numerator / denominator : null;
+  }
+  if (metric.aggregate === 'sum') return sumMetric(rollups?.get(index));
+  return metric.aggregate === 'max' ? rollups?.get(index)?.max ?? null : null;
 }
 
 function sumMetric(total: MetricRollup | undefined): number | null {

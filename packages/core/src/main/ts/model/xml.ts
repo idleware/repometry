@@ -16,18 +16,21 @@ export function readXml(input: string, rootName: string, invalid: (line: number,
   while (offset < text.length) {
     const token = readToken(text, offset, fail);
     if (parents.length === 0) {
-      if (token.kind === 'open') {
-        if (root || token.name !== rootName) invalid(line, 'expected a <' + rootName + '> root element');
-        root = true;
-      } else if (token.kind === 'text' && token.value.trim()) {
+      if (token.kind === 'text' && token.value.trim()) {
         fail('expected a <' + rootName + '> root element', offset + text.slice(offset).search(/\S/));
       }
+      if (token.kind === 'open') root = rootElement(token.name, root, rootName, fail);
     }
     visitToken(token, parents, line, visitor, invalid);
     for (; offset < token.end; offset++) if (text.charCodeAt(offset) === 10) line++;
   }
   if (parents.length) invalid(line, 'unclosed <' + parents.at(-1) + '>');
   if (!root) invalid(1, 'expected a <' + rootName + '> root element');
+}
+
+function rootElement(name: string, seen: boolean, rootName: string, fail: Failure): true {
+  if (seen || name !== rootName) fail('expected a <' + rootName + '> root element');
+  return true;
 }
 
 function visitToken(token: ReturnType<typeof readToken>, parents: string[], line: number, visitor: XmlVisitor,

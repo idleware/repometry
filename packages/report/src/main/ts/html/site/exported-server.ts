@@ -37,12 +37,7 @@ export async function serveExportedSite(directory: string, port: number, access?
   const local = summary.sources?.provider === 'local' && summary.sources.url === './sources/{revision}/{path}' ? access : undefined;
 
   async function file(name: string): Promise<Buffer | undefined> {
-    if (name !== 'summary.json' && name !== 'pulls.json' && !/^[A-Za-z0-9_-]+\.(?:html|css|js|svg)$/.test(name)
-      && !/^details\/[a-f0-9]+-[a-f0-9]{64}\.json$/.test(name)
-      && !inspectionSectionsRoute.test(name) && !inspectionStringsRoute.test(name) && !inspectionPathRoute.test(name)
-      && !packedIndexRoute.test(name) && !inspectionPageRoute.test(name) && !inspectionRowsRoute.test(name) && !dependencyAssetRoute.test(name) && !summaryBlockRoute.test(name)) {
-      return undefined;
-    }
+    if (!isExportedAsset(name)) return undefined;
     const path = join(root, name);
     try {
       if (!(await lstat(path)).isFile() || !((await realpath(path)).startsWith(root + sep))) return undefined;
@@ -54,6 +49,14 @@ export async function serveExportedSite(directory: string, port: number, access?
   }
 
   return serveExportedAssets(summary, file, port, local, access?.close);
+}
+
+function isExportedAsset(name: string): boolean {
+  if (name === 'summary.json' || name === 'pulls.json' || /^[A-Za-z0-9_-]+\.(?:html|css|js|svg)$/.test(name)
+    || /^details\/[a-f0-9]+-[a-f0-9]{64}\.json$/.test(name)) return true;
+  if (inspectionSectionsRoute.test(name) || inspectionStringsRoute.test(name) || inspectionPathRoute.test(name)
+    || packedIndexRoute.test(name)) return true;
+  return inspectionPageRoute.test(name) || inspectionRowsRoute.test(name) || dependencyAssetRoute.test(name) || summaryBlockRoute.test(name);
 }
 
 export async function serveExportedAssets(summary: ViewerSummary, file: (name: string) => Promise<Buffer | undefined>,

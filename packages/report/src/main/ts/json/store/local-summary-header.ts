@@ -1,15 +1,22 @@
-import { open } from 'node:fs/promises';
+import { lstat, open, readFile, readdir } from 'node:fs/promises';
+import { join } from 'node:path';
+import { isDeepStrictEqual } from 'node:util';
+import type { Subject } from '@repometry/core/internal/model/snapshot.js';
 import { isRecord } from '@repometry/core/internal/engine/plugin.js';
-import { needsMaintainabilityRefresh } from '../projections/commit-summary.js';
+import { commitSummary, needsMaintainabilityRefresh, orderSummaries, repositorySummary } from '../projections/commit-summary.js';
+import { dependencyCounts, needsDependencyCountRefresh } from '../projections/dependencies.js';
+import { reportRevision, validSubjectId, type Report } from '../validation/report.js';
 import { validateSummaryRow } from '../validation/summary-validation.js';
 import { compactJsonSchema } from '../wire/compact-json.js';
-import type { CommitSummary } from '../wire/summary-model.js';
+import { summarySchema, type CommitSummary, type DependencyCounts } from '../wire/summary-model.js';
+import { checkDirectory, hasCode } from './directory.js';
+import { replaceFile } from './replace-file.js';
 import { legacyStoredReportSchema, storedReportSchema, treeStoreSchema } from './report-tree.js';
 
 // Reports saved before objects carried the same summary header under the compact JSON schema.
 const summaryHeaders = [storedReportSchema, treeStoreSchema, legacyStoredReportSchema, compactJsonSchema].map(schema => `{"schema":"${schema}","summary":`);
 
-export async function readSummaryHeader(path: string, sha: string): Promise<CommitSummary | undefined> {
+async function readSummaryHeader(path: string, sha: string): Promise<CommitSummary | undefined> {
   const file = await open(path, 'r');
   try {
     const buffer = Buffer.alloc(64 * 1024);
@@ -30,4 +37,70 @@ export function headerSummary(text: string, sha: string): CommitSummary | undefi
   if (!isRecord(envelope) || !validateSummaryRow(envelope.summary) || envelope.summary.sha !== sha
     || !envelope.summary.revision || envelope.summary.detail !== undefined) throw new Error(`Invalid report summary: ${sha}`);
   return needsMaintainabilityRefresh(envelope.summary) ? undefined : envelope.summary;
+}
+
+/** Reads commit summaries and keeps an index in sync with the published reports. */
+export class LocalSummaryIndex {
+  private readonly dependencyHeaders = new Map<string, { readonly revision: string; readonly counts: DependencyCounts | undefined }>();
+
+  constructor(private readonly directory: string, private readonly readReport: (subject: Subject) => Promise<Report>,
+    private readonly readSummaries: () => Promise<readonly CommitSummary[]>) {}
+
+  async list(): Promise<readonly CommitSummary[]> {
+    const base = join(this.directory, 'commits');
+    try {
+      await checkDirectory(base);
+    } catch (error) {
+      if (hasCode(error, 'ENOENT')) return [];
+      throw error;
+    }
+    const entries = await readdir(base, { withFileTypes: true });
+    const summaries: CommitSummary[] = [];
+    for (const entry of entries) {
+      if (!entry.isDirectory() || !validSubjectId('commit', entry.name)) continue;
+      const subject = { kind: 'commit', id: entry.name } as const;
+      const path = join(base, entry.name, 'report.json');
+      try {
+        if (!(await lstat(path)).isFile()) throw new Error(`Expected a report file: ${path}`);
+        summaries.push(await this.summary(subject, path));
+      } catch (error) {
+        if (!hasCode(error, 'ENOENT')) throw error;
+      }
+    }
+    return orderSummaries(summaries);
+  }
+
+  private async summary(subject: Subject, path: string): Promise<CommitSummary> {
+    const row = await readSummaryHeader(path, subject.id);
+    if (row === undefined) return commitSummary(await this.readReport(subject));
+    if (!needsDependencyCountRefresh(row) || row.revision === undefined) {
+      this.dependencyHeaders.delete(subject.id);
+      return row;
+    }
+    // Older headers may lack counts or show zero direct dependencies when directness was unrecorded.
+    const cached = this.dependencyHeaders.get(subject.id);
+    if (cached?.revision === row.revision) return cached.counts ? { ...row, dependencies: cached.counts } : row;
+    const report = await this.readReport(subject);
+    const summary = reportRevision(report) === row.revision ? row : commitSummary(report);
+    const counts = dependencyCounts(report);
+    if (summary.revision !== undefined) this.dependencyHeaders.set(subject.id, { revision: summary.revision, counts });
+    return counts ? { ...summary, dependencies: counts } : summary;
+  }
+
+  async refresh(): Promise<void> {
+    const path = join(this.directory, 'summary.json');
+    try {
+      if (!(await lstat(path)).isFile()) throw new Error('Expected a regular summary.json file');
+      const current: unknown = JSON.parse(await readFile(path, 'utf8'));
+      if (!isRecord(current) || current.schema !== summarySchema) throw new Error('Existing summary.json is not a Repometry summary');
+    } catch (error) {
+      if (!hasCode(error, 'ENOENT')) throw error;
+    }
+    for (let attempt = 0; attempt < 8; attempt++) {
+      const commits = await this.readSummaries();
+      await replaceFile(this.directory, 'summary.json', `${JSON.stringify(repositorySummary(commits))}\n`);
+      if (isDeepStrictEqual(commits, await this.readSummaries())) return;
+    }
+    throw new Error('Reports kept changing during summary publication. The inspection is saved and the summary can be refreshed by retrying.');
+  }
 }

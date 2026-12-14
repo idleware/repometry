@@ -1,4 +1,4 @@
-import { mkdtemp, realpath, stat } from 'node:fs/promises';
+import { mkdir, mkdtemp, realpath, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, isAbsolute, join, relative, sep } from 'node:path';
 import { hasCode } from '../../json/store/directory.js';
@@ -18,4 +18,30 @@ export async function exportStaging(destination: string, device: number): Promis
   }
   // An isolated mount or writable directory with inaccessible parents still supports in-place file installation.
   return mkdtemp(join(output, '.export-'));
+}
+
+/** Paths created or registered before the destination is changed. */
+export function stagedAssets(staging: string) {
+  const directories = new Set<string>();
+  const staged = new Set<string>();
+  async function write(name: string, bytes: Buffer) {
+    if (staged.has(name)) return;
+    const slash = name.indexOf('/');
+    if (slash >= 0) {
+      const directory = name.slice(0, slash);
+      if (!directories.has(directory)) {
+        await mkdir(join(staging, directory), { recursive: true });
+        directories.add(directory);
+      }
+    }
+    await writeFile(join(staging, name), bytes, { mode: 0o644 });
+    staged.add(name);
+  }
+  function registerPrepared(names: Iterable<string>) {
+    for (const name of names) {
+      staged.add(name);
+      directories.add(name.slice(0, name.indexOf('/')));
+    }
+  }
+  return { staging, directories, staged, write, registerPrepared };
 }

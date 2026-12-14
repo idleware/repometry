@@ -2,7 +2,9 @@ import { isRecord } from './plugin-data.js';
 import type { Report } from './report.js';
 import { canonicalMetricId, definitions } from './measurement.js';
 import { legalSummary, type LegalSummary } from './legal-summary.js';
+import { maintainabilityGrade, readDebtModel, technicalDebtRatio } from './debt-model.js';
 
+export { debtModel } from './debt-model.js';
 export { legalSummary, securityGrade } from './legal-summary.js';
 
 export type Grade = 'A' | 'B' | 'C' | 'D' | 'F';
@@ -22,15 +24,6 @@ export interface QualitySummary {
     readonly gradeCoverage?: { readonly measuredFiles: number; readonly totalFiles: number };
   } | null;
 }
-
-interface DebtModel {
-  readonly name: 'basic-cocomo-organic';
-  readonly scale: number;
-  readonly exponent: number;
-  readonly minutesPerPersonMonth: number;
-}
-
-export const debtModel: DebtModel = { name: 'basic-cocomo-organic', scale: 2.4, exponent: 1.05, minutesPerPersonMonth: 9600 };
 
 export function qualitySummary(report: Report): QualitySummary {
   const files = collectFileMeasures(report);
@@ -100,16 +93,6 @@ function gradeMeasuredFiles(report: Report, code: ReadonlyMap<string, number> | 
     ...(!complete && debtRatio !== null ? { gradeCoverage: { measuredFiles: measured.size, totalFiles } } : {}) };
 }
 
-function technicalDebtRatio(effortMinutes: number, codeLines: number, model = debtModel): number | null {
-  if (codeLines <= 0) return null;
-  const ratio = effortMinutes / (model.scale * (codeLines / 1000) ** model.exponent * model.minutesPerPersonMonth);
-  return Number.isFinite(ratio) ? ratio : null;
-}
-
-function maintainabilityGrade(debtRatio: number): Grade {
-  return debtRatio < 0.05 ? 'A' : debtRatio < 0.1 ? 'B' : debtRatio < 0.2 ? 'C' : debtRatio < 0.5 ? 'D' : 'F';
-}
-
 export function coverageGrade(ratio: number): Grade {
   return ratio >= 0.9 ? 'A' : ratio >= 0.8 ? 'B' : ratio >= 0.7 ? 'C' : ratio >= 0.6 ? 'D' : 'F';
 }
@@ -120,14 +103,4 @@ export function lowestGrade(grades: readonly (Grade | null | undefined)[]): Grad
   let worst = -1;
   for (const grade of grades) if (grade) worst = Math.max(worst, order.indexOf(grade));
   return worst < 0 ? null : order[worst]!;
-}
-
-function readDebtModel(model: unknown): DebtModel | null {
-  if (!isRecord(model) || model.name !== 'basic-cocomo-organic' || !positiveNumber(model.scale)
-    || !positiveNumber(model.exponent) || !positiveNumber(model.minutesPerPersonMonth)) return null;
-  return { name: model.name, scale: model.scale, exponent: model.exponent, minutesPerPersonMonth: model.minutesPerPersonMonth };
-}
-
-function positiveNumber(value: unknown): value is number {
-  return typeof value === 'number' && Number.isFinite(value) && value > 0;
 }

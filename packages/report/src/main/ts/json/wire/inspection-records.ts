@@ -19,8 +19,8 @@ export function inspectionRecords({ context, inspection }: InspectionAsset, path
   const { metrics, functions, findings, diagnostics, licenseInputs, components, lineCoverage, ...rest } = inspection;
   const { files, directories, hotspots: _, ...metricSections } = metrics;
   const records: Record<string, unknown> = {};
-  for (const [name, value] of Object.entries(metricSections)) if (value !== undefined) records['metrics.' + name] = value;
-  for (const [name, value] of Object.entries(rest)) if (value !== undefined) records['inspection.' + name] = value;
+  addDefined(records, 'metrics.', metricSections);
+  addDefined(records, 'inspection.', rest);
   if (context !== undefined) records.context = context;
   if (licenseInputs !== undefined) records['inspection.licenseInputs'] = licenseInputs.map(({ path, ...row }) => ({ ...row, path: paths.id(path) }));
   if (components !== undefined) records['inspection.components'] = components.map(({ component, paths: members }) =>
@@ -51,6 +51,10 @@ export function inspectionRecords({ context, inspection }: InspectionAsset, path
     }), position => at(position).x ??= [], position => at(position).xo ??= []);
   }
   return records;
+}
+
+function addDefined(records: Record<string, unknown>, prefix: string, values: object): void {
+  for (const [name, value] of Object.entries(values)) if (value !== undefined) records[prefix + name] = value;
 }
 
 function directoryDifference(row: DirectoryValues, derived: DirectoryMetrics | undefined): DirectoryOverride | undefined {

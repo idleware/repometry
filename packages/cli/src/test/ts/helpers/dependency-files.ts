@@ -2,8 +2,9 @@
 import { createHash } from 'node:crypto';
 import { readFile, readdir } from 'node:fs/promises';
 import { join } from 'node:path';
-import { decodeDependencyAsset, dependencyIndexSchema, dependencyParts, encodeDependencyAsset } from '@repometry/report/internal/json/wire/dependency-table.js';
-import type { DependencyFiles } from '@repometry/report/internal/json/wire/dependency-table.js';
+import { decodeDependencyAsset, dependencyIndexSchema, dependencyParts } from '@repometry/report/internal/json/wire/dependency-table.js';
+import { encodeDependencyAsset } from '@repometry/report/internal/json/wire/encode-dependency-table.js';
+import type { DependencyFiles } from '@repometry/report/internal/json/wire/encode-dependency-table.js';
 import type { DependencyAsset } from '@repometry/report/internal/json/wire/inspection-details-model.js';
 
 export const sha256 = (text: string): string => createHash('sha256').update(text).digest('hex');

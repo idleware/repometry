@@ -43,10 +43,13 @@ export function partitionFindings(items: readonly Finding[], ignore: readonly Re
   const matches = ignore.map(({ tool, rule, path, anchor, category }) => {
     const matchesPath = path === undefined ? undefined : exclusionMatcher(typeof path === 'string' ? [path] : path);
     const anchors = anchor === undefined ? undefined : new Set(typeof anchor === 'string' ? [anchor] : anchor);
-    return (item: Finding) => (tool === undefined || tool === item.tool) && (rule === undefined || rule === item.rule)
-      && (anchors === undefined || (item.anchor !== undefined && anchors.has(item.anchor)))
-      && (category === undefined || inspectionCategory[item.category] === category)
-      && (matchesPath === undefined || (item.path !== undefined && matchesPath(item.path)));
+    return (item: Finding) => {
+      if (tool !== undefined && tool !== item.tool) return false;
+      if (rule !== undefined && rule !== item.rule) return false;
+      if (anchors !== undefined && (item.anchor === undefined || !anchors.has(item.anchor))) return false;
+      if (category !== undefined && inspectionCategory[item.category] !== category) return false;
+      return matchesPath === undefined || (item.path !== undefined && matchesPath(item.path));
+    };
   });
   for (const finding of items) {
     const matchedRule = matches.findIndex(match => match(finding));

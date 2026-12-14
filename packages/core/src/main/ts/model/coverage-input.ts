@@ -14,10 +14,11 @@ export interface CoverageInput {
 
 export const lcovInput: DataContract<CoverageInput> = {
   id: 'repometry.lcov-input/v1',
-  accepts: (value): value is CoverageInput => isRecord(value) && typeof value.text === 'string'
-    && typeof value.root === 'string' && value.sourceLines instanceof Map
-    && (value.codeLines === undefined || value.codeLines instanceof Map)
-    && (value.unclassified === undefined || value.unclassified instanceof Set)
-    && (value.functionBodies === undefined || value.functionBodies instanceof Map)
-    && (value.excludes === undefined || typeof value.excludes === 'function'),
+  accepts(value): value is CoverageInput {
+    if (!isRecord(value) || typeof value.text !== 'string' || typeof value.root !== 'string' || !(value.sourceLines instanceof Map)) return false;
+    if (value.codeLines !== undefined && !(value.codeLines instanceof Map)) return false;
+    if (value.unclassified !== undefined && !(value.unclassified instanceof Set)) return false;
+    if (value.functionBodies !== undefined && !(value.functionBodies instanceof Map)) return false;
+    return value.excludes === undefined || typeof value.excludes === 'function';
+  },
 };

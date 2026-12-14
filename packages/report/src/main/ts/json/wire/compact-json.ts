@@ -19,33 +19,33 @@ export function packJson(value: unknown): CompactJson {
     if (item === null || item === undefined) return null;
     if (typeof item === 'boolean') return item;
     if (typeof item === 'number') return Number.isFinite(item) ? item : null;
-    if (typeof item === 'string') {
-      let index = stringIds.get(item);
-      if (index === undefined) {
-        index = strings.length;
-        strings.push(item);
-        stringIds.set(item, index);
-      }
-      return [0, index];
-    }
+    if (typeof item === 'string') return [0, intern(stringIds, strings, item, item)];
     if (Array.isArray(item)) return [1, ...item.map(value => pack(value, depth + 1))];
     if (typeof item !== 'object') throw new Error('Unsupported value in compact JSON');
+    return packObject(item, depth);
+  }
+  /** An object is its shape's position, then its defined values in the shape's order. */
+  function packObject(item: object, depth: number): Node {
     const entries = Object.entries(item);
     const keys: string[] = [];
     for (const [key, value] of entries) if (value !== undefined) keys.push(key);
-    const signature = JSON.stringify(keys);
-    let index = shapeIds.get(signature);
-    if (index === undefined) {
-      index = shapes.length;
-      shapes.push(keys);
-      shapeIds.set(signature, index);
-    }
-    const node: Node[] = [index + 2];
+    const node: Node[] = [intern(shapeIds, shapes, JSON.stringify(keys), keys) + 2];
     for (const [, value] of entries) if (value !== undefined) node.push(pack(value, depth + 1));
     return node;
   }
   const data = pack(value, 0);
   return { schema: compactJsonSchema, strings, shapes, data };
+}
+
+/** The position of a value in its list, added at the end when its key is new. */
+function intern<T>(ids: Map<string, number>, list: T[], key: string, value: T): number {
+  let index = ids.get(key);
+  if (index === undefined) {
+    index = list.length;
+    list.push(value);
+    ids.set(key, index);
+  }
+  return index;
 }
 
 export function unpackJson(value: unknown): unknown {

@@ -1,3 +1,4 @@
+import { inspectionPagesSchema } from './inspection-pages.js';
 import { inspectionPathRoute } from './inspection-path-index.js';
 import { inspectionRowsRoute } from './inspection-parts.js';
 import { isInspectionPathKey, isInspectionRecord } from './inspection-records.js';
@@ -65,4 +66,43 @@ function parseChange(path: string, chain: unknown, drop: unknown): { chain: stri
 
 function isChangeRoute(path: unknown): path is string {
   return typeof path === 'string' && path.startsWith('details/') && inspectionRoute.test(path);
+}
+
+export type PagesHeader = { readonly sha: string; readonly index: string; readonly cursors: readonly Cursor[] };
+type Cursor = readonly [id: string, end: number];
+const pageName = /^[a-f0-9]{64}$/;
+
+/** A header with its one page inline, under the route of the commit it describes. */
+export function isInlineHeader(header: Record<string, unknown>, route: RegExpExecArray):
+  header is Record<string, unknown> & { sha: string; index: string; inline: string } {
+  if (header.schema !== inspectionPagesSchema || route[1] !== 'inspection' || route[2] !== header.sha) return false;
+  return typeof header.sha === 'string' && typeof header.index === 'string' && typeof header.inline === 'string';
+}
+
+/** A header that lists its pages: each cursor names a page and how many of its events apply. */
+export function readPagesHeader(header: Record<string, unknown>, route: RegExpExecArray, indexRoute: RegExp): PagesHeader {
+  const { sha, index, pages } = header;
+  if (route[1] !== 'details' || route[2] !== sha || typeof sha !== 'string' || typeof index !== 'string' || !indexRoute.test(index)) {
+    throw new Error('Invalid inspection pages');
+  }
+  if (!Array.isArray(pages) || pages.length > 17) throw new Error('Invalid inspection pages');
+  return { sha, index, cursors: pages.map(readCursor) };
+}
+
+function readCursor(cursor: unknown): Cursor {
+  if (!Array.isArray(cursor) || cursor.length !== 2 || typeof cursor[0] !== 'string'
+    || !pageName.test(cursor[0]) || !Number.isInteger(cursor[1])) throw new Error('Invalid inspection cursor');
+  return [cursor[0], Number(cursor[1])];
+}
+
+/** Every ancestor shares the index and version of the file, and lists the links before its own. */
+export function checkInspectionChain(file: InspectionFile, ancestors: readonly InspectionFile[]): void {
+  const chain = file.chain ?? [];
+  for (const [position, ancestor] of ancestors.entries()) {
+    if (ancestor.index !== file.index || ancestor.version !== file.version) throw new Error('Inspection index changed within a chain');
+    const prefix = ancestor.chain ?? [];
+    if (prefix.length !== position || prefix.some((link, index) => link !== chain[index])) {
+      throw new Error('Inconsistent inspection change chain');
+    }
+  }
 }

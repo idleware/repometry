@@ -11,18 +11,30 @@ export const summaryBlockRoute = /^history\/[a-f0-9]{64}\.json$/;
 export type ViewerSummary = RepositorySummary & { readonly blocks?: readonly string[]; readonly change?: ViewerChange };
 
 export function validSummaryBlocks(paths: unknown, recent: number): boolean {
-  return paths === undefined || (recent >= summaryBlockSize && recent < 2 * summaryBlockSize
-    && Array.isArray(paths) && paths.length > 0 && new Set(paths).size === paths.length
-    && paths.every(path => typeof path === 'string' && summaryBlockRoute.test(path)));
+  if (paths === undefined) return true;
+  if (!(recent >= summaryBlockSize && recent < 2 * summaryBlockSize) || !Array.isArray(paths)) return false;
+  return paths.length > 0 && new Set(paths).size === paths.length && paths.every(isBlockPath);
+}
+
+function isBlockPath(path: unknown): boolean {
+  return typeof path === 'string' && summaryBlockRoute.test(path);
+}
+
+/** A full block of older history, which names no further blocks. */
+function isHistoryBlock(block: ViewerSummary | undefined): block is ViewerSummary {
+  if (block?.schema !== summarySchema || block.blocks !== undefined || !Array.isArray(block.commits)) return false;
+  return block.commits.length === summaryBlockSize && (block.metrics === undefined || validMetrics(block.metrics));
+}
+
+function validMetrics(metrics: unknown): boolean {
+  return Array.isArray(metrics) && !metrics.some(metric => !metric || typeof metric.id !== 'string');
 }
 
 /** Read immutable blocks newest first, rejecting duplicates before any history is added. */
 export async function readSummaryBlocks(summary: ViewerSummary, load: (path: string) => Promise<unknown>): Promise<RepositorySummary[]> {
   const blocks = await Promise.all((summary.blocks ?? []).map(async path => {
     const block = decodeViewerSummary(await load(path)) as ViewerSummary | undefined;
-    if (block?.schema !== summarySchema || block.blocks !== undefined || !Array.isArray(block.commits)
-      || block.commits.length !== summaryBlockSize || (block.metrics !== undefined && (!Array.isArray(block.metrics)
-        || block.metrics.some(metric => !metric || typeof metric.id !== 'string')))) throw new Error('Invalid viewer history block');
+    if (!isHistoryBlock(block)) throw new Error('Invalid viewer history block');
     return block;
   }));
   const seen = new Set(summary.commits.map(row => row.sha));

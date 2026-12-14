@@ -301,14 +301,19 @@ lodash@^4.17.21:
   integrity sha512-BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB==
 `;
 
+/** Scans a lockfile and checks the reported rule, level and line (of the needle's first match) of each finding, and the messages. */
+async function assertReported(path: string, text: string, expected: readonly (readonly [rule: string, level: string, needle: string])[],
+  messages: readonly string[]): Promise<void> {
+  const findings = await scan(path, text);
+  assert.deepEqual(rows(findings), expected.map(([rule, level, needle]) => [rule, level, lineOf(text, needle), lineOf(text, needle)]));
+  assert.deepEqual(findings.map(finding => finding.message), messages);
+}
+
 test('yarn.lock v1: http and foreign-host resolved URLs are reported, registry ones are not', async () => {
-  const findings = await scan('yarn.lock', yarnClassic);
-  const at = (needle: string) => lineOf(yarnClassic, needle);
-  assert.deepEqual(rows(findings), [
-    ['lockfile-insecure-registry', 'high', at('http://registry.yarnpkg.com'), at('http://registry.yarnpkg.com')],
-    ['lockfile-foreign-host', 'medium', at('npm.corp.example'), at('npm.corp.example')],
-  ]);
-  assert.deepEqual(findings.map(finding => finding.message), [
+  await assertReported('yarn.lock', yarnClassic, [
+    ['lockfile-insecure-registry', 'high', 'http://registry.yarnpkg.com'],
+    ['lockfile-foreign-host', 'medium', 'npm.corp.example'],
+  ], [
     'Package insecure is downloaded over unencrypted http:// from registry.yarnpkg.com.',
     'Package @acme/private resolves from npm.corp.example instead of the npm registry.',
   ]);
@@ -354,13 +359,10 @@ __metadata:
 `;
 
 test('yarn.lock berry: URL resolutions are checked while npm: and workspace: resolutions and dependency specs are not', async () => {
-  const findings = await scan('web/yarn.lock', yarnBerry);
-  const at = (needle: string) => lineOf(yarnBerry, needle);
-  assert.deepEqual(rows(findings), [
-    ['lockfile-insecure-registry', 'high', at('resolution: "legacy@'), at('resolution: "legacy@')],
-    ['lockfile-foreign-host', 'medium', at('resolution: "tool@'), at('resolution: "tool@')],
-  ]);
-  assert.deepEqual(findings.map(finding => finding.message), [
+  await assertReported('web/yarn.lock', yarnBerry, [
+    ['lockfile-insecure-registry', 'high', 'resolution: "legacy@'],
+    ['lockfile-foreign-host', 'medium', 'resolution: "tool@'],
+  ], [
     'Package legacy is downloaded over unencrypted http:// from registry.npmjs.org.',
     'Package tool resolves from downloads.example.com instead of the npm registry.',
   ]);

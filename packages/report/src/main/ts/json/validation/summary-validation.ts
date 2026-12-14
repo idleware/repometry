@@ -33,23 +33,33 @@ export function validateSummaryRow(value: unknown): value is CommitSummary {
 
 function validRow(row: CommitSummary, fallback?: readonly MetricDescriptor[]): boolean {
   const { dependencies } = row;
-  return (dependencies === undefined || (dependencies.direct === undefined || dependencies.direct <= dependencies.total)
-    && dependencies.withFindings <= dependencies.total && validAdvisoryCounts(dependencies))
-    && (row.recovered === undefined || row.recovered <= row.parsed)
-    && validCatalog(row.metrics, row.privateMetrics) && validPositions(row, fallback);
+  if (dependencies !== undefined && !validDependencyCounts(dependencies)) return false;
+  if (row.recovered !== undefined && !(row.recovered <= row.parsed)) return false;
+  return validCatalog(row.metrics, row.privateMetrics) && validPositions(row, fallback);
 }
 
-function validAdvisoryCounts({ total, vulnerable, advisoryUnchecked, advisoryCheckedAt, advisoryStatus, advisoryReason,
-  advisoryGroups, advisoryOutsideGroups }:
-  NonNullable<CommitSummary['dependencies']>): boolean {
-  if (advisoryReason !== undefined && (advisoryStatus !== 'not-checked' || !advisoryReason.trim())) return false;
-  if (advisoryGroups !== undefined && (advisoryStatus === undefined || !validAdvisoryGroups(advisoryGroups))) return false;
-  if (advisoryOutsideGroups !== undefined && (advisoryGroups === undefined || advisoryUnchecked === undefined
-    || !Number.isSafeInteger(advisoryOutsideGroups) || advisoryOutsideGroups < 1 || advisoryOutsideGroups > advisoryUnchecked)) return false;
+type DependencyCounts = NonNullable<CommitSummary['dependencies']>;
+
+function validDependencyCounts(dependencies: DependencyCounts): boolean {
+  const { direct, total, withFindings } = dependencies;
+  return (direct === undefined || direct <= total) && withFindings <= total && validAdvisoryCounts(dependencies);
+}
+
+function validAdvisoryCounts(counts: DependencyCounts): boolean {
+  const { total, vulnerable, advisoryUnchecked, advisoryCheckedAt, advisoryStatus } = counts;
+  if (!validAdvisoryDetails(counts)) return false;
   if (advisoryStatus === undefined) return vulnerable === undefined && advisoryUnchecked === undefined && advisoryCheckedAt === undefined;
   if (advisoryUnchecked === undefined || advisoryUnchecked > total) return false;
   if (advisoryStatus === 'not-checked') return vulnerable === undefined && advisoryCheckedAt === undefined;
   return vulnerable !== undefined && vulnerable <= total - advisoryUnchecked && advisoryDate(advisoryCheckedAt);
+}
+
+function validAdvisoryDetails({ advisoryStatus, advisoryReason, advisoryGroups, advisoryOutsideGroups, advisoryUnchecked }: DependencyCounts): boolean {
+  if (advisoryReason !== undefined && (advisoryStatus !== 'not-checked' || !advisoryReason.trim())) return false;
+  if (advisoryGroups !== undefined && (advisoryStatus === undefined || !validAdvisoryGroups(advisoryGroups))) return false;
+  if (advisoryOutsideGroups === undefined) return true;
+  return advisoryGroups !== undefined && advisoryUnchecked !== undefined && Number.isSafeInteger(advisoryOutsideGroups)
+    && advisoryOutsideGroups >= 1 && advisoryOutsideGroups <= advisoryUnchecked;
 }
 
 function validCatalog(catalog: readonly MetricDescriptor[] | undefined, privateMetrics: readonly string[] = []): boolean {

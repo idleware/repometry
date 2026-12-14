@@ -70,11 +70,11 @@ async function auditWith(run: RunProcess, files: readonly SourceFile[], root = t
   return { created, execute };
 }
 
-const finding = (path: string, ident: string, severity: string, desc: string, row = 0, endRow = row, extra: Record<string, unknown> = {}) => ({
+const finding = (path: string, ident: string, severity: string, desc: string, { row = 0, ...extra }: { row?: number } & Record<string, unknown> = {}) => ({
   ident, desc, determinations: { confidence: 'High', severity, persona: 'Regular' }, ignored: false, fixes: [],
   locations: [{
     symbolic: { key: { Local: { verbatim_path: path } }, annotation: 'why', route: { route: [] }, feature_kind: 'Normal', kind: 'Primary' },
-    concrete: { location: { start_point: { row, column: 0 }, end_point: { row: endRow, column: 1 } }, feature: '', comments: [] },
+    concrete: { location: { start_point: { row, column: 0 }, end_point: { row, column: 1 } }, feature: '', comments: [] },
   }],
   ...extra,
 });
@@ -127,21 +127,21 @@ test('zizmor audits a copy of the snapshot with its config offline, and a record
 test('severities outside High, Medium, Low and Informational are unknown, and findings without a usable primary location are dropped', async () => {
   const { run } = runner(directory => ok(JSON.stringify([
     finding('./a/action.yml', 'made-up', 'Unknown', 'A severity zizmor reports when unsure'),
-    finding('a/action.yml', 'low', 'Low', 'Low', 1),
-    finding(join(directory, 'a/action.yml'), 'informational', 'Informational', 'Absolute inside the folder', 2),
-    finding('a/action.yml', 'no-annotation', 'Medium', 'Without annotation', 3, 1, { locations: [{
+    finding('a/action.yml', 'low', 'Low', 'Low', { row: 1 }),
+    finding(join(directory, 'a/action.yml'), 'informational', 'Informational', 'Absolute inside the folder', { row: 2 }),
+    finding('a/action.yml', 'no-annotation', 'Medium', 'Without annotation', { locations: [{
       symbolic: { key: { Local: { verbatim_path: 'a/action.yml' } }, kind: 'Primary' },
       concrete: { location: { start_point: { row: 3, column: 0 }, end_point: { row: 1, column: 0 } } } }] }),
-    finding('a/action.yml', 'ignored', 'High', 'Ignored by a comment', 0, 0, { ignored: true }),
+    finding('a/action.yml', 'ignored', 'High', 'Ignored by a comment', { ignored: true }),
     finding('vendor/action.yml', 'unlisted', 'High', 'A file Repometry did not give'),
     finding('/elsewhere/action.yml', 'outside', 'High', 'Outside the folder'),
     finding('zizmor.yml', 'config', 'High', 'The configuration file'),
-    finding('a/action.yml', 'related-only', 'High', 'No primary location', 0, 0, { locations: [{
+    finding('a/action.yml', 'related-only', 'High', 'No primary location', { locations: [{
       symbolic: { key: { Local: { verbatim_path: 'a/action.yml' } }, kind: 'Related' },
       concrete: { location: { start_point: { row: 0, column: 0 }, end_point: { row: 0, column: 0 } } } }] }),
-    finding('a/action.yml', 'no-row', 'High', 'No row', 0, 0, { locations: [{
+    finding('a/action.yml', 'no-row', 'High', 'No row', { locations: [{
       symbolic: { key: { Local: { verbatim_path: 'a/action.yml' } }, kind: 'Primary' }, concrete: { location: { start_point: { row: -1 } } } }] }),
-    finding('a/action.yml', 'remote', 'High', 'A remote input', 0, 0, { locations: [{
+    finding('a/action.yml', 'remote', 'High', 'A remote input', { locations: [{
       symbolic: { key: { Remote: { slug: 'o/r' } }, kind: 'Primary' }, concrete: { location: { start_point: { row: 0 } } } }] }),
     { ...finding('a/action.yml', '', 'High', 'No ident') },
     { ...finding('a/action.yml', 'no-desc', 'High', '') },

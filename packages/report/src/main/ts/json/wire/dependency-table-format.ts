@@ -1,3 +1,5 @@
+import type { DependencyPackage } from './inspection-details-model.js';
+
 export const dependencyIndexSchema = 'urn:repometry:schema:viewer-dependency-index:1';
 export const dependencyPartSchema = 'urn:repometry:schema:viewer-dependency-part:1';
 
@@ -15,3 +17,17 @@ export const licenseSources = [
   [flags.packageFingerprint, 'package-store-fingerprint'],
   [flags.registryLicense, 'registry'],
 ] as const;
+
+export function compare(left: string, right: string): number {
+  return Number(left > right) - Number(left < right);
+}
+
+function compareOptional(left: string | undefined, right: string | undefined): number {
+  return compare(left ?? '', right ?? '');
+}
+
+/** The order the decoded inventory lists packages in. */
+export function byPackage(left: DependencyPackage, right: DependencyPackage): number {
+  return compare(left.name, right.name) || compareOptional(left.version, right.version) || left.line - right.line
+    || compareOptional(left.id, right.id);
+}

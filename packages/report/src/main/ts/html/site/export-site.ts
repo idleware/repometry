@@ -2,9 +2,9 @@ import { type CommitSummary } from '../../json/wire/summary-model.js';
 import { type InspectionAsset } from '../../json/wire/inspection-details-model.js';
 import { type ViewerSummary, encodeViewerSummary, summaryBlockSize } from '../../json/wire/viewer-summary.js';
 import { InspectionPathCollector } from '../../json/wire/inspection-path-index.js';
-import { lstat, mkdir, readFile, readdir, rm, writeFile } from 'node:fs/promises';
+import { lstat, mkdir, readFile, readdir, rm } from 'node:fs/promises';
 import { join } from 'node:path';
-import { exportStaging } from './export-workspace.js';
+import { exportStaging, stagedAssets } from './export-workspace.js';
 import { gunzipSync } from 'node:zlib';
 import { inspectionDetails } from '../../json/projections/inspection-details.js';
 import {
@@ -161,33 +161,11 @@ export async function exportSite(reader: ReportReader, destination: string, opti
   const previous = await readExportDestination(destination, files);
   const staging = await exportStaging(destination, directory.dev);
   try {
-    const requiredDirectories = new Set<string>();
-    const staged = new Set<string>();
-    const stage = async (name: string, bytes: Buffer) => {
-      if (staged.has(name)) return;
-      const slash = name.indexOf('/');
-      if (slash >= 0) {
-        const directory = name.slice(0, slash);
-        if (!requiredDirectories.has(directory)) {
-          await mkdir(join(staging, directory), { recursive: true });
-          requiredDirectories.add(directory);
-        }
-      }
-      await writeFile(join(staging, name), bytes, { mode: 0o644 });
-      staged.add(name);
-    };
+    const workspace = stagedAssets(staging);
+    const { write: stage, staged, directories: requiredDirectories } = workspace;
     const indexed = session === undefined ? { rows: collected!.rows, pathIndex: () => collected!.pathIndex, inspections: readInspections(collected!.rows, options,
       id => reader.read({ kind: 'commit', id }), stage, reader.readAdvisory?.bind(reader)), drafts: undefined, receipt: undefined }
-      : await prepareLocalSite(reader, session, options, {
-        staging,
-        write: stage,
-        registerPrepared(names) {
-          for (const name of names) {
-            staged.add(name);
-            requiredDirectories.add(name.slice(0, name.indexOf('/')));
-          }
-        },
-      });
+      : await prepareLocalSite(reader, session, options, workspace);
     const { rows, pathIndex, inspections, drafts, receipt } = indexed;
     const savedExport = receipt && new ExportReceipt(receipt.cache, destination,
       digest(JSON.stringify([receipt.inputs, [...files].map(([name, bytes]) => [name, digest(bytes)])])));

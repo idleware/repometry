@@ -1,6 +1,6 @@
 import { codeStructure, codeStructures } from '../model/code-structure.js';
 import type { DataContract, InspectionInputs, Product } from './plugin.js';
-import type { PlannedOperation } from './plan.js';
+import type { InputBinding, PlannedOperation } from './plan.js';
 
 /**
  * Why an operation failed. `invalid-input`: a language parser threw a `SyntaxError`, rejecting its input. The same bytes and
@@ -20,9 +20,7 @@ export async function execute(plan: readonly PlannedOperation[], external: Reado
     const inputs = new Map<string, Product>();
     const missing: string[] = [];
     for (const [name, binding] of task.inputs) {
-      const producer = 'operation' in binding ? results.get(binding.operation) : undefined;
-      const product = 'external' in binding ? external.get(binding.external)
-        : producer?.state === 'completed' ? producer.product : undefined;
+      const product = boundProduct(binding, external, results);
       if (product) inputs.set(name, product);
       else missing.push(name);
     }
@@ -32,6 +30,13 @@ export async function execute(plan: readonly PlannedOperation[], external: Reado
       : await runTask(task, inputs));
   }
   return results;
+}
+
+function boundProduct(binding: InputBinding,
+  external: ReadonlyMap<string, Product>, results: ReadonlyMap<string, Outcome>): Product | undefined {
+  if ('external' in binding) return external.get(binding.external);
+  const producer = results.get(binding.operation);
+  return producer?.state === 'completed' ? producer.product : undefined;
 }
 
 async function runTask(task: PlannedOperation, inputs: ReadonlyMap<string, Product>): Promise<Outcome> {

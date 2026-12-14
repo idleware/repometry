@@ -1,6 +1,4 @@
 import { dependencyInventory, dependencySources } from '@repometry/core/internal/model/dependency-inventory.js';
-import { isFinding } from '@repometry/core/internal/model/finding.js';
-import type { Finding } from '@repometry/core/internal/model/finding.js';
 import { licenseImportFormats } from '@repometry/core/internal/model/license-evidence.js';
 import type { ImportedLicenseEvidence } from '@repometry/core/internal/model/license-evidence.js';
 import { lcovLines } from '@repometry/core/internal/model/line-coverage.js';
@@ -13,13 +11,13 @@ import type { Diagnostic, Report } from '@repometry/core/internal/model/report.j
 import { savedCoverageEvidence, savedLicenseEvidence, savedScannerEvidence } from '@repometry/core/internal/model/saved-imports.js';
 import { digest, isExcludedDirectory } from '@repometry/core/internal/model/snapshot.js';
 import type { LocalReportStore } from '@repometry/report/internal/store.js';
+import { legacyScanners, scannerInputs, type ScannerEvidence } from './saved-scanners.js';
 
 const coverageIds = new Set<string>(coverageMetricKinds.flatMap(({ ids }) => ids));
 const coverageRatios = new Set<string>(coverageMetricKinds.map(({ ids }) => ids[0]));
 
 type Config = Report['appliedConfig'];
 type Excludes = (path: string) => boolean;
-type ScannerEvidence = { readonly metadata: Readonly<Record<string, unknown>>; readonly findings: readonly Finding[] };
 
 export interface SavedImports {
   readonly origin: string;
@@ -170,27 +168,6 @@ function withProduct(report: Report, id: string, value: unknown): Report {
   const data: PluginData = report.pluginData ?? { metrics: [], measured: [], rules: [], products: {} };
   return { ...report, pluginData: { ...data, contracts: { ...data.contracts, [id]: true },
     products: { ...data.products, [id]: [{ operation: 'imports/evidence', value: jsonValue(value) }] } } };
-}
-
-function scannerInputs(report: Report): readonly ScannerEvidence[] | undefined {
-  const value = report.pluginData?.products[savedScannerEvidence]?.[0]?.value;
-  if (!Array.isArray(value)) return undefined;
-  return value.flatMap(record => isRecord(record) && isRecord(record.metadata) && Array.isArray(record.findings)
-    ? [{ metadata: record.metadata, findings: record.findings.filter(isFinding) }] : []);
-}
-
-function legacyScanners(report: Report): readonly ScannerEvidence[] {
-  const metadata = array(report.appliedConfig.findingImports).filter(isRecord);
-  const rows = [...report.findings ?? [], ...report.ignoredFindings?.map(({ finding }) => finding) ?? []];
-  return metadata.flatMap(item => {
-    const tools = array(item.tools).filter(isRecord).map(({ name }) => name);
-    const matches = rows.filter(row => row.category === item.category && tools.includes(row.tool));
-    const known = typeof item.imported === 'number' && matches.length === item.imported;
-    const overlapping = metadata.some(other => other !== item && other.category === item.category
-      && array(other.tools).filter(isRecord).some(({ name }) => tools.includes(name)));
-    // An older report can mix native and imported findings from the same scanner. Carry only proven identities.
-    return known && !overlapping ? [{ metadata: item, findings: matches }] : [];
-  });
 }
 
 function importOperations(report: Report, port: string): ReadonlySet<string> {

@@ -43,19 +43,27 @@ export async function readChanges(repository: string, base: string, head: Source
   for (const change of rawChanges(raw)) {
     const bytes = contents.get(change.path);
     if (!bytes || !regularFile.test(change.mode)) continue;
-    const before = change.previous && isSource(change.previous.path) && !excludes(change.previous.path)
-      ? change.previous.oid : undefined;
+    const before = scopedPrevious(change.previous, excludes, isSource);
     if (before === change.oid) continue;
     const source = changedSource(change.path, bytes, gaps);
     if (source === undefined) continue;
     const length = physicalLines(source);
     const ranges = before
       ? lineRanges((await diffBlobHunks(repository, before, change.oid)).map(hunk => hunk.head))
-      : (length === 0 ? [] : [{ first: 1, last: length }]);
+      : addedLines(length);
     if (ranges.some(range => range.last > length)) throw new Error('Git reported changes beyond the source lines');
     if (ranges.length > 0) files.set(change.path, ranges);
   }
   return { files, gaps };
+}
+
+function scopedPrevious(previous: RawChange['previous'], excludes: (path: string) => boolean, isSource: (path: string) => boolean) {
+  if (previous === undefined || !isSource(previous.path) || excludes(previous.path)) return undefined;
+  return previous.oid;
+}
+
+function addedLines(length: number): readonly LineRange[] {
+  return length === 0 ? [] : [{ first: 1, last: length }];
 }
 
 interface RawChange {

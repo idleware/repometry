@@ -34,20 +34,18 @@ function validateDigest(actual: string, expected: string): void {
 
 export async function readPage(bytes: Uint8Array, expected?: string) {
   const value: unknown = JSON.parse(await gzipText(bytes, expected));
-  if (!Array.isArray(value) || (value.length !== 3 && !(expected && value.length === 4)) || !Array.isArray(value[0]) || !Array.isArray(value[2])
-    || value[2].length > 256) throw new Error('Invalid inspection page');
+  if (!Array.isArray(value) || (value.length !== 3 && !(expected && value.length === 4))) throw new Error('Invalid inspection page');
+  if (!Array.isArray(value[0]) || !Array.isArray(value[2]) || value[2].length > 256) throw new Error('Invalid inspection page');
   const [keys, columns, descriptors] = value;
   const events = value.length === 4 ? unpackEvents(descriptors, value[3]) : descriptors;
   const rows = inspectionColumnValues(columns);
-  if (rows.length !== keys.length || !keys.every(key => typeof key === 'string')
-    || new Set(keys).size !== keys.length) throw new Error('Invalid inspection page keys');
+  if (rows.length !== keys.length || !keys.every(isString) || new Set(keys).size !== keys.length) throw new Error('Invalid inspection page keys');
   const base = Object.fromEntries(keys.map((key, index) => [key, rows[index]]));
   return (end: number) => {
     if (!Number.isInteger(end) || end < 0 || end > events.length) throw new Error('Invalid inspection cursor');
     const records = Object.assign(Object.create(null), base);
     for (const event of events.slice(0, end)) {
-      if (!Array.isArray(event) || !isInspectionRecord(event[0]) || !Array.isArray(event[1])
-        || !event[1].every(key => typeof key === 'string')) throw new Error('Invalid inspection event');
+      if (!Array.isArray(event) || !isInspectionRecord(event[0]) || !isStringList(event[1])) throw new Error('Invalid inspection event');
       applyInspectionChanges(records, event[0], event[1], true);
     }
     return records as Record<string, unknown>;
@@ -61,8 +59,7 @@ function unpackEvents(descriptors: unknown[], column: unknown) {
   const events = descriptors.map(event => {
     if (!Array.isArray(event) || event.length !== 2) throw new Error('Invalid inspection event');
     const [keys, drop] = event;
-    if (!Array.isArray(keys) || !keys.every(key => typeof key === 'string') || new Set(keys).size !== keys.length
-      || at + keys.length > values.length || !Array.isArray(drop) || !drop.every(key => typeof key === 'string')) {
+    if (!isStringList(keys) || new Set(keys).size !== keys.length || at + keys.length > values.length || !isStringList(drop)) {
       throw new Error('Invalid inspection event columns');
     }
     const set: Record<string, unknown> = Object.create(null);
@@ -71,4 +68,12 @@ function unpackEvents(descriptors: unknown[], column: unknown) {
   });
   if (at !== values.length) throw new Error('Unused inspection event values');
   return events;
+}
+
+function isString(value: unknown): value is string {
+  return typeof value === 'string';
+}
+
+function isStringList(value: unknown): value is string[] {
+  return Array.isArray(value) && value.every(isString);
 }

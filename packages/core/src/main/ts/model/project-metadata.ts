@@ -48,10 +48,17 @@ export function projectMetadata(manifest: string, input: unknown): ProjectMetada
 export function isProjectMetadata(input: unknown): input is ProjectMetadata {
   if (!isRecord(input) || typeof input.manifest !== 'string' || rootManifestPriority(input.manifest) === undefined) return false;
   const { description, keywords, homepage } = input;
-  const validText = (value: unknown, limit: number) => typeof value === 'string' && boundedText(value, limit) === value;
-  return (description !== undefined || keywords !== undefined || homepage !== undefined)
-    && (description === undefined || validText(description, 1024))
-    && (keywords === undefined || Array.isArray(keywords) && keywords.length >= 1 && keywords.length <= 20
-      && new Set(keywords).size === keywords.length && keywords.every(item => validText(item, 50)))
-    && (homepage === undefined || typeof homepage === 'string' && httpsHomepage(homepage) === homepage);
+  if (description === undefined && keywords === undefined && homepage === undefined) return false;
+  if (description !== undefined && !validText(description, 1024)) return false;
+  if (keywords !== undefined && !validKeywords(keywords)) return false;
+  return homepage === undefined || (typeof homepage === 'string' && httpsHomepage(homepage) === homepage);
+}
+
+function validText(value: unknown, limit: number): boolean {
+  return typeof value === 'string' && boundedText(value, limit) === value;
+}
+
+function validKeywords(value: unknown): boolean {
+  if (!Array.isArray(value) || value.length < 1 || value.length > 20) return false;
+  return new Set(value).size === value.length && value.every(item => validText(item, 50));
 }

@@ -72,8 +72,8 @@ async function lintWith(run: RunProcess, files: readonly SourceFile[], root = tm
   return { created, execute };
 }
 
-const comment = (path: string, code: number, level: string, message: string, line = 1, endLine = line, column = 1) =>
-  ({ file: path, line, endLine, column, endColumn: column + 1, level, code, message, fix: null });
+const comment = (path: string, code: number, level: string, message: string, line = 1) =>
+  ({ file: path, line, endLine: line, column: 1, endColumn: 2, level, code, message, fix: null });
 
 test('the manifest is opt-in metadata: it needs shellcheck on PATH, runs on clones and claims Bash scripts and shellcheck configs', () => {
   assert.equal(manifest.id, 'shellcheck');

@@ -33,6 +33,21 @@ const report: Report = {
   diagnostics: [],
 };
 
+/** The digest of each JSON, SVG and detail file of an export, by name under its mode. */
+function exportDigests(files: Map<string, Buffer>, mode: string): Record<string, string> {
+  const digests: Record<string, string> = {};
+  for (const [name, bytes] of files) {
+    if (!name.endsWith('.json') && !name.endsWith('.svg') && !name.startsWith('details/')) continue;
+    // Compressed files are named and compared by their content: gzip bytes differ between platforms.
+    const page = inspectionPageRoute.test(name);
+    const compressed = page || packedIndexRoute.test(name);
+    const digest = createHash('sha256').update(compressed ? gunzipSync(bytes) : bytes).digest('hex');
+    if (compressed) assert.equal(name, `details/${page ? 'page' : 'paths'}-${digest}.gz`);
+    digests[mode + '/' + name] = digest;
+  }
+  return digests;
+}
+
 test('the report formats and export projections match the fixed baseline', async () => {
   const { committedAt, ...legacyFields } = report;
   const old = { ...legacyFields, schema: 'urn:repometry:schema:report:1' };
@@ -40,21 +55,9 @@ test('the report formats and export projections match the fixed baseline', async
   await assert.rejects(readStoredReport(JSON.stringify(old), report.subject, singleFile), /Unsupported or missing report schema/);
   assert.deepEqual(await readStoredReport(JSON.stringify(packJson(report)), report.subject, singleFile), report);
 
-  const actual: Record<string, string> = {};
-  for (const mode of ['private'] as const) {
-    const files = await siteFiles([report], { title: 'Fixture' });
-    assert.equal(files.has('history.json') || files.has('quality-history.json'), false);
-    for (const [name, bytes] of files) {
-      if (name.endsWith('.json') || name.endsWith('.svg') || name.startsWith('details/')) {
-        // Compressed files are named and compared by their content: gzip bytes differ between platforms.
-        const page = inspectionPageRoute.test(name);
-        const compressed = page || packedIndexRoute.test(name);
-        const digest = createHash('sha256').update(compressed ? gunzipSync(bytes) : bytes).digest('hex');
-        if (compressed) assert.equal(name, `details/${page ? 'page' : 'paths'}-${digest}.gz`);
-        actual[mode + '/' + name] = digest;
-      }
-    }
-  }
+  const files = await siteFiles([report], { title: 'Fixture' });
+  assert.equal(files.has('history.json') || files.has('quality-history.json'), false);
+  const actual = exportDigests(files, 'private');
   const baseline: unknown = JSON.parse(readFileSync('src/test/resources/architecture/report-golden.json', 'utf8'));
   assert.deepEqual(actual, baseline);
 });

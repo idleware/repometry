@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { ViewerSummary } from '@repometry/report/internal/json/wire/viewer-summary.js';
 import { siteSummary, writeSiteHistory } from '@repometry/report/internal/html/site/export-site.js';
-import { commitSummary } from '@repometry/report/internal/json/projections/commit-summary.js';
+import { commitSummary, orderSummaries } from '@repometry/report/internal/json/projections/commit-summary.js';
 import { axisLabels, tickLabels, timeTicks } from '@repometry/report/internal/html/app/viewer-chart-time.js';
 import { stableWindow } from '@repometry/report/internal/html/app/viewer-trend-data.js';
 import { plantFlags } from '@repometry/report/internal/html/app/viewer-trend-points.js';
@@ -24,6 +24,20 @@ test('commit summaries prefer the explicit commit time and recover it from saved
   assert.ok(!('committedAt' in undated));
   const summary = JSON.parse(siteSummary([historical, dated, undated], {}).toString());
   assert.deepEqual(summary.commits.map(({ committedAt }: { committedAt?: string }) => committedAt), [committedAt, endingAt, undefined]);
+});
+
+test('commits of one committer time are ordered by how many commits each reaches, then by SHA', () => {
+  const committedAt = '2026-07-24T20:10:36.000Z';
+  const row = (key: string, commitCount?: number) => ({ ...commitSummary({ ...report(key, {}), committedAt }),
+    ...(commitCount === undefined ? {} : { commitCount }) });
+  const keys = (rows: ReturnType<typeof row>[]) => orderSummaries(rows).map(({ sha }) => sha[0]);
+  // A descendant reaches every commit its ancestor reaches and itself, so the larger count is the later commit.
+  assert.deepEqual(keys([row('a', 5), row('c', 7), row('b', 6)]), ['c', 'b', 'a']);
+  // Without Git the counts are unknown and the order is the SHA's, after the commits whose place is known.
+  assert.deepEqual(keys([row('d'), row('a'), row('c', 2), row('b', 3)]), ['b', 'c', 'a', 'd']);
+  assert.deepEqual(keys([row('b', 4), row('a', 4)]), ['a', 'b']);
+  const later = { ...row('a', 1), committedAt: '2026-07-25T00:00:00.000Z' };
+  assert.deepEqual(keys([row('b', 9), later]), ['a', 'b']);
 });
 
 test('time ticks follow the calendar and keep labels apart', () => {

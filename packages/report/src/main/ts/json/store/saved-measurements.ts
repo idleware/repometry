@@ -58,14 +58,10 @@ function serializeRun(rows: readonly Measurement[], start: number, path: string 
   let end = start;
   do {
     const row = rows[end]!;
-    if (typeof row !== 'object' || row === null || types.isProxy(row) || Object.getPrototypeOf(row) !== Object.prototype || hasCustomJson(row)) return undefined;
-    if (path !== undefined) {
-      const field = Object.getOwnPropertyDescriptor(row, 'path');
-      if (field?.value !== path || field.enumerable !== true) return undefined;
-    }
+    if (!plainRow(row)) return undefined;
+    if (path !== undefined && !ownsPath(row, path)) return undefined;
     // Only proved scalar data properties can use object identity as a change test.
-    immutable &&= Object.isFrozen(row) && Object.values(Object.getOwnPropertyDescriptors(row)).every(field =>
-      Object.hasOwn(field, 'value') && (field.value === null || typeof field.value !== 'object'));
+    immutable &&= frozenScalarFields(row);
     end++;
   } while (end < rows.length && rows[end]?.path === path);
   const group = rows.slice(start, end);
@@ -78,6 +74,21 @@ function serializeRun(rows: readonly Measurement[], start: number, path: string 
     if (original.length - packed.length !== (end - start) * (token.length - placeholder.length)) return undefined;
   }
   return { path, start, end, packed, rows: group, summary: summaryRows(group), immutable };
+}
+
+function plainRow(row: unknown): row is Measurement {
+  if (typeof row !== 'object' || row === null || types.isProxy(row)) return false;
+  return Object.getPrototypeOf(row) === Object.prototype && !hasCustomJson(row);
+}
+
+function ownsPath(row: Measurement, path: string): boolean {
+  const field = Object.getOwnPropertyDescriptor(row, 'path');
+  return field?.value === path && field.enumerable === true;
+}
+
+function frozenScalarFields(row: Measurement): boolean {
+  return Object.isFrozen(row) && Object.values(Object.getOwnPropertyDescriptors(row)).every(field =>
+    Object.hasOwn(field, 'value') && (field.value === null || typeof field.value !== 'object'));
 }
 
 function canSerialize(rows: readonly Measurement[]): boolean {

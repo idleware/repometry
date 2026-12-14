@@ -23,9 +23,10 @@ export interface DiffCoverageResult extends DiffCoverage {
 
 export const diffCoverageResult: DataContract<DiffCoverageResult> = {
   id: 'repometry.diff-coverage-result/v1',
-  accepts: (value): value is DiffCoverageResult => isRecord(value) && Array.isArray(value.files) && Array.isArray(value.gaps)
-    && Array.isArray(value.uncovered)
-    && (value.status === 'complete' || value.status === 'partial' || value.status === 'not-applicable')
-    && typeof value.covered === 'number' && typeof value.total === 'number'
-    && (value.percent === null || typeof value.percent === 'number'),
+  accepts(value): value is DiffCoverageResult {
+    if (!isRecord(value) || !Array.isArray(value.files) || !Array.isArray(value.gaps) || !Array.isArray(value.uncovered)) return false;
+    if (value.status !== 'complete' && value.status !== 'partial' && value.status !== 'not-applicable') return false;
+    if (typeof value.covered !== 'number' || typeof value.total !== 'number') return false;
+    return value.percent === null || typeof value.percent === 'number';
+  },
 };

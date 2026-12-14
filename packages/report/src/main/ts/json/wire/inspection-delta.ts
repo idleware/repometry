@@ -3,7 +3,8 @@ import { applyInspectionChanges } from './inspection-changes.js';
 import { InspectionPaths, inspectionPathRoute } from './inspection-path-index.js';
 import { inspectionRowsRoute, readInspectionRows } from './inspection-parts.js';
 import { isInspectionRecord, restoreInspection } from './inspection-records.js';
-import { inspectionRoute, parseInspectionFile } from './inspection-delta-header.js';
+import { checkInspectionChain, inspectionRoute, isInlineHeader, parseInspectionFile, readPagesHeader } from './inspection-delta-header.js';
+import type { PagesHeader } from './inspection-delta-header.js';
 import type { InspectionAsset } from './inspection-details-model.js';
 import { inspectionSectionsRoute, readInspectionSections } from './inspection-sections.js';
 import { inspectionStringsRoute, readInspectionStrings, unpackInspectionJson } from './inspection-strings.js';
@@ -38,26 +39,14 @@ export function inspectionDecoder(load: (path: string) => Promise<string | undef
     if (!inspectionStringsRoute.test(path)) throw new Error('Invalid inspection strings route');
     return readInspectionStrings(await read(path));
   });
-  const pages = new Map<string, ReturnType<typeof readPage>>();
-  async function page(id: string, checked: boolean) {
-    const cacheKey = checked ? compactPagesSchema + id : id;
-    const path = 'details/page-' + id + '.gz';
-    let result = pages.get(cacheKey);
-    if (!result) {
-      result = (async () => {
-        const bytes = await loadPage?.(path);
-        if (!bytes) throw new Error('Inspection page is unavailable');
-        return readPage(bytes, checked ? id : undefined);
-      })();
-      pages.set(cacheKey, result);
-      if (pages.size > 34) pages.delete(pages.keys().next().value!);
-      try { await result; } catch (error) {
-        if (pages.get(cacheKey) === result) pages.delete(cacheKey);
-        throw error;
-      }
-    }
-    return result;
-  }
+  /** A checked page's key carries the schema before its id, so one cache of 34 pages holds both kinds. */
+  const pages = cached(async key => {
+    const id = key.slice(-64);
+    const bytes = await loadPage?.('details/page-' + id + '.gz');
+    if (!bytes) throw new Error('Inspection page is unavailable');
+    return readPage(bytes, key === id ? undefined : id);
+  }, 34);
+  const page = (id: string, checked: boolean) => pages(checked ? compactPagesSchema + id : id);
   async function readHeader(path: string) {
     const route = inspectionRoute.exec(path);
     if (!route) throw new Error('Invalid inspection route');
@@ -66,24 +55,12 @@ export function inspectionDecoder(load: (path: string) => Promise<string | undef
     if (!isInspectionRecord(header) || (header.schema !== inspectionPagesSchema && header.schema !== compactPagesSchema)) {
       return { legacy: parseInspectionFile(path, await unpackInspectionJson(header, sharedStrings)) } as const;
     }
-    if (header.schema === inspectionPagesSchema && route[1] === 'inspection' && route[2] === header.sha && typeof header.sha === 'string'
-      && typeof header.index === 'string' && typeof header.inline === 'string') {
-      const binary = atob(header.inline);
-      const bytes = new Uint8Array(binary.length);
-      for (let i = 0; i < bytes.length; i++) bytes[i] = binary.charCodeAt(i);
-      return { sha: header.sha, local: await readPage(bytes), paths: new InspectionPaths(header.index) } as const;
+    if (isInlineHeader(header, route)) {
+      return { sha: header.sha, local: await readPage(base64Bytes(header.inline)), paths: new InspectionPaths(header.index) } as const;
     }
     const checked = header.schema === compactPagesSchema;
     if (checked) checkInspectionDigest(new TextEncoder().encode(text), route[3]!);
-    if (route[1] !== 'details' || route[2] !== header.sha || typeof header.sha !== 'string'
-      || typeof header.index !== 'string' || !(checked ? packedIndexRoute : inspectionPathRoute).test(header.index)
-      || !Array.isArray(header.pages) || header.pages.length > 17) throw new Error('Invalid inspection pages');
-    const cursors = header.pages.map((cursor: unknown) => {
-      if (!Array.isArray(cursor) || cursor.length !== 2 || typeof cursor[0] !== 'string'
-        || !/^[a-f0-9]{64}$/.test(cursor[0]) || !Number.isInteger(cursor[1])) throw new Error('Invalid inspection cursor');
-      return [cursor[0], Number(cursor[1])] as const;
-    });
-    return { sha: header.sha, index: header.index, checked, cursors } as const;
+    return { ...readPagesHeader(header, route, checked ? packedIndexRoute : inspectionPathRoute), checked } as const;
   }
   const localHeader = cached(readHeader, 1);
   const staticHeader = cached(readHeader, 128);
@@ -113,26 +90,18 @@ export function inspectionDecoder(load: (path: string) => Promise<string | undef
   });
   /** A keyframe's parts load together as soon as the keyframe names them. */
   const frameRows = async (path: string) => Promise.all(((await files(path)).parts ?? []).map(rows));
-  return async path => {
-    const header = await headers(path);
-    if (header.local) return restoreInspection(header.sha, header.local(0), header.paths, 5);
-    if (header.cursors) {
-      const [paths, groups] = await Promise.all([indexes(header.index),
-        Promise.all(header.cursors.map(async ([id, end]) => (await page(id, header.checked))(end)))]);
-      const records: Record<string, unknown> = Object.create(null);
-      for (const group of groups) {
-        for (const [key, value] of Object.entries(group)) {
-          if (Object.hasOwn(records, key)) throw new Error('Duplicate inspection record');
-          records[key] = value;
-        }
-      }
-      if (typeof records.sections === 'string') Object.assign(records, await sharedSections(records.sections));
-      return restoreInspection(header.sha, records, paths, 5);
-    }
+  async function pagedInspection(header: PagesHeader & { readonly checked: boolean }) {
+    const [paths, groups] = await Promise.all([indexes(header.index),
+      Promise.all(header.cursors.map(async ([id, end]) => (await page(id, header.checked))(end)))]);
+    const records: Record<string, unknown> = Object.create(null);
+    for (const group of groups) assignNew(records, group, 'Duplicate inspection record');
+    if (typeof records.sections === 'string') Object.assign(records, await sharedSections(records.sections));
+    return restoreInspection(header.sha, records, paths, 5);
+  }
+  async function chainedInspection(path: string) {
     const first = await files(path);
     const chain = first.chain ?? [];
     const deriveDirectories = first.version >= 3;
-    const fieldChanges = first.version >= 4;
     const ownSections = deriveDirectories && chain.length === 0 && typeof first.set.sections === 'string'
       ? sharedSections(first.set.sections) : undefined;
     const [paths, ancestors, frameSections, parts] = await Promise.all([
@@ -141,29 +110,34 @@ export function inspectionDecoder(load: (path: string) => Promise<string | undef
       ownSections,
       frameRows(chain[0] ?? path),
     ]);
-    for (const [position, ancestor] of ancestors.entries()) {
-      if (ancestor.index !== first.index || ancestor.version !== first.version) throw new Error('Inspection index changed within a chain');
-      const prefix = ancestor.chain ?? [];
-      if (prefix.length !== position || prefix.some((link, index) => link !== chain[index])) {
-        throw new Error('Inconsistent inspection change chain');
-      }
-    }
+    checkInspectionChain(first, ancestors);
     const records: Record<string, unknown> = Object.create(null);
-    for (const part of parts) {
-      for (const [key, value] of Object.entries(part)) {
-        if (Object.hasOwn(records, key)) throw new Error('Duplicate inspection path record');
-        records[key] = value;
-      }
-    }
+    for (const part of parts) assignNew(records, part, 'Duplicate inspection path record');
+    const fieldChanges = first.version >= 4;
     for (const next of [...ancestors, first]) applyInspectionChanges(records, next.set, next.drop, fieldChanges && next.chain !== undefined);
     if (deriveDirectories && records.sections !== undefined) {
       if (typeof records.sections !== 'string') throw new Error('Invalid inspection sections reference');
-      const shared = frameSections ?? await sharedSections(records.sections);
-      for (const [key, value] of Object.entries(shared)) {
-        if (Object.hasOwn(records, key)) throw new Error('Duplicate inspection section');
-        records[key] = value;
-      }
+      assignNew(records, frameSections ?? await sharedSections(records.sections), 'Duplicate inspection section');
     }
     return restoreInspection(first.sha, records, paths, first.version);
+  }
+  return async path => {
+    const header = await headers(path);
+    if (header.local) return restoreInspection(header.sha, header.local(0), header.paths, 5);
+    return header.legacy ? chainedInspection(path) : pagedInspection(header);
   };
+}
+
+function base64Bytes(text: string): Uint8Array {
+  const binary = atob(text);
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < bytes.length; i++) bytes[i] = binary.charCodeAt(i);
+  return bytes;
+}
+
+function assignNew(records: Record<string, unknown>, source: Record<string, unknown>, duplicate: string): void {
+  for (const [key, value] of Object.entries(source)) {
+    if (Object.hasOwn(records, key)) throw new Error(duplicate);
+    records[key] = value;
+  }
 }

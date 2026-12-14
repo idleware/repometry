@@ -41,16 +41,30 @@ export interface ViewerChange {
 export function validViewerChange(value: unknown): value is ViewerChange {
   if (!record(value) || value.schema !== changeSchema || typeof value.reason !== 'string' || !record(value.review) || !Array.isArray(value.files)) return false;
   const { review, files, findings } = value;
-  if (!validLanguages(value.languages, files)) return false;
-  return review.schema === 'urn:repometry:schema:pull-review:2' && validRevision(review.mergeBase) && validRevision(review.head)
-    && typeof review.base === 'string' && Array.isArray(review.issues) && record(review.coverage) && record(review.issueGate)
-    && Array.isArray(review.notes) && Array.isArray(review.unmeasured) && Array.isArray(review.coverage.unmapped)
-    && (review.verdict === 'passed' || review.verdict === 'failed' || review.verdict === 'unmeasured')
-    && record(findings) && record(findings.debt)
-    && [findings.maintainability, findings.security, findings.legal].every(Array.isArray)
-    && files.length === review.changedFiles && files.every(file => record(file) &&
-      (typeof file.path === 'string' || file.path === null) && (typeof file.previous === 'string' || file.previous === null)
-      && (file.path !== null || file.previous !== null) && Array.isArray(file.added) && Array.isArray(file.removed));
+  return validLanguages(value.languages, files) && validReview(review, files.length) && validFindings(findings) && files.every(validFile);
+}
+
+const verdicts: readonly unknown[] = ['passed', 'failed', 'unmeasured'];
+
+function validReview(review: Record<string, unknown>, changedFiles: number): boolean {
+  if (review.schema !== 'urn:repometry:schema:pull-review:2' || review.changedFiles !== changedFiles || !verdicts.includes(review.verdict)) return false;
+  if (!validRevision(review.mergeBase) || !validRevision(review.head) || typeof review.base !== 'string') return false;
+  return [review.issues, review.notes, review.unmeasured].every(Array.isArray) && record(review.issueGate)
+    && record(review.coverage) && Array.isArray(review.coverage.unmapped);
+}
+
+function validFindings(findings: unknown): boolean {
+  return record(findings) && record(findings.debt) && [findings.maintainability, findings.security, findings.legal].every(Array.isArray);
+}
+
+/** A file has a path, a previous path, or both. */
+function validFile(file: unknown): boolean {
+  if (!record(file) || (file.path === null && file.previous === null)) return false;
+  return nullableString(file.path) && nullableString(file.previous) && Array.isArray(file.added) && Array.isArray(file.removed);
+}
+
+function nullableString(value: unknown): boolean {
+  return value === null || typeof value === 'string';
 }
 
 function validLanguages(languages: unknown, files: readonly unknown[]): boolean {

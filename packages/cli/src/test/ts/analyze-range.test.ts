@@ -99,11 +99,40 @@ test('a partial analysis tells why on stderr, one line per operation and message
   const single = run();
   assert.equal(single.status, 2, single.stderr);
   assert.equal(JSON.parse(single.stdout).status, 'partial');
-  assert.ok(single.stderr.endsWith(reason), single.stderr);
+  // A run of three seconds or more ends with a timing line, so the reason is not always the last one.
+  assert.deepEqual(single.stderr.split('\n').filter(line => line.startsWith('Partial:')), [reason.trimEnd()], single.stderr);
   const range = run('HEAD~1..');
   assert.equal(range.status, 2, range.stderr);
   assert.deepEqual(JSON.parse(range.stdout).partial, [git('rev-parse', 'HEAD')]);
   assert.ok(range.stderr.includes(reason), range.stderr);
+});
+
+test('an export orders commits of one committer time by ancestry, so the tip leads the history', async t => {
+  const repository = await mkdtemp(join(tmpdir(), 'repometry-tied-'));
+  t.after(() => rm(repository, { recursive: true, force: true }));
+  // A rebase merge gives every rewritten commit one committer time. Fixed names and times fix the SHAs too.
+  const time = '2026-01-01T00:00:00Z';
+  const env = { ...process.env, GIT_AUTHOR_NAME: 'Test', GIT_AUTHOR_EMAIL: 'test@example.com', GIT_AUTHOR_DATE: time,
+    GIT_COMMITTER_NAME: 'Test', GIT_COMMITTER_EMAIL: 'test@example.com', GIT_COMMITTER_DATE: time };
+  const git = (...args: string[]) => spawnSync('git', ['-c', 'commit.gpgsign=false', ...args], { cwd: repository, encoding: 'utf8', env }).stdout.trim();
+  git('init', '--quiet');
+  const shas: string[] = [];
+  for (const value of [1, 2, 3, 4]) {
+    await writeFile(join(repository, 'a.ts'), `export const a = ${value};\n`);
+    git('add', '.');
+    git('commit', '--quiet', '-m', `change ${value}`);
+    shas.push(git('rev-parse', 'HEAD'));
+  }
+  const newestFirst = shas.slice(1).reverse();
+  assert.notDeepEqual(newestFirst, [...newestFirst].sort(), 'the fixture needs SHAs that do not sort in history order');
+  const run = (...args: string[]) => spawnSync(process.execPath, [cli, ...args, '--no-config', '--store', join(repository, 'store')],
+    { cwd: repository, encoding: 'utf8' });
+  const analysed = run('analyze', `${shas[0]}..HEAD`);
+  assert.equal(analysed.status, 0, analysed.stderr);
+  const exported = run('report', `html=${join(repository, 'site')}`, '--source', 'none');
+  assert.equal(exported.status, 0, exported.stderr);
+  const summary = decodeViewerSummary(JSON.parse(await readFile(join(repository, 'site', 'summary.json'), 'utf8'))) as { commits: { sha: string }[] };
+  assert.deepEqual(summary.commits.map(row => row.sha), newestFirst);
 });
 
 test('help for analyze shows the range form and --skip-saved', () => {

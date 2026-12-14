@@ -1,10 +1,9 @@
-import { diagnosticCauses, diagnosticLine, groupDiagnostics } from '../model/diagnostic-text.js';
+import { diagnosticLine } from '../model/diagnostic-text.js';
 import type { LineChanges } from '../model/changes.js';
 import { pullReviewSchema } from '../model/pull-review.js';
-import type { PullReview, ReviewReason } from '../model/pull-review.js';
-import { isRecord } from '../model/plugin-data.js';
-import { count } from '../model/progress.js';
-import type { Diagnostic, Report } from '../model/report.js';
+import type { PullReview } from '../model/pull-review.js';
+import type { Report } from '../model/report.js';
+import { diagnoseReview } from './review-diagnostics.js';
 import { classifyIssues, debtEffect } from './review-effect.js';
 import { projectReviewDigest } from './review-digest.js';
 import type { SourceLines } from './review-effect.js';
@@ -34,7 +33,6 @@ export interface ReviewInputs {
 }
 
 const coverageDefaults = { minimumPercent: 80, minimumLines: 20 } as const;
-const hostOperations = new Set(['git/churn', 'source/claims']);
 const mergeBaseSettingsNote = "repometry.config.json changes in this pull request. The review uses the merge base configuration.";
 const settingsNote = 'This change edits the Repometry configuration, which can hide issues from this check.';
 
@@ -45,7 +43,7 @@ export function projectReview(options: ReviewOptions, inputs: ReviewInputs): Pul
   const found = issues.filter(issue => issue.effect === 'new' || issue.effect === 'worsened').length;
   const issueGate = { maximum: maxNewIssues, count: found, status: found > maxNewIssues ? 'failed' as const : 'passed' as const };
   const coverage = changedCoverage(options, inputs.coverage);
-  const { unmeasured, notes } = diagnose(inputs);
+  const { unmeasured, notes } = diagnoseReview(inputs);
   const failed = issueGate.status === 'failed' || coverage.gate?.status === 'failed';
   return { schema: pullReviewSchema, number: number ?? null, generatedAt: new Date().toISOString(),
     base: inputs.requestedBase, mergeBase: inputs.base.subject.id, head: inputs.head.subject.id, changedFiles: inputs.changes.files.length,
@@ -103,43 +101,4 @@ function ranges(path: string, lines: readonly number[]): { path: string; first: 
     else merged.push({ path, first: line, last: line });
   }
   return merged;
-}
-
-/** The operations that read the host's coverage input, which their stored records name as the external port `lcov`. */
-function coverageImporters({ appliedConfig }: Report): ReadonlySet<unknown> {
-  const records: unknown[] = Array.isArray(appliedConfig.operations) ? appliedConfig.operations : [];
-  return new Set(records.flatMap(record => isRecord(record) && isRecord(record.inputs)
-    && Object.values(record.inputs).some(input => isRecord(input) && input.external === 'lcov') ? [record.key] : []));
-}
-
-/**
- * Failures on the head only leave the check unmeasured. Failures on both sides, and skipped large files, are notes; an
- * operation's failures on files outside the change share one.
- */
-function diagnose({ base, head, changes }: ReviewInputs): { unmeasured: ReviewReason[]; notes: ReviewReason[] } {
-  const changed = new Set(changes.files.flatMap(file => file.path === null ? [] : [file.path]));
-  const failing = (diagnostic: Diagnostic) => diagnostic.state === 'failed' || diagnostic.state === 'blocked';
-  const failedOnBase = new Set(base.diagnostics.filter(failing).map(({ operation }) => operation));
-  const coverageImports = coverageImporters(head);
-  const unmeasured: ReviewReason[] = [];
-  const notes: ReviewReason[] = [];
-  const outside: ReviewReason[] = [];
-  for (const diagnostic of diagnosticCauses(head.diagnostics)) {
-    const reason = { operation: diagnostic.operation, ...diagnostic.path === undefined ? {} : { path: diagnostic.path },
-      message: diagnostic.message };
-    if (diagnostic.operation === 'source/claims') {
-      if (diagnostic.path !== undefined && changed.has(diagnostic.path)) notes.push(reason);
-    } else if (hostOperations.has(diagnostic.operation) || coverageImports.has(diagnostic.operation) || !failing(diagnostic)) {
-      continue;
-    } else if (!failedOnBase.has(diagnostic.operation) || (diagnostic.path !== undefined && changed.has(diagnostic.path))) {
-      unmeasured.push(reason);
-    } else if (diagnostic.path === undefined) {
-      notes.push(reason);
-    } else {
-      outside.push(reason);
-    }
-  }
-  const unchanged = groupDiagnostics(outside, ({ operation }) => operation ?? '').map(({ first, size }) => size === 1 ? first
-    : { operation: first.operation, message: `Failed on ${count(size)} files outside this change` });
-  return { unmeasured, notes: [...notes, ...unchanged] };
 }

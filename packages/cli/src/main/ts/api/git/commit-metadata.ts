@@ -39,7 +39,7 @@ async function readMetadata(repository: string, revisions: readonly string[]): P
   return result;
 }
 
-type HistoryCounts = Required<Pick<CommitMetadata, 'commitCount' | 'contributorCount'>>;
+type HistoryCounts = { -readonly [Key in 'commitCount' | 'contributorCount']-?: NonNullable<CommitMetadata[Key]> };
 
 /**
  * How many commits each commit reaches, itself included, and how many authors wrote them, by name and email after
@@ -68,35 +68,42 @@ async function historyCounts(repository: string, commits: readonly string[]): Pr
   // descend from the previous one along first parents starts the set over.
   const seen = new Uint8Array(parents.length);
   const counted = new Uint8Array(authorIds.size);
-  let commitCount = 0;
-  let contributorCount = 0;
+  const totals = { commitCount: 0, contributorCount: 0 };
+  const graph = { edges, authors };
   let previous: number | undefined;
   const ordered = commits.flatMap(sha => index.has(sha) ? [[sha, index.get(sha)!] as const] : []).sort((a, b) => b[1] - a[1]);
   for (const [sha, start] of ordered) {
     if (previous === undefined || !descendsAlongFirstParents(start, previous, edges)) {
       seen.fill(0);
       counted.fill(0);
-      commitCount = 0;
-      contributorCount = 0;
+      totals.commitCount = 0;
+      totals.contributorCount = 0;
     }
-    const stack = seen[start] ? [] : [start];
-    if (!seen[start]) seen[start] = 1;
-    for (let node = stack.pop(); node !== undefined; node = stack.pop()) {
-      commitCount++;
-      if (!counted[authors[node]!]) {
-        counted[authors[node]!] = 1;
-        contributorCount++;
-      }
-      for (const parent of edges[node]!) {
-        if (seen[parent]) continue;
-        seen[parent] = 1;
-        stack.push(parent);
-      }
-    }
-    counts.set(sha, { commitCount, contributorCount });
+    countAncestors(start, graph, seen, counted, totals);
+    counts.set(sha, { commitCount: totals.commitCount, contributorCount: totals.contributorCount });
     previous = start;
   }
   return counts;
+}
+
+function countAncestors(start: number, { edges, authors }: { edges: readonly (readonly number[])[]; authors: readonly number[] },
+  seen: Uint8Array, counted: Uint8Array, totals: HistoryCounts): void {
+  if (seen[start]) return;
+  const stack = [start];
+  seen[start] = 1;
+  for (let node = stack.pop(); node !== undefined; node = stack.pop()) {
+    totals.commitCount++;
+    const author = authors[node]!;
+    if (!counted[author]) {
+      counted[author] = 1;
+      totals.contributorCount++;
+    }
+    for (const parent of edges[node]!) {
+      if (seen[parent]) continue;
+      seen[parent] = 1;
+      stack.push(parent);
+    }
+  }
 }
 
 /** Whether `ancestor` is reached from `node` by following first parents. */

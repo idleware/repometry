@@ -72,15 +72,18 @@ export function isRegistryDate(value: unknown): value is string {
 }
 
 export function isRegistryMetadata(value: unknown): value is RegistryMetadata {
-  return isRecord(value) && (value.license === undefined || text(value.license))
-    && (value.publishedAt === undefined || isRegistryDate(value.publishedAt))
-    && (value.authors === undefined || Array.isArray(value.authors) && value.authors.length > 0
-      && value.authors.length <= maxRegistryAuthors && value.authors.every(text));
+  if (!isRecord(value)) return false;
+  if (value.license !== undefined && !text(value.license)) return false;
+  if (value.publishedAt !== undefined && !isRegistryDate(value.publishedAt)) return false;
+  if (value.authors === undefined) return true;
+  return Array.isArray(value.authors) && value.authors.length > 0
+    && value.authors.length <= maxRegistryAuthors && value.authors.every(text);
 }
 
 export function isRegistryRecord(value: unknown): value is RegistryRecord {
-  return isRegistryMetadata(value) && isRecord(value) && isRegistryEcosystem(value.ecosystem)
-    && text(value.name) && text(value.version) && isRegistryDate(value.fetchedAt);
+  if (!isRegistryMetadata(value) || !isRecord(value)) return false;
+  return isRegistryEcosystem(value.ecosystem) && text(value.name)
+    && text(value.version) && isRegistryDate(value.fetchedAt);
 }
 
 /**

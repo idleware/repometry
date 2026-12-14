@@ -61,19 +61,7 @@ export async function dispatch(commands: Readonly<Record<string, Command>>, inpu
   if (!command) throw new Error(`Unknown command: ${name}.${suggest(name, Object.keys(commands))}`);
   const label = named === undefined ? 'TARGET' : name;
   const options = { ...globals, ...command.options };
-  const config = Object.fromEntries(Object.entries(options).map(([key, { type, short, multiple }]) => [key,
-    { type, ...(short === undefined ? {} : { short }), ...(multiple === undefined ? {} : { multiple }) }]));
-  let parsed: { values: Record<string, Value>; positionals: string[] };
-  try {
-    parsed = parseArgs({ args: rest, options: config as ParseArgsConfig['options'], allowPositionals: true });
-  } catch (error) {
-    if (error instanceof Error && 'code' in error && error.code === 'ERR_PARSE_ARGS_UNKNOWN_OPTION') {
-      const unknown = /'([^']+)'/.exec(error.message)?.[1] ?? '';
-      const choices = Object.keys(options).map(value => '--' + value);
-      throw new Error(`${unknown || 'Unknown option'} is not an option of ${label}.${suggest(unknown, choices)}`);
-    }
-    throw error;
-  }
+  const parsed = readOptions(rest, options, label);
   if (parsed.values.version) {
     process.stdout.write(version + '\n');
     return 0;
@@ -93,6 +81,21 @@ export async function dispatch(commands: Readonly<Record<string, Command>>, inpu
     many: key => Array.isArray(parsed.values[key]) ? parsed.values[key] : [],
   });
   return result ?? 0;
+}
+
+function readOptions(args: string[], options: Readonly<Record<string, Option>>, label: string): { values: Record<string, Value>; positionals: string[] } {
+  const config = Object.fromEntries(Object.entries(options).map(([key, { type, short, multiple }]) => [key,
+    { type, ...(short === undefined ? {} : { short }), ...(multiple === undefined ? {} : { multiple }) }]));
+  try {
+    return parseArgs({ args, options: config as ParseArgsConfig['options'], allowPositionals: true });
+  } catch (error) {
+    if (error instanceof Error && 'code' in error && error.code === 'ERR_PARSE_ARGS_UNKNOWN_OPTION') {
+      const unknown = /'([^']+)'/.exec(error.message)?.[1] ?? '';
+      const choices = Object.keys(options).map(value => '--' + value);
+      throw new Error(`${unknown || 'Unknown option'} is not an option of ${label}.${suggest(unknown, choices)}`);
+    }
+    throw error;
+  }
 }
 
 /** Options may come before the command or the target: they move after it, where the command reads them. */

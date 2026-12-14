@@ -4,7 +4,7 @@ import { pluginApi } from './plugin.js';
 import type { Operation, Plugin, ProductDeclaration } from './plugin.js';
 import { manifestProducts } from './manifest.js';
 
-type InputBinding = { readonly external: string } | { readonly operation: string };
+export type InputBinding = { readonly external: string } | { readonly operation: string };
 
 interface PlanRequest {
   readonly plugins: readonly Plugin[];

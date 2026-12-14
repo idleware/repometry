@@ -124,15 +124,17 @@ function respond(t: TestContext, reply: (url: URL, init: RequestInit) => Respons
 
 test('the client sends a versioned User-Agent, retries once, and reads 404 as not found', async t => {
   let calls = 0;
+  const routes: Record<string, () => Response | undefined> = {
+    '/missing': () => new Response('Not Found', { status: 404 }),
+    '/flaky': () => calls === 1 ? new Response('', { status: 503 }) : undefined,
+    '/broken': () => new Response('{"oops"'),
+    '/down': () => new Response('', { status: 500 }),
+    '/moved': () => new Response(null, { status: 301, headers: { location: '/flaky' } }),
+    '/away': () => new Response(null, { status: 302, headers: { location: 'https://elsewhere.example/' } }),
+  };
   const requests = respond(t, url => {
     calls++;
-    if (url.pathname === '/missing') return new Response('Not Found', { status: 404 });
-    if (url.pathname === '/flaky' && calls === 1) return new Response('', { status: 503 });
-    if (url.pathname === '/broken') return new Response('{"oops"');
-    if (url.pathname === '/down') return new Response('', { status: 500 });
-    if (url.pathname === '/moved') return new Response(null, { status: 301, headers: { location: '/flaky' } });
-    if (url.pathname === '/away') return new Response(null, { status: 302, headers: { location: 'https://elsewhere.example/' } });
-    return Response.json({ ok: true });
+    return routes[url.pathname]?.() ?? Response.json({ ok: true });
   });
   const get = registryGet(AbortSignal.timeout(5000), undefined, '1.2.3');
   assert.deepEqual(await get('https://registry.example/flaky', 'json'), { ok: true });

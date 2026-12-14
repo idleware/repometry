@@ -24,16 +24,18 @@ export class ReportProducts {
     for (const plugin of plugins) {
       for (const product of plugin.produces ?? []) {
         if (product.persistence !== 'report') continue;
-        if (product.schema !== undefined) {
-          const previous = this.contracts.get(product.contract);
-          if (previous !== undefined && !isDeepStrictEqual(previous, product.schema)) {
-            throw new Error(`Conflicting product schemas: ${product.contract}`);
-          }
-          this.contracts.set(product.contract, product.schema);
-        }
+        if (product.schema !== undefined) this.registerSchema(product.contract, product.schema);
         for (const metric of product.metrics ?? []) this.registerMetric(plugin, metric);
       }
     }
+  }
+
+  private registerSchema(contract: string, schema: PluginConfigSchema): void {
+    const previous = this.contracts.get(contract);
+    if (previous !== undefined && !isDeepStrictEqual(previous, schema)) {
+      throw new Error(`Conflicting product schemas: ${contract}`);
+    }
+    this.contracts.set(contract, schema);
   }
 
   private registerMetric(plugin: Plugin, metric: MetricDescriptor): void {
@@ -46,24 +48,24 @@ export class ReportProducts {
 
   record(task: PlannedOperation, { contract, value }: Product, path?: string): FindingResult | undefined {
     if (task.declaration?.persistence !== 'report') return undefined;
-    const rows = measurements.accepts(value) ? { measurements: value, findings: [] }
-      : findingResult.accepts(value) ? value
-      : isRecord(value) && measurements.accepts(value.measurements) ? { measurements: value.measurements, findings: [] } : undefined;
+    const rows = resultRows(value);
     if (rows) {
       const declared = new Set(task.declaration.metrics?.map(metric => metric.id));
       const unknown = rows.measurements.find(row => !declared.has(row.definition));
       if (unknown) throw new Error(`Undeclared metric from ${task.key}: ${unknown.definition}`);
     }
-    if (task.declaration.schema === undefined && !rows) throw new Error(`Report product ${contract} from ${task.key} has no schema and no rows`);
-    if (task.declaration.schema !== undefined) {
-      if (!isJsonValue(value)) throw new Error(`Report product ${contract} is not JSON data`);
-      const record = { operation: task.key, ...(path === undefined ? {} : { path }), value };
-      const existing = this.products.get(contract);
-      if (existing) existing.push(record);
-      else this.products.set(contract, [record]);
-    }
+    if (task.declaration.schema !== undefined) this.persist(task.key, contract, value, path);
+    else if (!rows) throw new Error(`Report product ${contract} from ${task.key} has no schema and no rows`);
     for (const metric of task.declaration.metrics ?? []) this.measured.add(metric.id);
     return rows;
+  }
+
+  private persist(operation: string, contract: string, value: unknown, path?: string): void {
+    if (!isJsonValue(value)) throw new Error(`Report product ${contract} is not JSON data`);
+    const record = { operation, ...(path === undefined ? {} : { path }), value };
+    const existing = this.products.get(contract);
+    if (existing) existing.push(record);
+    else this.products.set(contract, [record]);
   }
 
   result(): PluginData | undefined {
@@ -76,4 +78,11 @@ export class ReportProducts {
       ...(this.contracts.size ? { contracts: Object.fromEntries(this.contracts) } : {}),
       rules: this.rules, products: Object.fromEntries(this.products) };
   }
+}
+
+function resultRows(value: unknown): FindingResult | undefined {
+  if (measurements.accepts(value)) return { measurements: value, findings: [] };
+  if (findingResult.accepts(value)) return value;
+  if (!isRecord(value) || !measurements.accepts(value.measurements)) return undefined;
+  return { measurements: value.measurements, findings: [] };
 }

@@ -10,7 +10,7 @@ const escapes: Readonly<Record<string, string>> = { '\\': '\\', t: '\t', n: '\n'
 const quoted: Readonly<Record<string, string>> = { '\\': '\\\\', '\t': '\\t', '\n': '\\n', '\r': '\\r' };
 
 export function compareInspectionPaths(left: string, right: string): number {
-  return left < right ? -1 : left > right ? 1 : 0;
+  return Number(left > right) - Number(left < right);
 }
 
 function quote(path: string): string {
@@ -34,10 +34,7 @@ export class InspectionPathCollector {
     for (const row of inspection.metrics.directories) directories.add(row.path);
     for (const row of inspection.functions) files.add(row.path);
     for (const row of inspection.diagnostics) if (row.path !== undefined) files.add(row.path);
-    for (const row of inspection.findings ?? []) {
-      if (row.path !== undefined) files.add(row.path);
-      for (const location of row.related ?? []) files.add(location.path);
-    }
+    addFindingPaths(files, inspection.findings ?? []);
     for (const row of inspection.licenseInputs ?? []) files.add(row.path);
     for (const { paths } of inspection.components ?? []) for (const path of paths) files.add(path);
     for (const path of Object.keys(inspection.lineCoverage ?? {})) files.add(path);
@@ -51,6 +48,13 @@ export class InspectionPathCollector {
   }
   text(): string {
     return encodePaths(this.snapshot());
+  }
+}
+
+function addFindingPaths(files: Set<string>, findings: NonNullable<InspectionDetails['findings']>): void {
+  for (const row of findings) {
+    if (row.path !== undefined) files.add(row.path);
+    for (const location of row.related ?? []) files.add(location.path);
   }
 }
 
@@ -84,6 +88,14 @@ function encodePaths({ files, directories }: PathCollection): string {
   return [inspectionPathSchema, ...entries.flatMap(entry => entry.lines), ''].join('\n');
 }
 
+/** A directory line starts with "./" and a line under it with a tab; any other line holds a file's complete path. */
+function rowPath(row: string, directory: boolean, child: boolean, parent: string | undefined): string {
+  if (directory) return unquote(row.slice(2));
+  if (!child) return unquote(row);
+  if (!parent) throw new Error('Invalid inspection path child');
+  return parent + '/' + unquote(row.slice(1));
+}
+
 export class InspectionPaths {
   private readonly entries: Entry[] = [];
   private readonly files = new Map<string, number>();
@@ -96,12 +108,12 @@ export class InspectionPaths {
     for (const row of rows) {
       const directory = row.startsWith('./');
       const child = row.startsWith('\t');
-      if (child && !parent) throw new Error('Invalid inspection path child');
-      const path = directory ? unquote(row.slice(2)) : child ? parent + '/' + unquote(row.slice(1)) : unquote(row);
+      const path = rowPath(row, directory, child, parent);
       if (directory) parent = path;
       else if (!child) parent = undefined;
       const ids = directory ? this.directories : this.files;
-      if ((!directory && !row) || ids.has(path)) throw new Error('Invalid duplicate or empty inspection path');
+      // A directory line is never empty.
+      if (!row || ids.has(path)) throw new Error('Invalid duplicate or empty inspection path');
       ids.set(path, this.entries.length);
       this.entries.push({ path, directory });
     }
@@ -119,7 +131,7 @@ export class InspectionPaths {
   }
 
   path(index: unknown, directory = false): string {
-    const entry = typeof index === 'number' && Number.isSafeInteger(index) ? this.entries[index] : undefined;
+    const entry = Number.isSafeInteger(index) ? this.entries[index as number] : undefined;
     if (entry === undefined || entry.directory !== directory) throw new Error('Invalid inspection path position');
     return entry.path;
   }
