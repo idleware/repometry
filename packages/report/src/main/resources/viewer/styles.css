@@ -69,6 +69,8 @@
   /* Lockfiles: generated, counted apart from the languages and from the ignored files' grey. */
   --lockfile: #d2c3a3;
   --radius: 10px;
+  /* Dividers and outlines: one device pixel on a dense screen, one CSS pixel elsewhere. */
+  --hairline: 1px;
   --sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI Variable Text", "Segoe UI", Inter, Roboto, "Helvetica Neue", Arial, sans-serif;
   --mono: ui-monospace, "SF Mono", "Cascadia Mono", Menlo, Consolas, monospace;
   --content: 92rem;
@@ -146,6 +148,7 @@
     --lockfile: #5e5440;
   }
 }
+@media (min-resolution: 2dppx), (-webkit-min-device-pixel-ratio: 2) { :root { --hairline: .5px; } }
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
 body { display: flex; flex-direction: column; margin: 0; min-height: 100vh; background: var(--page); }
@@ -164,7 +167,7 @@ select, input:not([type="checkbox"]), .button {
   padding: .3rem .65rem;
   font-size: .875rem;
   background: var(--surface);
-  border: 1px solid var(--rule-strong);
+  border: var(--hairline) solid var(--rule-strong);
   border-radius: 8px;
 }
 button, select { cursor: pointer; }
@@ -178,7 +181,7 @@ label select, label input { color: var(--ink); font-weight: 400; font-size: .875
 .skip:focus { transform: none; }
 
 /* Top bar */
-.topbar { background: var(--band); border-bottom: 1px solid var(--rule); }
+.topbar { background: var(--band); border-bottom: var(--hairline) solid var(--rule); }
 .topbar-inner { max-width: var(--content); margin: 0 auto; padding: 0 clamp(1rem, 3vw, 2.5rem); }
 .topbar-row { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem .875rem; padding: .875rem 0 .375rem; }
 /* The name takes the room beside the mark and wraps inside it, so a long one never moves the rest of the row. */
@@ -200,7 +203,7 @@ label select, label input { color: var(--ink); font-weight: 400; font-size: .875
 .commit-control { position: relative; width: clamp(16rem, 32vw, 26rem); max-width: 100%; margin-left: auto; }
 /* Open, the control widens to the left and the list hangs from it: one frame, square where field and list meet. */
 .commit-control.open { width: min(36rem, 100%); z-index: 20; }
-.commit-field { position: relative; display: flex; align-items: center; min-height: 32px; background: var(--surface) no-repeat right .6rem center / .7rem var(--chevron); border: 1px solid var(--rule); border-radius: 6px; cursor: text; }
+.commit-field { position: relative; display: flex; align-items: center; min-height: 32px; background: var(--surface) no-repeat right .6rem center / .7rem var(--chevron); border: var(--hairline) solid var(--rule); border-radius: 6px; cursor: text; }
 .commit-field:hover { border-color: var(--rule-strong); }
 .commit-control:focus-within .commit-field { border-color: var(--accent); }
 .commit-control.open .commit-field { border-color: var(--rule-strong); border-bottom-color: var(--rule); border-radius: var(--radius) var(--radius) 0 0; box-shadow: 0 -1px 8px rgb(15 23 32 / .05); }
@@ -210,14 +213,14 @@ label select, label input { color: var(--ink); font-weight: 400; font-size: .875
 .commit-control:not(.open) .commit-search::placeholder { color: transparent; }
 .commit-entry { position: relative; display: flex; flex: 1 1 auto; align-self: stretch; min-width: 0; }
 /* The branch heads the field, set off by a rule: the commits listed are its history. */
-.commit-branch { display: inline-flex; align-items: center; gap: .3125rem; flex: 0 1 auto; max-width: 9rem; align-self: stretch; padding: 0 .625rem; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: .8125rem; font-weight: 500; color: var(--secondary); border-right: 1px solid var(--rule); }
+.commit-branch { display: inline-flex; align-items: center; gap: .3125rem; flex: 0 1 auto; max-width: 9rem; align-self: stretch; padding: 0 .625rem; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: .8125rem; font-weight: 500; color: var(--secondary); border-right: var(--hairline) solid var(--rule); }
 .commit-branch::before { content: ""; flex: none; width: .75rem; height: .75rem; background: currentColor; -webkit-mask: var(--branch-glyph) center / contain no-repeat; mask: var(--branch-glyph) center / contain no-repeat; }
 .commit-control.open .commit-branch { color: var(--muted); }
 .commit-current { position: absolute; inset: 0 2rem 0 .625rem; display: flex; align-items: center; gap: .5rem; min-width: 0; overflow: hidden; pointer-events: none; font-size: .875rem; }
 .commit-control.open .commit-current { display: none; }
 .commit-current-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--secondary); }
 .commit-hash { flex: none; font-family: var(--mono); font-size: .8125rem; color: var(--ink); }
-.commit-popover, .qf-popover { position: absolute; top: 100%; left: 0; right: 0; overflow: hidden; background: var(--surface); border: 1px solid var(--rule-strong); border-top: 0; border-radius: 0 0 var(--radius) var(--radius); box-shadow: 0 14px 32px rgb(15 23 32 / .14), 0 2px 6px rgb(15 23 32 / .06); }
+.commit-popover, .qf-popover { position: absolute; top: 100%; left: 0; right: 0; overflow: hidden; background: var(--surface); border: var(--hairline) solid var(--rule-strong); border-top: 0; border-radius: 0 0 var(--radius) var(--radius); box-shadow: 0 14px 32px rgb(15 23 32 / .14), 0 2px 6px rgb(15 23 32 / .06); }
 .commit-options { max-height: min(24rem, 60vh); margin: 0; padding: 0; overflow-y: auto; list-style: none; overscroll-behavior: contain; }
 .commit-option { display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: .625rem; row-gap: .125rem; align-items: baseline; padding: .5rem .875rem; cursor: pointer; }
 .commit-option.active, .qf-option.active { background: var(--surface-2); }
@@ -230,8 +233,8 @@ label select, label input { color: var(--ink); font-weight: 400; font-size: .875
 .commit-meta { flex: none; margin-right: .25rem; white-space: nowrap; font-family: inherit; font-size: .75rem; color: var(--muted); }
 .commit-option-head .commit-hash { color: var(--secondary); }
 .commit-option mark { color: inherit; background: var(--warn-bg); border-radius: 2px; }
-.commit-status { margin: 0; padding: .4375rem .875rem; font-size: .75rem; color: var(--muted); border-top: 1px solid var(--rule); }
-.tabs { display: flex; gap: .25rem 1.375rem; overflow-x: auto; scrollbar-width: none; margin-bottom: -1px; }
+.commit-status { margin: 0; padding: .4375rem .875rem; font-size: .75rem; color: var(--muted); border-top: var(--hairline) solid var(--rule); }
+.tabs { display: flex; gap: .25rem 1.375rem; overflow-x: auto; scrollbar-width: none; margin-bottom: calc(-1 * var(--hairline)); }
 .tabs::-webkit-scrollbar { display: none; }
 .tabs a { flex: none; display: inline-flex; align-items: center; gap: .375rem; min-height: 40px; padding: 0 .1rem; color: var(--secondary); font-size: .875rem; font-weight: 500; text-decoration: none; border-bottom: 2px solid transparent; }
 .tabs a:hover { color: var(--ink); }
@@ -245,7 +248,7 @@ main:focus { outline: none; }
 #message { color: var(--secondary); }
 .detail { color: var(--secondary); font-size: .875rem; }
 .empty { padding-block: 1rem; }
-.card, .panel { background: var(--surface); border: 1px solid var(--rule); border-radius: var(--radius); }
+.card, .panel { background: var(--surface); border: var(--hairline) solid var(--rule); border-radius: var(--radius); }
 .panel { min-width: 0; padding: 1rem 1.25rem; }
 .panel > h2, .panel > h3, .fx-view .panel h2 { margin: 0 0 .25rem; font-size: 1rem; font-weight: 600; letter-spacing: 0; }
 .panel + .panel { margin-top: 1rem; }
@@ -259,9 +262,9 @@ main:focus { outline: none; }
 .overview-grid:has(> aside:not([hidden])) { grid-template-columns: minmax(0, 1fr) minmax(19rem, 24rem); }
 .verdict-card { overflow: hidden; container-type: inline-size; }
 /* The six chapters head the chart's card, three to a row: the repository and its supply first, the grades below. */
-.verdicts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); border-bottom: 1px solid var(--rule); }
+.verdicts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); border-bottom: var(--hairline) solid var(--rule); }
 .verdicts > .verdict:nth-child(3n + 1) { border-left: 0; }
-.verdicts > .verdict:nth-child(n + 4) { border-top: 1px solid var(--rule); }
+.verdicts > .verdict:nth-child(n + 4) { border-top: var(--hairline) solid var(--rule); }
 .verdict {
   display: flex;
   align-items: center;
@@ -271,7 +274,7 @@ main:focus { outline: none; }
   padding: .875rem 1.25rem;
   position: relative;
   background: var(--band);
-  border-left: 1px solid var(--rule);
+  border-left: var(--hairline) solid var(--rule);
   cursor: pointer;
 }
 .verdict:has(.verdict-tab[aria-selected="true"]) { background: var(--surface); box-shadow: inset 0 2px 0 var(--accent); }
@@ -287,9 +290,9 @@ main:focus { outline: none; }
 .verdict-detail a { position: relative; z-index: 1; color: inherit; text-decoration-color: var(--rule-strong); }
 @container (max-width: 42rem) {
   .verdicts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .verdicts > .verdict:nth-child(n) { border-left: 1px solid var(--rule); }
+  .verdicts > .verdict:nth-child(n) { border-left: var(--hairline) solid var(--rule); }
   .verdicts > .verdict:nth-child(odd) { border-left: 0; }
-  .verdicts > .verdict:nth-child(n + 3) { border-top: 1px solid var(--rule); }
+  .verdicts > .verdict:nth-child(n + 3) { border-top: var(--hairline) solid var(--rule); }
 }
 /* The Digest card: the forge's mark. */
 .mark.mark-neutral .mark-forge { width: 1.375rem; height: 1.375rem; fill: currentColor; stroke: none; }
@@ -324,7 +327,7 @@ main:focus { outline: none; }
 .trend { padding: 1rem 1.25rem .5rem; }
 .chart { min-width: 0; margin-top: .5rem; }
 .legend { margin-top: .35rem; font-size: .8125rem; color: var(--muted); }
-.lead { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); padding: .75rem .25rem .875rem; border-top: 1px solid var(--rule); }
+.lead { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); padding: .75rem .25rem .875rem; border-top: var(--hairline) solid var(--rule); }
 /* Legal's five figures share one row; on two columns its project license heads the four counts. */
 .lead:has(> :nth-child(5)) { grid-template-columns: repeat(5, minmax(0, 1fr)); }
 .figure { min-width: 0; padding: .5rem 1rem; }
@@ -345,7 +348,7 @@ main:focus { outline: none; }
 .license-legend dt { display: flex; align-items: center; gap: .375rem; color: var(--secondary); }
 .license-legend dd { margin: 0; font-variant-numeric: tabular-nums; }
 .license-swatch { flex: none; width: .625rem; height: .625rem; border-radius: 2px; background: var(--band); }
-.overview-hotspot-list li + li { border-top: 1px solid var(--rule); }
+.overview-hotspot-list li + li { border-top: var(--hairline) solid var(--rule); }
 .overview-hotspot-list a, .overview-hotspot-stub li { display: flex; align-items: center; justify-content: space-between; gap: 1rem; min-height: 44px; padding-block: .375rem; text-decoration: none; }
 .hotspot-name { min-width: 0; }
 .hotspot-name strong { display: block; font-weight: 500; overflow-wrap: anywhere; }
@@ -419,7 +422,7 @@ button.trend-key-item[aria-pressed="false"]::before { opacity: .35; }
   max-height: min(22rem, 60vh); overflow-y: auto; overscroll-behavior: contain;
   padding: .5rem .625rem .5625rem;
   background: var(--surface); color: var(--ink);
-  border: 1px solid var(--rule-strong); border-radius: 6px;
+  border: var(--hairline) solid var(--rule-strong); border-radius: 6px;
   box-shadow: 0 2px 10px rgb(0 0 0 / .08);
   font-size: .8125rem; line-height: 1.35;
 }
@@ -427,7 +430,7 @@ button.trend-key-item[aria-pressed="false"]::before { opacity: .35; }
 .tc-tip-held { pointer-events: auto; }
 a.tc-tip-entry { margin-inline: -.375rem; padding-inline: .375rem; border-radius: 4px; color: inherit; text-decoration: none; }
 a.tc-tip-entry:hover { background: var(--surface-2); }
-.tc-tip-entry + .tc-tip-entry { margin-top: .375rem; padding-top: .4375rem; border-top: 1px solid var(--rule); }
+.tc-tip-entry + .tc-tip-entry { margin-top: .375rem; padding-top: .4375rem; border-top: var(--hairline) solid var(--rule); }
 .tc-tip strong { font-weight: 600; }
 .tc-tip code { color: var(--muted); font-size: .75rem; }
 .tc-tip-subject { max-width: 18rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink); font-size: .8125rem; }
@@ -474,7 +477,7 @@ a.tc-tip-entry:hover { background: var(--surface-2); }
 /* Tables */
 .table-scroll { overflow: auto; max-width: 100%; }
 table { width: 100%; border-collapse: collapse; font-size: .875rem; }
-th, td { padding: .5rem .75rem; text-align: left; vertical-align: baseline; border-bottom: 1px solid var(--rule); }
+th, td { padding: .5rem .75rem; text-align: left; vertical-align: baseline; border-bottom: var(--hairline) solid var(--rule); }
 thead th { color: var(--secondary); font-size: .75rem; font-weight: 500; white-space: nowrap; }
 tbody th { font-weight: 500; }
 tbody tr:hover { background: var(--band); }
@@ -494,7 +497,7 @@ tbody tr:last-child > * { border-bottom: 0; }
 }
 @media (max-width: 52rem) {
   .verdicts { grid-auto-flow: row; grid-template-columns: minmax(0, 1fr); }
-  .verdict { border-left: 0; border-top: 1px solid var(--rule); }
+  .verdict { border-left: 0; border-top: var(--hairline) solid var(--rule); }
   .verdict:first-child { border-top: 0; }
   .verdict:has(.verdict-tab[aria-selected="true"]) { box-shadow: inset 3px 0 0 var(--accent); }
   .lead, .lead:has(> :nth-child(5)) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -551,7 +554,7 @@ details[open]:not(.fx-columns) > summary::before { transform: none; }
 /* The footer: where the tool lives and on what terms. Light: a hairline, no fill; at the bottom of a short page. */
 body > main { flex: 1 0 auto; width: 100%; padding-bottom: 4rem; }
 .site-footer { margin-top: auto; }
-.site-footer-inner { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem 2rem; max-width: var(--content); margin: 0 auto; padding: 1rem clamp(1rem, 3vw, 2.5rem) 1.5rem; border-top: 1px solid var(--rule); font-size: .8125rem; color: var(--muted); }
+.site-footer-inner { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem 2rem; max-width: var(--content); margin: 0 auto; padding: 1rem clamp(1rem, 3vw, 2.5rem) 1.5rem; border-top: var(--hairline) solid var(--rule); font-size: .8125rem; color: var(--muted); }
 .site-footer p { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem 1rem; margin: 0; }
 .site-footer a { display: inline-flex; align-items: center; gap: .4rem; color: var(--secondary); text-decoration: none; }
 .site-footer a:hover { color: var(--ink); text-decoration: underline; }
@@ -567,7 +570,7 @@ body > main { flex: 1 0 auto; width: 100%; padding-bottom: 4rem; }
 .verdict-detail a:hover, .figure-value a:hover { color: var(--accent-strong); text-decoration-color: currentColor; }
 
 /* Dependencies have no grade: a neutral mark with a package glyph, never a letter or a colour. */
-.mark.mark-neutral { color: var(--secondary); background: var(--surface-2); box-shadow: inset 0 0 0 1px var(--rule-strong); }
+.mark.mark-neutral { color: var(--secondary); background: var(--surface-2); box-shadow: inset 0 0 0 var(--hairline) var(--rule-strong); }
 .mark.mark-neutral svg { width: 1.25rem; height: 1.25rem; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linejoin: round; }
 .figure-value .figure-unrecorded { font-size: 1rem; font-weight: 500; letter-spacing: 0; color: var(--muted); }
 
@@ -609,7 +612,7 @@ body > main { flex: 1 0 auto; width: 100%; padding-bottom: 4rem; }
 .deps-groups ~ .fx-columns { margin-left: 0; }
 .deps-groups .fx-column-toggles { min-width: 15rem; }
 .deps-groups-head { display: flex; align-items: baseline; gap: .375rem; padding: .5rem .875rem .25rem; font-size: .75rem; color: var(--muted); }
-.deps-groups-head:not(:first-child) { margin-top: .25rem; border-top: 1px solid var(--rule); }
+.deps-groups-head:not(:first-child) { margin-top: .25rem; border-top: var(--hairline) solid var(--rule); }
 .deps-groups-head code { font-weight: 600; color: var(--secondary); }
 
 /* The side panel's chain: a step per line, joined by a rule, from the project down to the package. */
@@ -622,13 +625,13 @@ body > main { flex: 1 0 auto; width: 100%; padding-bottom: 4rem; }
 .deps-chain li:first-child { color: var(--secondary); }
 .deps-chain li:last-child { font-weight: 600; }
 .deps-chain li:last-child::before { background: var(--neutral-4); box-shadow: none; }
-.deps-findings li { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: .5rem; align-items: baseline; padding: .375rem 0; border-top: 1px solid var(--rule); font-size: .8125rem; }
+.deps-findings li { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: .5rem; align-items: baseline; padding: .375rem 0; border-top: var(--hairline) solid var(--rule); font-size: .8125rem; }
 
 /* Findings: the most severe level of either kind as the Issues chip, with the count beside it. */
 .deps-finding-cell { display: inline-flex; align-items: baseline; gap: .375rem; white-space: nowrap; }
 .deps-finding-count { font-size: .8125rem; color: var(--secondary); font-variant-numeric: tabular-nums; }
 .deps-advisory-note { margin: .75rem 0 0; }
-.deps-advisories li { padding: .5rem 0; border-top: 1px solid var(--rule); }
+.deps-advisories li { padding: .5rem 0; border-top: var(--hairline) solid var(--rule); }
 .deps-advisory-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: .25rem .5rem; }
 .deps-advisory-link { font-family: var(--mono); font-weight: 600; color: var(--ink); text-decoration: none; overflow-wrap: anywhere; }
 .deps-advisory-summary { margin: .25rem 0 0; color: var(--ink); overflow-wrap: anywhere; }

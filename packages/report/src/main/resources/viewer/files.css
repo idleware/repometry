@@ -19,7 +19,7 @@
 .fx-table-scroll {
   margin: 0;
   overflow: auto;
-  border: 1px solid var(--rule);
+  border: var(--hairline) solid var(--rule);
   border-radius: var(--radius);
   background: var(--surface);
 }
@@ -67,7 +67,7 @@
 }
 .fx-file-heading h2, .fx-path { overflow-wrap: anywhere; }
 .fx-path, .fx-kv dt, .fx-source-missing, .profile-facts dt, .profile-plugin { color: var(--secondary); font-size: .875rem; }
-.fx-functions { margin-top: .9rem; padding-top: .25rem; border-top: 1px solid var(--rule); }
+.fx-functions { margin-top: .9rem; padding-top: .25rem; border-top: var(--hairline) solid var(--rule); }
 .fx-functions summary { min-height: 44px; padding-block: .65rem; color: var(--accent); cursor: pointer; }
 .fx-function-list, .fx-event-list, .fx-event-paths, .fx-ranking { margin: 0; padding: 0; list-style: none; }
 .fx-function-list > li {
@@ -75,7 +75,7 @@
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: baseline;
   gap: 1rem;
-  border-top: 1px solid var(--rule);
+  border-top: var(--hairline) solid var(--rule);
   padding: .4375rem 0;
   overflow-wrap: anywhere;
 }
@@ -182,7 +182,7 @@
   align-items: center;
   gap: .55rem;
   padding-inline: 0 .15rem;
-  border-top: 1px solid var(--rule);
+  border-top: var(--hairline) solid var(--rule);
 }
 /* The ranking beside the map is the page's side column: unframed, headed like a sidebar, raised to the title line. */
 .fx-hotspot-content > .fx-rank, .fx-split > .fx-aside { margin-top: calc(-1 * var(--lift, 0px)); }
@@ -195,7 +195,7 @@
 .fx-rank-score { justify-self: end; font-size: .875rem; }
 .fx-rank .fx-page-buttons { margin-top: .7rem; }
 
-.fx-event-list > li { padding: .85rem 0; border-top: 1px solid var(--rule); overflow-wrap: anywhere; }
+.fx-event-list > li { padding: .85rem 0; border-top: var(--hairline) solid var(--rule); overflow-wrap: anywhere; }
 .fx-event-list > li:last-child { padding-bottom: .25rem; }
 .fx-event-heading { display: flex; flex-wrap: wrap; align-items: baseline; gap: .2rem .7rem; margin-bottom: .25rem; }
 .fx-state {
@@ -212,8 +212,8 @@
 /* Critical, above high: the same red, solid. */
 .fx-state[data-state="critical"] { background: var(--bad-ink); color: var(--surface); }
 .fx-state:is([data-state="medium"], [data-state="blocked"], [data-state="partial"]) { background: var(--warn-bg); color: var(--warn-ink); }
-.fx-issue-list { overflow: clip; border: 1px solid var(--rule); border-radius: var(--radius); background: var(--surface); }
-.fx-issue + .fx-issue { border-top: 1px solid var(--rule); }
+.fx-issue-list { overflow: clip; border: var(--hairline) solid var(--rule); border-radius: var(--radius); background: var(--surface); }
+.fx-issue + .fx-issue { border-top: var(--hairline) solid var(--rule); }
 .fx-issue-summary {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto 12.5rem;
@@ -225,7 +225,7 @@
 }
 .fx-issue-summary:hover { background: var(--band); }
 /* The rule under an open summary is drawn inside it, so opening moves neither the title nor the chevron. */
-.fx-issue[open] > .fx-issue-summary { background: var(--band); box-shadow: inset 0 -1px 0 var(--rule); }
+.fx-issue[open] > .fx-issue-summary { background: var(--band); box-shadow: inset 0 calc(-1 * var(--hairline)) 0 var(--rule); }
 .fx-issue-summary > span:first-of-type { display: flex; align-items: baseline; gap: .625rem; min-width: 0; }
 .fx-issue-summary strong { font-size: .9375rem; overflow-wrap: anywhere; }
 .fx-issue-summary .fx-state { justify-self: start; }
@@ -251,7 +251,7 @@
   width: 100%;
   margin: 0;
   padding: .6rem 2.75rem .6rem .6rem;
-  border: 1px solid var(--rule);
+  border: var(--hairline) solid var(--rule);
   border-radius: .3rem;
   resize: vertical;
   background: var(--surface);
@@ -274,16 +274,16 @@
 
 /* Metrics toolbar: search, view switch and the column menu on one line at one height. */
 .fx-metrics-tools { align-items: center; }
-.fx-segmented { display: inline-flex; flex: none; height: var(--control); padding: 2px; background: var(--surface-2); border: 1px solid var(--rule); border-radius: 8px; }
+.fx-segmented { display: inline-flex; flex: none; height: var(--control); padding: 2px; background: var(--surface-2); border: var(--hairline) solid var(--rule); border-radius: 8px; }
 .fx-segmented button { min-height: 0; padding: 0 .875rem; font-size: .875rem; color: var(--secondary); background: transparent; border: 0; border-radius: 6px; }
 .fx-segmented button:hover { color: var(--ink); }
 /* A segment that cannot be picked looks it: muted, with no hover. */
 .fx-segmented button:disabled, .fx-segmented button:disabled:hover { color: var(--muted); cursor: not-allowed; }
-.fx-segmented button[aria-pressed="true"] { color: var(--ink); font-weight: 500; background: var(--surface); box-shadow: 0 0 0 1px var(--rule), 0 1px 2px rgb(15 23 32 / .08); }
+.fx-segmented button[aria-pressed="true"] { color: var(--ink); font-weight: 500; background: var(--surface); box-shadow: 0 0 0 var(--hairline) var(--rule), 0 1px 2px rgb(15 23 32 / .08); }
 .fx-columns { position: relative; flex: none; margin-left: auto; }
-.fx-columns summary { display: inline-flex; align-items: center; min-height: var(--control); padding: 0 2rem 0 .75rem; font-size: .875rem; background: var(--surface) no-repeat right .65rem center / .7rem var(--chevron); border: 1px solid var(--rule-strong); border-radius: 8px; cursor: pointer; }
+.fx-columns summary { display: inline-flex; align-items: center; min-height: var(--control); padding: 0 2rem 0 .75rem; font-size: .875rem; background: var(--surface) no-repeat right .65rem center / .7rem var(--chevron); border: var(--hairline) solid var(--rule-strong); border-radius: 8px; cursor: pointer; }
 .fx-columns[open] summary { border-color: var(--accent); }
-.fx-column-toggles { position: absolute; z-index: 15; top: calc(100% + .25rem); right: 0; display: grid; min-width: 13rem; padding: .25rem 0; background: var(--surface); border: 1px solid var(--rule-strong); border-radius: var(--radius); box-shadow: 0 12px 28px rgb(15 23 32 / .14), 0 2px 6px rgb(15 23 32 / .06); }
+.fx-column-toggles { position: absolute; z-index: 15; top: calc(100% + .25rem); right: 0; display: grid; min-width: 13rem; padding: .25rem 0; background: var(--surface); border: var(--hairline) solid var(--rule-strong); border-radius: var(--radius); box-shadow: 0 12px 28px rgb(15 23 32 / .14), 0 2px 6px rgb(15 23 32 / .06); }
 .fx-column-toggle { display: flex; align-items: center; gap: .5rem; min-height: 2rem; padding: 0 .875rem; font-size: .875rem; font-weight: 400; color: var(--ink); cursor: pointer; }
 .fx-column-toggle:hover { background: var(--surface-2); }
 .fx-column-toggle input { appearance: auto; flex: none; width: 1rem; height: 1rem; min-height: 0; margin: 0; padding: 0; accent-color: var(--accent); }
@@ -323,7 +323,7 @@
 .fx-aside .fx-close { grid-row: 1; grid-column: 2; justify-content: center; width: 1.75rem; min-height: 1.75rem; margin-right: -.125rem; color: var(--secondary); text-decoration: none; border-radius: 6px; }
 .fx-aside .fx-close::before { content: ""; width: .75rem; height: .75rem; background: currentColor; -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M1.5 1.5l9 9m0-9l-9 9' stroke='black' stroke-width='1.6' stroke-linecap='round'/%3E%3C/svg%3E") center / contain no-repeat; mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M1.5 1.5l9 9m0-9l-9 9' stroke='black' stroke-width='1.6' stroke-linecap='round'/%3E%3C/svg%3E") center / contain no-repeat; }
 .fx-kv { margin: .75rem 0 0; font-variant-numeric: tabular-nums; }
-.fx-kv > div { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: baseline; column-gap: 1rem; padding: .375rem 0; border-top: 1px solid var(--rule); }
+.fx-kv > div { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: baseline; column-gap: 1rem; padding: .375rem 0; border-top: var(--hairline) solid var(--rule); }
 .fx-kv dd { margin: 0; font-size: .9375rem; font-weight: 600; text-align: right; }
 .fx-kv dd.fx-note { grid-column: 1 / -1; margin-top: .0625rem; font-size: .75rem; font-weight: 400; color: var(--muted); text-align: left; }
 .fx-aside-links { display: flex; flex-wrap: wrap; gap: 0 1rem; margin: .25rem 0 0; }
@@ -332,7 +332,7 @@
 .fx-aside .fx-function-list > li { padding: .3125rem 0; font-size: .8125rem; }
 .fx-aside .fx-function-list strong:not(.fx-function-score) { font-weight: 400; }
 .fx-aside .fx-function-score { font-size: .8125rem; }
-.fx-aside .fx-functions { margin: 0; padding: 0; border-top: 1px solid var(--rule); }
+.fx-aside .fx-functions { margin: 0; padding: 0; border-top: var(--hairline) solid var(--rule); }
 .fx-aside .fx-functions summary { min-height: 2.25rem; padding-block: .5rem; font-size: .8125rem; }
 @media (max-width: 63rem) {
   .fx-hotspot-content { grid-template-columns: minmax(0, 1fr); }
@@ -354,11 +354,11 @@
 /* Query field: chips and text in one control; the suggestions hang from it in the same frame. */
 .fx-metrics-tools .qf { flex: 1 1 24rem; min-width: 0; }
 .qf { position: relative; }
-.qf-box { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem; min-height: var(--control); padding: .1875rem .375rem; background: var(--surface); border: 1px solid var(--rule-strong); border-radius: 8px; cursor: text; }
+.qf-box { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem; min-height: var(--control); padding: .1875rem .375rem; background: var(--surface); border: var(--hairline) solid var(--rule-strong); border-radius: 8px; cursor: text; }
 .qf:focus-within .qf-box { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
 .qf.open .qf-box { border-radius: 8px 8px 0 0; border-color: var(--rule-strong); border-bottom-color: var(--rule); box-shadow: none; }
 .qf-chips { display: contents; }
-.qf-chip { display: inline-flex; align-items: center; gap: .3125rem; max-width: 100%; height: 1.625rem; padding: 0 .125rem 0 .5rem; font-size: .8125rem; line-height: 1; background: var(--surface-2); border: 1px solid var(--rule); border-radius: 6px; }
+.qf-chip { display: inline-flex; align-items: center; gap: .3125rem; max-width: 100%; height: 1.625rem; padding: 0 .125rem 0 .5rem; font-size: .8125rem; line-height: 1; background: var(--surface-2); border: var(--hairline) solid var(--rule); border-radius: 6px; }
 .qf-chip-key { color: var(--secondary); }
 .qf-chip-value { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; color: var(--ink); }
 .qf-chip-measure .qf-chip-value, .qf-chip-path .qf-chip-value { font-variant-numeric: tabular-nums; }
@@ -373,7 +373,7 @@
 .qf-group { padding: .625rem .875rem .25rem; font-size: .6875rem; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); }
 .qf-option { display: flex; align-items: center; gap: .5rem; min-height: 2rem; padding: 0 .875rem; font-size: .875rem; cursor: pointer; }
 .qf-option-detail { margin-left: auto; flex: none; font-size: .75rem; color: var(--muted); font-variant-numeric: tabular-nums; }
-.qf-help { margin: 0; padding: .5rem .875rem; font-size: .75rem; color: var(--muted); border-top: 1px solid var(--rule); }
+.qf-help { margin: 0; padding: .5rem .875rem; font-size: .75rem; color: var(--muted); border-top: var(--hairline) solid var(--rule); }
 
 /* Languages of the selection: one bar, and a legend whose names toggle their chips. */
 .fx-languages, .fx-occurrences > .fx-occurrence { display: grid; gap: .5rem; }
@@ -387,7 +387,7 @@
 .fx-language-dot { width: .5rem; height: .5rem; border-radius: 50%; }
 .fx-language-name { font-weight: 600; }
 .fx-language-share { color: var(--secondary); font-variant-numeric: tabular-nums; }
-.fx-hint { margin: 0; padding: .75rem 1rem; font-size: .875rem; color: var(--secondary); background: var(--band); border: 1px dashed var(--rule-strong); border-radius: var(--radius); }
+.fx-hint { margin: 0; padding: .75rem 1rem; font-size: .875rem; color: var(--secondary); background: var(--band); border: var(--hairline) dashed var(--rule-strong); border-radius: var(--radius); }
 .fx-aside-selection { font-family: inherit; font-size: .8125rem; color: var(--secondary); }
 
 /* Component rows: a button that narrows the list to its files; the count follows the name. */
@@ -395,7 +395,7 @@
 .fx-view .fx-entry-button:hover { text-decoration: underline; }
 .fx-entry-muted { display: inline-flex; align-items: center; gap: .5rem; color: var(--secondary); }
 .fx-entry-count { margin-left: .5rem; font-size: .75rem; color: var(--muted); font-variant-numeric: tabular-nums; }
-.fx-entry-tag { flex: none; margin-left: .5rem; padding: 0 .375rem; font-size: .6875rem; font-weight: 500; line-height: 1.125rem; color: var(--secondary); border: 1px solid var(--rule-strong); border-radius: 4px; }
+.fx-entry-tag { flex: none; margin-left: .5rem; padding: 0 .375rem; font-size: .6875rem; font-weight: 500; line-height: 1.125rem; color: var(--secondary); border: var(--hairline) solid var(--rule-strong); border-radius: 4px; }
 @media (max-width: 42rem) {
   .fx-tools { gap: .6rem .75rem; }
   .fx-field:has(input) { flex-basis: 100%; max-width: none; }
@@ -406,7 +406,7 @@
     width: 40vw;
     max-width: 40vw;
     background: var(--surface);
-    box-shadow: inset -1px 0 var(--rule);
+    box-shadow: inset calc(-1 * var(--hairline)) 0 var(--rule);
   }
   .fx-table tbody :is(tr:hover, tr[data-selected]) .fx-path-column { background: var(--selected); }
   .fx-ranking li { grid-template-columns: minmax(0, 1.35fr) minmax(0, .75fr) 4.5ch; }
@@ -422,7 +422,7 @@
 /* An open file: the source on the left, its figures and functions on the right. */
 .fx-split-source { --aside-default: 20rem; }
 .fx-source { min-width: 0; padding: 0; overflow: hidden; }
-.fx-source-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .25rem 1rem; padding: .625rem 1rem; background: var(--band); border-bottom: 1px solid var(--rule); }
+.fx-source-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .25rem 1rem; padding: .625rem 1rem; background: var(--band); border-bottom: var(--hairline) solid var(--rule); }
 .fx-source-path { min-width: 0; font-size: .8125rem; color: var(--ink); overflow-wrap: anywhere; }
 .fx-source-name { display: inline-flex; align-items: center; gap: .125rem; min-width: 0; }
 .fx-source-name .fx-copy-inline { position: static; flex: none; width: 1.5rem; height: 1.5rem; }
@@ -464,11 +464,11 @@
 .src[data-layer="coverage"] .src-last .src-cov { box-shadow: 0 .75rem 0 var(--cov-bg); }
 .src[data-layer="coverage"] .src-first.src-last .src-cov { box-shadow: 0 -.375rem 0 var(--cov-bg), 0 .75rem 0 var(--cov-bg); }
 .src-target, .src-target:hover { background: var(--accent-soft); box-shadow: inset 3px 0 0 var(--accent); }
-.src-complexity { min-width: 1.375rem; padding: 0 .25rem; font-family: var(--sans); font-size: .6875rem; font-weight: 650; line-height: 1.125rem; text-align: center; border-radius: 4px; color: var(--secondary); background: var(--surface-2); box-shadow: inset 0 0 0 1px var(--rule); }
+.src-complexity { min-width: 1.375rem; padding: 0 .25rem; font-family: var(--sans); font-size: .6875rem; font-weight: 650; line-height: 1.125rem; text-align: center; border-radius: 4px; color: var(--secondary); background: var(--surface-2); box-shadow: inset 0 0 0 var(--hairline) var(--rule); }
 .src-band-1 { color: var(--heat-ink); background: var(--heat-1); box-shadow: none; }
 .src-band-2 { color: #fff; background: var(--heat-3); box-shadow: none; }
 .src-band-3 { color: #fff; background: var(--heat-4); box-shadow: none; }
-.src-note { display: grid; gap: .125rem; margin: .125rem 1rem .375rem 5.25rem; padding: .375rem .75rem; font-family: var(--sans); font-size: .8125rem; line-height: 1.4; background: var(--surface); border: 1px solid var(--rule); border-left: 3px solid var(--grade-c); border-radius: 0 6px 6px 0; }
+.src-note { display: grid; gap: .125rem; margin: .125rem 1rem .375rem 5.25rem; padding: .375rem .75rem; font-family: var(--sans); font-size: .8125rem; line-height: 1.4; background: var(--surface); border: var(--hairline) solid var(--rule); border-left: 3px solid var(--grade-c); border-radius: 0 6px 6px 0; }
 .src-note strong { font-size: .75rem; font-weight: 600; color: var(--secondary); }
 .src-note-high { border-left-color: var(--bad); }
 .src-note-low, .src-note-unknown { border-left-color: var(--neutral-2); }
@@ -496,7 +496,7 @@ code.fx-function-name { font-size: .75rem; color: var(--secondary); }
 .fx-occurrence-effort::before { content: "Effort "; }
 .fx-occurrence-message { margin: 0; font-size: .875rem; }
 .fx-occurrence-name { margin-right: .125rem; padding: .0625rem .3125rem; font-size: .8125rem; background: var(--surface-2); border-radius: 4px; }
-.src-excerpt { --number-min: 2.75rem; padding: .3125rem 0; background: var(--surface); border: 1px solid var(--rule); border-radius: 8px; }
+.src-excerpt { --number-min: 2.75rem; padding: .3125rem 0; background: var(--surface); border: var(--hairline) solid var(--rule); border-radius: 8px; }
 .src-excerpt .src-line { grid-template-columns: .375rem var(--number) max-content; }
 .src-excerpt .src-line:hover { background: transparent; }
 .src-range, .src-excerpt .src-range:hover { background: var(--warn-bg); box-shadow: inset 3px 0 0 var(--grade-c); }
@@ -539,8 +539,8 @@ code.fx-function-name { font-size: .75rem; color: var(--secondary); }
 .profile-block > h3 { margin: 0 0 .75rem; font-size: 1rem; }
 .profile-block > .detail { margin: 0 0 .5rem; }
 .profile-facts { margin: 0; }
-.profile-facts > div { display: grid; grid-template-columns: minmax(8rem, 12rem) minmax(0, 1fr); gap: .5rem 1rem; align-items: baseline; padding: .625rem 0; border-top: 1px solid var(--rule); }
-.profile-facts > div:last-child { border-bottom: 1px solid var(--rule); }
+.profile-facts > div { display: grid; grid-template-columns: minmax(8rem, 12rem) minmax(0, 1fr); gap: .5rem 1rem; align-items: baseline; padding: .625rem 0; border-top: var(--hairline) solid var(--rule); }
+.profile-facts > div:last-child { border-bottom: var(--hairline) solid var(--rule); }
 .profile-facts dd { margin: 0; }
 .profile-facts code, .profile-list code { font-size: .8125rem; }
 /* Each language on its own line: its name, then the patterns of the files its plugin reads. */
@@ -571,11 +571,11 @@ code.fx-function-name { font-size: .75rem; color: var(--secondary); }
 .profile-scale-grade[aria-current] { opacity: 1; }
 .profile-scale-words { display: flex; gap: 2px; color: var(--secondary); font-size: .75rem; font-variant-numeric: tabular-nums; }
 .profile-scale-words > span { flex: 1; text-align: center; }
-.profile-snippet { position: relative; padding: .5rem 2.5rem .5rem .625rem; border: 1px solid var(--rule); border-radius: 6px; background: var(--surface-2); }
+.profile-snippet { position: relative; padding: .5rem 2.5rem .5rem .625rem; border: var(--hairline) solid var(--rule); border-radius: 6px; background: var(--surface-2); }
 .profile-snippet code { display: block; font-size: .75rem; line-height: 1.45; overflow-wrap: anywhere; color: var(--ink); }
 .profile-snippet .fx-copy { top: .25rem; right: .25rem; }
 .profile-aside .fx-note { margin: 0; }
-.profile-aside > .profile-badge-note { margin-top: 1.25rem; padding-top: .75rem; border-top: 1px solid var(--rule); }
+.profile-aside > .profile-badge-note { margin-top: 1.25rem; padding-top: .75rem; border-top: var(--hairline) solid var(--rule); }
 
 /* Files no plugin read: a grey share at the end of the language bar, and one fold at the end of the Metrics list. */
 .fx-view :is(.fx-language-unread, .fx-language-lockfile) .fx-language-name { font-weight: 500; color: var(--secondary); }
