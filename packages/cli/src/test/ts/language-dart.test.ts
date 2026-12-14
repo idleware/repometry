@@ -93,6 +93,16 @@ cases('Dart', parse, [{
     '    default:', '      break;', '  }', '}'].join('\n'),
   expect: { 'cyclomaticFunctions:name,value': [['h', 4]] },
 }, {
+  name: 'counts a case unless it is an unguarded wildcard or a bare var or final pattern, which always match',
+  source: [
+    "String f(Object x) => switch (x) {", "  int y => 'a',", "  final int y => 'b',", "  var y when y == 1 => 'c',", "  var y => 'd',", '};',
+    "String g(Object x) => switch (x) {", "  1 => 'a',", "  final y => 'b',", '};',
+    'void h(Object x) {', '  switch (x) {', '    case final int y:', '      break;', '    case final y when y == 2:', '      break;',
+    '    case _:', '      break;', '  }', '}',
+    'void k(Object x) {', '  switch (x) {', '    case 1:', '      break;', '    case var y:', '      break;', '  }', '}',
+  ].join('\n'),
+  expect: { 'cyclomaticFunctions:name,value': [['f', 5], ['g', 2], ['h', 4], ['k', 2]] },
+}, {
   name: 'keeps neighbouring declarations and reports a recovery', source: 'int first() => 1;\nint broken() { return ;??? }\nint last() => 3;\n',
   expect: { 'cyclomaticFunctions:name': ['first', 'last'], 'recovery:omitted': 1 },
   then: facts => assert.match(recovery(facts)!.location, /^line 2, column \d+$/),

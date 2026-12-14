@@ -77,6 +77,16 @@ test('SARIF results take their rule and level from the rule descriptor found by 
   ]);
 });
 
+test('a SARIF rule index that finds no descriptor leaves the lookup to the rule ID', () => {
+  const rules = [{ id: 'R0', defaultConfiguration: { level: 'note' } }, 'junk', { id: 'R1', defaultConfiguration: { level: 'error' } }];
+  assert.deepEqual(summary(sarif([
+    { ruleIndex: 9, ruleId: 'R1', message: { text: 'out of range' } }, { ruleIndex: 1, ruleId: 'R1', message: { text: 'not a descriptor' } },
+    { ruleIndex: 9, message: { text: 'no ID' } },
+  ], { rules })).map(row => row!.slice(0, 3)), [
+    ['R1', 'high', 'out of range'], ['R1', 'high', 'not a descriptor'], ['(unclassified)', 'unknown', 'no ID'],
+  ]);
+});
+
 test('SARIF messages fall back from text to markdown, to the message ID, and to a placeholder', () => {
   assert.deepEqual(summary(sarif([{ message: { text: 'T', markdown: 'M' } }, { message: { markdown: 'M' } }, { message: { id: 'I' } },
     { message: {} }, { message: { text: '  ' } }])).map(row => row![2]), ['T', 'M', 'I', '(missing message)', '(missing message)']);

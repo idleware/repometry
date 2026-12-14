@@ -200,6 +200,21 @@ test('pipe-to-shell accepts a checksum-verified download and pipes into non-shel
   )), []);
 });
 
+test('pipe-to-shell skips a download whose standard output is redirected away from the pipe', async () => {
+  const found = async (line: string) => located((await scan(dockerfileOf('FROM debian:bookworm-slim', line, 'USER 10001'))));
+  const url = 'https://x.example/i.sh';
+  for (const [line, expected] of [
+    [`RUN curl -fsSL ${url} > /tmp/i.sh | sh`, []], [`RUN curl -fsSL ${url} >/tmp/i.sh | sh`, []],
+    [`RUN curl -fsSL ${url} >> /tmp/i.sh | sh`, []], [`RUN wget -qO- ${url} 1> /tmp/i.sh | sh`, []],
+    [`RUN curl -fsSL ${url} &> /dev/null | sh`, []], [`RUN curl -fsSL ${url} >|/tmp/i.sh | sh`, []],
+    [`RUN curl -fsSL ${url} 2>&1 > /tmp/i.sh | sh`, []], [`RUN curl -fsSL ${url} > /tmp/i.sh 2>&1 | sh`, []],
+    // The last redirection of stdout decides; one to another descriptor may still reach the pipe, so it is flagged.
+    [`RUN curl -fsSL ${url} > /tmp/i.sh 2>&1 >&2 | sh`, ['pipe-to-shell 2-2']], [`RUN curl -fsSL ${url} >&2 | sh`, ['pipe-to-shell 2-2']],
+    [`RUN curl -fsSL ${url} 2> /dev/null | sh`, ['pipe-to-shell 2-2']], [`RUN curl -fsSL ${url} 2>&1 | sh`, ['pipe-to-shell 2-2']],
+    [`RUN curl -fsSL ${url} > /tmp/a | curl -fsSL ${url} | sh`, ['pipe-to-shell 2-2']],
+  ] as const) assert.deepEqual(await found(line), expected, line);
+});
+
 test('secret-in-env flags literal secret values in ENV and ARG without echoing them', async () => {
   const values = ['s3cr3t-Pa55', 'dockerfile-fixture-default', 'wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY', 'sk-live-1234567890'];
   const findings = await scan(dockerfileOf(

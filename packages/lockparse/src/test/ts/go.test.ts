@@ -88,10 +88,10 @@ test('Go names the escape it rejects in an interpreted word and the raw word it 
 });
 
 test('Go decodes the single-character escapes of an interpreted word before it checks the version', () => {
-  // A decoded line break is whitespace, which no version may hold; an undecoded backslash and letter would pass.
-  for (const escape of ['\\n', '\\t', '\\r', '\\v', '\\f']) {
+  // A decoded control character, whitespace or not, is no version text; an undecoded backslash and letter would pass.
+  for (const escape of ['\\n', '\\t', '\\r', '\\v', '\\f', '\\a', '\\b', '\\000', '\\x7f', '\\u0085']) {
     assert.deepEqual(goRequire(`require example.test/a "v1.0.0${escape}"`),
       { error: { code: 'invalid-input', message: 'Invalid go.mod directive at line 2' } }, escape);
   }
-  for (const escape of ['\\\\', '\\"', '\\a', '\\b']) assert.ok(!('error' in goRequire(`require example.test/a "v1.0.0${escape}"`)), escape);
+  for (const escape of ['\\\\', '\\"']) assert.ok(!('error' in goRequire(`require example.test/a "v1.0.0${escape}"`)), escape);
 });

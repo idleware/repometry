@@ -672,6 +672,9 @@ test('pnpm decodes the escapes of double-quoted values and folds line breaks ins
     ['{integrity: "\\N\\_\\L\\P\\0\\e"}', '\x85\xa0  \0\x1b'], ["{integrity: 'it''s'}", "it's"],
     ['{integrity: "ab\n      cd"}', 'ab cd'], ["{integrity: 'ab\n      cd'}", 'ab cd'],
     ['{integrity: "ab  \n\n      cd"}', 'ab\ncd'], ['{integrity: "ab\n\n\n      cd"}', 'ab\n\ncd'],
+    // An escaped line break joins the lines: white space before it stays, the next line's leading white space goes.
+    ['{integrity: "ab \\\n      cd"}', 'ab cd'], ['{integrity: "ab\\\n\n      \\ cd"}', 'ab\n cd'],
+    ['\n      integrity: "ab\\\n        cd"', 'abcd'],
   ] as const) assert.equal(integrityOf('resolution: ' + resolution), expected, resolution);
 });
 

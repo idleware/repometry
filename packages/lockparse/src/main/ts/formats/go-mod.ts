@@ -86,7 +86,7 @@ function isIndirect(comment: string): boolean {
 
 function moduleVersion(items: readonly string[], offset: number): Coordinate {
   const [name, version] = items;
-  if (items.length !== 2 || !modulePath.test(name!) || !version || /[\s()]/.test(version)) throw invalid(offset);
+  if (items.length !== 2 || !modulePath.test(name!) || !version || /[\s()\p{Cc}]/u.test(version)) throw invalid(offset);
   return { name: name!, version };
 }
 

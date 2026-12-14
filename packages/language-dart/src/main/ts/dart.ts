@@ -44,11 +44,14 @@ function parameterCount(node: Node): number {
       : Number(child.type === 'formal_parameter')), 0) ?? 0;
 }
 
+/** A case counts unless it always matches: an unguarded `_`, `var y` or `final y`; `int y` tests the type. */
 function switchCase(node: Node): number {
   const pattern = node.childForFieldName('pattern');
-  const unguardedWildcard = pattern?.type === 'constant_pattern' && pattern.firstNamedChild?.text === '_'
-    && node.childForFieldName('guard') === null;
-  return Number(!unguardedWildcard) + Number(node.childForFieldName('guard') !== null);
+  const guarded = node.childForFieldName('guard') !== null;
+  const catchAll = !guarded && (pattern?.type === 'constant_pattern' ? pattern.firstNamedChild?.text === '_'
+    : pattern?.type === 'variable_pattern' && pattern.namedChildCount === 2
+      && ['inferred_type', 'final_builtin'].includes(pattern.firstNamedChild!.type));
+  return Number(!catchAll) + Number(guarded);
 }
 
 const executable = { flow: 'function', requiresBody: true, parameters: parameterCount } as const;
@@ -87,7 +90,7 @@ export const dart: Grammar = {
     for_element: decision,
     switch_statement: { flow: 'nest' },
     switch_expression: { flow: 'nest' },
-    switch_statement_case: { decision: node => 1 + Number(node.childForFieldName('guard') !== null) },
+    switch_statement_case: { decision: switchCase },
     switch_expression_case: { decision: switchCase },
     if_null_expression: { decision: true },
     return_statement: { exit: 'return' },

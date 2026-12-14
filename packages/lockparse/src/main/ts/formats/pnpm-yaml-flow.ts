@@ -64,12 +64,18 @@ export class Flow {
 
   /** A line break folds into a space, or into the empty lines it spans. */
   private folded(value: string): string {
+    const breaks = this.breaks();
+    return value.replace(/[ \t]+$/, '') + (breaks === 0 ? ' ' : '\n'.repeat(breaks));
+  }
+
+  /** Step over white space up to the next line's text and count the line breaks in it. */
+  private breaks(): number {
     let breaks = 0;
     while (/\s/.test(this.source[this.position] ?? '')) {
       if (this.source[this.position] === '\n') breaks++;
       this.position++;
     }
-    return value.replace(/[ \t]+$/, '') + (breaks === 0 ? ' ' : '\n'.repeat(breaks));
+    return breaks;
   }
 
   private character(char: string, quote: string): string {
@@ -78,6 +84,8 @@ export class Flow {
 
   private escape(): string {
     const char = this.source[this.position++] ?? '';
+    // An escaped line break joins the lines; only the empty lines after it stay, as line feeds.
+    if (char === '\n') return '\n'.repeat(this.breaks());
     const simple = escapes.get(char);
     if (simple !== undefined) return simple;
     const width = hexWidths.get(char) ?? 0;

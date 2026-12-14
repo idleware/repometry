@@ -1,6 +1,7 @@
 import { jsonArray, rawWords } from './dockerfile-parser.js';
 import type { Instruction } from './dockerfile-parser.js';
 
+const downloads: ReadonlySet<string | undefined> = new Set(['curl', 'wget']);
 const shells = new Set(['sh', 'bash', 'zsh', 'ksh', 'mksh', 'dash', 'ash', 'fish', 'csh', 'tcsh']);
 const prefixes = new Set(['!', '{', 'command', 'do', 'elif', 'else', 'env', 'exec', 'if', 'nice', 'nohup', 'sudo', 'then', 'time', 'until', 'while']);
 const prefixOptionsWithValues = new Set(['-C', '-D', '-S', '-T', '-U', '-g', '-h', '-n', '-p', '-r', '-t', '-u']);
@@ -165,9 +166,14 @@ function skipPrefixOptions(items: readonly string[], index: number): number {
 }
 
 export function pipesDownloadToShell(pipeline: readonly string[][]): boolean {
-  const names = pipeline.map(items => command(items).name);
-  const download = names.findIndex(name => name === 'curl' || name === 'wget');
-  return download >= 0 && names.slice(download + 1).some(name => name !== undefined && shells.has(name));
+  const commands = pipeline.map(command);
+  const download = commands.findIndex(({ name, args }) => downloads.has(name) && writesToPipe(args));
+  return download >= 0 && commands.slice(download + 1).some(({ name }) => name !== undefined && shells.has(name));
+}
+
+/** Standard output leaves the pipe when its last redirection is to a file; `>&N` may still point at the pipe. */
+function writesToPipe(args: readonly string[]): boolean {
+  return !args.findLast(arg => /^[&1]?>/.test(arg))?.match(/^[&1]?>[>|]?(?!&)/);
 }
 
 export function upgradesAllPackages(items: readonly string[]): boolean {

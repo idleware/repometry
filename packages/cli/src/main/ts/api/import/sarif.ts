@@ -27,7 +27,8 @@ function sarifRun(value: unknown, category: SarifCategory, root: string, items: 
   const tool = requiredText(driver.name);
   const scanner = { name: tool, version: text(driver.semanticVersion) ?? text(driver.version) ?? null };
   const rules = optionalArray(driver.rules);
-  const rulesById = new Map(rules.filter(isRecord).flatMap(rule => {
+  // Keyed by text, so a result without a rule ID finds nothing.
+  const rulesById: ReadonlyMap<string | undefined, unknown> = new Map(rules.filter(isRecord).flatMap(rule => {
     const id = text(rule.id);
     return id === undefined ? [] : [[id, rule] as const];
   }));
@@ -39,8 +40,8 @@ function sarifRun(value: unknown, category: SarifCategory, root: string, items: 
   for (const candidate of optionalArray(run.results)) {
     const result = object(candidate);
     if (ignoredSarifResult(result)) continue;
-    const id = text(result.ruleId);
-    const descriptor = safeIndex(result.ruleIndex) ? rules[result.ruleIndex] : id === undefined ? undefined : rulesById.get(id);
+    const indexed = safeIndex(result.ruleIndex) ? rules[result.ruleIndex] : undefined;
+    const descriptor = isRecord(indexed) ? indexed : rulesById.get(text(result.ruleId));
     const message = category === 'secret' ? 'Potential secret reported by a scanner' : sarifMessage(result.message);
     const locations = optionalArray(result.locations).map(location => sarifLocation(location, artifacts, bases, root));
     items.push(sarifFinding(result, descriptor, { tool, category, message }, locations));
