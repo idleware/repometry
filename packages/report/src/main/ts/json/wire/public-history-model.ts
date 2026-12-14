@@ -20,6 +20,8 @@ export interface PublicHistoryEntry {
   readonly parsed: number;
   readonly recovered?: number;
   readonly lines: number | null;
+  /** Physical lines of every file in the inspection scope, analysed or not; absent in reports saved without a file inventory. */
+  readonly allLines?: number;
   readonly functions: number | null;
   readonly maxComplexity: number | null;
   readonly lineCoverage: { readonly covered: number; readonly total: number } | null;

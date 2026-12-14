@@ -227,3 +227,18 @@ test('license kinds not read in the shown inspections say so, under a key that s
   assert.deepEqual(texts(container, '.trend-key-kind .trend-key-count'), ['—', '—', '—']);
   assert.equal(container.querySelector('svg.tc'), null);
 });
+
+test('code lines are drawn with all lines on the left scale alone, and the definition names both', () => {
+  const reports = [{ ...entry(0, 80), allLines: 5000 }, { ...entry(1, 75), allLines: 4800 }, entry(2, 70)];
+  const data = history(reports, { [sha(0)]: summary({}), [sha(1)]: summary({}), [sha(2)]: summary({}) });
+  const { container } = page(data, data.reports[0], 'code-lines');
+  assert.deepEqual(texts(container, '.trend-key-item'), ['Code lines', 'All lines']);
+  assert.equal(container.querySelectorAll('path.tc-line-secondary').length, 1);
+  assert.equal(container.querySelectorAll('text.tc-tick-secondary').length, 0);
+  assert.ok(texts(container, '.trend-frame > p.detail').includes('Lines of code, excluding blanks and comments. '
+    + 'All lines counts every line of every file in the inspection scope, including files no plugin reads.'));
+  // A history saved before all lines were recorded draws code lines alone.
+  const old = page(history([entry(0, 80), entry(1, 75)], { [sha(0)]: summary({}), [sha(1)]: summary({}) }), undefined, 'code-lines');
+  assert.deepEqual(texts(old.container, '.trend-key-item'), []);
+  assert.equal(old.container.querySelectorAll('path.tc-line-secondary').length, 0);
+});

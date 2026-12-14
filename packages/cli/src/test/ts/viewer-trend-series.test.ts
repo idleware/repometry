@@ -111,6 +111,38 @@ test('a companion measured fewer than twice gets no line and no key', () => {
   assert.equal(debt.chart.querySelectorAll('path.tc-line-secondary').length, 0);
 });
 
+test('code lines pair with all lines on one scale, drawn over the inspections that recorded them', () => {
+  resetDom();
+  assert.equal(companions['code-lines'], 'all-lines');
+  // The oldest inspection was saved before all lines were recorded; commit counts no longer pair with code lines.
+  const reports = [entry(0, null, { allLines: 5000, commitCount: 30 }), entry(1, null, { allLines: 4800, commitCount: 25 }),
+    entry(2, null, { commitCount: 20 })];
+  const quality = { [sha(0)]: maintainability(null), [sha(1)]: maintainability(null), [sha(2)]: maintainability(null) };
+  const target = view(trend(reports, quality), 'code-lines');
+  assert.equal(renderSeries(target, { compact: false }), true);
+  assert.deepEqual(keyItems(target.key), ['Code lines:true', 'All lines:true']);
+  const grey = target.chart.querySelectorAll('path.tc-line-secondary');
+  assert.equal(grey.length, 1);
+  assert.equal(target.chart.querySelectorAll('text.tc-tick-secondary').length, 0);
+  // The grey line begins at the second inspection, the first that recorded all lines.
+  const xs = [...target.chart.querySelectorAll<SVGPathElement>('path.tc-line')].map(path => Number(/^M([\d.]+)/.exec(path.getAttribute('d')!)![1]));
+  assert.ok(xs[0]! > xs[1]!, xs.join());
+  target.chart.querySelector('svg')!.dispatchEvent(new FocusEvent('focus'));
+  assert.deepEqual([...target.chart.querySelectorAll('.tc-tip-note')].map(node => node.textContent), [`All lines: ${(5000).toLocaleString()}`]);
+});
+
+test('code lines without all lines in any shown inspection draw no companion and no key entry for it', () => {
+  resetDom();
+  const reports = [entry(0, null, { commitCount: 30 }), entry(1, null, { commitCount: 25 }), entry(2, null)];
+  const quality = { [sha(0)]: maintainability(null), [sha(1)]: maintainability(null), [sha(2)]: maintainability(null) };
+  const target = view(trend(reports, quality), 'code-lines');
+  assert.equal(renderSeries(target, { compact: false }), true);
+  assert.equal(target.key.hidden, true);
+  assert.equal(target.key.children.length, 0);
+  assert.equal(target.chart.querySelectorAll('path.tc-line-secondary').length, 0);
+  assert.equal(target.chart.querySelectorAll('text.tc-tick-secondary').length, 0);
+});
+
 test('a series nothing measured draws nothing and hides its key', () => {
   resetDom();
   const target = view(trend([entry(0, null), entry(1, null)]), 'coverage');
@@ -122,8 +154,8 @@ test('a series nothing measured draws nothing and hides its key', () => {
 
 test('a series with only its companion measured says so, and the key can switch to the companion', () => {
   resetDom();
-  // Code lines pair with commit counts; no inspection measured code lines.
-  const reports = [entry(0, null, { commitCount: 30 }), entry(1, null, { commitCount: 25 }), entry(2, null, { commitCount: 20 })];
+  // Code lines pair with the lines of all files in scope; no inspection measured code lines.
+  const reports = [entry(0, null, { allLines: 30 }), entry(1, null, { allLines: 25 }), entry(2, null, { allLines: 20 })];
   const target = view(trend(reports), 'code-lines');
   assert.equal(renderSeries(target, { compact: false, height: 150, labelCurrent: false }), true);
   assert.equal(target.chart.querySelector('.empty')!.textContent, 'No measurements for this series in the shown inspections.');

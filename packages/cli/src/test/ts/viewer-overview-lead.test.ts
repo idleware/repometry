@@ -227,3 +227,12 @@ test('commits and contributors show on the Digest once any inspection in the his
   renderLead([selected, entry(before, { commitCount: 20, contributorCount: 3 })], selected, history({ [sha]: quality({ codeLines: 300 }) }), 'code-lines');
   assert.deepEqual(figures().map(figure => [figure.label, figure.value]), [['Code lines', '300'], ['Commits', '—'], ['Contributors', '—']]);
 });
+
+test('the Digest shows all lines beside code lines once any inspection in the history recorded them', () => {
+  const selected = entry(sha, { allLines: 5000 });
+  renderLead([selected, entry(before)], selected, history({ [sha]: quality({ codeLines: 300 }) }), 'code-lines');
+  assert.deepEqual(figures().map(figure => [figure.label, figure.value]), [['Code lines', '300'], ['All lines', (5000).toLocaleString()]]);
+  const older = entry(before);
+  renderLead([older], older, history({ [before]: quality({ codeLines: 300 }) }), 'code-lines');
+  assert.deepEqual(figures().map(figure => figure.label), ['Code lines']);
+});

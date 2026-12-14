@@ -11,6 +11,7 @@ import { stableWindow } from '@repometry/report/internal/html/app/viewer-trend-d
 import { plantFlags } from '@repometry/report/internal/html/app/viewer-trend-points.js';
 import { reportSchema } from '@repometry/report/internal/json/validation/report.js';
 import type { Report } from '@repometry/report/internal/json/validation/report.js';
+import { validateSummaryRow } from '@repometry/report/internal/json/validation/summary-validation.js';
 
 test('commit summaries prefer the explicit commit time and recover it from saved churn windows', () => {
   const endingAt = '2026-07-23T20:10:36.000Z';
@@ -38,6 +39,23 @@ test('commits of one committer time are ordered by how many commits each reaches
   assert.deepEqual(keys([row('b', 4), row('a', 4)]), ['a', 'b']);
   const later = { ...row('a', 1), committedAt: '2026-07-25T00:00:00.000Z' };
   assert.deepEqual(keys([row('b', 9), later]), ['a', 'b']);
+});
+
+test('a commit summary counts the lines of every file in the inspection scope, and has no count without an inventory', () => {
+  const file = (path: string, lines: number | null, analysed: boolean) => ({ path, lines, language: 'text', analysed });
+  const inventory = [file('src/a.ts', 120, true), file('package-lock.json', 4000, false), file('logo.png', null, false),
+    file('README.md', 30, false)];
+  const plugins = (files: typeof inventory) => ({ metrics: [], measured: [], rules: [], products: {}, inventory: files });
+  const row = commitSummary({ ...report('a', {}), pluginData: plugins(inventory) });
+  assert.equal(row.allLines, 4150);
+  assert.ok(validateSummaryRow(row));
+  assert.equal(validateSummaryRow({ ...row, allLines: -1 }), false);
+  assert.equal(commitSummary({ ...report('b', {}), pluginData: plugins([]) }).allLines, 0);
+  const old = commitSummary(report('c', {}));
+  assert.ok(!('allLines' in old));
+  assert.ok(validateSummaryRow(old));
+  const summary = decodeViewerSummary(JSON.parse(siteSummary([row, old], {}).toString())) as RepositorySummary;
+  assert.deepEqual(summary.commits.map(entry => entry.allLines), [4150, undefined]);
 });
 
 test('time ticks follow the calendar and keep labels apart', () => {

@@ -14,7 +14,7 @@ export type BuiltinMetric = 'coverage' | 'lines' | 'files' | 'functions' | 'comp
   | 'coverable-lines' | 'covered-lines' | 'uncovered-lines' | 'security-high' | 'security-medium' | 'security-low'
   | 'osi-licenses' | 'other-licenses' | 'unknown-licenses'
   | 'dependencies' | 'direct-dependencies' | 'lockfiles' | 'dependencies-with-findings' | 'commits'
-  | 'contributors';
+  | 'contributors' | 'all-lines';
 /** Another plugin's metric, by the key the registry gives it. */
 export type PluginMetric = string & { readonly plugin: unique symbol };
 export type Metric = BuiltinMetric | PluginMetric;
@@ -29,7 +29,7 @@ export const metricLabels: Record<BuiltinMetric, string> = {
   'security-high': 'High severity', 'security-medium': 'Medium severity', 'security-low': 'Low severity',
   'osi-licenses': 'OSI-approved licenses', 'other-licenses': 'Other licenses', 'unknown-licenses': 'Unknown licenses',
   dependencies: 'Dependencies', 'direct-dependencies': 'Direct', lockfiles: 'Lockfiles', 'dependencies-with-findings': 'With findings',
-  commits: 'Commits', contributors: 'Contributors',
+  commits: 'Commits', contributors: 'Contributors', 'all-lines': 'All lines',
 };
 
 /**
@@ -57,6 +57,7 @@ export function findingGrade(counts: { readonly critical?: number; readonly high
 const metricDefinitions: Record<BuiltinMetric, string> = {
   coverage: 'Share of measured lines executed by tests, read from LCOV.',
   lines: 'All lines in inspected source files, including blanks and comments.',
+  'all-lines': 'Every line of every file in the inspection scope, including files no plugin reads.',
   commits: 'Commits in the history up to the inspected commit.',
   contributors: 'Authors of those commits, by name and email after .mailmap.',
   files: 'Files in the inspection scope that a plugin analyzed.',
@@ -156,6 +157,8 @@ function securityTotal(context: InspectionContext | undefined): number | null {
 const readers: Readonly<Record<BuiltinMetric, Reader>> = {
   coverage: report => report.lineCoverage && report.lineCoverage.total > 0 ? report.lineCoverage.covered / report.lineCoverage.total : null,
   lines: report => report.lines,
+  // Summed from the file inventory: an inspection saved without one reads as unmeasured.
+  'all-lines': report => report.allLines,
   files: report => report.files,
   functions: report => report.functions,
   complexity: report => report.maxComplexity,

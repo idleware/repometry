@@ -234,6 +234,9 @@
         "lines": {
           "$ref": "#/$defs/nullableCount"
         },
+        "allLines": {
+          "$ref": "#/$defs/count"
+        },
         "functions": {
           "$ref": "#/$defs/nullableCount"
         },

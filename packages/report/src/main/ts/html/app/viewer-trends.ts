@@ -17,6 +17,7 @@ export type { Period, TrendData, TrendView } from './viewer-trend-data.js';
 const definitions: Partial<Record<TrendView, string>> = {
   'debt-changes': 'Change in estimated remediation time from the previous inspection.',
   'license-kinds': 'Checked dependencies by license kind: OSI-approved, other licenses, and licenses that could not be identified.',
+  'code-lines': 'Lines of code, excluding blanks and comments. All lines counts every line of every file in the inspection scope, including files no plugin reads.',
 };
 
 /** The series the page opens on: the one asked for, else technical debt, else the first this history has. */

@@ -23,7 +23,7 @@ const areas: Partial<Record<BuiltinMetric, readonly BuiltinMetric[]>> = {
   complexity: ['complexity', 'functions', 'cognitive', 'code-lines'],
   dependencies: ['dependencies', 'direct-dependencies', 'dependencies-with-findings'],
   // The Digest: the repository's size and history.
-  'code-lines': ['code-lines', 'commits', 'contributors'],
+  'code-lines': ['code-lines', 'all-lines', 'commits', 'contributors'],
 };
 
 const emptyAreas: Partial<Record<BuiltinMetric, string>> = {
@@ -36,8 +36,11 @@ const emptyAreas: Partial<Record<BuiltinMetric, string>> = {
 /** Figures a lockfile may not record, such as which packages are direct: a missing value reads so, never as zero. */
 const unrecorded: ReadonlySet<Metric> = new Set<Metric>(['direct-dependencies']);
 
-/** The history's counts, which only a report built from a full Git history carries. */
-const fromGit: ReadonlySet<Metric> = new Set<Metric>(['commits', 'contributors']);
+/**
+ * Counts only some inspections carry: commits and contributors, read from Git from one Repometry version on and not in a
+ * shallow clone, and all lines, summed from a file inventory that early inspections lack.
+ */
+const partlyRecorded: ReadonlySet<Metric> = new Set<Metric>(['commits', 'contributors', 'all-lines']);
 
 /** The figures that count findings lead to them; uncovered lines lead to the files that hold them. */
 const findingLinks: Partial<Record<Metric, (sha: string) => string>> = {
@@ -93,9 +96,8 @@ function leadFigures(reports: readonly PublicHistoryEntry[], selected: PublicHis
   area: BuiltinMetric, history: History): Figure[] {
   const read = (report: PublicHistoryEntry, metric: BuiltinMetric) => metricValue(report, metric, history.quality[report.sha], history.context?.[report.sha]);
   const comparable = previous !== undefined && history.context?.[selected.sha]?.boundary !== 'changed';
-  // A figure no inspection in the history measured is left out rather than shown as a dash: commits and contributors
-  // are read from Git, recorded from this Repometry version on and not in a shallow clone.
-  const recorded = (metric: BuiltinMetric) => !fromGit.has(metric) || reports.some(report => read(report, metric) !== null);
+  // A figure no inspection in the history measured is left out rather than shown as a dash.
+  const recorded = (metric: BuiltinMetric) => !partlyRecorded.has(metric) || reports.some(report => read(report, metric) !== null);
   return (areas[area] ?? areas.debt!).filter(recorded).map(metric => {
     const value = read(selected, metric);
     const prior = comparable ? read(previous, metric) : null;

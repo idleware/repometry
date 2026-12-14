@@ -9,8 +9,12 @@ import { trendValue } from './viewer-trend-data.js';
 import type { TrendData } from './viewer-trend-data.js';
 import { seriesPoints, tickUnit, trendLegend } from './viewer-trend-points.js';
 
-/** The measure drawn beside a series as a grey line on its own scale: the time behind the ratio, the lines behind the share. */
-export const companions: Readonly<Partial<Record<Metric, Metric>>> = { debt: 'effort', coverage: 'uncovered-lines', 'code-lines': 'commits' };
+/**
+ * The measure drawn beside a series as a grey line: the time behind the ratio and the lines behind the share, each on
+ * its own scale, and all lines beside code lines on the scale they share.
+ */
+export const companions: Readonly<Partial<Record<Metric, Metric>>> = { debt: 'effort', coverage: 'uncovered-lines', 'code-lines': 'all-lines' };
+const sharedScale: ReadonlySet<Metric> = new Set<Metric>(['all-lines']);
 
 const hiddenKey = 'repometry.hidden-series';
 let hiddenSeries: Set<string> | undefined;
@@ -130,7 +134,8 @@ export function renderSeries(view: SeriesView, options: SeriesOptions): boolean 
     if (points.some(entry => entry.value !== null)) {
       renderLineChart(chart, points, { format: number => formatMetric(number, lead), ratio: isPercent(lead), compact: options.compact,
         height: options.height, tickUnit: tickUnit(points.map(entry => entry.value), lead), labelCurrent: options.labelCurrent ?? true, boundaries: lines,
-        secondary: both ? { values: second, format: number => formatMetric(number, pair!), tickUnit: tickUnit(second, pair!) } : undefined });
+        secondary: both ? { values: second, format: number => formatMetric(number, pair!), tickUnit: tickUnit(second, pair!),
+          shared: sharedScale.has(pair!) } : undefined });
     } else emptySeries(chart);
     if (note) {
       const text = trendLegend(main, lines);

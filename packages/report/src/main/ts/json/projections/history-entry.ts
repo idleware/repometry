@@ -7,7 +7,10 @@ import { unavailableStructureMetrics } from './metric-values.js';
 export function historyEntry(report: Report): PublicHistoryEntry {
   const { lines, functions, maxComplexity, lineCoverage } = historyMeasurements(report.measurements);
   const unmeasured = new Set<string>();
-  for (const file of report.pluginData?.inventory ?? []) {
+  const inventory = report.pluginData?.inventory;
+  let allLines = 0;
+  for (const file of inventory ?? []) {
+    allLines += file.lines ?? 0;
     if (file.unmeasured?.length) for (const id of unavailableStructureMetrics(file)) unmeasured.add(id);
   }
   const measured = (id: string, value: number | null) => unmeasured.has(id) ? null : value;
@@ -18,7 +21,7 @@ export function historyEntry(report: Report): PublicHistoryEntry {
   const { files, parsed, recovered } = report.scope;
   return { sha: report.subject.id, generatedAt: Number.isFinite(generatedAt) ? new Date(generatedAt).toISOString() : '',
     ...(Number.isFinite(committedAt) ? { committedAt: new Date(committedAt).toISOString() } : {}), status: report.status,
-    files, parsed, ...(recovered ? { recovered } : {}), lines: measured(definitions.lines, lines),
+    files, parsed, ...(recovered ? { recovered } : {}), lines: measured(definitions.lines, lines), ...(inventory ? { allLines } : {}),
     functions: measured(definitions.functions, functions), maxComplexity: measured(definitions.complexity, maxComplexity), lineCoverage };
 }
 
