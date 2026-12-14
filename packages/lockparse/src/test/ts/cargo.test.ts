@@ -165,3 +165,27 @@ test('Cargo distinguishes a known root from incomplete workspace membership', ()
   assert.equal(graph.packages.find(({ name }) => name === 'vendor')?.direct, 'unknown');
   assert.deepEqual(graph.losses, ['roots', 'direct', 'groups', 'licenses']);
 });
+
+test('Cargo gives a git dependency its category only on the package locked from the declared repository', () => {
+  const gitA = 'git+https://github.com/a/dep?rev=1#' + 'a'.repeat(40);
+  const gitB = 'git+https://github.com/b/dep#' + 'b'.repeat(40);
+  const lock = ['version = 4', '[[package]]', 'name = "app"', 'version = "1.0.0"',
+    'dependencies = ["dep 0.1.0 (' + gitA + ')", "dep 0.2.0 (' + gitB + ')", "dep 0.3.0"]',
+    ...[['0.1.0', gitA], ['0.2.0', gitB], ['0.3.0', registry]].flatMap(([version, source]) =>
+      ['[[package]]', 'name = "dep"', 'version = "' + version + '"', 'source = "' + source + '"'])].join('\n');
+  const graph = parse({ path: 'Cargo.lock', text: lock, manifests: {
+    'Cargo.toml': '[package]\nname = "app"\nversion = "1.0.0"\n[dependencies]\ndep = { git = "https://github.com/a/dep", rev = "1" }',
+  } });
+  assert.ok(!('error' in graph));
+  assert.deepEqual(graph.packages.map(({ name, version, groups }) => [name, version, groups]), [
+    ['app', '1.0.0', []], ['dep', '0.1.0', ['dependencies']], ['dep', '0.2.0', []], ['dep', '0.3.0', []],
+  ]);
+});
+
+test('Cargo reports roots as unknown when the companion manifest cannot be read', () => {
+  const graph = parse({ path: 'Cargo.lock', text: workspaceLock, manifests: { 'Cargo.toml': '[package\nname = "app"' } });
+  assert.ok(!('error' in graph));
+  assert.deepEqual(graph.roots, []);
+  assert.ok(graph.packages.every(({ direct, groups }) => direct === 'unknown' && groups.length === 0));
+  assert.deepEqual(graph.losses, ['roots', 'direct', 'groups', 'licenses']);
+});

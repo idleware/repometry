@@ -117,3 +117,9 @@ cases('Clojure', parser(clojureManifest, 'sample.cljc'), [{
     ['choose', 3, 2], ['choose', 4, 3], ['use-let', 5, 2], [undefined, 6, 2],
   ], 'function-parameters:line,endLine,value': [[3, 3, 1], [4, 4, 2], [5, 5, 1], [6, 6, 3]], recovery: undefined },
 }]);
+cases('Clojure records', parser(clojureManifest, 'records.cljc'), [{
+  name: 'names record and type methods after their class and leaves a reify method unqualified',
+  source: lines('(defrecord Point [x y]', '  Shape', '  (area [this] (if (> x 0) x y))', '  (scale [this k & more] (when k (* k x))))',
+    '(deftype Box [w]', '  Sized', '  (size [_] w))', '(def made (reify Shape (area [_] (if true 1 2))))'),
+  expect: { classes: 2, 'cyclomaticFunctions:name,line,value': [['Point.area', 3, 2], ['Point.scale', 4, 2], ['Box.size', 7, 1], ['area', 8, 2]], 'function-parameters:line,endLine,value': [[3, 3, 1], [4, 4, 3], [7, 7, 1], [8, 8, 1]], recovery: undefined },
+}]);

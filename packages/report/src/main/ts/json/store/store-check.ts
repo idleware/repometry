@@ -1,10 +1,10 @@
-import { lstat, readFile, stat } from 'node:fs/promises';
+import { lstat, stat } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { Subject } from '@repometry/core/internal/model/source.js';
-import { repositorySummary } from '../projections/commit-summary.js';
 import { readStoredReport } from '../validation/report.js';
 import { hasCode } from './directory.js';
 import { LocalReportStore } from './local-store.js';
+import type { SummaryState } from './local-summary-header.js';
 import { ObjectError, matchesObjectId, objectPath, objectText } from './report-tree.js';
 import type { ObjectSource } from './report-tree.js';
 
@@ -25,7 +25,8 @@ interface StoreCheck {
   readonly reports: number;
   readonly objects: number;
   readonly unreferenced: number;
-  readonly summary: 'current' | 'stale';
+  /** `unchecked` while a report header cannot be read: there is no summary to compare summary.json with. */
+  readonly summary: SummaryState;
   readonly problems: readonly StoreProblem[];
   readonly repaired?: { readonly restored: number; readonly removed: number; readonly summary: boolean };
 }
@@ -61,12 +62,14 @@ export async function checkStore(directory: string, repair?: StoreRepair): Promi
   const unreferenced = (await store.objects.ids()).filter(id => !reachable.has(id));
   // While a report is broken, objects under its missing directories look unreferenced: keep them.
   if (repair && problems.length === 0) counts.removed = await removeOld(store, directory, unreferenced);
-  const stale = await summaryStale(store, directory);
-  if (repair && stale) await store.refreshSummary();
+  const state = await store.summaryState(problems.length > 0);
+  const refresh = repair !== undefined && state === 'stale';
+  // The store owns summary.json, so a repair replaces one that is damaged too.
+  if (refresh) await store.refreshSummary(true);
   return {
     schema: storeCheckSchema, reports: subjects.length, objects: reachable.size, unreferenced: unreferenced.length - counts.removed,
-    summary: stale && !repair ? 'stale' : 'current', problems,
-    ...(repair ? { repaired: { ...counts, summary: stale } } : {}),
+    summary: refresh ? 'current' : state, problems,
+    ...(repair ? { repaired: { ...counts, summary: refresh } } : {}),
   };
 }
 
@@ -150,16 +153,6 @@ async function removeOld(store: LocalReportStore, directory: string, ids: readon
     removed++;
   }
   return removed;
-}
-
-async function summaryStale(store: LocalReportStore, directory: string): Promise<boolean> {
-  const expected = `${JSON.stringify(repositorySummary(await store.listSummaries()))}\n`;
-  try {
-    return await readFile(join(directory, 'summary.json'), 'utf8') !== expected;
-  } catch (error) {
-    if (hasCode(error, 'ENOENT')) return (await store.listSummaries()).length > 0;
-    throw error;
-  }
 }
 
 function objectProblem(subject: Subject, failed: ReadonlyMap<string, ObjectError['reason']>): StoreProblem {

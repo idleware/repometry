@@ -9,6 +9,7 @@ import inspectionDeltaSchema from '@repometry/report/internal/schemas/viewer-ins
 import fileMetricsSchema from '@repometry/report/internal/schemas/file-metrics-v1.schema.json' with { type: 'json' };
 import metricCatalogSchema from '@repometry/report/internal/schemas/metric-catalog-v1.schema.json' with { type: 'json' };
 import reportSchema from '@repometry/report/internal/schemas/report-v2.schema.json' with { type: 'json' };
+import { isProjectMetadata, projectMetadata } from '@repometry/core/internal/model/project-metadata.js';
 import { inspect } from '../../main/ts/compose/inspect.js';
 import { readProjectManifest } from '@repometry/inspections/internal/legal/project-manifest.js';
 import { commitSummary } from '@repometry/report/internal/json/projections/commit-summary.js';
@@ -62,6 +63,28 @@ test('project metadata uses one valid root manifest and bounds what it keeps', a
   assert.equal(metadata?.description, 'a'.repeat(1023));
   assert.equal(metadata?.keywords?.length, 20);
   assert.equal(metadata?.keywords?.at(-1)?.length, 50);
+});
+
+test('a homepage is kept only as a normalized HTTPS address without credentials', () => {
+  const homepage = (value: unknown) => projectMetadata('package.json', { description: 'Tool', homepage: value })?.homepage;
+  assert.equal(homepage('  HTTPS://Example.com/a b  '), 'https://example.com/a%20b');
+  for (const rejected of ['https://', 'https://exa mple.com', 'https://[::1', 'http://example.com', 'ftp://example.com', 'example.com',
+    'https://user@example.com', 'https://user:secret@example.com', 5, undefined]) assert.equal(homepage(rejected), undefined, String(rejected));
+  assert.equal(projectMetadata('package.json', { homepage: 'https://' }), undefined);
+});
+
+test('stored project metadata must already be in the form the reader writes', () => {
+  const valid = { manifest: 'package.json', description: 'Tool', keywords: ['a', 'b'], homepage: 'https://example.com/' };
+  assert.equal(isProjectMetadata(valid), true);
+  assert.equal(isProjectMetadata({ manifest: 'x.gemspec', homepage: 'https://example.com/' }), true);
+  const invalid: unknown[] = [null, 'text', {}, { manifest: 'package.json' }, { ...valid, manifest: 'src/package.json' }, { ...valid, manifest: 'Makefile' },
+    { ...valid, description: ' padded ' }, { ...valid, description: '' }, { ...valid, description: 'x'.repeat(1025) },
+    { ...valid, keywords: [] }, { ...valid, keywords: 'a' }, { ...valid, keywords: ['a', 'a'] }, { ...valid, keywords: ['a', 5] }, { ...valid, keywords: [' a'] },
+    { ...valid, keywords: ['k'.repeat(51)] }, { ...valid, keywords: Array.from({ length: 21 }, (_, index) => 'k' + index) },
+    { ...valid, homepage: 'https://example.com' }, { ...valid, homepage: 'http://example.com/' }, { ...valid, homepage: 5 }];
+  for (const value of invalid) assert.equal(isProjectMetadata(value), false, JSON.stringify(value));
+  assert.equal(isProjectMetadata({ manifest: 'package.json', keywords: ['k'.repeat(50)] }), true);
+  assert.equal(isProjectMetadata({ manifest: 'package.json', keywords: Array.from({ length: 20 }, (_, index) => 'k' + index) }), true);
 });
 
 test('working-tree metadata is part of the snapshot and survives the report and inspection formats', async t => {

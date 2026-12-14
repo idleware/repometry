@@ -3,14 +3,17 @@ import { decodeViewerSummary } from '@repometry/report/internal/json/wire/viewer
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { licenseDependencyInventory } from '@repometry/core/internal/model/license-evidence.js';
 import type { TestContext } from 'node:test';
-import { GitReportReader } from '../../main/ts/api/git/git-reader.js';
+import { gitReportObjects, GitReportReader } from '../../main/ts/api/git/git-reader.js';
 import { inspect } from '../../main/ts/compose/inspect.js';
+import { writeLocalAdvisory } from '@repometry/report/internal/json/store/advisory-files.js';
+import { LocalObjectStore } from '@repometry/report/internal/json/store/object-store.js';
+import { objectName } from '@repometry/report/internal/json/store/report-objects.js';
 import { exportSite } from '@repometry/report/internal/html/site/export-site.js';
 import { serveSite } from '@repometry/report/internal/html/site/local-server.js';
 import { tryGitExport } from '../../main/ts/cli/git-export.js';
@@ -298,4 +301,58 @@ test('a prepared Git tree serves its exported data with the installed viewer', a
   assert.doesNotMatch(await (await get('viewer.js')).text(), /untrusted javascript/);
   assert.equal((await get('private.json')).status, 404);
   assert.equal((await get('export-files.json')).status, 404);
+});
+
+test('a prepared Git tree serves the pull reviews its export lists, and a missing listed file fails the view', async t => {
+  const { directory, store } = await fixture(t);
+  const destination = join(directory, 'export-pulls');
+  await exportSite(store, destination);
+  const manifestPath = join(destination, 'export-files.json');
+  const manifest = JSON.parse(await readFile(manifestPath, 'utf8')) as { files: string[] };
+  await writeFile(manifestPath, JSON.stringify({ ...manifest, files: [...manifest.files, 'pulls.json'] }));
+  const git = (...args: string[]) => execFileSync('git', ['-C', destination, ...args], { encoding: 'utf8' }).trim();
+  git('init', '-q');
+  git('add', '-A');
+  const refused = await tryGitExport(destination, git('write-tree'), 0, undefined).then(opened => { opened?.close(); return 'served'; }, (error: unknown) => String(error));
+  assert.match(refused, /Missing exported Git pull reviews/);
+  await writeFile(join(destination, 'pulls.json'), '{"reviews":[]}');
+  git('add', '-A');
+  const server = await tryGitExport(destination, git('write-tree'), 0, undefined);
+  assert.ok(server);
+  t.after(() => server.close());
+  assert.equal(await (await fetch(new URL('pulls.json', server.url))).text(), '{"reviews":[]}');
+});
+
+test('a Git report reader returns the stored advisory by ID, nothing for an unknown one, and refuses an invalid ID', async t => {
+  const { directory, report, store } = await fixture(t);
+  await store.save(report);
+  const output = join(directory, '.repometry', 'data');
+  const record = { id: 'CVE-2099-1', aliases: ['GHSA-xxxx-yyyy-zzzz'], modified: '2026-01-01T00:00:00.000Z', summary: 'Test advisory.', level: 'high' as const,
+    cvss: { vector: 'CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:N', score: 7.5 }, affected: [{ purl: 'pkg:npm/denied@2.0.0', fixed: ['2.0.1'] }],
+    reference: 'https://osv.dev/vulnerability/CVE-2099-1' };
+  await writeLocalAdvisory(output, record);
+  const git = (...args: string[]) => execFileSync('git', ['-C', output, ...args], { encoding: 'utf8' }).trim();
+  git('init', '-q');
+  git('add', '-A');
+  const reader = new GitReportReader(output, git('write-tree'));
+  assert.deepEqual(await reader.readAdvisory('CVE-2099-1'), record);
+  assert.equal(await reader.readAdvisory('CVE-2099-2'), undefined);
+  await assert.rejects(reader.readAdvisory('../escape'), /Invalid advisory ID/);
+  await assert.rejects(new GitReportReader(output, 'refs/heads/none').readAdvisory('CVE-2099-1'), /is not a commit or tree/);
+});
+
+test('report objects of a Git tree are read by ID, and a tree that holds none of them or is unknown is an error', async t => {
+  const { directory } = await fixture(t);
+  const output = join(directory, 'objects-store');
+  await mkdir(output);
+  const text = '{"rows":[1,2]}';
+  const id = objectName(text, 'src/a.js');
+  await new LocalObjectStore(output).write(new Map([[id, text]]));
+  const git = (...args: string[]) => execFileSync('git', ['-C', output, ...args], { encoding: 'utf8' }).trim();
+  git('init', '-q');
+  git('add', '-A');
+  const objects = await gitReportObjects(output, git('write-tree'));
+  assert.deepEqual(await objects.read([id], true), [{ rows: [1, 2] }]);
+  await assert.rejects(objects.read([objectName('{}', 'src/b.js')]), /is missing/);
+  await assert.rejects(gitReportObjects(output, 'refs/heads/none'), /refs\/heads\/none is not a commit or tree in /);
 });

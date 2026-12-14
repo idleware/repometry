@@ -398,3 +398,28 @@ test('a flow collection continues over indented lines, and an unclosed one stops
   assert.deepEqual((await scan(['on: [push,', '  pull_request_target', 'permissions: read-all', 'jobs:', '  build:', '    steps:',
     '      - run: echo ' + injection, ''].join('\n'))).map(({ rule, line }) => [rule, line]), [['script-injection', 7]]);
 });
+
+const privileged = (trigger: string, ...stepLines: string[]) => [trigger, 'permissions: read-all', 'jobs:', '  build:', '    runs-on: x', '    steps:',
+  '      - uses: actions/checkout@' + sha, ...stepLines, ''].join('\n');
+const found = async (workflow: string) => (await rules(workflow)).map(([rule, line]) => [rule, line]);
+const headRef = ['        with:', '          persist-credentials: false', '          ref: ${{ github.head_ref }}'];
+
+test('a comment inside a flow collection neither adds an item nor counts its brackets', async () => {
+  assert.deepEqual(await found(privileged('on: [push, # note with [ and {\n  pull_request_target]', ...headRef)), [['pull-request-target-checkout', 11]]);
+  assert.deepEqual(await found(privileged('on: [push, # note ]\n  pull_request]', ...headRef)), []);
+  // A closing bracket in a comment must not end the collection early.
+  assert.deepEqual(await found(privileged('on: {push: {}, # note }\n  pull_request_target: {}}', ...headRef)), [['pull-request-target-checkout', 11]]);
+});
+
+test('an unquoted expression inside a flow collection stays one value even though its braces end a plain scalar', async () => {
+  const flow = (inner: string) => found(privileged('on: pull_request_target', '        with: {' + inner + '}'));
+  assert.deepEqual(await flow('persist-credentials: false, ref: ${{ github.head_ref }}'), [['pull-request-target-checkout', 8]]);
+  assert.deepEqual(await flow('ref: ${{ github.head_ref }}, persist-credentials: false'), [['pull-request-target-checkout', 8]]);
+  assert.deepEqual(await flow('persist-credentials: false, ref: main'), []);
+});
+
+test('quoted keys decode YAML hexadecimal and Unicode escapes', async () => {
+  for (const key of ['"\\x6fn"', '"\\u006fn"', '"\\U0000006fn"']) {
+    assert.deepEqual(await found(privileged(key + ': pull_request_target', ...headRef)), [['pull-request-target-checkout', 10]], key);
+  }
+});

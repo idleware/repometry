@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { once } from 'node:events';
-import { mkdtemp, readdir, readFile, rm } from 'node:fs/promises';
+import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -12,6 +12,8 @@ import { parse } from '@repometry/lockparse';
 import type { Operation } from '@repometry/core';
 import type { DependencySource } from '@repometry/core/internal/model/dependency-inventory.js';
 import manifest from '../../main/ts/index.js';
+import { readCopy, writeCopy } from '../../main/ts/go-cache.js';
+import { digest as bytesDigest } from '@repometry/core/internal/inputs.js';
 import { GoDatabase, goDatabaseUrl } from '../../main/ts/go-database.js';
 import type { GoDatabaseOptions } from '../../main/ts/go-database.js';
 import { affects } from '../../main/ts/go-versions.js';
@@ -430,4 +432,42 @@ test('the options schema describes goDatabase with four keys and nothing else', 
       maxAgeMinutes: { type: 'integer', minimum: 0 }, maxSizeMiB: { type: 'integer', minimum: 1, maximum: 1024 },
     },
   });
+});
+
+const copyOf = (bytes: string) => ({ meta: { digest: bytesDigest(Buffer.from(bytes)), fetchedAt: '2026-01-01T00:00:00.000Z', etag: '"e1"' }, bytes: Buffer.from(bytes) });
+
+test('the Go export cache reads back a copy it wrote and ignores one whose bytes or metadata changed', async t => {
+  const directory = join(await cache(t), 'Go');
+  const copy = copyOf('zip bytes');
+  await writeCopy(directory, copy, true);
+  assert.deepEqual(await readCopy(directory), copy);
+  await writeFile(join(directory, 'all.zip'), 'tampered');
+  assert.equal(await readCopy(directory), undefined);
+  await writeFile(join(directory, 'all.zip'), copy.bytes);
+  await writeFile(join(directory, 'all.json'), JSON.stringify({ ...copy.meta, fetchedAt: 'never' }));
+  assert.equal(await readCopy(directory), undefined);
+  await writeFile(join(directory, 'all.json'), JSON.stringify({ ...copy.meta, etag: 5 }));
+  assert.equal(await readCopy(directory), undefined);
+});
+
+test('the Go export cache keeps the stored bytes when only the metadata changed', async t => {
+  const directory = join(await cache(t), 'Go');
+  await writeCopy(directory, copyOf('first'), true);
+  const revalidated = { ...copyOf('first'), meta: { ...copyOf('first').meta, fetchedAt: '2026-02-01T00:00:00.000Z' } };
+  await writeCopy(directory, revalidated, false);
+  assert.equal((await readCopy(directory))?.meta.fetchedAt, '2026-02-01T00:00:00.000Z');
+  assert.deepEqual(await readdir(directory), ['all.json', 'all.zip']);
+});
+
+test('the Go export cache survives a directory it cannot write and leaves no temporary file behind', async t => {
+  const root = await cache(t);
+  const blocked = join(root, 'file');
+  await writeFile(blocked, 'a file where a directory should be');
+  await assert.doesNotReject(writeCopy(join(blocked, 'Go'), copyOf('x'), true));
+  assert.equal(await readCopy(join(blocked, 'Go')), undefined);
+  const occupied = join(root, 'occupied');
+  await mkdir(join(occupied, 'all.zip'), { recursive: true });
+  await assert.doesNotReject(writeCopy(occupied, copyOf('x'), true));
+  assert.deepEqual(await readdir(occupied), ['all.zip']);
+  assert.equal(await readCopy(occupied), undefined);
 });

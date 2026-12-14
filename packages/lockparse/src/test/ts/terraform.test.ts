@@ -39,3 +39,24 @@ test('Terraform declines invalid checksums, broken records and duplicate provide
     assert.ok('error' in parse({ path, text: value }));
   }
 });
+
+test('Terraform names the reason a provider block is invalid', () => {
+  const block = (body: string) => 'provider "team/demo" {\n' + body + '\n}';
+  const cases: ReadonlyArray<[string, RegExp]> = [
+    [block('version = "1.0.0"\nhashes = ["h1:aa" "h1:bb"]'), /Invalid Terraform provider hashes/],
+    [block('version = "1.0.0"\nhashes = ["h1:aa",, "h1:bb"]'), /Invalid Terraform provider hashes/],
+    [block('version = "1.0.0"\nhashes = [h1]'), /Invalid Terraform provider hashes/],
+    [block('version = "1.0.0"\nversion = "2.0.0"'), /Invalid Terraform provider field/],
+    [block('"version" = "1.0.0"'), /Invalid Terraform provider field/],
+    [block('constraints ">= 1"'), /Invalid Terraform provider field/],
+    [block('hashes = ["h1:aa"]'), /Invalid Terraform provider version or hashes/],
+    [block('version = ""'), /Invalid Terraform provider version or hashes/],
+    [block('version = "1.0.0"\nhashes = "h1:aa"'), /Invalid Terraform provider version or hashes/],
+  ];
+  for (const [value, message] of cases) {
+    const graph = parse({ path: '.terraform.lock.hcl', text: value });
+    assert.ok('error' in graph, value);
+    assert.equal(graph.error.code, 'invalid-input');
+    assert.match(graph.error.message, message, value);
+  }
+});

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { execFile, execFileSync, spawn } from 'node:child_process';
 import { once } from 'node:events';
-import { mkdir, mkdtemp, readFile, realpath, rm, symlink, writeFile } from 'node:fs/promises';
+import { chmod, mkdir, mkdtemp, readFile, realpath, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { delimiter, join, resolve } from 'node:path';
 import { test } from 'node:test';
@@ -374,4 +374,70 @@ test('Git 2.48 and later update the remote default branch in the fetch, so no se
   await withCachedRepository(root, address, async () => {}, git);
   assert.ok(calls.some(args => args.join(' ') === '-c remote.origin.followRemoteHEAD=always fetch --progress --prune --no-recurse-submodules origin'));
   assert.equal(calls.some(args => args.includes('set-head')), false);
+});
+
+test('a prefetch that stalls fails the analysis, and any other prefetch failure leaves the object-by-object fallback', { skip: process.platform === 'win32' }, async t => {
+  const root = await fixture(t);
+  t.mock.method(process.stderr, 'write', () => true);
+  const missing = '?' + 'a'.repeat(40);
+  const fetching = (fetch: (cwd: string) => Promise<string>): RemoteGit => async (cwd, args) => {
+    if (args[0] === 'config') return args.includes('extensions.partialClone') ? 'origin\n' : '';
+    if (args[0] === 'rev-list') return missing + '\n';
+    return args.includes('fetch') ? fetch(cwd) : '';
+  };
+  await prefetchCommits(root, ['b'.repeat(40)], fetching(() => Promise.reject(new Error('fetch refused'))));
+  await assert.rejects(prefetchCommits(root, ['b'.repeat(40)], fetching(cwd => runGit(cwd, ['-c', 'alias.stall=!sleep 2', 'stall'], undefined, 100))),
+    /Git made no progress for 0\.1 s/);
+});
+
+test('a Git failure while preparing the cache names the repository, and any other failure is passed on as it is', async t => {
+  const root = await fixture(t);
+  t.mock.method(process.stderr, 'write', () => true);
+  const failing = (error: Error): RemoteGit => async () => { throw error; };
+  const failure = Object.assign(new Error('git clone exited with 128'), { cmd: 'git', code: 128 });
+  await assert.rejects(withCachedRepository(root, address, async () => {}, failing(failure)), (error: Error) => {
+    assert.equal(error.message, 'Git could not prepare github.com/google/zx. Check access and the remote default branch.');
+    assert.equal(error.cause, failure);
+    return true;
+  });
+  const other = new Error('disk is full');
+  await assert.rejects(withCachedRepository(root, address, async () => {}, failing(other)), error => error === other);
+});
+
+test('a checkout disables every configured filter, and a Git that finds none is not a failure', async t => {
+  const root = await fixture(t);
+  t.mock.method(process.stderr, 'write', () => true);
+  let filters: () => string = () => '';
+  const checkouts: string[][] = [];
+  const git: RemoteGit = async (_cwd, args) => {
+    if (args[0] === 'clone') await mkdir(join(args.at(-1)!, '.git'), { recursive: true });
+    if (args[0] === 'symbolic-ref') return 'refs/remotes/origin/main\n';
+    if (args.includes('--get-regexp')) return filters();
+    if (args.includes('checkout')) checkouts.push([...args]);
+    return '';
+  };
+  const code = (value: number) => () => { throw Object.assign(new Error('exit'), { code: value }); };
+  filters = code(1);
+  await withCachedRepository(root, address, async () => {}, git);
+  assert.deepEqual(checkouts.at(-1)?.slice(0, 2), ['-c', 'submodule.recurse=false']);
+  filters = () => 'filter.lfs.smudge\0filter.lfs.clean\0filter.lfs.process\0filter.other.required\0';
+  await withCachedRepository(root, address, async () => {}, git);
+  assert.deepEqual(checkouts.at(-1)?.slice(0, 16), ['-c', 'filter.lfs.process=', '-c', 'filter.lfs.smudge=', '-c', 'filter.lfs.clean=', '-c', 'filter.lfs.required=false',
+    '-c', 'filter.other.process=', '-c', 'filter.other.smudge=', '-c', 'filter.other.clean=', '-c', 'filter.other.required=false']);
+  filters = code(128);
+  await assert.rejects(withCachedRepository(root, address, async () => {}, git), error => (error as { code?: number }).code === 128);
+});
+
+test('a cache path that cannot be inspected is an error and not an absent clone', { skip: process.platform === 'win32' || process.getuid?.() === 0 }, async t => {
+  const root = await fixture(t);
+  t.mock.method(process.stderr, 'write', () => true);
+  const host = join(root, 'repos', 'github.com');
+  await mkdir(host, { recursive: true });
+  await chmod(host, 0);
+  const git: RemoteGit = async () => assert.fail('Git must not run');
+  try {
+    await assert.rejects(withCachedRepository(root, address, async () => {}, git), { code: 'EACCES', syscall: 'lstat' });
+  } finally {
+    await chmod(host, 0o755);
+  }
 });

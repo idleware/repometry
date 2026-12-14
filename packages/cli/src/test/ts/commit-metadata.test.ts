@@ -7,6 +7,7 @@ import { pathToFileURL } from 'node:url';
 import { test } from 'node:test';
 import type { TestContext } from 'node:test';
 import { commitMetadataReader } from '../../main/ts/api/git/commit-metadata.js';
+import { readGitLog } from '../../main/ts/api/git/git-log.js';
 
 const identity = { GIT_AUTHOR_NAME: 'Test', GIT_AUTHOR_EMAIL: 'test@example.com',
   GIT_COMMITTER_NAME: 'Test', GIT_COMMITTER_EMAIL: 'test@example.com' };
@@ -94,4 +95,24 @@ test('a long first-parent history is counted in one pass', async t => {
   const shas = git(root, ['rev-list', '--reverse', 'HEAD']).split('\n');
   const metadata = await commitMetadataReader(root)(shas);
   assert.deepEqual(shas.map(sha => metadata.get(sha)?.commitCount), shas.map((_, index) => index + 1));
+});
+
+test('a Git log read stops with the consumer error, the Git message trimmed to 4 KiB, or an incomplete record', async t => {
+  const root = await directory(t);
+  git(root, ['init', '-q', '-b', 'main']);
+  git(root, ['commit', '-q', '--allow-empty', '-m', 'one']);
+  const shas = [git(root, ['rev-parse', 'HEAD'])];
+  const rows: string[][] = [];
+  await readGitLog(root, ['--no-walk=unsorted', '--format=%H%x00%s'], shas, 2, fields => rows.push([...fields]));
+  assert.deepEqual(rows, [[shas[0], 'one']]);
+  const refused = new Error('consumer refused');
+  await assert.rejects(readGitLog(root, ['--no-walk=unsorted', '--format=%H%x00%s'], shas, 2, () => { throw refused; }), error => error === refused);
+  await assert.rejects(readGitLog(root, ['--bogus-option'], shas, 1, () => {}), /^Error: git log failed \(128\): .*bogus-option/s);
+  await assert.rejects(readGitLog(root, ['--' + 'x'.repeat(10_000)], shas, 1, () => {}), (error: Error) => {
+    assert.match(error.message, /^git log failed \(128\): /);
+    assert.ok(error.message.length <= 'git log failed (128): '.length + 4096, String(error.message.length));
+    return true;
+  });
+  await assert.rejects(readGitLog(root, ['--no-walk=unsorted', '--format=%H%x00%s'], shas, 4, () => {}), /Incomplete Git log record/);
+  await readGitLog(root, ['--bogus-option'], ['not-an-id'], 1, () => assert.fail('Git must not run without a full commit ID'));
 });

@@ -142,6 +142,18 @@ test('the review omits per-file coverage without an import and names empty depen
   assert.doesNotMatch(page.textContent ?? '', /Coverage unavailable|0 added/);
 });
 
+test('the review lists every note under the quality facts, the head\'s unmeasured ones first and the unmapped coverage last, each with its path', () => {
+  resetDom('http://localhost/');
+  const withNotes = { ...result.review,
+    unmeasured: [{ message: 'Head lacks complexity', path: 'src/a.ts' }], notes: [{ message: 'Base is a merge commit' }],
+    coverage: { ...result.review.coverage, unmapped: [{ path: 'gen/b.ts', reason: 'No source map' }] } };
+  const page = changeView({ ...result, review: withNotes as ViewerChange['review'] });
+  assert.deepEqual([...page.querySelectorAll('.change-notes li')].map(item => item.textContent),
+    ['Head lacks complexity · src/a.ts', 'Base is a merge commit', 'No source map · gen/b.ts']);
+  const none = changeView(result);
+  assert.equal(none.querySelector('.change-notes'), null);
+});
+
 async function opened(t: TestContext, reply: (url: string) => Response) {
   resetDom('http://localhost/');
   loadShell();

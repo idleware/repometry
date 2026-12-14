@@ -39,6 +39,9 @@ export function headerSummary(text: string, sha: string): CommitSummary | undefi
   return needsMaintainabilityRefresh(envelope.summary) ? undefined : envelope.summary;
 }
 
+/** `unchecked` while a report header cannot be read: there is no summary to compare summary.json with. */
+export type SummaryState = 'current' | 'stale' | 'unchecked';
+
 /** Reads commit summaries and keeps an index in sync with the published reports. */
 export class LocalSummaryIndex {
   private readonly dependencyHeaders = new Map<string, { readonly revision: string; readonly counts: DependencyCounts | undefined }>();
@@ -87,20 +90,46 @@ export class LocalSummaryIndex {
     return counts ? { ...summary, dependencies: counts } : summary;
   }
 
-  async refresh(): Promise<void> {
-    const path = join(this.directory, 'summary.json');
+  /** Whether summary.json matches the reports. With `broken`, a report known to be damaged may keep them from being read. */
+  async state(broken: boolean): Promise<SummaryState> {
+    const rows = await (broken ? this.readSummaries().catch(() => undefined) : this.readSummaries());
+    if (rows === undefined) return 'unchecked';
+    let stale: boolean;
     try {
-      if (!(await lstat(path)).isFile()) throw new Error('Expected a regular summary.json file');
-      const current: unknown = JSON.parse(await readFile(path, 'utf8'));
-      if (!isRecord(current) || current.schema !== summarySchema) throw new Error('Existing summary.json is not a Repometry summary');
+      stale = await readFile(join(this.directory, 'summary.json'), 'utf8') !== `${JSON.stringify(repositorySummary(rows))}\n`;
     } catch (error) {
       if (!hasCode(error, 'ENOENT')) throw error;
+      stale = rows.length > 0;
     }
+    return stale ? 'stale' : 'current';
+  }
+
+  /** A summary.json that is not a Repometry summary is left alone, unless `replace` says the caller owns it. */
+  async refresh(replace = false): Promise<void> {
+    if (!replace) await this.checkExisting(join(this.directory, 'summary.json'));
     for (let attempt = 0; attempt < 8; attempt++) {
       const commits = await this.readSummaries();
       await replaceFile(this.directory, 'summary.json', `${JSON.stringify(repositorySummary(commits))}\n`);
       if (isDeepStrictEqual(commits, await this.readSummaries())) return;
     }
     throw new Error('Reports kept changing during summary publication. The inspection is saved and the summary can be refreshed by retrying.');
+  }
+
+  private async checkExisting(path: string): Promise<void> {
+    let text: string;
+    try {
+      if (!(await lstat(path)).isFile()) throw new Error('Expected a regular summary.json file');
+      text = await readFile(path, 'utf8');
+    } catch (error) {
+      if (hasCode(error, 'ENOENT')) return;
+      throw error;
+    }
+    let current: unknown;
+    try {
+      current = JSON.parse(text);
+    } catch {
+      current = undefined;
+    }
+    if (!isRecord(current) || current.schema !== summarySchema) throw new Error('Existing summary.json is not a Repometry summary');
   }
 }

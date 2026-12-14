@@ -1,10 +1,11 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, open, readFile, realpath, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import type { TestContext } from 'node:test';
+import { matchesPackageArchive, packageEntries, packageText, readPackageFile } from '@repometry/inspections/internal/legal/package-store-fs.js';
 import { inspect } from '../../main/ts/compose/inspect.js';
 import { dependencyDetails } from '@repometry/report/internal/json/projections/dependencies.js';
 import { decodeDependencies, dependencyText, encodeDependencies } from './helpers/dependency-files.js';
@@ -206,4 +207,56 @@ test('Ruby, Pub, Hex and Swift use locked versions, sources and revisions from l
     ['elixir/mix.lock', 'mix deps.get'], ['pubspec.lock', 'dart pub get'], ['ruby/Gemfile.lock', 'bundle install'],
     ['swift/Package.resolved', 'swift package resolve'],
   ]);
+});
+
+async function storeDirectory(t: TestContext): Promise<string> {
+  const directory = await realpath(await mkdtemp(join(tmpdir(), 'repometry-package-fs-')));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  return directory;
+}
+
+test('a package file that is not valid UTF-8 or holds binary content is not read as text', async t => {
+  const directory = await storeDirectory(t);
+  await Promise.all([writeFile(join(directory, 'text'), 'Licensed \u00e9'), writeFile(join(directory, 'latin1'), Buffer.from([0x4d, 0x49, 0x54, 0xe9, 0xff])),
+    writeFile(join(directory, 'binary'), Buffer.from([0x4d, 0x00, 0x49]))]);
+  assert.equal(await packageText(join(directory, 'text')), 'Licensed \u00e9');
+  assert.equal(await packageText(join(directory, 'latin1')), undefined);
+  assert.equal(await packageText(join(directory, 'binary')), undefined);
+  assert.equal(await packageText(join(directory, 'missing')), undefined);
+});
+
+test('package store reads decline a size limit, a directory and a path that goes through a link', async t => {
+  const directory = await storeDirectory(t);
+  await writeFile(join(directory, 'file'), 'abcd');
+  await symlink(join(directory, 'file'), join(directory, 'link'));
+  assert.equal((await readPackageFile(join(directory, 'file'), 4))?.toString(), 'abcd');
+  assert.equal(await readPackageFile(join(directory, 'file'), 3), undefined);
+  assert.equal(await readPackageFile(directory, 100), undefined);
+  assert.equal(await readPackageFile(join(directory, 'link'), 100), undefined);
+  assert.deepEqual(await packageEntries(directory, 'file'), ['file']);
+  assert.equal(await packageEntries(join(directory, 'link'), 'file'), undefined);
+});
+
+test('package store reads that fail halfway report nothing instead of throwing', async t => {
+  const directory = await storeDirectory(t);
+  await writeFile(join(directory, 'file'), 'abcd');
+  const handle = await open(join(directory, 'file'));
+  t.after(() => handle.close());
+  t.mock.method(Object.getPrototypeOf(handle) as { read(): Promise<unknown> }, 'read', async () => { throw new Error('EIO'); });
+  assert.equal(await readPackageFile(join(directory, 'file'), 100), undefined);
+  assert.equal(await matchesPackageArchive(join(directory, 'file'), 'sha256:' + '0'.repeat(64)), false);
+});
+
+test('a package archive matches only an exact sha256 or sha512 digest of its whole content', async t => {
+  const directory = await storeDirectory(t);
+  const path = join(directory, 'archive');
+  await writeFile(path, 'archive bytes');
+  const sha256 = createHash('sha256').update('archive bytes').digest('hex');
+  const sha512 = createHash('sha512').update('archive bytes').digest('base64');
+  assert.equal(await matchesPackageArchive(path, 'sha256:' + sha256.toUpperCase()), true);
+  assert.equal(await matchesPackageArchive(path, 'sha512:' + sha512), true);
+  assert.equal(await matchesPackageArchive(path, 'sha256:' + '0'.repeat(64)), false);
+  assert.equal(await matchesPackageArchive(path, 'md5:' + sha256), false);
+  assert.equal(await matchesPackageArchive(path, 'sha256'), false);
+  assert.equal(await matchesPackageArchive(join(directory, 'missing'), 'sha256:' + sha256), false);
 });

@@ -463,3 +463,203 @@ test('range saves expose complete commit reports before publishing the combined 
   const summary = JSON.parse(await readFile(join(output, 'summary.json'), 'utf8'));
   assert.deepEqual(summary.commits.map(({ sha }: { sha: string }) => sha), [second.subject.id, first.subject.id]);
 });
+
+test('a subject folder whose report is not published yet is a subject without a report, and list leaves it out', async t => {
+  const output = await mkdtemp(join(tmpdir(), 'repometry-unpublished-'));
+  t.after(() => rm(output, { recursive: true, force: true }));
+  const store = new LocalReportStore(output);
+  const saved = report('a', '2026-01-01T00:00:00.000Z', 5);
+  await store.save(saved);
+  const pending = { kind: 'commit', id: 'b'.repeat(40) } as const;
+  await mkdir(join(output, 'commits', pending.id));
+  assert.deepEqual((await store.subjects()).map(subject => subject.id).sort(), [saved.subject.id, pending.id]);
+  assert.deepEqual(await store.list(), [saved]);
+  assert.equal(await store.hasReport(pending), false);
+  assert.equal(await store.hasReport(saved.subject), true);
+  await assert.rejects(store.read(pending), { code: 'ENOENT' });
+  // A folder that is no folder, or a report that is no file, is not a published report either, and a report is never read through it.
+  const blocked = { kind: 'commit', id: 'c'.repeat(40) } as const;
+  await writeFile(join(output, 'commits', blocked.id), 'not a folder');
+  assert.equal(await store.hasReport(blocked), false);
+  assert.deepEqual((await store.subjects()).map(subject => subject.id).sort(), [saved.subject.id, pending.id]);
+  const odd = { kind: 'commit', id: 'd'.repeat(40) } as const;
+  await mkdir(join(output, 'commits', odd.id, 'report.json'), { recursive: true });
+  assert.equal(await store.hasReport(odd), false);
+  const expected = new RegExp(`Expected a report file: ${join(output, 'commits', odd.id, 'report.json')}`);
+  await assert.rejects(store.text(odd), expected);
+  await assert.rejects(store.list(), expected);
+  // A failure that is not about a missing file is not taken for one.
+  const loop = { kind: 'commit', id: 'e'.repeat(40) } as const;
+  await symlink(join(output, 'commits', loop.id), join(output, 'commits', loop.id));
+  await assert.rejects(store.hasReport(loop), { code: 'ELOOP' });
+});
+
+test('a report store whose commits folder is a link or a file is refused instead of read', async t => {
+  const directory = await mkdtemp(join(tmpdir(), 'repometry-store-folders-'));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  const other = join(directory, 'other');
+  await new LocalReportStore(other).save(report('a', '2026-01-01T00:00:00.000Z', 20));
+  for (const [name, make] of [['link', (path: string) => symlink(join(other, 'commits'), path)],
+    ['file', (path: string) => writeFile(path, 'not a folder')]] as const) {
+    const store = join(directory, name);
+    await mkdir(store);
+    await make(join(store, 'commits'));
+    const reader = new LocalReportStore(store);
+    const message = new RegExp(`Expected a directory: ${join(store, 'commits')}`);
+    await assert.rejects(reader.subjects(), message, name);
+    await assert.rejects(reader.list(), message, name);
+    await assert.rejects(checkStore(store), message, name);
+    await assert.rejects(reader.save(report('b', '2026-01-02T00:00:00.000Z', 1)), message, name);
+  }
+  assert.equal((await new LocalReportStore(other).list()).length, 1, 'the store behind the link is untouched');
+});
+
+test('the export reader orders subjects by the summary and keeps their order when the summary cannot say', async t => {
+  const output = await mkdtemp(join(tmpdir(), 'repometry-export-order-'));
+  t.after(() => rm(output, { recursive: true, force: true }));
+  const store = new LocalReportStore(output);
+  const reports = [report('a', '2026-01-01T00:00:00.000Z', 1), report('b', '2026-03-01T00:00:00.000Z', 2), report('c', '2026-02-01T00:00:00.000Z', 3)];
+  for (const item of reports) await store.save(item);
+  const unlisted = { kind: 'commit', id: 'd'.repeat(40) } as const;
+  const given = [unlisted, ...reports.map(item => item.subject)];
+  const order = async () => (await store.exportReader().ordered(given)).map(subject => subject.id[0]).join('');
+  // The summary lists the newest first; a subject it does not know goes last.
+  assert.equal(await order(), 'bcad');
+  assert.deepEqual(given.map(subject => subject.id[0]), ['d', 'a', 'b', 'c'], 'the given list is not reordered in place');
+  const summary = join(output, 'summary.json');
+  const text = await readFile(summary, 'utf8');
+  for (const damaged of ['', '{"commits":[', 'null', '[]', '{"commits":{}}', '{"commits":[null,"b",{"sha":3}]}']) {
+    await writeFile(summary, damaged);
+    assert.equal(await order(), 'dabc', JSON.stringify(damaged));
+  }
+  await rm(summary);
+  assert.equal(await order(), 'dabc', 'no summary');
+  await mkdir(summary);
+  assert.equal(await order(), 'dabc', 'a summary that is a folder');
+  await rm(summary, { recursive: true });
+  await symlink(join(output, 'elsewhere.json'), summary);
+  await writeFile(join(output, 'elsewhere.json'), text);
+  assert.equal(await order(), 'dabc', 'a summary that is a link is not followed');
+});
+
+test('store check names a report that is cut short, keeps its objects even when old, and a second repair does not change that', async t => {
+  const output = await mkdtemp(join(tmpdir(), 'repometry-store-cut-'));
+  t.after(() => rm(output, { recursive: true, force: true }));
+  const store = new LocalReportStore(output);
+  const [first, second] = [detailed('a', 20), detailed('b', 21)];
+  await store.save(first);
+  await store.save(second);
+  const path = join(output, 'commits', first.subject.id, 'report.json');
+  const text = await readFile(path, 'utf8');
+  // The header line with the summary is whole; the body is cut in the middle of a string.
+  await writeFile(path, text.slice(0, text.length - 40));
+  const old = new Date(Date.now() - 2 * 60 * 60 * 1000);
+  for (const id of await store.objects.ids()) await utimes(join(output, objectPath(id)), old, old);
+  const before = [...await store.objects.ids()].sort();
+  for (const repair of [undefined, {}, {}]) {
+    const result = await checkStore(output, repair);
+    assert.deepEqual(result.problems.map(({ subject, problem }) => [subject.id, problem]), [[first.subject.id, 'unreadable']]);
+    assert.match(result.problems[0]!.message, /JSON/);
+    assert.equal(result.summary, 'current');
+    assert.equal(result.reports, 2);
+    assert.deepEqual(repair && result.repaired, repair && { restored: 0, removed: 0, summary: false });
+    assert.deepEqual([...await store.objects.ids()].sort(), before, 'a broken report keeps the objects it may still need');
+  }
+  assert.equal(await store.text(second.subject) !== '', true);
+  await writeFile(path, text);
+  assert.deepEqual((await checkStore(output)).problems, []);
+});
+
+test('store check lists a report whose header cannot be read, checks the others, and leaves the summary unchecked', async t => {
+  const output = await mkdtemp(join(tmpdir(), 'repometry-store-header-'));
+  t.after(() => rm(output, { recursive: true, force: true }));
+  const store = new LocalReportStore(output);
+  const [first, second] = [detailed('a', 20), detailed('b', 21)];
+  await store.save(first);
+  await store.save(second);
+  const path = join(output, 'commits', first.subject.id, 'report.json');
+  const text = await readFile(path, 'utf8');
+  // An empty file, and a file cut inside its first line: the summary header itself is gone.
+  for (const damaged of ['', text.slice(0, 30)]) {
+    await writeFile(path, damaged);
+    for (const repair of [undefined, {}]) {
+      const result = await checkStore(output, repair);
+      assert.deepEqual(result.problems.map(({ subject, problem }) => [subject.id, problem]), [[first.subject.id, 'unreadable']]);
+      // Without that header there is no summary to compare summary.json with.
+      assert.equal(result.summary, 'unchecked');
+      assert.equal(result.reports, 2);
+      assert.deepEqual(repair && result.repaired, repair && { restored: 0, removed: 0, summary: false });
+    }
+  }
+  await writeFile(path, text);
+  assert.deepEqual(await checkStore(output), { ...await checkStore(output), summary: 'current', problems: [] });
+});
+
+test('a damaged summary.json is named when a save meets it, and store check --repair rebuilds it', async t => {
+  const output = await mkdtemp(join(tmpdir(), 'repometry-store-summary-'));
+  t.after(() => rm(output, { recursive: true, force: true }));
+  const store = new LocalReportStore(output);
+  await store.save(detailed('a', 20));
+  const path = join(output, 'summary.json');
+  const whole = await readFile(path, 'utf8');
+  await writeFile(path, '{"commits":[');
+  await assert.rejects(store.save(detailed('b', 21)), /Existing summary\.json is not a Repometry summary/);
+  assert.equal((await checkStore(output)).summary, 'stale');
+  const repaired = await checkStore(output, {});
+  assert.deepEqual([repaired.summary, repaired.repaired?.summary, repaired.problems], ['current', true, []]);
+  assert.equal(JSON.parse(await readFile(path, 'utf8')).commits.length, 2);
+  assert.notEqual(await readFile(path, 'utf8'), whole);
+  assert.equal((await checkStore(output)).summary, 'current');
+});
+
+test('store check lists a report folder that holds no report as unreadable and still checks the others', async t => {
+  const output = await mkdtemp(join(tmpdir(), 'repometry-store-empty-folder-'));
+  t.after(() => rm(output, { recursive: true, force: true }));
+  const store = new LocalReportStore(output);
+  await store.save(detailed('a', 20));
+  const empty = { kind: 'commit', id: 'b'.repeat(40) } as const;
+  await mkdir(join(output, 'commits', empty.id));
+  const result = await checkStore(output);
+  assert.equal(result.reports, 2);
+  assert.deepEqual(result.problems.map(({ subject, problem }) => [subject.id, problem]), [[empty.id, 'unreadable']]);
+  assert.match(result.problems[0]!.message, /ENOENT.*report\.json/);
+});
+
+test('store check does not restore an object from a copy that holds other content or fails, and does not hide the failure', { timeout: 30_000 }, async t => {
+  const directory = await mkdtemp(join(tmpdir(), 'repometry-store-copy-'));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  const output = join(directory, 'store');
+  const store = new LocalReportStore(output);
+  const original = detailed('a', 20);
+  await store.save(original);
+  const stored = JSON.parse(await readFile(join(output, 'commits', original.subject.id, 'report.json'), 'utf8'));
+  const missing = join(output, objectPath(stored.profile));
+  const bytes = await readFile(missing);
+  await rm(missing);
+  const other = new LocalReportStore(join(directory, 'other'));
+  await other.save(detailed('a', 99));
+  const wrong = { async read(ids: readonly string[]) { return ids.map(() => ({ not: 'the profile' })); } };
+  const refused = await checkStore(output, { from: wrong });
+  assert.equal(refused.repaired?.restored, 0);
+  assert.deepEqual(refused.problems.map(({ problem, objects }) => [problem, objects]), [['missing-objects', [stored.profile]]]);
+  await assert.rejects(lstat(missing), { code: 'ENOENT' });
+  const failing = { async read(): Promise<never> { throw new Error('Copy unavailable'); } };
+  await assert.rejects(checkStore(output, { from: failing }), /Copy unavailable/);
+  await assert.rejects(lstat(missing), { code: 'ENOENT' });
+  // A copy that does hold the object puts back exactly the bytes it had.
+  const copy = join(directory, 'copy');
+  await new LocalReportStore(copy).save(original);
+  assert.equal((await checkStore(output, { from: new LocalReportStore(copy).objects.source() })).repaired?.restored, 1);
+  assert.deepEqual(await readFile(missing), bytes);
+});
+
+test('store check refuses a path that is no store, naming it, and a path it cannot read at all', async t => {
+  const directory = await mkdtemp(join(tmpdir(), 'repometry-store-path-'));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  const file = join(directory, 'file');
+  await writeFile(file, 'x');
+  await assert.rejects(checkStore(join(file, 'inside')), new RegExp(`No report store at ${join(file, 'inside')}\\. Run repometry analyze first\\.`));
+  const loop = join(directory, 'loop');
+  await symlink(loop, loop);
+  await assert.rejects(checkStore(loop), { code: 'ELOOP' });
+});

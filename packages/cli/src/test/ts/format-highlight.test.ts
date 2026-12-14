@@ -282,3 +282,40 @@ test('Ruby, PHP, Perl, OCaml, Batch, SCSS and Less colour their basic forms', ()
   assert.deepEqual(kinds(batch(':: a "note"'), 'c'), [':: a "note"']);
   assert.deepEqual(kinds(batch('REM note & SET REMOTE=1'), 'k'), ['REM', 'SET']);
 });
+
+test('Markdown: a backtick run without a closing run of the same length stays plain', () => {
+  const scan = scanner('README.md', 'markdown');
+  assert.deepEqual(scan('open `never closed'), [['', 'open `never closed']]);
+  // A run of another length does not close it: the single backtick stays plain and the double run is a span of its own.
+  assert.deepEqual(scan('a `b ``c`` d'), [['', 'a `b '], ['s', '``c``'], ['', ' d']]);
+  assert.deepEqual(kinds(scan('a ``b`` and `c` ``d'), 's'), ['``b``', '`c`']);
+});
+
+test('Markdown: a link reference definition colours its target and a bracketed autolink its address', () => {
+  const scan = scanner('README.md', 'markdown');
+  assert.deepEqual(scan('[docs]: https://x.y/z "Title"'), [['', '[docs]: '], ['p', 'https://x.y/z'], ['', ' "Title"']]);
+  assert.deepEqual(scan('  [a b]: <my url> rest'), [['', '  [a b]: '], ['p', '<my url>'], ['', ' rest']]);
+  assert.deepEqual(scan('see <https://x.y/z?a=1> and <mailto:a@b.c>.'),
+    [['', 'see <'], ['p', 'https://x.y/z?a=1'], ['', '> and <'], ['p', 'mailto:a@b.c'], ['', '>.']]);
+  // A tag, a bare scheme without an address and a space inside the brackets are not autolinks.
+  assert.deepEqual(kinds(scan('<b> <a:> <http://x y>'), 'p'), []);
+});
+
+test('HTML: a lone ampersand or angle bracket in text is plain and does not open a tag or entity', () => {
+  const scan = scanner('index.html', 'html');
+  assert.deepEqual(scan('a < b && c & d <3 &#; &x'), [['', 'a < b && c & d <3 &#; &x']]);
+  const mixed = scan('1 < 2 <b>x</b> &lt; 3');
+  assert.deepEqual(kinds(mixed, 'k'), ['b', 'b']);
+  assert.deepEqual(kinds(mixed, 'n'), ['&lt;']);
+});
+
+test('Svelte: a braced attribute expression stays plain to its matching brace, nested or left open', () => {
+  const scan = scanner('Button.svelte', 'svelte');
+  const nested = scan('<button on:click={() => { go({ a: "x" }); }} disabled class="b">');
+  assert.deepEqual(kinds(nested, 'p'), ['on:click', 'disabled', 'class']);
+  assert.deepEqual(kinds(nested, 's'), ['"b"']);
+  assert.ok(nested.some(([kind, value]) => kind === '' && value.includes('go({ a: "x" });')));
+  // Without a closing brace the expression takes the rest of the line, and the next line starts in the tag again.
+  assert.deepEqual(kinds(scan('<a href={open "x"'), 's'), []);
+  assert.deepEqual(kinds(scan('  title="t">'), 'p'), ['title']);
+});

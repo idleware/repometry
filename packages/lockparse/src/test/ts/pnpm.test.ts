@@ -685,3 +685,22 @@ test('pnpm rejects a double-quoted escape that is short, not hexadecimal or beyo
     assert.deepEqual(parse({ path: 'pnpm-lock.yaml', text }), { error: { code: 'invalid-input', message: 'Invalid YAML escape' } }, escape);
   }
 });
+
+test('pnpm resolves a link into a directory below a workspace member, and marks links to no member as unresolved edges', () => {
+  const lockfile = (...links: string[]) => ['lockfileVersion: \'9.0\'', 'importers:', '  .:', '    dependencies:',
+    ...links.flatMap((link, index) => ['      d' + index + ':', '        specifier: workspace:*', '        version: link:' + link]),
+    '  packages/lib:', '    dependencies: {}', 'packages: {}', 'snapshots: {}', ''].join('\n');
+  const read = (...links: string[]) => {
+    const graph = parse({ path: 'pnpm-lock.yaml', text: lockfile(...links), manifests: {} });
+    assert.ok(!('error' in graph));
+    return graph;
+  };
+  const below = read('packages/lib/dist');
+  assert.deepEqual(below.edges, [{ from: 'pkg:npm/.', to: 'pkg:npm/packages%2Flib' }]);
+  assert.ok(!below.losses.includes('edges'));
+  for (const outside of ['packages/other', '../outside', 'packages']) {
+    const graph = read(outside);
+    assert.deepEqual(graph.edges, [], outside);
+    assert.ok(graph.losses.includes('edges'), outside);
+  }
+});

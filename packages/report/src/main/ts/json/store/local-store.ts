@@ -9,7 +9,7 @@ import type { ExportReportReader, Report, ReportStore } from '../validation/repo
 import { metaManifest } from '../validation/metabranch.js';
 import { checkDirectory, ensureDirectory, hasCode } from './directory.js';
 import { localExportReader } from './local-export-reader.js';
-import { LocalSummaryIndex } from './local-summary-header.js';
+import { LocalSummaryIndex, type SummaryState } from './local-summary-header.js';
 import { LocalObjectStore } from './object-store.js';
 import { replaceFile } from './replace-file.js';
 import { readLocalAdvisory, writeLocalAdvisory } from './advisory-files.js';
@@ -158,8 +158,12 @@ export class LocalReportStore implements ReportStore {
     return this.summaries.list();
   }
 
-  refreshSummary(): Promise<void> {
-    return this.summaries.refresh();
+  summaryState(broken: boolean): Promise<SummaryState> {
+    return this.summaries.state(broken);
+  }
+
+  refreshSummary(replace = false): Promise<void> {
+    return this.summaries.refresh(replace);
   }
 
   private async readWith(subject: Subject, objects: ObjectSource): Promise<Report> {

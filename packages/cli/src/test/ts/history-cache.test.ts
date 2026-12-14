@@ -70,6 +70,44 @@ test('batch reuse requires file independence and retries the full batch if the s
   }
 });
 
+test('a batch merged from saved and fresh facts that breaks the product schema is run again as a whole', async () => {
+  const calls: string[][] = [];
+  const cache = new HistoryCache();
+  // Only one file may have a single line. Each part alone holds, the saved and fresh parts together do not.
+  const schema = { type: 'array', contains: { properties: { lines: { const: 1 } }, required: ['lines'] }, minContains: 0, maxContains: 1 };
+  const provider: Plugin = { id: 'test-schema', version: '1', api: pluginApi, kinds: ['language'], claims: { extensions: ['.fixture'] },
+    produces: [{ contract: codeStructures.id, persistence: 'transient', schema }],
+    operations: [{ id: 'parse', role: 'provider', scope: 'repository', fileIndependent: true,
+      inputs: { files: sourceFiles }, output: codeStructures, execute(inputs) {
+        const files = inputs.read('files', sourceFiles);
+        calls.push(files.map(({ path }) => path));
+        return files.map(({ path, bytes }) => ({ path, lines: bytes.length }));
+      } }],
+  };
+  const first = await analyzeSnapshot(input({ 'a.fixture': 'x', 'b.fixture': 'yy' }), [provider], cache);
+  assert.equal(first.status, 'complete');
+  const snapshot = input({ 'a.fixture': 'x', 'b.fixture': 'z' });
+  const result = await analyzeSnapshot(snapshot, [provider], cache);
+  const uncached = await analyzeSnapshot(snapshot, [provider]);
+  assert.deepEqual(calls, [['a.fixture', 'b.fixture'], ['b.fixture'], ['a.fixture', 'b.fixture'], ['a.fixture', 'b.fixture']]);
+  assert.equal(result.status, 'partial');
+  assert.ok(result.diagnostics.some(({ operation, message }) => operation === 'test-schema/parse' && /violates the schema/.test(message)), JSON.stringify(result.diagnostics));
+  assert.deepEqual({ ...result, generatedAt: '' }, { ...uncached, generatedAt: '' });
+});
+
+test('a language provider that returns a path it was not given gets no facts and a diagnostic', async () => {
+  const provider: Plugin = { id: 'test-stray', version: '1', api: pluginApi, kinds: ['language'], claims: { extensions: ['.fixture'] },
+    produces: [{ contract: codeStructures.id, persistence: 'transient' }],
+    operations: [{ id: 'parse', role: 'provider', scope: 'repository', inputs: { files: sourceFiles }, output: codeStructures,
+      execute: inputs => [...inputs.read('files', sourceFiles).map(({ path }) => ({ path, lines: 1 })), { path: 'ghost.fixture', lines: 1 }] }],
+  };
+  const result = await analyzeSnapshot(input({ 'a.fixture': 'a' }), [provider]);
+  assert.deepEqual(result.diagnostics.filter(({ operation }) => operation === 'test-stray/parse'),
+    [{ operation: 'test-stray/parse', state: 'failed', message: 'Language provider returned a path outside its inputs' }]);
+  assert.equal(result.status, 'partial');
+  assert.equal(result.scope.parsed, 0);
+});
+
 test('unchanged file facts still produce fresh clone groups and coverage for each revision', async () => {
   const history = new HistoryCache();
   const body = Array.from({ length: 12 }, (_, index) => `  x = transform(x, ${index});`).join('\n');

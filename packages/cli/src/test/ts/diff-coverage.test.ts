@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { hasGitLineCoordinates, lineRanges, patchHunks, rawChanges } from '../../main/ts/api/git/changes.js';
 import type { GitChanges } from '../../main/ts/api/git/changes.js';
+import { changedSource } from '../../main/ts/api/git/change-lines.js';
 import { assessDiffCoverage } from '@repometry/core/internal/usecases/diff-coverage-policy.js';
 import { execute } from '@repometry/core/internal/engine/execute.js';
 import { plan } from '@repometry/core/internal/engine/plan.js';
@@ -31,6 +32,24 @@ test('Git line coordinates allow Unicode separators in JS/TS while guarding lega
   assert.equal(hasGitLineCoordinates('src/a.go', separators), false);
   assert.equal(hasGitLineCoordinates('src/a.ts', 'before\rafter'), false);
   assert.equal(hasGitLineCoordinates('src/a.ts', 'before\0after'), false);
+});
+
+test('a changed source is returned as text, or left out with the reason its lines cannot be compared to LCOV', () => {
+  const encode = (text: string) => new TextEncoder().encode(text);
+  const gaps = new Map<string, string>();
+  assert.equal(changedSource('src/a.ts', encode('one\r\ntwo\n'), gaps), 'one\r\ntwo\n');
+  assert.equal(gaps.size, 0);
+  assert.equal(changedSource('src/bad.ts', Uint8Array.from([0x61, 0xff, 0xfe]), gaps), undefined);
+  assert.equal(changedSource('src/old-mac.py', encode('one\rtwo'), gaps), undefined);
+  assert.equal(changedSource('src/binary.ts', encode('a\0b'), gaps), undefined);
+  assert.equal(changedSource('src/separator.py', encode('a\u2028b'), gaps), undefined);
+  assert.equal(changedSource('src/separator.ts', encode('a\u2028b'), gaps), 'a\u2028b');
+  assert.deepEqual([...gaps], [
+    ['src/bad.ts', 'Changed source is not valid UTF-8'],
+    ['src/old-mac.py', 'Git and LCOV line coordinates may differ for this file'],
+    ['src/binary.ts', 'Git and LCOV line coordinates may differ for this file'],
+    ['src/separator.py', 'Git and LCOV line coordinates may differ for this file'],
+  ]);
 });
 
 test('diff coverage counts distinct LCOV lines within added ranges and reports missing files', async () => {

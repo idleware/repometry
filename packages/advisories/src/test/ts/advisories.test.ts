@@ -94,6 +94,28 @@ test('OSV errors fail the query instead of returning empty matches', async t => 
   assert.throws(() => client.advisory('../elsewhere', AbortSignal.timeout(1000)), /Invalid OSV advisory ID/);
 });
 
+test('OSV refuses a query reply whose shape it cannot trust instead of reading it as no matches', async t => {
+  const reference = { id: 'OSV-example', modified: newDate };
+  const cases: ReadonlyArray<[unknown, RegExp]> = [
+    [{ results: [{ vulns: 'none' }] }, /invalid query page/],
+    [{ results: [{ vulns: [], next_page_token: 7 }] }, /invalid query page/],
+    [{ results: [7] }, /invalid query result/],
+    [{ results: [{ vulns: [{ id: 'OSV-example' }] }] }, /invalid advisory reference/],
+    [{ results: [{ vulns: [{ ...reference, id: '../elsewhere' }] }] }, /invalid advisory reference/],
+    [{ results: [{ vulns: [{ ...reference, modified: 'yesterday' }] }] }, /invalid advisory reference/],
+    [{ results: [] }, /different number of results/],
+    [{ results: [{}, {}] }, /different number of results/],
+    [{}, /different number of results/],
+    [[], /different number of results/],
+  ];
+  let reply: unknown;
+  const { client } = await server(t, (_request, response) => { response.end(JSON.stringify(reply)); });
+  for (const [value, message] of cases) {
+    reply = value;
+    await assert.rejects(client.query(['pkg:npm/example@1.0.0'], AbortSignal.timeout(3000)), message, JSON.stringify(value));
+  }
+});
+
 test('an advisory session shares in-flight and completed lookups, including empty results', async t => {
   const id = 'OSV-range';
   const flagged = 'pkg:npm/public-fixture@1.0.0';

@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -273,6 +273,50 @@ test('a worker that dies fails its commit and, as the last worker, the rest of t
   const result = await analyzeCommits(range, { ...options, configuration, concurrency: 2 });
   assert.deepEqual(result.failed, range.map(commit => ({ commit, error: 'Range worker exited with SIGKILL' })));
   assert.equal(result.interrupted, false);
+});
+
+/** Everything written to the mocked standard error so far. */
+const written = () => (process.stderr.write as unknown as { mock: { calls: { arguments: unknown[] }[] } }).mock.calls.map(call => String(call.arguments[0]));
+
+test('a range that holds back a second worker for memory says so once and still inspects every commit in order', async t => {
+  const options = await rangeFixture(t);
+  t.mock.method(process, 'availableMemory', () => 1);
+  const result = await analyzeCommits(revisions, { ...options, concurrency: 2 });
+  assert.deepEqual(result.failed.map(row => row.commit), revisions);
+  assert.equal(written().filter(line => /^Memory holds 1 range workers: each needs up to \d+\.\d GiB, and 0\.0 GiB is available\.\n$/.test(line)).length, 1);
+});
+
+test('a second worker that finds memory exhausted stops early and its commits are inspected by the other worker', async t => {
+  const options = await rangeFixture(t);
+  let calls = 0;
+  // Memory is plentiful until the second worker is admitted after the first reply, then none is left.
+  t.mock.method(process, 'availableMemory', () => ++calls <= 5 ? 64 * gib : 1);
+  const result = await analyzeCommits(revisions, { ...options, concurrency: 2 });
+  assert.deepEqual(result.failed.map(row => row.commit), revisions);
+  assert.ok(written().some(line => /^A range worker stops early: 0\.0 GiB is available and each worker needs up to \d+\.\d GiB\.\n$/.test(line)));
+});
+
+test('an interrupt while workers run tells them to stop, so the rest of the range is left alone', async t => {
+  const options = await rangeFixture(t);
+  t.mock.method(process, 'availableMemory', () => 64 * gib);
+  // The worker notes every stop message it receives, next to the configuration.
+  const noting = join(options.configuration.root, 'noting.mjs');
+  await writeFile(noting, `import { writeFileSync } from 'node:fs';
+process.on('message', message => { if (message.kind === 'stop') writeFileSync(${JSON.stringify(join(options.configuration.root, 'stopped-'))} + process.pid, ''); });
+export default { bundled: [] };
+`);
+  const configuration = { ...options.configuration, distributionModule: pathToFileURL(noting).href };
+  const listeners = process.listenerCount('SIGINT');
+  const write = process.stderr.write as unknown as { mock: { mockImplementation(implementation: (chunk: string) => boolean): void } };
+  write.mock.mockImplementation(chunk => {
+    if (/^\[ ?1\/50\]/.test(chunk)) process.emit('SIGINT');
+    return true;
+  });
+  const result = await analyzeCommits(revisions, { ...options, configuration, concurrency: 2 });
+  assert.equal(result.interrupted, true);
+  assert.ok(result.failed.length >= 1 && result.failed.length < revisions.length, String(result.failed.length));
+  assert.equal(process.listenerCount('SIGINT'), listeners);
+  assert.ok((await readdir(options.configuration.root)).some(name => name.startsWith('stopped-')), 'a worker received the stop message');
 });
 
 test('an interrupt stops pending revisions and releases the signal listener', async t => {
