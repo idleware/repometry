@@ -35,6 +35,7 @@ import { fileThreads } from './range-inspection.js';
 import { importerIds, inspectionInputs } from './imports.js';
 import { displayLanguages, outputReports, reporterIds } from './reporting.js';
 import { viewTarget } from './view-target.js';
+import { preferWasmBaseline } from './wasm-tiering.js';
 import { parseRange } from './revisions.js';
 import { reportContext, repositoryContext, writableStore } from './store.js';
 import { lineProgress, timed } from '@repometry/core/internal/model/progress.js';
@@ -292,6 +293,7 @@ function print(value: unknown): void {
 
 export async function runCli(explicit?: CliDistribution): Promise<void> {
   try {
+    preferWasmBaseline();
     const selection = explicit ?? await installedDistribution();
     const { distribution, name } = selection;
     const packageUrl = new URL(distribution?.packageUrl ?? '../../../../package.json', import.meta.url);

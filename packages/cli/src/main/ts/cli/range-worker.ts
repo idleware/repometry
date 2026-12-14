@@ -4,6 +4,9 @@ import { withRemoteGit } from '../api/git/remote-environment.js';
 import { loadConfig } from './config.js';
 import { fileThreads, inspectCommits, rangeInspector } from './range-inspection.js';
 import type { CommitOutcome, RangeMessage, RangeReply } from './range-inspection.js';
+import { preferWasmBaseline } from './wasm-tiering.js';
+
+preferWasmBaseline();
 
 let stopped = false;
 let started = false;
