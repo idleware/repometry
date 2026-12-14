@@ -184,6 +184,27 @@ test('comments inside Svelte expressions hide quotes and braces', async () => {
   assert.deepEqual(located(facts), [[11, 'real', 1]]);
 });
 
+const closingScript = '\n<script>\n  function real() {}\n</script>\n';
+
+test('Svelte expressions read divisions, template literals with nested expressions and escaped quotes up to their closing brace', async () => {
+  for (const markup of [
+    '<p title={a / b} data={ x /2 }>{"</script><script>"}</p>',
+    '<p>{`a ${ {b: "}"}.b } ${`${1}`} }`}</p><i>{ "</script>" }</i>',
+    '<p>{ "a\\"}" }</p>', '<p>{ "\\"" }</p>', '<p>{ a // x }\n}</p>',
+  ]) assert.deepEqual(located(await parse('Expressions.svelte', markup + closingScript)), [[markup.split('\n').length + 2, 'real', 1]], markup);
+});
+
+test('a Svelte expression, string, template or comment left open is a syntax error at the position it opens', async () => {
+  for (const [markup, message] of [
+    ['<p>{ "open }</p>', /A string is not closed \(1:5\)/], ["<p>{ 'open }</p>", /A string is not closed \(1:5\)/],
+    ['<p>{ `open }</p>', /A template literal is not closed \(1:5\)/], ['<p>{ `a ${ 1 }</p>', /A template literal is not closed \(1:5\)/],
+    ['<p>{ a + b </p>', /An expression is not closed \(1:3\)/], ['<p>{ a /* x </p>', /A comment is not closed \(1:7\)/],
+    ['<p>{ a }</p>\n<p>{ a // x }</p>', /An expression is not closed \(2:3\)/],
+  ] as const) {
+    await assert.rejects(parse('Open.svelte', markup + closingScript), error => error instanceof SyntaxError && message.test(error.message), markup);
+  }
+});
+
 test('a component without a script has no functions and no code lines', async () => {
   for (const [path, text] of [
     ['Static.vue', '<template>\n  <div>static</div>\n</template>\n<style>.a { color: red; }</style>\n'],

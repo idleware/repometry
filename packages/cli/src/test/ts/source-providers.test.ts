@@ -2,7 +2,9 @@ import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { access, mkdir, mkdtemp, readFile, rm } from 'node:fs/promises';
-import { get } from 'node:http';
+import { createServer, get, request } from 'node:http';
+import { connect } from 'node:net';
+import type { Server } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { test } from 'node:test';
@@ -126,4 +128,109 @@ test('cache clear removes parser data, source blobs, clones, registry metadata a
     { env: { ...process.env, REPOMETRY_CACHE_DIR: cache }, encoding: 'utf8' });
   assert.deepEqual(JSON.parse(result).cleared, names);
   await Promise.all(names.map(name => assert.rejects(access(join(cache, name)), { code: 'ENOENT' })));
+});
+
+type Reply = { status: number | undefined; headers: Record<string, string | string[] | undefined>; body: string };
+
+/** A raw request: the path goes out as written, with the method and headers given, and the host a loopback one. */
+function exchange(site: { url: string }, path: string, method = 'GET', headers: Record<string, string> = {}): Promise<Reply> {
+  const { hostname, port } = new URL(site.url);
+  return new Promise((resolve, reject) => {
+    request({ hostname, port, path, method, headers }, response => {
+      const chunks: Buffer[] = [];
+      response.on('data', chunk => chunks.push(chunk as Buffer));
+      response.on('end', () => resolve({ status: response.statusCode, headers: response.headers, body: Buffer.concat(chunks).toString() }));
+    }).on('error', reject).end();
+  });
+}
+
+test('the viewer answers only GET and HEAD and names the allowed methods otherwise', async t => {
+  const site = await serveAssets(0, async () => Buffer.from('report'));
+  t.after(site.close);
+  for (const method of ['POST', 'PUT', 'DELETE', 'OPTIONS']) {
+    const reply = await exchange(site, '/', method);
+    assert.equal(reply.status, 405, method);
+    assert.equal(reply.headers.allow, 'GET, HEAD', method);
+    assert.equal(reply.body, '', method);
+  }
+});
+
+test('a failing asset read answers 500 with no body and an unknown asset 404', async t => {
+  const site = await serveAssets(0, async name => {
+    if (name === 'broken.json') throw new Error('secret failure detail');
+    return name === 'present.json' ? Buffer.from('{}') : undefined;
+  });
+  t.after(site.close);
+  const broken = await exchange(site, '/broken.json');
+  assert.deepEqual([broken.status, broken.body], [500, '']);
+  const missing = await exchange(site, '/missing.json');
+  assert.deepEqual([missing.status, missing.body], [404, '']);
+  assert.equal((await exchange(site, '/present.json')).status, 200);
+});
+
+test('assets carry a type by extension, sources are plain text, and every reply is uncached and not sniffed', async t => {
+  const seen: string[] = [];
+  const site = await serveAssets(0, async name => { seen.push(name); return Buffer.from('<b>x</b>'); });
+  t.after(site.close);
+  const types: Record<string, string> = {
+    '/': 'text/html; charset=utf-8', '/a.css': 'text/css; charset=utf-8', '/a.js': 'text/javascript; charset=utf-8',
+    '/a.json': 'application/json; charset=utf-8', '/a.svg': 'image/svg+xml', '/a.tsv': 'text/tab-separated-values; charset=utf-8',
+    '/a.gz': 'application/octet-stream', '/sources/a/page.html': 'text/plain; charset=utf-8',
+  };
+  for (const [path, type] of Object.entries(types)) {
+    const { status, headers, body } = await exchange(site, path);
+    assert.deepEqual([path, status, headers['content-type']], [path, 200, type]);
+    assert.deepEqual([headers['cache-control'], headers['x-content-type-options'], headers['content-length'], body],
+      ['no-store', 'nosniff', '8', '<b>x</b>']);
+  }
+  assert.equal(seen[0], 'index.html');
+});
+
+test('HEAD returns the headers of a GET with no body, and a query string does not reach the asset lookup', async t => {
+  const seen: string[] = [];
+  const site = await serveAssets(0, async name => { seen.push(name); return Buffer.from('report'); });
+  t.after(site.close);
+  const head = await exchange(site, '/data.json?v=1&x=/../y', 'HEAD');
+  assert.deepEqual([head.status, head.headers['content-length'], head.body], [200, '6', '']);
+  assert.deepEqual(seen, ['data.json']);
+});
+
+test('an HTTP/1.0 request without a Host header is refused', async t => {
+  const site = await serveAssets(0, async () => Buffer.from('report'));
+  t.after(site.close);
+  const { port } = new URL(site.url);
+  const reply = await new Promise<string>((resolve, reject) => {
+    const socket = connect(Number(port), '127.0.0.1', () => socket.write('GET / HTTP/1.0\r\n\r\n'));
+    let text = '';
+    socket.on('data', chunk => { text += chunk.toString(); }).on('end', () => resolve(text)).on('error', reject);
+  });
+  assert.match(reply, /^HTTP\/1\.1 403 /);
+  assert.ok(!reply.includes('report'));
+});
+
+test('the viewer still starts when another process holds the IPv6 loopback port', async t => {
+  const blocker: Server = createServer();
+  const held = await new Promise<boolean>(resolve => {
+    blocker.once('error', () => resolve(false));
+    blocker.listen(0, '::1', () => resolve(true));
+  });
+  t.after(() => { blocker.close(); });
+  if (!held) return t.skip('IPv6 loopback is unavailable');
+  const { port } = blocker.address() as { port: number };
+  const site = await serveAssets(port, async () => Buffer.from('report'));
+  t.after(site.close);
+  assert.equal(site.url, `http://127.0.0.1:${port}/`);
+  assert.equal((await exchange(site, '/')).body, 'report');
+});
+
+test('a source request cannot leave the repository path space, even for a path the report lists', async () => {
+  const sha = 'a'.repeat(40);
+  const reads: string[] = [];
+  const access = { async read(_revision: string, path: string) { reads.push(path); return Buffer.from('x'); } };
+  const everything = async () => true;
+  for (const tail of ['../secret', '%2e%2e/secret', 'src/../../secret', './a', 'src//a', 'src%2F..%2Fa', '%2Fetc%2Fpasswd', 'C:/a', 'a%5Cb', 'a%00b', '%E0%A4%A']) {
+    assert.equal(await sourceResponse(`sources/${sha}/${tail}`, access, everything), undefined, tail);
+  }
+  assert.equal(await sourceResponse(`sources/${sha}/a`, undefined, everything), undefined);
+  assert.deepEqual(reads, []);
 });

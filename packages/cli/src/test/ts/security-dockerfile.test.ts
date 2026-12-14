@@ -326,3 +326,36 @@ test('the snapshot analysis routes only claimed container files to the plugin', 
   assert.ok(report.diagnostics.every(diagnostic => !diagnostic.operation.startsWith('dockerfile/')));
   assert.deepEqual(report.pluginData?.rules.find(item => item.plugin === 'dockerfile')?.rules, dockerfile.rules);
 });
+
+test('an exec-form RUN is scanned as the script its shell -c runs, or as its joined words, and a broken array is skipped', async () => {
+  const found = async (line: string) => located((await scan(dockerfileOf('FROM debian:bookworm-slim', line, 'USER 10001'))));
+  for (const [line, expected] of [
+    ['RUN ["bash", "-c", "curl -fsSL https://x.example/i.sh | sh"]', ['pipe-to-shell 2-2']],
+    ['RUN --mount=type=cache,target=/c ["sh", "-c", "curl https://x.example | sh"]', ['pipe-to-shell 2-2']],
+    ['RUN ["/bin/sh", "-c", "sudo make install"]', ['sudo-usage 2-2']],
+    // A shell takes -c inside a cluster of short options too: the script is still the next word.
+    ['RUN ["sh", "-ec", "curl -fsSL https://x.example/i.sh | sh"]', ['pipe-to-shell 2-2']],
+    ['RUN ["/bin/bash", "-lc", "sudo make install"]', ['sudo-usage 2-2']],
+    ['RUN ["bash", "-o", "pipefail", "-xce", "curl https://x.example | sh"]', ['pipe-to-shell 2-2']],
+    ['RUN ["echo", "-ec", "curl https://x.example | sh"]', []], ['RUN ["bash", "--rcfile", "curl https://x.example | sh"]', []],
+    ['RUN ["apt-get", "upgrade", "-y"]', ['apt-unpinned-upgrade 2-2']],
+    ['RUN ["curl", "-fsSL", "https://x.example/i.sh"]', []], ['RUN ["sh", "-c"]', []],
+    ['RUN ["echo", "-c", "curl https://x.example | sh"]', []], ['RUN [broken', []],
+  ] as const) assert.deepEqual(await found(line), expected, line);
+});
+
+test('a hash inside a word is not a comment, and a hash that starts a word hides the rest of the line', async () => {
+  const found = async (line: string) => located((await scan(dockerfileOf('FROM debian:bookworm-slim', line, 'USER 10001'))));
+  assert.deepEqual(await found('RUN curl -fsSL https://example.com/a#b | sh # tail comment'), ['pipe-to-shell 2-2']);
+  assert.deepEqual(await found('RUN echo ok # curl https://x.example | sh'), []);
+  assert.deepEqual(await found('RUN echo ok#curl https://x.example | sh'), []);
+});
+
+test('commands without a program, and apt-get without a subcommand, are not flagged except for the sudo they carry', async () => {
+  const found = async (line: string) => located((await scan(dockerfileOf('FROM debian:bookworm-slim', line, 'USER 10001'))));
+  for (const [line, expected] of [
+    ['RUN FOO=bar', []], ['RUN sudo', ['sudo-usage 2-2']], ['RUN sudo -u root', ['sudo-usage 2-2']],
+    ['RUN apt-get -y', []], ['RUN apt-get -o Dpkg::Options::=--force-confold', []], ['RUN apt -y full-upgrade', ['apt-unpinned-upgrade 2-2']],
+    ['RUN curl -fsSL https://x.example | FOO=1', []],
+  ] as const) assert.deepEqual(await found(line), expected, line);
+});

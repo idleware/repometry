@@ -69,6 +69,30 @@ cases('Dart', parse, [{
     'function-parameters:line,endLine': [[1, 13]], 'nested-control-flow:value': [2],
   },
 }, {
+  name: 'names mixin members, operators and factory constructors',
+  source: [
+    'mixin Extra {', '  void help() {}', '}',
+    'class V {', '  V operator +(V other) => this;', '  bool operator ==(Object other) => true;',
+    '  factory V.named(int x) => V();', '  factory V(int x, int y) { return V.named(x); }', '}',
+  ].join('\n'),
+  expect: {
+    'cyclomaticFunctions:name,line': [['Extra.help', 2], ['V.+', 5], ['V.==', 6], ['V.named', 7], ['V.V', 8]],
+    'function-parameters:anchor,value': [['Extra.help', 0], ['V.+', 1], ['V.==', 1], ['V.named', 1], ['V.V', 2]],
+  },
+}, {
+  name: 'counts a switch expression case unless it is an unguarded wildcard, and counts its guard',
+  source: [
+    "String f(int x) => switch (x) {", "  1 => 'a',", "  2 when x > 1 => 'b',", "  _ => 'z',", '};',
+    "String g(int x) => switch (x) {", "  _ when x > 3 => 'big',", "  3 => 'three',", '};',
+  ].join('\n'),
+  expect: { 'cyclomaticFunctions:name,value': [['f', 4], ['g', 4]] },
+  then: facts => assert.equal(facts.cognitiveFunctions?.find(row => row.name === 'f')?.value, 1),
+}, {
+  name: 'counts a switch statement case and its guard but not the default',
+  source: ['void h(int x) {', '  switch (x) {', '    case 1:', '      break;', '    case 2 when x > 1:', '      break;',
+    '    default:', '      break;', '  }', '}'].join('\n'),
+  expect: { 'cyclomaticFunctions:name,value': [['h', 4]] },
+}, {
   name: 'keeps neighbouring declarations and reports a recovery', source: 'int first() => 1;\nint broken() { return ;??? }\nint last() => 3;\n',
   expect: { 'cyclomaticFunctions:name': ['first', 'last'], 'recovery:omitted': 1 },
   then: facts => assert.match(recovery(facts)!.location, /^line 2, column \d+$/),

@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
-import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises';
+import { chmod, mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
+import { goCoverSource } from '../../main/ts/api/import/go-cover-source.js';
 import { readCoverageFiles } from '../../main/ts/api/import/lcov-files.js';
 import { readInputs } from '../../main/ts/cli/imports.js';
 import { sourceLineCounts, workingSnapshot } from '@repometry/core/internal/model/snapshot.js';
@@ -80,4 +81,42 @@ test('rejects a module path that resolves to multiple repository files', async t
   const snapshot = workingSnapshot(['a/run.go', 'b/run.go'].map(path => ({ path, bytes: source })));
   await assert.rejects(() => readCoverageFiles({ goCover: profile }, { root, snapshot }),
     /Ambiguous Go coverprofile source.*a\/run.go, b\/run.go/);
+});
+
+test('a committed snapshot finds its modules from the go.mod files of the inventory, read from the commit', async () => {
+  const manifests = new Map([['go.mod', 'module example.org/root\n'], ['app/go.mod', 'module (\n  // the grouped form\n  "example.org/grouped" // note\n)\n'],
+    ['raw/go.mod', 'module `example.org/raw`\n'], ['bad/go.mod', 'module ../escape\n'], ['vendor/go.mod', 'go 1.22\n']]);
+  const read: string[] = [];
+  const snapshot = {
+    ...workingSnapshot(['app/run.go', 'raw/run.go', 'bad/run.go', 'run.go'].map(path => ({ path, bytes: source }))),
+    subject: { kind: 'commit' as const, id: 'a'.repeat(40) },
+    inventory: [...manifests.keys(), 'missing/go.mod', 'app/run.go'].map(path => ({ path, lines: 1 })),
+  };
+  const go = await goCoverSource({ root: '/repo', snapshot, readCommittedManifest: async path => {
+    read.push(path);
+    return manifests.get(path) ?? '';
+  } });
+  assert.deepEqual(read.sort(), ['app/go.mod', 'bad/go.mod', 'go.mod', 'missing/go.mod', 'raw/go.mod', 'vendor/go.mod']);
+  assert.deepEqual(['example.org/root/run.go', 'example.org/grouped/run.go', 'example.org/raw/run.go', 'example.org/escape/run.go']
+    .map(input => go.path(input)), ['run.go', 'app/run.go', 'raw/run.go', 'example.org/escape/run.go']);
+  assert.deepEqual([...go.lines.keys()], ['app/run.go', 'raw/run.go', 'bad/run.go', 'run.go'].sort());
+});
+
+test('a committed snapshot without a manifest reader treats every module as unknown', async () => {
+  const snapshot = {
+    ...workingSnapshot([{ path: 'run.go', bytes: source }]), subject: { kind: 'commit' as const, id: 'b'.repeat(40) },
+    inventory: [{ path: 'go.mod', lines: 1 }],
+  };
+  assert.equal((await goCoverSource({ root: '/repo', snapshot })).path('example.org/root/run.go'), 'example.org/root/run.go');
+});
+
+test('an unreadable go.mod fails the import instead of being taken for an absent one', { skip: process.platform === 'win32' || process.getuid?.() === 0 }, async t => {
+  const root = await mkdtemp(join(tmpdir(), 'repometry-go-cover-'));
+  t.after(async () => {
+    await chmod(join(root, 'go.mod'), 0o600);
+    await rm(root, { recursive: true, force: true });
+  });
+  await writeFile(join(root, 'go.mod'), 'module example.org/root\n');
+  await chmod(join(root, 'go.mod'), 0o000);
+  await assert.rejects(goCoverSource({ root, snapshot: workingSnapshot([{ path: 'run.go', bytes: source }]) }), { code: 'EACCES' });
 });

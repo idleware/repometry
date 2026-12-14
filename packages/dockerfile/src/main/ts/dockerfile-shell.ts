@@ -7,13 +7,16 @@ const prefixOptionsWithValues = new Set(['-C', '-D', '-S', '-T', '-U', '-g', '-h
 const aptOptionsWithValues = new Set(['-c', '-o', '-t', '--config-file', '--option', '--target-release']);
 const upgrades = new Set(['upgrade', 'dist-upgrade', 'full-upgrade']);
 
+/** `-c` alone or inside a cluster of short options, as in `sh -ec`: the next word is the script. */
+const commandFlag = /^-[A-Za-z]*c[A-Za-z]*$/;
+
 /** The shell script a RUN executes: the exec-form `-c` argument, or the shell form plus heredocs that feed a shell. */
 export function runScript({ args: raw, heredocs }: Instruction): string {
   const args = raw.replace(/^(?:--\S+\s+)*/, '');
   if (args.startsWith('[')) {
     const exec = jsonArray(args);
     if (exec !== undefined) {
-      const flag = exec.indexOf('-c');
+      const flag = exec.findIndex(word => commandFlag.test(word));
       return shells.has(basename(exec[0] ?? '')) && flag > 0 && flag + 1 < exec.length ? exec[flag + 1]! : exec.join(' ');
     }
   }

@@ -56,6 +56,74 @@ cases('C#', parse, [{
     recovery: undefined,
   },
 }, {
+  name: 'names properties, indexers and accessors after their owner and counts indexer parameters',
+  source: [
+    'class P {',
+    '  public int Size { get => 1; set { x = value; } }',
+    '  public int Lazy => 2;',
+    '  public int Auto { get; set; }',
+    '  public int this[int i, int j] { get { return i; } set { } }',
+    '  public int this[int i] => i;',
+    '}',
+  ].join('\n'),
+  expect: {
+    'cyclomaticFunctions:name,line,column': [
+      ['P.Size.get', 2, 21], ['P.Size.set', 2, 31], ['P.Lazy.get', 3, 3],
+      ['P.this.get', 5, 35], ['P.this.set', 5, 53], ['P.this.get', 6, 3],
+    ],
+    'function-parameters:anchor,line,value': [
+      ['P.Size.get', 2, 0], ['P.Size.set', 2, 0], ['P.Lazy.get', 3, 0],
+      ['P.this.get', 5, 2], ['P.this.set', 5, 2], ['P.this.get', 6, 1],
+    ],
+  },
+}, {
+  name: 'names operators after their symbol or conversion type and destructors with a tilde',
+  source: [
+    'class P {',
+    '  public static P operator +(P a, P b) { return a; }',
+    '  public static explicit operator int(P a) { return 1; }',
+    '  ~P() { }',
+    '}',
+  ].join('\n'),
+  expect: {
+    'cyclomaticFunctions:name': ['P.operator +', 'P.operator int', 'P.~P'],
+    'function-parameters:anchor,value': [['P.operator +', 2], ['P.operator int', 1], ['P.~P', 0]],
+  },
+}, {
+  name: 'counts a switch expression arm unless it is a discard or a var pattern',
+  source: [
+    'class P {',
+    '  int M(int x) { return x switch { 1 => 1, _ => 0 }; }',
+    '  int N(int x) { return x switch { var z => 1, int q => 2, { } => 3 }; }',
+    '}',
+  ].join('\n'),
+  expect: { 'cyclomaticFunctions:name,value': [['P.M', 2], ['P.N', 3]] },
+}, {
+  name: 'counts the decisions of every conditional-compilation arm of a method body',
+  source: [
+    'class P {',
+    '  int F(int x)', '#if A', '  { return 1; }', '#elif B', '  { if (x > 0) return 3; return 4; }',
+    '#else', '  { while (x > 0) x--; return 2; }', '#endif',
+    '  int H(int x)', '#if A', '  => x > 0 ? 1 : 2;', '#else', '  => x < 0 ? 3 : 4;', '#endif',
+    '}',
+  ].join('\n'),
+  expect: { 'cyclomaticFunctions:name,line,value': [['P.F', 2, 3], ['P.H', 10, 3]] },
+}, {
+  name: 'counts an else branch that lives inside a conditional-compilation arm',
+  source: [
+    'class P {',
+    '  int G(int x) {', '    if (x > 0)', '      return 1;',
+    '#if A', '    else if (x < 0) return 2;', '#elif B', '    // note', '    else { if (x == 3) return 5; }',
+    '#else', '    else return 3;', '#endif',
+    '    return 0;', '  }',
+    '}',
+  ].join('\n'),
+  expect: { 'cyclomaticFunctions:name,value': [['P.G', 4]] },
+}, {
+  name: 'does not take a conditional-compilation arm without a block for the body of a local function',
+  source: ['class P {', '  void F() {', '    void Local()', '#if Z', '    ;', '#endif', '  }', '}'].join('\n'),
+  expect: { functions: 1, 'cyclomaticFunctions:name': ['P.F'] },
+}, {
   name: 'recovers lines without measuring declarations enclosed by an error ancestor', source: errorAncestor,
   expect: {
     lines: 8, commentLines: 1, codeLines: [1, 2, 3, 4, 5, 7, 8], functions: undefined, classes: undefined, clones: undefined,

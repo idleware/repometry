@@ -193,6 +193,67 @@ test('advisory records derive CVSS base severity from v2, v3 and v4 vectors', ()
   assert.equal(trimAdvisory('OSV-example', { id: 'OSV-example', modified: oldDate }).level, 'medium');
 });
 
+const critical = 'CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H';
+const low = 'CVSS:3.1/AV:L/AC:H/PR:H/UI:R/S:U/C:L/I:N/A:N';
+const trim = (fields: object) => trimAdvisory('OSV-example', { id: 'OSV-example', modified: oldDate, ...fields });
+
+test('advisory records ignore scores that are mistyped, over-long, not text or not a vector of their type', () => {
+  for (const severity of [
+    [{ type: 'CVSS_V3', score: 'CVSS:4.0/AV:N/AC:L/AT:N/PR:N/UI:N/VC:H/VI:H/VA:H/SC:N/SI:N/SA:N' }],
+    [{ type: 'CVSS_V4', score: critical }], [{ type: 'CVSS_V3', score: 'CVSS:3.1/AV:N' }],
+    [{ type: 'CVSS_V3', score: 'CVSS:2.0/' + critical.slice(9) }], [{ type: 'CVSS_V2', score: 'garbage' }],
+    [{ type: 'OTHER', score: critical }], [{ type: 'CVSS_V3', score: 'x'.repeat(513) }, { type: 'CVSS_V3', score: 7 }, null],
+  ]) {
+    const record = trim({ severity });
+    assert.equal(record.cvss, undefined, JSON.stringify(severity));
+    assert.equal(record.level, 'medium');
+  }
+  assert.equal(trim({ severity: [{ type: 'CVSS_V2', score: 'CVSS:2.0/AV:N/AC:L/Au:N/C:C/I:C/A:C' }] }).cvss?.score, 10);
+});
+
+test('advisory records keep the highest valid score, the record score outranks the package scores, and spaces are trimmed', () => {
+  const highest = trim({ severity: [{ type: 'CVSS_V3', score: low }, { type: 'CVSS_V3', score: `  ${critical} ` }] });
+  assert.deepEqual(highest.cvss, { vector: critical, score: 9.8 });
+  assert.equal(highest.level, 'critical');
+  const recorded = trim({ severity: [{ type: 'CVSS_V3', score: low }],
+    affected: [{ package: { ecosystem: 'npm', name: 'a' }, severity: [{ type: 'CVSS_V3', score: critical }] }] });
+  assert.deepEqual([recorded.cvss?.score, recorded.level, recorded.affected[0]?.cvss?.score], [1.8, 'low', 9.8]);
+  const derived = trim({ affected: [{ package: { ecosystem: 'npm', name: 'a' }, severity: [{ type: 'CVSS_V3', score: low }] },
+    { package: { ecosystem: 'npm', name: 'b' }, severity: [{ type: 'CVSS_V3', score: critical }] }] });
+  assert.deepEqual([derived.cvss?.score, derived.level], [9.8, 'critical']);
+});
+
+test('advisory records merge entries of one package, skip git ranges and unknown packages, and keep fixed versions once', () => {
+  const entry = (name: string, severity: string, events: object[], type = 'SEMVER') => ({
+    package: { ecosystem: 'npm', name }, severity: [{ type: 'CVSS_V3', score: severity }], ranges: [{ type, events }],
+  });
+  const record = trim({ affected: [
+    entry('a', low, [{ introduced: '0' }, { fixed: ' 1.0.1 ' }]), entry('a', critical, [{ fixed: '1.0.1' }, { fixed: '2.0.0' }, { fixed: '' }]),
+    entry('b', low, [{ fixed: 'abc' }], 'GIT'), { package: { ecosystem: 'Nope', name: 'c' } },
+    { package: { ecosystem: 'npm', name: 'bad name' } }, { package: 'a' }, 'a',
+  ] });
+  assert.deepEqual(record.affected.map(({ purl, fixed, cvss }) => [purl, fixed, cvss?.score]), [
+    ['pkg:npm/a', ['1.0.1', '2.0.0'], 9.8], ['pkg:npm/b', [], 1.8],
+  ]);
+});
+
+test('advisory records link the first ADVISORY reference with a plain https URL, else the OSV page', () => {
+  const urls = (...references: unknown[]) => trim({ references }).reference;
+  assert.equal(urls({ type: 'WEB', url: 'https://web.example/' }, { type: 'ADVISORY', url: 'http://plain.example/' },
+    { type: 'ADVISORY', url: 'https://user:secret@credentials.example/' }, { type: 'ADVISORY', url: 7 }, 'text',
+    { type: 'ADVISORY', url: 'https://first.example/a b' }, { type: 'ADVISORY', url: 'https://second.example/' }),
+  'https://first.example/a%20b');
+  assert.equal(urls({ type: 'ADVISORY', url: 'javascript:alert(1)' }), 'https://osv.dev/vulnerability/OSV-example');
+  assert.equal(trim({ references: 'https://osv.example/' }).reference, 'https://osv.dev/vulnerability/OSV-example');
+});
+
+test('advisory records are refused for a mismatched ID, an invalid ID, a bad modified date or a non-object', () => {
+  for (const [id, value] of [['OSV-example', { id: 'OSV-other', modified: oldDate }], ['OSV-example', { id: 'OSV-example', modified: 'yesterday' }],
+    ['OSV-example', { id: 'OSV-example' }], ['OSV-example', null], ['bad id', { id: 'bad id', modified: oldDate }]] as const) {
+    assert.throws(() => trimAdvisory(id, value), /OSV returned an invalid advisory record/, JSON.stringify(value));
+  }
+});
+
 test('advisory groups use exact native names and keep packages without labels', async () => {
   const packages = [
     { name: 'runtime', groups: ['peer', 'prod'] },

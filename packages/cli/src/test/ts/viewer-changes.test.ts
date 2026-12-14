@@ -1,12 +1,13 @@
-import { resetDom } from './helpers/viewer-dom.js';
+import { loadShell, resetDom } from './helpers/viewer-dom.js';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { TestContext } from 'node:test';
 import { changeSchema, validViewerChange } from '@repometry/report/internal/json/wire/change-model.js';
 import type { ViewerChange } from '@repometry/report/internal/json/wire/change-model.js';
-import { changeView } from '@repometry/report/internal/html/app/viewer-changes.js';
+import { changeView, showChange } from '@repometry/report/internal/html/app/viewer-changes.js';
 import { viewerChange } from '@repometry/report/internal/json/projections/viewer-change.js';
 import type { Report } from '@repometry/core/internal/model/report.js';
+import { summarySchema } from '@repometry/report/internal/json/wire/summary-model.js';
 import { useSources } from '@repometry/report/internal/html/app/viewer-source.js';
 
 const path = 'src/change.ts';
@@ -139,4 +140,45 @@ test('the review omits per-file coverage without an import and names empty depen
   assert.match(page.textContent ?? '', /Coverage not imported/);
   assert.match(page.textContent ?? '', /No changes/);
   assert.doesNotMatch(page.textContent ?? '', /Coverage unavailable|0 added/);
+});
+
+async function opened(t: TestContext, reply: (url: string) => Response) {
+  resetDom('http://localhost/');
+  loadShell();
+  const load = t.mock.method(globalThis, 'fetch', async (url: string) => reply(url));
+  const done = showChange();
+  assert.equal(document.getElementById('message')?.textContent, 'Loading change…');
+  await done;
+  return { load, main: document.getElementById('main')!, message: document.getElementById('message')! };
+}
+
+test('the change page replaces the navigation with the review read from the summary, and its sources come from the summary locator', async t => {
+  useSources(undefined);
+  const summary = { schema: summarySchema, commits: [], change: result, sources: { provider: 'local', url: './sources/{revision}/{path}' } };
+  const { load, main } = await opened(t, url => url === './summary.json' ? new Response(JSON.stringify(summary)) : new Response('one\ntwo\nthree\n'));
+  assert.equal(load.mock.calls[0]?.arguments[0], './summary.json');
+  assert.equal(document.getElementById('navigation')?.hidden, true);
+  assert.equal(document.querySelector('.brand')?.getAttribute('href'), '#changes');
+  assert.equal(history.scrollRestoration, 'manual');
+  assert.equal(main.querySelector('.change-verdict')?.textContent, 'Failed');
+  t.mock.method(window, 'scrollTo', (_options: ScrollToOptions) => undefined);
+  location.hash = main.querySelector('.change-issue-group a')!.getAttribute('href')!;
+  window.dispatchEvent(new Event('hashchange'));
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual([...main.querySelectorAll('.src-changed')].map(line => line.id), ['L2']);
+});
+
+test('a change report that cannot be read, is not a summary or holds an invalid change is answered with one notice', async t => {
+  const broken = { ...result, review: { ...result.review, changedFiles: 5 } };
+  const replies: [string, (url: string) => Response][] = [
+    ['missing', () => new Response('', { status: 404 })],
+    ['not json', () => new Response('<html>')],
+    ['no change', () => new Response(JSON.stringify({ schema: summarySchema, commits: [] }))],
+    ['invalid change', () => new Response(JSON.stringify({ schema: summarySchema, commits: [], change: broken }))],
+  ];
+  for (const [name, reply] of replies) {
+    const { main } = await opened(t, reply);
+    assert.equal(main.textContent, 'Could not load the change report.', name);
+    assert.equal(main.querySelector('p')?.getAttribute('role'), 'status', name);
+  }
 });

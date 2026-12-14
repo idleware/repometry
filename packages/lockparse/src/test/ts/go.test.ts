@@ -63,3 +63,35 @@ test('invalid Go blocks, bad quoted input and conflicting checksums return an er
   }
   assert.ok('error' in parse({ path, text: mod, manifests: { 'go.sum': sum + '\nexample.test/fork v1.2.4 h1:ZZZZZZZZ=' } }));
 });
+
+const goRequire = (line: string) => parse({ path: 'go.mod', text: 'module example.test/root\n' + line, manifests: { 'go.sum': '' } });
+
+test('Go reads a raw quoted word and every escape form of an interpreted word as the same text', () => {
+  for (const word of ['`example.test/a.b`', '"example.test/a\\x2eb"', '"example.test/a\\u002eb"', '"example.test/a\\U0000002eb"', '"example.test/a\\056b"']) {
+    const graph = goRequire(`require ${word} v1.0.0`);
+    assert.ok(!('error' in graph), word);
+    assert.deepEqual(graph.packages.map(({ name, version }) => [name, version]), [['example.test/a.b', 'v1.0.0']], word);
+  }
+  // A backslash is plain text in a raw word, and a quote ends only a word of its own kind.
+  assert.ok('error' in goRequire('require `example.test/a\\x2eb` v1.0.0'));
+  assert.deepEqual(goRequire('require "example.test/a" v1.0.0 // `unclosed'), goRequire('require example.test/a v1.0.0'));
+});
+
+test('Go names the escape it rejects in an interpreted word and the raw word it cannot close', () => {
+  for (const [line, message] of [
+    ['require "example.test/a\\400b" v1.0.0', 'Invalid go.mod byte escape'],
+    ['require "example.test/a\\ud800b" v1.0.0', 'Invalid go.mod Unicode escape'],
+    ['require "example.test/a\\U00110000b" v1.0.0', 'Invalid go.mod Unicode escape'],
+    ['require "example.test/a\\x4" v1.0.0', 'Invalid go.mod escape'], ['require "example.test/a\\/" v1.0.0', 'Invalid go.mod escape'],
+    ['require example.test/a `v1.0.0', 'Unclosed go.mod string'],
+  ] as const) assert.deepEqual(goRequire(line), { error: { code: 'invalid-input', message } }, line);
+});
+
+test('Go decodes the single-character escapes of an interpreted word before it checks the version', () => {
+  // A decoded line break is whitespace, which no version may hold; an undecoded backslash and letter would pass.
+  for (const escape of ['\\n', '\\t', '\\r', '\\v', '\\f']) {
+    assert.deepEqual(goRequire(`require example.test/a "v1.0.0${escape}"`),
+      { error: { code: 'invalid-input', message: 'Invalid go.mod directive at line 2' } }, escape);
+  }
+  for (const escape of ['\\\\', '\\"', '\\a', '\\b']) assert.ok(!('error' in goRequire(`require example.test/a "v1.0.0${escape}"`)), escape);
+});

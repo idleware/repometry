@@ -6,6 +6,7 @@ import { test } from 'node:test';
 import { pathToFileURL } from 'node:url';
 import { inspect } from '../../main/ts/compose/inspect.js';
 import { findingImportMethods, importFindings } from '../../main/ts/api/import/finding-import.js';
+import { parseSarif } from '../../main/ts/api/import/sarif.js';
 import type { FindingInput } from '../../main/ts/api/import/finding-import.js';
 
 test('scanner imports persist normalized private findings and redact secret messages', async t => {
@@ -55,4 +56,61 @@ test('scanner imports persist normalized private findings and redact secret mess
     await writeFile(file, JSON.stringify(json));
     return { ...variant, file } as FindingInput;
   }
+});
+
+const sarif = (results: unknown[], driver: object = {}, run: object = {}) =>
+  ({ version: '2.1.0', runs: [{ tool: { driver: { name: 'scan', ...driver } }, ...run, results }] });
+const at = (uri: string, region?: object, uriBaseId?: string) =>
+  ({ physicalLocation: { artifactLocation: { uri, ...(uriBaseId && { uriBaseId }) }, ...(region && { region }) } });
+const summary = (value: unknown) => parseSarif(value, 'security', '/repo').items.map(item => item && [item.rule, item.level, item.message, item.path, item.line]);
+
+test('SARIF results take their rule and level from the rule descriptor found by index or by ID, and a result level wins', () => {
+  const rules = [{ id: 'R0', defaultConfiguration: { level: 'note' } }, { id: 'R1', defaultConfiguration: { level: 'error' } },
+    { name: 'no id', defaultConfiguration: { level: 'warning' } }, 'junk', { id: '  ' }];
+  assert.deepEqual(summary(sarif([
+    { ruleId: 'R0', message: { text: 'by id' } }, { ruleIndex: 1, message: { text: 'by index' } },
+    { ruleId: 'R0', level: 'warning', message: { text: 'own level' } }, { ruleId: 'R0', level: 'none', message: { text: 'none' } },
+    { ruleId: 'missing', message: { text: 'unknown rule' } },
+  ], { rules })).map(row => row!.slice(0, 3)), [
+    ['R0', 'low', 'by id'], ['R1', 'high', 'by index'], ['R0', 'medium', 'own level'], ['R0', 'unknown', 'none'],
+    ['missing', 'unknown', 'unknown rule'],
+  ]);
+});
+
+test('SARIF messages fall back from text to markdown, to the message ID, and to a placeholder', () => {
+  assert.deepEqual(summary(sarif([{ message: { text: 'T', markdown: 'M' } }, { message: { markdown: 'M' } }, { message: { id: 'I' } },
+    { message: {} }, { message: { text: '  ' } }])).map(row => row![2]), ['T', 'M', 'I', '(missing message)', '(missing message)']);
+  assert.throws(() => parseSarif(sarif([{ ruleId: 'x' }]), 'security', '/repo'), /Expected scanner object/);
+});
+
+test('a SARIF run that reports an unsuccessful invocation is rejected, a successful or silent one is read', () => {
+  const invocations = (...rows: object[]) => sarif([{ message: { text: 'm' } }], {}, { invocations: rows });
+  assert.throws(() => parseSarif(invocations({ executionSuccessful: true }, { executionSuccessful: false }), 'security', '/repo'),
+    /SARIF run reports an execution failure/);
+  assert.equal(summary(invocations({ executionSuccessful: true }, {})).length, 1);
+});
+
+test('SARIF locations resolve against the repository and its base IDs, and a primary location outside it drops the result', () => {
+  const bases = { A: { uri: 'file:///repo/sub/' }, B: { uri: 'dir/', uriBaseId: 'A' }, C: { uriBaseId: 'C' }, D: { uri: 'x/', uriBaseId: 'E' },
+    F: { uri: 'https://example.com/' }, '%SRCROOT%': { uri: 'file:///repo/' } };
+  const based = (uriBaseId: string, uri = 'a.js') => ({ message: { text: uriBaseId }, locations: [at(uri, undefined, uriBaseId)] });
+  const rows = summary(sarif([
+    { message: { text: 'relative' }, locations: [at('src/a.js', { startLine: 3, endLine: 5 })] },
+    { message: { text: 'file' }, locations: [at('file:///repo/b.js')] },
+    ...['http://[bad', 'https://example.com/a.js', 'a.js?x=1', 'a.js#L1', 'file:///etc/passwd', '../x.js'].map(uri => ({ message: { text: uri }, locations: [at(uri)] })),
+    { message: { text: 'second' }, locations: [at('http://[bad'), at('c.js', { startLine: 3 })] },
+    based('A'), based('B', 'b.js'), based('C'), based('D'), based('F'), based('NOPE'), based('%SRCROOT%'),
+  ], {}, { originalUriBaseIds: bases }));
+  assert.deepEqual(rows.map(row => row && [row[2], row[3], row[4]]), [
+    ['relative', 'src/a.js', 3], ['file', 'b.js', undefined], null, null, null, null, null, null, ['second', 'c.js', 3],
+    ['A', 'sub/a.js', undefined], ['B', 'sub/dir/b.js', undefined], null, null, null, null, ['%SRCROOT%', 'a.js', undefined],
+  ]);
+});
+
+test('SARIF results of another kind or with an accepted or undecided suppression are skipped', () => {
+  assert.deepEqual(summary(sarif([{ kind: 'pass', message: { text: 'pass' } }, { kind: 'fail', message: { text: 'fail' } },
+    { kind: 'open', message: { text: 'open' } }, { message: { text: 'accepted' }, suppressions: [{ status: 'accepted' }] },
+    { message: { text: 'undecided' }, suppressions: [{}] }, { message: { text: 'rejected' }, suppressions: [{ status: 'rejected' }] },
+    { message: { text: 'review' }, suppressions: [{ status: 'underReview' }] }])).map(row => row![2]), ['fail', 'rejected', 'review']);
+  assert.throws(() => parseSarif({ version: '2.0.0', runs: [] }, 'security', '/repo'), /Unknown SARIF version/);
 });

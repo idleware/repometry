@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { cp, mkdir, mkdtemp, readFile, readdir, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
+import { pathToFileURL } from 'node:url';
 import { delimiter, join, resolve } from 'node:path';
 import { test } from 'node:test';
 import type { TestContext } from 'node:test';
@@ -12,6 +13,7 @@ import type { Report } from 'repometry/report';
 import type { PluginManifest } from '@repometry/core';
 import { inspectionAsset } from '@repometry/report/internal/json/projections/inspection-details.js';
 import { loadPlugins } from '../../main/ts/compose/load-plugins.js';
+import { hostVersion, readRequirements, unmetRequirement } from '../../main/ts/compose/plugin-requirements.js';
 
 import { defaultCli as cli } from './helpers/wasm-plugin.js';
 const localDefinition = {
@@ -448,4 +450,95 @@ test('create records the tool versions it finds, and a plugin that requires a lo
     { message: 'Config plugins/0/manifest/create must return tools as executable names and versions' });
   await assert.rejects(loadPlugins([{ ...manifest, requires: { localRepository: false } } as never], { root: setup.root }),
     { message: /^Config plugins\/0\/manifest\/requires\/localRepository must be equal to constant/ });
+});
+
+const moduleSource = (fields: string, create = '() => ({ operations: [], produces: [] })') =>
+  `export default { schema: "urn:repometry:schema:plugin:1", id: "fixture-js", category: "maintainability", ${fields} create: ${create} };`;
+
+test('a plugin module without a create function or with a malformed created plugin is rejected with the field that is wrong', async t => {
+  const setup = await fixture(t);
+  await writeFile(join(setup.root, 'none.mjs'), 'export default { schema: "urn:repometry:schema:plugin:1", id: "fixture-js", category: "maintainability" };');
+  await assert.rejects(loadPlugins(['./none.mjs'], { root: setup.root }), { message: 'Config plugins/0/manifest/create must create the plugin operations' });
+  const created: Record<string, string> = {
+    'extra.mjs': '({ operations: [], produces: [], surprise: 1 })',
+    'operations.mjs': '({ operations: [{ id: "x" }], produces: [] })',
+    'missing.mjs': '({ operations: [] })',
+    'nothing.mjs': 'undefined',
+  };
+  for (const [name, create] of Object.entries(created)) {
+    await writeFile(join(setup.root, name), moduleSource('', `() => ${create}`));
+    await assert.rejects(loadPlugins([`./${name}`], { root: setup.root }),
+      { message: 'Config plugins/0/manifest/create must return executable operations and declared products' }, name);
+  }
+});
+
+test('an npm plugin the host cannot resolve is named with the places searched, and the distribution fallback is tried before giving up', async t => {
+  const setup = await fixture(t);
+  const packageUrl = new URL('file:///distribution/package.json').href;
+  await assert.rejects(loadPlugins(['npm:repometry-fixture-package-missing'], { root: setup.root }), (error: Error) => {
+    assert.match(error.message, /^Config plugins\/0 could not resolve npm package repometry-fixture-package-missing from Repometry at \/.*\. Install it with your package manager\.$/);
+    assert.ok(error.cause instanceof Error);
+    return true;
+  });
+  const distribution = { bundled: [], packageUrl, resolvePackage: () => { throw new Error('not here either'); } };
+  await assert.rejects(loadPlugins(['repometry-fixture-package-missing'], { root: setup.root, distribution }),
+    /^Error: Config plugins\/0 could not resolve npm package repometry-fixture-package-missing from Repometry at \/.* or \/distribution\/package\.json\. Install/);
+  // A package name that resolves to something that is not an installed package, such as a built-in module, is not a plugin either.
+  await assert.rejects(loadPlugins(['npm:fs'], { root: setup.root }), (error: Error) => {
+    assert.match(error.message, /^Config plugins\/0 could not resolve npm package fs from Repometry at /);
+    assert.equal(error.cause, undefined);
+    return true;
+  });
+  await assert.rejects(loadPlugins(['npm:Not A Package'], { root: setup.root }), { message: 'Config plugins/0 must name an installed npm package' });
+});
+
+test('a package found by the distribution fallback is loaded with the version of its package.json, and one without a version is rejected', async t => {
+  const setup = await fixture(t);
+  const directory = join(setup.root, 'fallback-package');
+  await mkdir(directory);
+  await writeFile(join(directory, 'plugin.mjs'), moduleSource('version: "0.0.1",'));
+  await writeFile(join(directory, 'package.json'), JSON.stringify({ name: 'fallback-package', version: '7.8.9' }));
+  const resolvePackage = () => ({ url: pathToFileURL(join(directory, 'plugin.mjs')).href, manifest: join(directory, 'package.json') });
+  const [plugin] = await loadPlugins(['fallback-package'], { root: setup.root, distribution: { bundled: [], resolvePackage } });
+  assert.deepEqual([plugin?.id, plugin?.version], ['fixture-js', '7.8.9']);
+  await writeFile(join(directory, 'package.json'), JSON.stringify({ name: 'fallback-package', version: ' ' }));
+  await assert.rejects(loadPlugins(['fallback-package'], { root: setup.root, distribution: { bundled: [], resolvePackage } }),
+    { message: `Config plugins/0 has no version in ${join(directory, 'package.json')}` });
+});
+
+test('requirements are read as node and repometry ranges, a unique tool list and the local repository flag, and anything else is named', () => {
+  assert.deepEqual(readRequirements(undefined, 'r'), {});
+  assert.deepEqual(readRequirements({ node: '>=20', repometry: '^1.0.0', tools: ['git', 'sh'], localRepository: true }, 'r'),
+    { node: '>=20', repometry: '^1.0.0', localRepository: true, tools: ['git', 'sh'] });
+  const invalid: [unknown, string][] = [
+    [[], 'r must declare node, repometry, tools or localRepository'], ['x', 'r must declare node, repometry, tools or localRepository'],
+    [{ python: '3' }, 'r must declare node, repometry, tools or localRepository'],
+    [{ localRepository: false }, 'r/localRepository must be true'],
+    [{ node: 20 }, 'r/node must be a semver range'], [{ node: ' ' }, 'r/node must be a semver range'], [{ repometry: 'not a range' }, 'r/repometry must be a semver range'],
+    [{ tools: 'git' }, 'r/tools must be a list of unique executable names'], [{ tools: ['git', 'git'] }, 'r/tools must be a list of unique executable names'],
+    ...['', '.', '..', 'a/b', 'a\\b', 'a b', 'a\0b', 1].map((tool): [unknown, string] => [{ tools: [tool] }, 'r/tools must be a list of unique executable names']),
+  ];
+  for (const [value, message] of invalid) assert.throws(() => readRequirements(value, 'r'), { message }, JSON.stringify(value));
+});
+
+test('an unmet requirement is reported in the order node, local repository, Repometry version, then executables', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'repometry-requirements-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const packageFile = join(root, 'package.json');
+  await writeFile(packageFile, JSON.stringify({ name: 'host', version: '2.3.4' }));
+  const packageUrl = pathToFileURL(packageFile).href;
+  assert.equal(await hostVersion(packageUrl), '2.3.4');
+  await writeFile(packageFile, JSON.stringify({ name: 'host', version: '9.9.9' }));
+  assert.equal(await hostVersion(packageUrl), '2.3.4');
+  const missing = 'repometry-fixture-missing-binary';
+  const everything = { node: '<1', localRepository: true as const, repometry: '^1.0.0', tools: [missing] };
+  assert.equal(await unmetRequirement(everything, packageUrl, true), `requires Node.js <1, found ${process.version}`);
+  assert.equal(await unmetRequirement({ ...everything, node: '>=1' }, packageUrl, true),
+    'runs code from the repository, so it requires a local repository, not a clone of a URL');
+  assert.equal(await unmetRequirement({ ...everything, node: '>=1' }, packageUrl), 'requires Repometry ^1.0.0, found 2.3.4');
+  assert.equal(await unmetRequirement({ ...everything, node: '>=1', repometry: '^2.0.0' }, packageUrl), `required executable ${missing} is not on PATH`);
+  assert.equal(await unmetRequirement({ repometry: '>=2.3.4 <3', tools: ['node'] }, packageUrl), undefined);
+  // A name too long for the file system is not on PATH either.
+  const long = 'a'.repeat(300);
+  assert.equal(await unmetRequirement({ tools: [long] }, packageUrl), `required executable ${long} is not on PATH`);
 });

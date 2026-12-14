@@ -94,6 +94,31 @@ test('YAML: block scalar bodies stay strings until the indentation returns', () 
   assert.deepEqual(kinds(scan('    other: c'), 'p'), ['other']);
 });
 
+test('YAML: a quoted scalar that runs over several lines stays a string until its closing quote, then the line goes on as YAML', () => {
+  const scan = scanner('multi.yaml', 'yaml');
+  const open = scan('message: "first: line');
+  assert.deepEqual(kinds(open, 'p'), ['message']);
+  assert.deepEqual(kinds(open, 's'), ['"first: line']);
+  const middle = scan('  key: value # not a comment \\" still inside');
+  assert.deepEqual(kinds(middle, 's'), [middle.map(([, value]) => value).join('')]);
+  assert.deepEqual(kinds(middle, 'p'), []);
+  const close = scan('  end" # real comment');
+  assert.deepEqual(kinds(close, 's'), ['  end"']);
+  assert.deepEqual(kinds(close, 'c'), ['# real comment']);
+  assert.deepEqual(kinds(scan('next: 1'), 'p'), ['next']);
+  assert.deepEqual(kinds(scan('other: 2'), 'p'), ['other']);
+});
+
+test('YAML: a single-quoted scalar over several lines treats a doubled quote as text and ends at the next single quote', () => {
+  const scan = scanner('single.yaml', 'yaml');
+  assert.deepEqual(kinds(scan("note: 'it"), 's'), ["'it"]);
+  assert.deepEqual(kinds(scan("  isn''t: still text"), 's'), ["  isn''t: still text"]);
+  const close = scan("  done' # ok");
+  assert.deepEqual(kinds(close, 's'), ["  done'"]);
+  assert.deepEqual(kinds(close, 'c'), ['# ok']);
+  assert.deepEqual(kinds(scan('after: x'), 'p'), ['after']);
+});
+
 test('TOML: table headers, bare, quoted and dotted keys, strings, dates and literals', () => {
   const scan = scanner('Cargo.toml', 'toml');
   assert.deepEqual(kinds(scan('[package]'), 'k'), ['[package]']);

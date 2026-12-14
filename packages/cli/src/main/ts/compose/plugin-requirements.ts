@@ -83,7 +83,7 @@ async function isExecutableFile(path: string, windows: boolean): Promise<boolean
     await access(path, windows ? constants.F_OK : constants.X_OK);
     return true;
   } catch (error) {
-    if (isRecord(error) && ['ENOENT', 'ENOTDIR', 'EACCES', 'EPERM', 'ELOOP'].includes(String(error.code))) return false;
+    if (isRecord(error) && ['ENOENT', 'ENOTDIR', 'ENAMETOOLONG', 'EACCES', 'EPERM', 'ELOOP'].includes(String(error.code))) return false;
     throw error;
   }
 }

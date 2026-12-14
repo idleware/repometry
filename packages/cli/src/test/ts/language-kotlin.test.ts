@@ -212,6 +212,46 @@ cases('Kotlin', parse, [{
   },
 }]);
 
+test('Kotlin recovers comment rows around multi-dollar strings and a string left open at the end of its line', async () => {
+  const facts = await parse(lines(
+    'context(project: Project)',
+    'fun damaged() {',
+    '  val m = $$"""',
+    '  // literal one',
+    '  ${ unclosed',
+    '  $${ 1 /* } */ + 2 // inside',
+    '  }',
+    '  // literal three */',
+    '  """',
+    '  val n = $$"line $${ 1 /* c */ } // text',
+    '  // comment A',
+    '  val o = "unterminated',
+    '  // comment B',
+    '  val p = 1 // comment C',
+    '}',
+  ), 'Example.kts');
+  assert.ok(recovery(facts));
+  assert.equal(facts.lines, 15);
+  assert.equal(facts.commentLines, 2);
+  assert.deepEqual(facts.codeLines, [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 12, 14, 15]);
+});
+
+test('Kotlin recovers comments that follow a dollar run which opens no interpolated string', async () => {
+  const facts = await parse(lines(
+    'context(project: Project)',
+    'fun damaged() {',
+    '  val c = $$\'x\' + "//"',
+    '  // comment A',
+    '  val d = 1 $$/* open',
+    '  still comment */ + 1',
+    '  // comment B',
+    '}',
+  ), 'Example.kts');
+  assert.ok(recovery(facts));
+  assert.equal(facts.commentLines, 2);
+  assert.deepEqual(facts.codeLines, [1, 2, 3, 5, 6, 8]);
+});
+
 test('Kotlin recovers comment rows without counting delimiters inside literals or losing interpolation comments', async () => {
   const facts = await parse(lines(
     '#!/usr/bin/env kotlin',

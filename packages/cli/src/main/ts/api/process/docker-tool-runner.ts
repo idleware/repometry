@@ -58,7 +58,8 @@ export class DockerToolRunner implements ToolRunner {
           '--mount', mount, '--workdir', '/snapshot', '--entrypoint', command!, '--', this.image, ...args,
         ], invocation);
       } catch (error) {
-        await removeContainer(container);
+        // Without a docker executable nothing was started, and a failed removal would hide this error.
+        if (!dockerAbsent(error)) await removeContainer(container);
         throw error;
       }
       if ([125, 126, 127].includes(result.exitCode)) {
@@ -69,6 +70,11 @@ export class DockerToolRunner implements ToolRunner {
       await rm(directory, { recursive: true, force: true });
     }
   }
+}
+
+function dockerAbsent(error: unknown): boolean {
+  const cause = error instanceof Error ? error.cause : undefined;
+  return cause instanceof Error && 'code' in cause && cause.code === 'ENOENT';
 }
 
 function runTool(args: readonly string[], { stdin, timeoutMs, maxOutputBytes }: ToolInvocation): Promise<ToolResult> {

@@ -364,3 +364,37 @@ runs:
   assert.deepEqual(await scan(''), []);
   assert.deepEqual(await scan('just: [unbalanced\nnot yaml at all: {\n- - -\n  "unterminated\n'), []);
 });
+
+const wrapSteps = (...steps: string[]) => ['on: push', 'permissions: read-all', 'jobs:', '  build:', '    runs-on: ubuntu-latest', '    steps:', ...steps, ''].join('\n');
+const injection = '${{ github.event.issue.title }}';
+
+test('a run script continues on the following more indented lines of a plain scalar, up to a comment', async () => {
+  const found = async (...steps: string[]) => (await rules(wrapSteps(...steps), [])).map(([rule, line]) => [rule, line]);
+  assert.deepEqual(await found('      - run: echo start', '          ' + injection, '          more'), [['script-injection', 8]]);
+  assert.deepEqual(await found('      - run: echo start', '', '          ' + injection), [['script-injection', 9]]);
+  // A comment line, a comment after the text, or a line that is not indented deeper than the key ends the scalar.
+  assert.deepEqual(await found('      - run: echo start', '          # note', '          ' + injection), []);
+  assert.deepEqual(await found('      - run: echo start # note', '          ' + injection), []);
+  assert.deepEqual(await found('      - run: echo start', '          echo more # note', '          ' + injection), []);
+  assert.deepEqual(await found('      - run: echo start', '      - run: echo ' + injection), [['script-injection', 8]]);
+});
+
+test('a quoted run script spans lines, keeps doubled single quotes, and an unterminated quote ends at the next step', async () => {
+  const found = async (...steps: string[]) => (await rules(wrapSteps(...steps), [])).map(([rule, line]) => [rule, line]);
+  assert.deepEqual(await found('      - run: "echo start', '', '          ' + injection + '"', '      - run: echo b'), [['script-injection', 9]]);
+  assert.deepEqual(await found("      - run: 'it''s fine", '          ' + injection + ' end'), [['script-injection', 8]]);
+  assert.deepEqual(await found('      - run: "tail', '      - run: echo ' + injection), [['script-injection', 8]]);
+});
+
+test('a flow collection continues over indented lines, and an unclosed one stops at the next key', async () => {
+  const workflow = [
+    'on: [push,', '  pull_request_target,', '  ]', 'permissions: read-all', 'jobs:', '  build:', '    runs-on: x', '    steps:',
+    '      - uses: actions/checkout@v4', '        with: {persist-credentials: false,', '', '          ref: "${{ github.head_ref }}"',
+    '        }', '      - run: echo "' + injection + '"', '',
+  ].join('\n');
+  assert.deepEqual((await scan(workflow)).map(({ rule, line }) => [rule, line]), [
+    ['unpinned-first-party-action', 9], ['pull-request-target-checkout', 12], ['script-injection', 14],
+  ]);
+  assert.deepEqual((await scan(['on: [push,', '  pull_request_target', 'permissions: read-all', 'jobs:', '  build:', '    steps:',
+    '      - run: echo ' + injection, ''].join('\n'))).map(({ rule, line }) => [rule, line]), [['script-injection', 7]]);
+});

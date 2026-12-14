@@ -662,3 +662,23 @@ test('pnpm returns errors for unsupported, malformed, hostile and truncated inpu
     for (let cut = 0; cut < text.length; cut += 97) assert.doesNotThrow(() => parse({ path: 'pnpm-lock.yaml', text: text.slice(0, cut) }));
   }
 });
+
+test('pnpm decodes the escapes of double-quoted values and folds line breaks inside quoted flow values', () => {
+  const simple = resource('v9/simple.yaml');
+  const integrityOf = (resolution: string) => pick(lock(simple.replace(/resolution: \{integrity: sha512-v2k[^}]*\}/, resolution)),
+    'pkg:npm/lodash@4.17.21').integrity;
+  for (const [resolution, expected] of [
+    ['{integrity: "sha512-\\x41\\u0042\\U00000043\\/\\"\\\\\\t."}', 'sha512-ABC/"\\\t.'], ['{integrity: "\\U0010FFFF"}', '\u{10ffff}'],
+    ['{integrity: "\\N\\_\\L\\P\\0\\e"}', '\x85\xa0  \0\x1b'], ["{integrity: 'it''s'}", "it's"],
+    ['{integrity: "ab\n      cd"}', 'ab cd'], ["{integrity: 'ab\n      cd'}", 'ab cd'],
+    ['{integrity: "ab  \n\n      cd"}', 'ab\ncd'], ['{integrity: "ab\n\n\n      cd"}', 'ab\n\ncd'],
+  ] as const) assert.equal(integrityOf('resolution: ' + resolution), expected, resolution);
+});
+
+test('pnpm rejects a double-quoted escape that is short, not hexadecimal or beyond Unicode', () => {
+  const simple = resource('v9/simple.yaml');
+  for (const escape of ['\\xZZ', '\\x4', '\\u12', '\\U00110000']) {
+    const text = simple.replace(/resolution: \{integrity: sha512-v2k[^}]*\}/, `resolution: {integrity: "${escape}"}`);
+    assert.deepEqual(parse({ path: 'pnpm-lock.yaml', text }), { error: { code: 'invalid-input', message: 'Invalid YAML escape' } }, escape);
+  }
+});

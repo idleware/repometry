@@ -4,9 +4,10 @@ import { mkdir, mkdtemp, rm, symlink, truncate, writeFile } from 'node:fs/promis
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
+import type { TestContext } from 'node:test';
 import { checkGeneratedAttributes, GeneratedAttributes } from '../../main/ts/api/git/generated-attributes.js';
-import { maxSourceBytes } from '@repometry/core/internal/model/source.js';
-import { gitWorkingTreePaths } from '../../main/ts/api/git/git.js';
+import { maxClaimedFileBytes, maxSourceBytes } from '@repometry/core/internal/model/source.js';
+import { gitWorkingTreePaths, readGitCommit } from '../../main/ts/api/git/git.js';
 import { readWorkingTree } from '../../main/ts/api/git/local.js';
 
 const file = (path: string, value: string) => ({ path, bytes: Buffer.from(value) });
@@ -74,4 +75,42 @@ test('working source honours repository declarations and falls back to the index
   await rm(join(root, 'src', 'marker.js'));
   const withoutMarker = await readWorkingTree(narrow, output, { ...selection, gitPaths: await gitWorkingTreePaths(narrow) });
   assert.notDeepEqual(fromSubdirectory.subject, withoutMarker.subject);
+});
+
+async function committed(t: TestContext, files: Readonly<Record<string, string | Buffer>>) {
+  const root = await mkdtemp(join(tmpdir(), 'repometry-commit-attributes-'));
+  t.after(() => rm(root, { force: true, recursive: true }));
+  const git = (args: string[]) => execFileSync('git', ['-c', 'user.name=Test', '-c', 'user.email=test@example.com', ...args], { cwd: root });
+  git(['init', '--quiet', '-b', 'main']);
+  for (const [name, content] of Object.entries(files)) await writeFile(join(root, name), content);
+  git(['add', '-A']);
+  git(['commit', '--quiet', '-m', 'files']);
+  return root;
+}
+
+test('a commit snapshot drops files its attributes or its content mark as generated, and keeps those marked otherwise', async t => {
+  const root = await committed(t, {
+    '.gitattributes': 'declared.js linguist-generated\nkept.js linguist-generated=false\nbig.js linguist-generated\n',
+    'declared.js': 'export const a = 1;\n', 'kept.js': '// @generated\nexport const b = 2;\n',
+    'marked.js': '// @generated\nexport const c = 3;\n', 'plain.js': 'export const d = 4;\n',
+    'big.js': Buffer.alloc(maxSourceBytes + 1),
+  });
+  const snapshot = await readGitCommit(root, 'HEAD', { excludes: path => path === '.gitattributes', isSource: path => path.endsWith('.js') });
+  assert.deepEqual(snapshot.generatedExcluded, ['big.js', 'declared.js', 'marked.js']);
+  assert.deepEqual(snapshot.files.map(item => item.path), ['kept.js', 'plain.js']);
+  assert.deepEqual(snapshot.inventory?.map(item => item.path), ['kept.js', 'plain.js']);
+  assert.equal(snapshot.oversizedSources, undefined);
+});
+
+test('a commit snapshot adds the supplemental files a configuration refers to, once, when they are text of an allowed size', async t => {
+  const root = await committed(t, {
+    'config.json': '{}', 'extra.txt': 'extra\n', 'binary.dat': Buffer.from([0x61, 0, 0x62]),
+    'huge.txt': Buffer.alloc(maxClaimedFileBytes + 1, 0x61),
+  });
+  const supplemental = {
+    matches: (path: string) => path === 'config.json', accepts: () => true,
+    references: () => new Set(['config.json', 'extra.txt', 'binary.dat', 'huge.txt', 'absent.txt']),
+  };
+  const snapshot = await readGitCommit(root, 'HEAD', { excludes: () => false, isSource: () => false, supplemental });
+  assert.deepEqual(snapshot.supplementalFiles?.map(item => `${item.path}:${item.bytes.toString()}`), ['config.json:{}', 'extra.txt:extra\n']);
 });

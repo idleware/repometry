@@ -104,6 +104,7 @@ function listsPath(rows: unknown, path: string): boolean {
   return Array.isArray(rows) && rows.some(row => isRecord(row) && row.path === path);
 }
 
+/** No such file: nothing at the path, a file where a folder is named, or a name too long to exist. */
 function missing(error: unknown): boolean {
-  return error instanceof Error && 'code' in error && (error.code === 'ENOENT' || error.code === 'ENOTDIR');
+  return error instanceof Error && 'code' in error && ['ENOENT', 'ENOTDIR', 'ENAMETOOLONG'].includes(String(error.code));
 }

@@ -54,3 +54,15 @@ test('PDM reads path packages, leaves absent groups unknown and rejects an unkno
   assert.ok(graph.losses.includes('groups'));
   assert.ok('error' in parse({ path: 'pdm.lock', text: text.replace('4.0', '9.0') }));
 });
+
+test('PDM reads default, optional-group and tool.pdm development requirements as direct dependencies', () => {
+  const names = ['a', 'b', 'c', 'd'];
+  const text = '[metadata]\nlock_version = "4.5.1"\ngroups = ["default", "extra", "dev"]\n'
+    + names.map(name => `[[package]]\nname = "${name}"\nversion = "1.0"\ngroups = ["default", "extra", "dev"]\n`).join('');
+  const project = ['[project]', 'name = "s"', 'version = "1"', 'dependencies = ["a"]', '[project.optional-dependencies]', 'extra = ["b"]',
+    '[tool.pdm.dev-dependencies]', 'dev = ["c"]'].join('\n');
+  const graph = parse({ path: 'pdm.lock', text, manifests: { 'pyproject.toml': project } });
+  assert.ok(!('error' in graph));
+  assert.deepEqual(graph.packages.map(row => [row.name, row.direct]), [['a', true], ['b', true], ['c', true], ['d', false]]);
+  assert.deepEqual(graph.losses, ['licenses']);
+});

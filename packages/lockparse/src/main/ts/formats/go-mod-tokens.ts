@@ -55,7 +55,7 @@ function unquote(raw: string): string {
       const hex = byte ?? short ?? long;
       if (hex !== undefined) {
         const point = Number.parseInt(hex, 16);
-        if (point >= 0xd800 && point <= 0xdfff) throw new Error('Invalid go.mod Unicode escape');
+        if ((point >= 0xd800 && point <= 0xdfff) || point > 0x10ffff) throw new Error('Invalid go.mod Unicode escape');
         return String.fromCodePoint(point);
       }
       // The last alternative matched: a backslash and one character.
